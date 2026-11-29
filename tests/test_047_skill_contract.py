@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.8
+# version: 0.1.9
 """test_047_skill_contract.py — the periodic-review skill's step 4 and step 5 on the stage (spec 047 T6.3; ADR-8,
 ADR-10; PRD F3-AC6, F3-AC8, F6-AC1, F6-AC2, F6-AC3, F6-AC4, F6-AC5, F6-AC6, F6-AC8).
 
@@ -66,7 +66,7 @@ def test_allowed_tools_add_agent():
 
 
 def test_carries_version_0_3_6():
-    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.6"]
+    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.7"]
 
 
 # ── the old read files are gone ─────────────────────────────────────────────
@@ -95,7 +95,7 @@ STRICT_TYPE = ("# STRICT — every `Agent()` call names `subagent_type` with the
 STRICT_FG = ("# STRICT — every `Agent()` call passes `run_in_background: false`, the JSON boolean, never the string "
              "`\"false\"`. Why: the string counts as true and starts the agent in the background, so it answers "
              "after the run went on, before its file exists.")
-FG_ARG = 'run_in_background: false (JSON boolean, never the string "false"),'
+FG_ARG = "run_in_background: false,"
 STRICT_STAGE = ("# STRICT — never read a stage file or search the day files with `grep` or Bash in this session, and "
                 "never start an agent `plan` did not list; a unit without a passed digest is named as not condensed. "
                 "Why: a grep fallback and self-started helpers reviewed a sample of the period while claiming the "
@@ -360,14 +360,15 @@ def test_the_template_is_the_agents_input_line(agent):
 
 
 @pytest.mark.parametrize("agent", ["review-digester", "review-carryover", "review-proposer"])
-def test_the_template_names_the_boolean_not_the_string(agent):
-    """Walk F-R5-4: the main session passed the string "false", which counts as true and backgrounds the agent."""
+def test_the_template_keeps_a_bare_false_not_free_text(agent):
+    """Walk F-R5-4: free text in the value slot can be copied into the parameter as a truthy string."""
     head, _fields = _template(agent)
+    assert "(JSON boolean" not in head and "run_in_background: false (" not in head, head
     assert head.count(FG_ARG) == 1, head
     assert head.startswith(f'Agent(subagent_type: "{agent}", {FG_ARG} description: '), head
 
 
-def test_the_boolean_wording_stands_once_per_template_and_nowhere_else():
+def test_the_bare_false_stands_once_per_template_and_nowhere_else():
     assert _text(SKILL).count(FG_ARG) == 3
 
 

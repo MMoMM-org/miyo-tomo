@@ -672,7 +672,7 @@ one, and its `Why:` line is that failure mode in one line:
   (`review-digester`, `review-carryover`, `review-proposer`). A non-empty string counts as true, so the CLI answered
   "Async agent launched successfully" to every call, every agent ran in the background, and the main session woke
   once per task notification to print one status line, a main-session turn of about 100k tokens each. The `STRICT`
-  and the three templates therefore name the value as the JSON boolean `false`, never the string `"false"`.
+  therefore names the value as the JSON boolean `false`, never the string `"false"`; the templates keep a bare `false` because free text in the value slot can be copied into the parameter.
   Foreground calls sent in one message still run in parallel, and the turn returns when all of them are done (SDD
   CON-2, ADR-8).
 - **Never read a stage file in the main session, never search day files with `grep` or Bash, never start an agent

@@ -230,6 +230,20 @@ Not covered: the interruption fell before the dispatch, so "dispatches only the 
 
 Finding F-R5-2 (→ T9.3): with the R5 document open (not approved), `/review 2026-02` listed it first and every answer ended the run before the new request (Continue → Pass 2 → not approved; Start over re-reads 2026-03; Abort ends the run). Owner: add Discard, mark the document and keep the file, now as a walk fix. Fixed in 639ebbb9 + 6a08e262 (`review-doc.py` 0.11.4 `discard`, new `lib/review_discard.py` 0.1.0, `review_state.py` 0.7.3 not listing `discarded`, `tomo_lifecycle.py` 0.3.1 and the doc frontmatter schema with `discarded`, `periodic-review` 0.3.4 Discard before Abort, then on with the next entry). Stop reasons `doc-missing`, `doc-changed`, `kado-failed`, plus `not-a-review` (kept by the coordinator: Tomo marks only its own review documents). Spec review PASS after that decision, code review PASS (5 mutations caught, the client-construction stop added). Full suite 12,481 passed, 1 known failure. Open: a read interrupted on a period whose document is open cannot be resumed (Continue parses the old document, Start over reads anew); Discard on an approved document over a partly applied set leaves the set as it is.
 
+### R5b — month 2026-02 with Discard and resume (2026-11-29, sessions 15428848 + 4c7ac271) — Pass 1 written
+
+Session 1: `start` listed 2026-03 `open` with `1 Continue · 2 Start over · 3 Discard · 4 Abort` → owner 3 → `review-doc.py discard` `discarded` (one call), one line to the owner, on with 2026-02 → `review-read.py` (5 units, 47 s, `continued: false`) → `plan` → the session ended while the next turn was in flight, before any agent was dispatched. $0.28, 1.2 min. 2026-03 document after it: `tomo.state: discarded`, file kept; its stage `meta.json` only.
+
+Session 2: `start` (`open_reviews` empty, 2026-03 not listed) → `review-read.py` `continued: true`, same `read_id`, nothing read anew → the continue line shown → `plan` → 5 digesters (haiku; all 5, none had passed) + carryover (sonnet) → `check`: W05 `retry` (3 × `source-outside-unit`), carryover passed (2026-01 15 items, 2025-Q4 14) → W05 digester again → `check` all passed → proposer (sonnet) → `write` `written`. Counts: 16 section groups, growth 10, habits 12, 0 not condensed. Stage after write: `meta.json` only; main session read no stage file. $2.37 (main $0.86, digesters $0.61 over 6 runs, carryover $0.15, proposer $0.75), 5.4 min. R5b total $2.65 / 6.6 min.
+
+Discard (F-R5-2): walked, works as designed (one call, marked, kept, not listed again, the new request ran).
+
+F-R5-1 after the fix: the continue line on `continued: true` was shown (session 2). The printed `report` on `continued: false` was not shown (session 1: thinking, then `Read` of `vault-config.yaml` and `plan` in the same turn, no text between the read and `plan`). The STRICT block holds on one of the two paths.
+
+Other observations: one digester (W09) left a `.json.tmp-check` scratch file in `digests/`; `write` removed it with the stage, but the main session told the owner it was still there. The W09 digester flagged 2 items with relationship wording not in the day files (its own inference), and the main session passed that on as a point to check while editing. One status line per agent notification again (7).
+
+Not covered, again: the interruption fell before the dispatch, so a partly passed round was not walked live.
+
 ## KPI table
 
 | KPI | Limit | Kind | R1 | R2 | R3 | R4 | R5 |
@@ -238,9 +252,9 @@ Finding F-R5-2 (→ T9.3): with the R5 document open (not approved), `/review 20
 | Sample / grep fallbacks | 0 | hard | 0 | 0 | 0 | 0 | 0 |
 | Main-session reads of stage files | 0 | hard | 0 | 0 | 0 | 0 | 0 |
 | Carried items placed twice / without previous link | 0 / 0 | quality | 0 / 0 (R1d, owner) | | | | |
-| Content files left after write, abort, drop | 0 | quality | 0 after write | 0 after write | 0 after write | 0 after write | 0 after write |
+| Content files left after write, abort, drop | 0 | quality | 0 after write | 0 after write | 0 after write | 0 after write | 0 after write; R5b 0 after discard and write |
 | Weekly Pass 1 cost | ≤ $0.80 | guidance | $2.40 (R1d; R1c $2.84, R1b $2.80, R1a $1.25 failed) | — | — | $1.05 / 2.2 min | — |
-| Monthly Pass 1 cost / time | ≤ $2.00 / 7 min | guidance | — | $6.27 / 8.3 min | — | — | $2.76 / 6.8 min (two sessions) |
+| Monthly Pass 1 cost / time | ≤ $2.00 / 7 min | guidance | — | $6.27 / 8.3 min | — | — | $2.76 / 6.8 min (two sessions); R5b $2.65 / 6.6 min (two sessions) |
 | Quarterly Pass 1 cost / time | ≤ $5.00 / 20 min | guidance | — | — | $6.48 / 15.2 min (W04a not condensed); R3c $4.93 / 9.9 min | — | — |
 | Pass 2 cost | ≤ $0.85 | guidance | $0.34 (R1d) | $0.52 | $1.03 (R3c session, Pass 1 context carried) | $0.33 (same session as Pass 1) | |
 | Cost, time, peak context per step (main, digesters, carryover, proposer) | recorded | F8-AC1 | R1a above | | | | |

@@ -256,6 +256,8 @@ Resume after a partly passed round: walked, works as designed (the passed and th
 
 Other observations: one status line per agent notification again (6 in session 1). The monthly cost is over the $2.00 guidance, the proposer being the largest step ($0.93).
 
+Finding F-R5-3 (→ T9.3, the F-R3b-4 open item): owner chose to change both rules. Since F-R3b-4 no digester reads `growth/`, yet a day still weighed its day file plus its growth files and a created note alone made a day take part (2026-W04 split into W04a/W04b by the 85,912 B growth of 2026-01-19). SDD v1.13 (1c100459, ADR-2 amended). Fixed in 02cfcf00 + e99d7ba4 (`review_weeks.py` 0.3.0 `takes_part(day)` on content, tasks or linked notes only, `review_stage.py` 0.5.0 day files only and no `growth_files` in `weeks.json` units, `review_digest.py` 0.5.0 `taking_part_days` the same; `growth/` files still written for the growth group; eval stage fixture regenerated, no `takes_part` changed). Spec review FAIL on one stale doc sentence, fixed; code review PASS (6 mutations caught, no consumer depended on a created-only day). Full suite 12,516 passed, 1 known failure. Synced to tomo-instance; not walked live.
+
 ## KPI table
 
 | KPI | Limit | Kind | R1 | R2 | R3 | R4 | R5 |

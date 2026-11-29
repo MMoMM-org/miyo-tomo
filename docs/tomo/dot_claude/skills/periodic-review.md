@@ -481,6 +481,15 @@ costs 15–17 agent runs, so reading Kado again and condensing from scratch woul
   previous kind that is not set up is a state line, never a setup question (F3-AC8): the review the user asked for is
   not interrupted for a kind they did not ask about.
 
+## Why the Read Call Passes a 600 s Timeout (Spec 047 v1.14)
+
+WHY: the quarter read of live walk R3c took 121 s, over the Bash tool's 120 s default, and moved to the background.
+The session then went on without the read's output, so step 4 had nothing to branch on. A whole quarter is one
+`review-read.py` call (Kado reads of every day, the weeks and the previous reviews), so its time grows with the
+period and is not bounded by anything the skill controls. Step 4 therefore says to pass the Bash tool
+`timeout: 600000`, the tool's maximum, on that call only; the other calls of the skill finish in seconds and keep the
+default. The owner decided this after the walk (ADR-3 amendment 2026-11-29).
+
 ## Why Step 4's STRICT Block (Spec 047 Walk F-R5-1)
 
 WHY: step 4 asks for one visible line after a continued read and for the printed `report` after a new one. In three

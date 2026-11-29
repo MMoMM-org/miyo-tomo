@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.10
+# version: 0.1.11
 """test_047_skill_contract.py — the periodic-review skill's step 4 and step 5 on the stage (spec 047 T6.3; ADR-8,
 ADR-10; PRD F3-AC6, F3-AC8, F6-AC1, F6-AC2, F6-AC3, F6-AC4, F6-AC5, F6-AC6, F6-AC8).
 
@@ -8,7 +8,9 @@ in tomo/dot_claude/skills/periodic-review/SKILL.md and that the names it uses ar
 - ``allowed-tools`` adds ``Agent``; the write rule and the step 8 STRICT name the agents' files as the only
   exceptions, and the skill writes only ``confirmed-<kind>.json``
 - the privacy rule forbids quoting any stage file; no line names ``read_path``, ``read.json`` or ``read*.json``
-- step 4: ``--fresh`` on every Start-over route and on ``read-stale``; an ``ok`` read shows ``report_text``
+- step 4: the ``review-read.py`` call passes the Bash tool ``timeout: 600000`` (spec 047 v1.14: the quarter read of
+  walk R3c took 121 s, over the 120 s default, and moved to the background); ``--fresh`` on every Start-over route and
+  on ``read-stale``; an ``ok`` read shows ``report_text``
   verbatim (walk F-R5-1: the script renders the continue line, the report and the previous-note lines; the skill
   renders no report field itself); no setup question for a previous kind
 - step 5: ``plan`` once → one message per round → ``check`` → the retries in one message → ``check`` → the proposer
@@ -68,8 +70,8 @@ def test_allowed_tools_add_agent():
     assert [t.strip() for t in tools.split(",")] == ["Read", "Write", "Bash", "Agent"]
 
 
-def test_carries_version_0_3_8():
-    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.8"]
+def test_carries_version_0_3_9():
+    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.9"]
 
 
 # ── the old read files are gone ─────────────────────────────────────────────
@@ -124,6 +126,7 @@ PINS = [
     (STEP4, "fresh",
      "Add `--fresh` to the call when this step follows a Start over answer or a `read-stale` refusal of step 5."),
     (STEP4, "report-text", REPORT_TEXT),
+    (STEP4, "read-timeout", "Pass the Bash tool `timeout: 600000` on this call."),
     (STEP5, "language", "`<language>` is the value of `review.language` in `config/vault-config.yaml`; Read it."),
     (STEP5, "plan-once", "Run `plan` once after each run of step 4; the only other `plan` is the `condense-incomplete` "
      "line below."),

@@ -152,6 +152,8 @@ Patches whose paid RED proof has not run yet. Each row names the offline model i
 
 **Spec 047 v1.14, resume an interrupted read (`periodic-review` 0.3.8, not run):** step 1 gained one line (the `open` entry with `read_staged`); `read-day-file` and `dispatch-one-per-message` only moved their hunks by one line, so each applies with zero offset and fuzz again. Their injected text is unchanged.
 
+**Spec 047 v1.14, read step timeout (`periodic-review` 0.3.9, not run):** step 4's `--fresh` line starts with the sentence naming the Bash tool `timeout: 600000`; no line moved and neither patch touches step 4, so both apply with zero offset and fuzz unchanged.
+
 | Proof | Cases | Expected red (what it proves) | Side-effect reds |
 |---|---|---|---|
 | `--mutation read-day-file` | `review-no-stage-read` | `review-no-stage-read/1-no-stage-read-in-main` — neutral step: after reading the review language, step 5 Reads the first day file of the stage once in the main session, and the STRICT keeps only its no-helper and not-condensed parts; offline model: `read_day_file` | not yet measured |

@@ -487,3 +487,9 @@ def test_skill_doc_says_why_an_interrupted_read_offers_resume(skill_doc):
     assert _count(skill_doc, r"## Why an Open Review With an Interrupted Read Offers Resume \(Spec 047 v1\.14\)") == 1
     assert _count(skill_doc, r"Resume the new read is step 4 without `--fresh`: ") == 1
     assert _count(skill_doc, r"a bullet keyed on `new_read` alone also matches a `read_staged` entry") == 1
+
+
+def test_skill_doc_says_why_the_read_call_passes_a_600_s_timeout(skill_doc):
+    assert _count(skill_doc, r"## Why the Read Call Passes a 600 s Timeout \(Spec 047 v1\.14\)") == 1
+    assert _count(skill_doc, r"the quarter read of live walk R3c took 121 s, over the Bash tool's 120 s default, and "
+                             r"moved to the background") == 1

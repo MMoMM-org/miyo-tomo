@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, Agent
 argument-hint: "a period (2026-W13, W13, 2026-03, 2026-Q1), month, quarter, setup, an @-picked periodic note, or nothing"
 ---
 # Periodic Review
-# version: 0.3.8
+# version: 0.3.9
 
 Review one finished week, month or quarter with the user: Pass 1 writes a review document to the inbox, Pass 2 turns the edited document into an instruction set. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/review/confirmed-<kind>.json` yourself; the review agents of step 5 write their own files (the digests, `carryover.json`, `proposals.json`), and every other change goes through the scripts below.
 
@@ -129,7 +129,7 @@ On a non-zero exit of the writer, show its output verbatim and stop; nothing is 
 python3 scripts/review-read.py --period <period> --kind <kind> --stem <stem>
 ```
 
-Add `--fresh` to the call when this step follows a Start over answer or a `read-stale` refusal of step 5.
+Pass the Bash tool `timeout: 600000` on this call. Add `--fresh` to the call when this step follows a Start over answer or a `read-stale` refusal of step 5.
 
 Branch on `status` first:
 - `stopped` with `error` → the stopped rule. `stopped` with `problems` → show them verbatim (`setup-missing`, `setup-invalid` with `errors`, `daily-not-configured`, `dailies-not-read`) and the `report` when present, and stop; nothing is written. Never read `nothing_to_review` from a `stopped` output.

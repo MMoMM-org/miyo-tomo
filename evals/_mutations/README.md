@@ -148,7 +148,7 @@ Patches whose paid RED proof has not run yet. Each row names the offline model i
 
 **Spec 047 walk F-R5-1, round 2 (`periodic-review` 0.3.5, not run):** step 4's continued and field-by-field `ok` bullets became one bullet that shows `report_text`; `read-day-file` and `dispatch-one-per-message` only moved their hunks up by one line, so each applies with zero offset and fuzz again. Their injected text is unchanged.
 
-**Spec 047 walk F-R5-4 (`periodic-review` 0.3.6, not run):** the foreground STRICT and the three `Agent()` templates name `run_in_background` as the JSON boolean `false`, never the string `"false"`; no line moved. `dispatch-one-per-message` carries the foreground STRICT as a context line, so that line was re-anchored to the new wording; both patches apply with zero offset and fuzz again. Their injected text is unchanged.
+**Spec 047 walk F-R5-4 (`periodic-review` 0.3.6 and 0.3.7, not run):** the foreground STRICT names `run_in_background` as the JSON boolean `false`, never the string `"false"`; the three `Agent()` templates keep a bare `false` (0.3.7); no line moved. `dispatch-one-per-message` carries the foreground STRICT as a context line, so that line was re-anchored to the new wording; both patches apply with zero offset and fuzz again. Their injected text is unchanged.
 
 | Proof | Cases | Expected red (what it proves) | Side-effect reds |
 |---|---|---|---|

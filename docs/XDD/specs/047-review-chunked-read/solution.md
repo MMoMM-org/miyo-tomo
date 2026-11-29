@@ -1,7 +1,7 @@
 ---
 title: "/review: every day read, and the previous reviews taken into account"
 status: draft
-version: "1.12"
+version: "1.13"
 ---
 
 # Solution Design Document
@@ -29,6 +29,8 @@ version: "1.12"
 > v1.11 (2026-11-27): owner, live walk R1d/R2 (T9.3 F-R2-1): `review-proposer` moves from `opus` to `sonnet` to cut cost (proposer on opus: week $1.50 / 98 s, month $4.45 / 286 s; Pass 1 week $2.40, month $6.27 / 8.3 min, over the guidance); checked by a re-run of month 2026-03 against the opus document. Amended: ADR-7, components, directory map.
 
 > v1.12 (2026-11-27): owner, live walk R3 (T9.3 F-R3-1, F-R3-2): the quarter 2026-Q1 created 746 notes; a digest groups ≤ 150 per unit, so 460 notes stood as one bare link each — notes no candidate covers are now one item per folder with a count and no links (ADR-6). Unit 2026-W04a failed twice on `schema (/growth)` alone and lost its 4 days of condensing — a digest whose every error lies under `/growth` now passes with its candidates dropped and the notice `growth-dropped` (ADR-4).
+
+> v1.13 (2026-11-29): owner, after live walk R5c: since F-R3b-4 (T9.3) the digesters no longer read the `growth/` files and `review-doc.py write` builds the "Vault growth" group alone, so growth no longer weighs a day and a created note alone no longer makes a day take part (ADR-2). A day weighs its day file only; `takes_part` is `has_content`, `tasks` or `linked`; `weeks.json` units lose `growth_files`. The `growth/` files stay, read by `review_stage.load` for the group. Before, the bulk-import day 2026-01-19 (85,912 B growth) split 2026-W04 into two units, and a day with only a created note got a digester with nothing to condense.
 
 ## Validation Checklist
 
@@ -400,7 +402,7 @@ graph LR
 | `lib/review_period.py` | Reading a period (unchanged rules) + calling `review_previous` inside the pass; `PeriodSources.quarterly_folder`; each created note of `growth.created` keeps its creation `day` (local date of Kado's `created`, the convention of `period_bounds_ms`, review_period.py:139-143) |
 | `lib/review_previous.py` (new) | Which previous periods a kind reads; whether a kind is set up; finding and reading each previous note through the `PacedReader`; its state (found, empty, missing, not set up, not read + cause); its text cut by `review_day.cut_at_boundary` (no cutter of its own) |
 | `lib/review_stage.py` (new; replaces `lib/review_read_parts.py`) | The stage layout: encoding the agent-read files line-broken (`indent=1`, long texts as arrays of lines) and measuring the 32 KB ceiling on that form; writing `days/`, `growth/` (the created notes per creation day), `children/`, `previous/`, `context*.json` (growth counts and MOC lists only), `weeks.json`, `manifest.json`; asking `review_day` to re-cut an oversized day; the read id; `load` → the merged dict (lines joined back, `growth.created` rebuilt from `growth/`, `report` from `manifest.json`, `condensed.json` read and read-id-checked); `discard`; the continue check |
-| `lib/review_weeks.py` (new) | The units of a period: weeks under the configured rule clipped to the period, packed into units under the 128 KB budget (a day weighs its day file plus its growth files); the digest cap per unit |
+| `lib/review_weeks.py` (new) | The units of a period: weeks under the configured rule clipped to the period, packed into units under the 128 KB budget (a day weighs its day file; v1.13); the digest cap per unit |
 | `review-digest.py` (new) | Condense entry points: `plan` (what to dispatch, in which rounds, which files the proposer reads), `check` (validate digests and carryover, attempts, retry list, not condensed, nothing condensed) |
 | `lib/review_digest.py` (new) | Pure validation of a digest and of the carryover file against the stage (file level: schema, read id, sources, id uniqueness, size); the `condensed.json` state model. `condensed.json` is written only by `review-digest.py` (`plan`, `check`) and read by `review_stage.load` (for `review-doc.py`) and by `review-digest.py` itself |
 | agent `review-digester` (new, haiku) | Condense one unit's day files, its growth files (the notes created on its days, with their links) and its weekly note into `digests/<unit>.json`, growth candidates included |
@@ -629,8 +631,8 @@ context.json (+ context-<n>.json overflow parts named in `parts`):
 
 weeks.json:               # lib/review_weeks.py
   read_id, rule {first_day, min_days_in_first_week}, budget_bytes 131072, digest_cap_bytes,
-  units: [{unit, week, days [dates], day_files [names], growth_files [names], bytes, weekly_note: name|null, takes_part: bool}]
-  # bytes = day files + growth files of the unit (indented); a day with created notes takes part
+  units: [{unit, week, days [dates], day_files [names], bytes, weekly_note: name|null, takes_part: bool}]
+  # bytes = day files of the unit (indented); growth files weigh nothing and make no day take part (v1.13)
 
 condensed.json:           # written ONLY by review-digest.py (plan, check); read by review_stage.load and review-digest.py; metadata only
   read_id, units {<unit>: {state pending|retry|passed|failed, attempts}},
@@ -806,7 +808,7 @@ def load(stage: Path) -> dict:
 FILE_CEILING, UNIT_BUDGET, DIGEST_TOTAL, DIGEST_MAX = 32_768, 131_072, 114_688, 8_192
 
 def units(period: Period, rule: WeekRule, day_bytes: Dict[date, int], takes_part: Set[date]) -> List[dict]:
-    # day_bytes: UTF-8 bytes of each day file plus its growth files, in their written, indented (line-broken) form
+    # day_bytes: UTF-8 bytes of each day file, in its written, indented (line-broken) form (v1.13: growth files not counted)
     weeks = [period] if period.kind == WEEK else period.weeks_overlapping(rule)
     out = []
     for week in weeks:
@@ -828,7 +830,7 @@ def digest_cap(n_units: int) -> int:
     return min(DIGEST_MAX, DIGEST_TOTAL // max(1, n_units))       # 14 units → 8192, 16 → 7168
 ```
 
-`takes_part(day)` = `has_content` or non-empty `tasks` or non-empty `linked` or ≥ 1 created note in `growth/`. A unit with no taking-part day gets no digester and is not "not condensed" (it has nothing to condense). A single day heavier than `UNIT_BUDGET` forms a unit alone (never dropped, never split below a day) and is listed in `--measure`'s `over_budget`; its digester reads every one of its files, each ≤ 32,768 B.
+`takes_part(day)` = `has_content` or non-empty `tasks` or non-empty `linked` (v1.13: a created note alone no longer counts; the script builds the growth group). A unit with no taking-part day gets no digester and is not "not condensed" (it has nothing to condense). A single day heavier than `UNIT_BUDGET` forms a unit alone (never dropped, never split below a day) and is listed in `--measure`'s `over_budget`; its digester reads every one of its files, each ≤ 32,768 B.
 
 #### Example: Previous periods per kind (traced)
 
@@ -1025,7 +1027,7 @@ sequenceDiagram
 | No day with content | `review-read.py` | `nothing_to_review` as today; nothing written |
 | A previous note refused (a `FORBIDDEN` tool error on its read) or failed after the end pass; its folder listing answered with nothing | `lib/review_previous.py` | state `not-read`, cause `refused` / `failed`; an empty listing (or "Path not found") is `missing`, no key hint (v1.6, owner); the review continues (F3-AC9). The `KadoToolError` with `FORBIDDEN` is caught per previous-note call; a `KadoAuthError` (wrong token, 401/403) is not caught and stops the read as today |
 | A day file whose indented form is over 32,768 B | `lib/review_stage.py` → `lib/review_day.cut_at_boundary` | the day's units re-cut by the one cutter of `review_day` with `max_chars` scaled by ceiling/size (≤ 3 tries, then a hard cut of the first section), `partly_read` true, named partly read in the report and the callout (F1-AC7); still over after every cut (non-text content) → listed in `manifest.over_ceiling` |
-| A week's day files plus growth files over 128 KB | `lib/review_weeks.py` | split into units `<week>a`, `<week>b`… in date order (a day weighs its day file + its growth files); never a day dropped; a single day over the budget is a unit alone, named in `over_budget` |
+| A week's day files over 128 KB | `lib/review_weeks.py` | split into units `<week>a`, `<week>b`… in date order (a day weighs its day file; v1.13); never a day dropped; a single day over the budget is a unit alone, named in `over_budget` |
 | A day's created notes over 32,768 B indented | `lib/review_stage.py` | `growth/<date>.json` split into parts `growth/<date>-<n>.json` at entry boundaries, each ≤ 32,768 B; no entry cut or dropped; `--measure` lists them in `over_ceiling` |
 | A child note, previous note or context whose indented form is over 32,768 B | `lib/review_stage.py` (child, context), `lib/review_previous.py` (previous) — both via `review_day.cut_at_boundary` | child and previous text cut at a heading boundary (`clipped` / `partly_read` true, named in the report; a previous note's line says "read in part"); context lists moved to `context-<n>.json` parts named in `context.json.parts`, each part again ≤ 32,768 B indented; `--measure` lists every file that needed it in `over_ceiling` |
 | A section at its cap with carried items in it | `lib/review_carried.overflow` (in `review-doc.py write`) | the last carried items move to the group of their mark until the section fits; `carried-moved` notice; no rewrite, no refusal (F4-AC10). Non-carried items over the cap keep 046's `over-cap` refusal |
@@ -1265,6 +1267,7 @@ stateDiagram-v2
   - Amended 2026-11-23 (owner, T1.5 measurement): T1.5 measured days max 8,303 B and ISO-week sums max 46,747 B (indent=1) — the day, week and digest limits hold unchanged. The 81,920-byte unit budget now counts a unit's day files plus its `growth/` files; a week pushed over it by growth splits by the same greedy date-order rule (a day weighs its day file + its growth files; a single day over the budget is a unit alone, named in `over_budget`, never dropped). A day's growth file over the ceiling splits into parts at entry boundaries. With growth and the report out of it, `context.json` meets the ceiling easily (sections 3.4 KB, `dailies_not_in_monthly` 1.9 KB, counts and MOC lists).
   - Amended 2026-11-23 (owner, T2.5 measurement): `UNIT_BUDGET` 81,920 → 131,072 bytes. On the new stage, the bulk-import day 2026-01-19 (85,912 B growth + 6,978 B day file = 92,890 B) was a unit alone over the old budget (`over_budget: ["2026-W04a"]`); normal weeks measured 16–58 KB. A haiku digester reading ~5 files of a 128 KB unit is ≈ 70k tokens; every file still meets the 32,768-byte ceiling, the digest limits are unchanged.
   - Amended 2026-11-26 (owner, T9.2 R1a): the digest cap measures the UTF-8 bytes of the digest as compact JSON without the growth `notes` arrays and without every `sources` list (entries of `done`, `open`, `notable`, `child_notes`, `themes`, section items, growth). R1a's 2026-W13 digest was 9,871 B raw / 9,404 B compact against 8,192 B, of which growth held 3,243 B (8 groups, 43 created-note paths) and the 89 `sources` lists 3,160 B; without them it was 2,871 B. Paths cannot be condensed, and the quarter's per-unit cap (114,688 // 15 = 7,645 B) would fail the same way, so raising the constants alone was rejected. The paths are bounded by the data instead (ADR-4). `digest_cap`, `DIGEST_MAX`, `DIGEST_TOTAL` and the carryover cap (12,288 B on the bytes as written) are unchanged.
+  - Amended 2026-11-29 (owner, after live walk R5c; v1.13): a day weighs its day file only and a created note alone no longer makes a day take part. Since F-R3b-4 no digester reads `growth/`, so counting it split weeks for nothing (2026-W04 by the 85,912 B of 2026-01-19) and gave created-only days a digester run with nothing to condense. `weeks.json` units drop `growth_files`; `growth/` stays for `review-doc.py write`.
   - Trade-offs: the numbers are set before the live measurement — the first plan task runs `--measure` on 2026-Q1 (owner go) and may lower them; UTF-8 makes byte counts of German text smaller than the old ASCII numbers in the spec 046 measurement; the line-broken form costs about 15 % of the byte budget.
   - User confirmed: owner, 2026-11-23
 
@@ -1349,7 +1352,7 @@ stateDiagram-v2
 ## Acceptance Criteria
 
 **Main Flow Criteria: PRD F1 — every day reaches the proposals**
-- [ ] WHEN a period is read, THE SYSTEM SHALL write one day file per day of the period and assign every taking-part day to exactly one unit whose day files and growth files total ≤ 131,072 bytes (F1-AC1, F1-AC2)
+- [ ] WHEN a period is read, THE SYSTEM SHALL write one day file per day of the period and assign every taking-part day to exactly one unit whose day files total ≤ 131,072 bytes (F1-AC1, F1-AC2)
 - [ ] WHEN a digest is checked, THE SYSTEM SHALL refuse it unless its `days` equal its unit's taking-part days and every source lies in the unit (F1-AC1)
 - [ ] THE SYSTEM SHALL build a day file of a quarter with the same `read_day` entry as the same day of a weekly review (F1-AC2)
 - [ ] WHEN a week crosses the period's edge, THE SYSTEM SHALL clip its unit to the days inside the period under the configured week rule (F1-AC2)

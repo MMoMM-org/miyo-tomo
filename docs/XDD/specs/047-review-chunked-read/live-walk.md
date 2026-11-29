@@ -240,6 +240,8 @@ Discard (F-R5-2): walked, works as designed (one call, marked, kept, not listed 
 
 F-R5-1 after the fix: the continue line on `continued: true` was shown (session 2). The printed `report` on `continued: false` was not shown (session 1: thinking, then `Read` of `vault-config.yaml` and `plan` in the same turn, no text between the read and `plan`). The STRICT block holds on one of the two paths.
 
+F-R5-1, second fix: owner chose that the script prints the line (offered: script-printed line, accept, drop the report step). Fixed in 75ee713d (`review-read.py` 0.6.0 `report_text` on both `ok` outputs, new `lib/review_read_text.py` 0.1.0, `periodic-review` 0.3.5 one `ok` bullet showing `report_text` verbatim, the STRICT line naming it). Spec review PASS, code review PASS (8 mutations caught). Full suite 12,514 passed, 1 known failure. Owner: rerun with a partly passed round, after this fix.
+
 Other observations: one digester (W09) left a `.json.tmp-check` scratch file in `digests/`; `write` removed it with the stage, but the main session told the owner it was still there. The W09 digester flagged 2 items with relationship wording not in the day files (its own inference), and the main session passed that on as a point to check while editing. One status line per agent notification again (7).
 
 Not covered, again: the interruption fell before the dispatch, so a partly passed round was not walked live.

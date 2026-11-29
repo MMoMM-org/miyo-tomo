@@ -432,6 +432,14 @@ proposed. `new_read` (from `lib/review_state.open_reviews`, WHY in
 It is part of every entry, `false` included, so the shape of an entry does
 not depend on the stage.
 
+### WHY Each Entry Carries `read_staged` (Spec 047 v1.14)
+
+WHY: a newer read of a period whose document is open can stop after
+`review-read.py` stored it and before the proposer wrote `proposals.json`.
+Without a key for it the skill could only offer Start over, which reads anew
+with `--fresh` and discards the stored read. `read_staged` (from `lib/review_state.open_reviews`, WHY in `docs/tomo/scripts/lib/review_state.md`) lets the skill offer Resume the new read.
+Like `new_read` it is part of every entry, `false` included.
+
 ### WHY the Listing Probes the Set JSON (T4.3) and `start` Writes `applied_reported`
 
 WHY: ADR-6: an approved document's state lives in `<inbox>/<stem>_instructions.json`,

@@ -460,3 +460,30 @@ def test_the_review_lib_mirrors_link_their_neighbours_in_one_see_also_line(name)
     linked = set(re.findall(r"\[(\w+)\]\(\1\.md\)", lines[0]))
     assert linked == SEE_ALSO[name]
     assert all((SCRIPTS_WHY / "lib" / f"{n}.md").is_file() for n in linked)
+
+
+# --- spec 047 v1.14: resume an interrupted read beside an open document --------------------------------------
+
+STATE_WHY = SCRIPTS_WHY / "lib" / "review_state.md"
+SESSION_WHY = SCRIPTS_WHY / "review-session.md"
+
+
+def test_review_state_why_says_when_read_staged_is_set_and_that_new_read_keeps_priority():
+    text = _doc(STATE_WHY)
+    assert _count(text, r"`open_reviews` sets `read_staged` when the stage holds `manifest\.json` and no "
+                        r"`proposals\.json`\.") == 1
+    assert _count(text, r"`new_read` keeps priority: once `proposals\.json` exists the entry is `new_read` and "
+                        r"`read_staged` stays false, so the two are never both true\.") == 1
+
+
+def test_review_session_why_says_each_entry_carries_read_staged():
+    text = _doc(SESSION_WHY)
+    assert _count(text, r"### WHY Each Entry Carries `read_staged` \(Spec 047 v1\.14\)") == 1
+    assert _count(text, r"`read_staged` \(from `lib/review_state\.open_reviews`, WHY in "
+                        r"`docs/tomo/scripts/lib/review_state\.md`\) lets the skill offer Resume the new read\.") == 1
+
+
+def test_skill_doc_says_why_an_interrupted_read_offers_resume(skill_doc):
+    assert _count(skill_doc, r"## Why an Open Review With an Interrupted Read Offers Resume \(Spec 047 v1\.14\)") == 1
+    assert _count(skill_doc, r"Resume the new read is step 4 without `--fresh`: ") == 1
+    assert _count(skill_doc, r"a bullet keyed on `new_read` alone also matches a `read_staged` entry") == 1

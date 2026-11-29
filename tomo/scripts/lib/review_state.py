@@ -1,5 +1,5 @@
 # review_state.py — the open-review states of /review and the listing a session start prints.
-# version: 0.7.3
+# version: 0.7.4
 """The one owner of ``/review``'s open-review states (spec 045, SDD Complex Logic; ADR-2, ADR-6).
 
 ``STATES`` is the canonical list; ``review_state`` is the only function that
@@ -53,7 +53,11 @@ missing ``review_kind`` by parsing the period under them. A document whose
 listed and costs no Kado call. Each entry carries
 ``new_read``: whether ``<meta_root>/<stem>/proposals.json`` exists, a Pass 1
 whose document was never written (``review-doc.py`` deletes the file once it
-writes the document or aborts the read).
+writes the document or aborts the read), and ``read_staged``: whether the stage
+holds ``manifest.json`` (``review_stage.MANIFEST``) without ``proposals.json``,
+a read after the document was written, interrupted before its proposals.
+``new_read`` keeps priority: with ``proposals.json`` present ``read_staged`` is
+false. A written document's stage holds only ``meta.json``: both are false.
 
 ``safe_stem`` is the one guard for a stem: a plain folder name under
 ``tomo-tmp/review/``, never empty, ``.``, ``..`` or carrying ``/`` or ``\\``.
@@ -75,6 +79,7 @@ from lib import review_delivery as rdl
 from lib.kado_client import KadoNotFoundError
 from lib.note_meta import META_FILE
 from lib.period import DEFAULT_FORMATS, ISO, KINDS, MONTH, QUARTER, WEEK, WeekRule, parse_name
+from lib.review_stage import MANIFEST
 from lib.review_vault import Vault, kado_stops
 
 OPEN = "open"
@@ -333,10 +338,12 @@ class OpenReview:
     stem: str
     state: str
     new_read: bool = False
+    read_staged: bool = False
 
     def to_dict(self) -> Dict[str, object]:
         return {"period": self.period, "kind": self.kind, "doc_path": self.doc_path,
-                "stem": self.stem, "state": self.state, "new_read": self.new_read}
+                "stem": self.stem, "state": self.state, "new_read": self.new_read,
+                "read_staged": self.read_staged}
 
 
 def _str(value) -> Optional[str]:
@@ -367,7 +374,8 @@ def open_reviews(docs: Iterable[Tuple[str, Optional[dict]]], meta_root: Path, va
     classified through ``stem_state`` with ``vault`` and ``inbox``; ``skipped`` names a document
     with unreadable frontmatter, no period or an unsafe stem. A discarded document, a withdrawn review
     and an applied one whose meta says ``applied_reported`` are not listed. ``new_read`` is true when the stem's stage
-    under ``meta_root`` holds ``proposals.json``. ``formats`` are the configured name formats per kind,
+    under ``meta_root`` holds ``proposals.json``; ``read_staged`` when it holds ``manifest.json`` and no
+    ``proposals.json``. ``formats`` are the configured name formats per kind,
     merged over the defaults."""
     formats = dict(DEFAULT_FORMATS, **(formats or {}))
     reviews: List[Tuple[date, OpenReview]] = []
@@ -393,8 +401,10 @@ def open_reviews(docs: Iterable[Tuple[str, Optional[dict]]], meta_root: Path, va
         state = stem_state(vault, doc, meta, stem, inbox)
         if state is None or (state == APPLIED and applied_reported(meta)):
             continue
-        new_read = (Path(meta_root) / stem / PROPOSALS_FILE).is_file()
+        stage = Path(meta_root) / stem
+        new_read = (stage / PROPOSALS_FILE).is_file()
+        read_staged = not new_read and (stage / MANIFEST).is_file()
         reviews.append((_period_start(period, kind, rule, formats),
-                        OpenReview(period, kind, doc_path, stem, state, new_read)))
+                        OpenReview(period, kind, doc_path, stem, state, new_read, read_staged)))
     reviews.sort(key=lambda item: (item[0], item[1].period, item[1].doc_path))
     return [review for _, review in reviews], skipped

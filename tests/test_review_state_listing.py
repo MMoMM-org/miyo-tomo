@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.1.5
 """test_review_state_listing.py — lib/review_state.open_reviews, the listing `review-session.py start` prints
 (spec 045 T2.3, T4.3, P5; SDD Complex Logic review_state OUTPUT; ADR-6).
 
@@ -11,6 +11,8 @@ formats, a missing review_kind inferred by parsing the period under the configur
 period-less and stem-unsafe documents skipped with a reason, withdrawn reviews and applied reviews already
 reported never listed, the half-withdrawn stem listed as failed-delivery until meta says withdrawn; an open
 document whose stage still holds proposals.json carries new_read true (spec 047 walk F-R3b-3), any other stage false;
+an open document whose stage holds manifest.json and no proposals.json carries read_staged true (spec 047 v1.14), a
+stage with proposals.json or with meta.json only false;
 a document marked `tomo.state: discarded` is never listed and costs no Kado call, an open one beside it still is
 (spec 047 walk F-R5-2).
 """
@@ -45,13 +47,13 @@ def test_open_reviews_lists_every_document_by_period_with_its_state(tmp_path):
     assert skipped == []
     assert [r.to_dict() for r in reviews] == [
         {"period": "2026-W09", "kind": "week", "doc_path": INBOX + "2026-W09 Review.md",
-         "stem": "2026-W09_review", "state": "open", "new_read": False},
+         "stem": "2026-W09_review", "state": "open", "new_read": False, "read_staged": False},
         {"period": "2026-03", "kind": "month", "doc_path": INBOX + "2026-03 Review.md",
-         "stem": "2026-03_review", "state": "failed-delivery", "new_read": False},
+         "stem": "2026-03_review", "state": "failed-delivery", "new_read": False, "read_staged": False},
         {"period": "2026-W12", "kind": "week", "doc_path": INBOX + "My renamed review.md",
-         "stem": "2026-W12_review", "state": "failed-delivery", "new_read": False},
+         "stem": "2026-W12_review", "state": "failed-delivery", "new_read": False, "read_staged": False},
         {"period": "2026-W13", "kind": "week", "doc_path": INBOX + "2026-W13 Review.md",
-         "stem": "2026-W13_review", "state": "open", "new_read": False},
+         "stem": "2026-W13_review", "state": "open", "new_read": False, "read_staged": False},
     ]
 
 
@@ -194,6 +196,26 @@ def test_an_open_document_whose_stage_holds_proposals_carries_new_read(tmp_path)
     assert [(r.period, r.state, r.new_read) for r in reviews] == [("2026-W12", "open", False),
                                                                    ("2026-W13", "open", True)]
     assert reviews[1].to_dict()["new_read"] is True and reviews[0].to_dict()["new_read"] is False
+
+
+def test_an_open_document_whose_stage_holds_a_read_without_proposals_carries_read_staged(tmp_path):
+    """Falsifies a listing that never looks for the stored read, one that reads the manifest beside proposals.json
+    as staged too, and one that reads any stage file as staged: Q1 holds manifest.json only (a read interrupted
+    before its proposals), W13 manifest.json and proposals.json (new_read wins), W12 meta.json only."""
+    for stem, files in (("2026-Q1_review", ("manifest.json",)),
+                        ("2026-W13_review", ("manifest.json", "proposals.json"))):
+        (tmp_path / stem).mkdir()
+        for name in files:
+            (tmp_path / stem / name).write_text("{}", encoding="utf-8")
+    _meta(tmp_path, "2026-W12_review", steps_done=[], failed_step="")
+    docs = [(INBOX + "2026-Q1 Review.md", _doc("2026-Q1", "quarter", stem="2026-Q1_review")),
+            (INBOX + "2026-W13 Review.md", _doc("2026-W13", "week", stem="2026-W13_review")),
+            (INBOX + "2026-W12 Review.md", _doc("2026-W12", "week", stem="2026-W12_review"))]
+    reviews, skipped = rs.open_reviews(docs, tmp_path, _empty_vault(), INBOX)
+    assert skipped == []
+    assert [(r.period, r.state, r.new_read, r.read_staged) for r in reviews] == [
+        ("2026-Q1", "open", False, True), ("2026-W12", "open", False, False), ("2026-W13", "open", True, False)]
+    assert [r.to_dict()["read_staged"] for r in reviews] == [True, False, False]
 
 
 

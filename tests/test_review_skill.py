@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.25
+# version: 0.2.26
 """test_review_skill.py — spec 045 T5.2: the /review command shim, the periodic-review skill and the help entry;
 Pass 1 and the rules (the Pass 2 steps, the SDD rows and the CLI sweep are in the sibling files, P5 D8).
 
@@ -48,6 +48,9 @@ line for `mode` `replace` in the preview, for `check-key-access`, nor for
 RED before the spec 047 walk fix F-R3b-3: an `open` entry whose stage holds a
 newer read (`new_read`) was offered only Continue, Start over and Abort — no
 path wrote the staged proposals.
+RED before spec 047 v1.14: an `open` entry whose stage holds an interrupted read
+(`read_staged`) had no Resume, and the plain `open` bullet keyed on `new_read`
+alone.
 RED before the spec 047 walk fix F-R5-1 (round 2): step 4 listed the report
 fields for the model to print; it now shows review-read.py's `report_text`, and
 each advice sentence is checked in what lib/review_read_text renders.
@@ -82,7 +85,7 @@ from review_skill_helpers import (
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.3.7")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.3.8")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -207,7 +210,7 @@ def test_open_reviews_are_handled_before_the_new_request_in_listed_order():
 
 OPEN_REVIEW_STATES = {
     "failed-delivery": "- `failed-delivery` → ask `1 Resume · 2 Drop`. Resume → step 8 with the entry's `stem`. Drop → step 9 with the entry's `stem`.",
-    "open": ("- `open` without `new_read` → ask `1 Continue · 2 Start over · 3 Discard · 4 Abort`. Continue → step 6 with the entry's `stem`. "
+    "open": ("- `open` without `new_read` and without `read_staged` → ask `1 Continue · 2 Start over · 3 Discard · 4 Abort`. Continue → step 6 with the entry's `stem`. "
              "Start over → step 4 with the entry's `period` and `kind` (the `write` there refuses with "
              "`review-exists` and step 5 asks before replacing). Discard → the Discard line below. Abort → say in one line "
              "that the document stays "
@@ -234,7 +237,8 @@ OPEN_NEW_READ = ("- `open` with `new_read` → say that a newer read of the peri
 OPEN_NEW_READ_REPLACE = ("Replace with the new read → run `python3 scripts/review-doc.py replace --stem <stem> "
                          "--confirm` with the entry's `stem` and branch on its `status` by the list of step 5's "
                          "`write`, `replaced` as `written`.")
-OPEN_NEW_READ_REST = "Continue, Start over, Discard and Abort → as for `open` without `new_read`."
+OPEN_NEW_READ_REST = ("Continue, Start over, Discard and Abort → as for `open` without `new_read` and without "
+                      "`read_staged`.")
 
 
 @pytest.mark.parametrize("sentence", [OPEN_NEW_READ, OPEN_NEW_READ_REPLACE, OPEN_NEW_READ_REST,

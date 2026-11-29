@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.8
+# version: 0.3.9
 """test_review_session.py — Behavioural tests for review-session.py (spec 045 T2.2, T2.3, T4.3).
 
 Covers the session start, the setup preview and the confirmed-input step, on
@@ -952,13 +952,13 @@ def test_start_lists_the_open_reviews_by_period_with_their_state(mod, instance, 
     assert code == 0 and out["status"] == "ok"
     assert out["open_reviews"] == [
         {"period": "2026-W09", "kind": "week", "doc_path": INBOX + "2026-W09 Review.md",
-         "stem": "2026-W09_review", "state": "open", "new_read": False},
+         "stem": "2026-W09_review", "state": "open", "new_read": False, "read_staged": False},
         {"period": "2026-03", "kind": "month", "doc_path": INBOX + "2026-03 Review.md",
-         "stem": "2026-03_review", "state": "failed-delivery", "new_read": False},
+         "stem": "2026-03_review", "state": "failed-delivery", "new_read": False, "read_staged": False},
         {"period": "2026-W12", "kind": "week", "doc_path": INBOX + "Renamed by the user.md",
-         "stem": "2026-W12_review", "state": "failed-delivery", "new_read": False},
+         "stem": "2026-W12_review", "state": "failed-delivery", "new_read": False, "read_staged": False},
         {"period": "2026-W13", "kind": "week", "doc_path": INBOX + "2026-W13 Review.md",
-         "stem": "2026-W13_review", "state": "open", "new_read": False},
+         "stem": "2026-W13_review", "state": "open", "new_read": False, "read_staged": False},
     ]
     assert out["skipped_review_docs"] == []
     searches = [p for m, p in fake.events if m == "search_by_frontmatter"]
@@ -987,6 +987,26 @@ def test_start_marks_an_open_review_whose_stage_holds_a_new_read(mod, instance, 
     assert code == 0 and out["status"] == "ok"
     assert [(r["stem"], r["state"], r["new_read"]) for r in out["open_reviews"]] == [
         ("2026-W12_review", "open", False), ("2026-W13_review", "open", True)]
+
+
+def test_start_marks_an_open_review_whose_stage_holds_an_interrupted_read(mod, instance, monkeypatch, capsys):
+    """Spec 047 v1.14: a read after the document was written, interrupted before its proposals, leaves
+    manifest.json without proposals.json; `start` says so per entry (read_staged), and only for that stage."""
+    _config(instance)
+    fake = ReviewFakeVault({
+        INBOX + "2026-W13 Review.md": _review_doc("2026-W13", "week", stem="2026-W13_review"),
+        INBOX + "2026-W12 Review.md": _review_doc("2026-W12", "week", stem="2026-W12_review"),
+    })
+    root = instance / "tomo-tmp" / "review"
+    (root / "2026-W13_review").mkdir(parents=True)
+    (root / "2026-W13_review" / "manifest.json").write_text("{}", encoding="utf-8")
+    (root / "2026-W12_review").mkdir(parents=True)
+    (root / "2026-W12_review" / "meta.json").write_text(json.dumps({"stem": "2026-W12_review"}), encoding="utf-8")
+
+    code, out, *_ = _start(mod, monkeypatch, capsys, fake, "2026-W13")
+    assert code == 0 and out["status"] == "ok"
+    assert [(r["stem"], r["new_read"], r["read_staged"]) for r in out["open_reviews"]] == [
+        ("2026-W12_review", False, False), ("2026-W13_review", False, True)]
 
 
 def test_start_orders_the_open_reviews_under_the_configured_week_format_and_rule(mod, instance, monkeypatch, capsys):

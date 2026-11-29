@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.9
+# version: 0.1.10
 """test_047_skill_contract.py — the periodic-review skill's step 4 and step 5 on the stage (spec 047 T6.3; ADR-8,
 ADR-10; PRD F3-AC6, F3-AC8, F6-AC1, F6-AC2, F6-AC3, F6-AC4, F6-AC5, F6-AC6, F6-AC8).
 
@@ -23,6 +23,9 @@ in tomo/dot_claude/skills/periodic-review/SKILL.md and that the names it uses ar
 - step 1 (spec 047 walk F-R5-2): both ``open`` questions offer Discard before Abort; Discard runs
   ``review-doc.py discard`` with the entry's stem and path, says the ``discarded`` line and goes on, and says a
   ``stopped`` reason by code (``doc-changed`` with Cmd+S) and ends the run; the call parses with the script's parser
+- step 1 (spec 047 v1.14): an ``open`` entry with ``read_staged`` asks Resume the new read first; Resume is step 4
+  without ``--fresh``, then step 5; the plain ``open`` bullet names both keys it lacks, so it never matches a
+  ``read_staged`` entry
 
 Each prose pin (``PINS``) is a phrase on the one line that owns it, matched EXACTLY once in the whole skill and
 found in its step; deleting that line fails the row (proven by a sweep outside the repo, see the T6.3 report).
@@ -65,8 +68,8 @@ def test_allowed_tools_add_agent():
     assert [t.strip() for t in tools.split(",")] == ["Read", "Write", "Bash", "Agent"]
 
 
-def test_carries_version_0_3_7():
-    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.7"]
+def test_carries_version_0_3_8():
+    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.8"]
 
 
 # ── the old read files are gone ─────────────────────────────────────────────
@@ -175,11 +178,21 @@ PINS = [
      "One line per entry of `carried_moved`: `count` carried items of the section `<section heading>` of its `key` "
      "moved to the group `to`."),
     (STEP1, "discard-ask-open",
-     "- `open` without `new_read` → ask `1 Continue · 2 Start over · 3 Discard · 4 Abort`."),
+     "- `open` without `new_read` and without `read_staged` → ask `1 Continue · 2 Start over · 3 Discard · "
+     "4 Abort`."),
     (STEP1, "discard-route-open", "Discard → the Discard line below."),
     (STEP1, "discard-ask-new-read",
      "ask `1 Replace with the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`."),
-    (STEP1, "discard-rest-new-read", "Continue, Start over, Discard and Abort → as for `open` without `new_read`."),
+    (STEP1, "discard-rest-new-read",
+     "Continue, Start over, Discard and Abort → as for `open` without `new_read` and without `read_staged`."),
+    (STEP1, "read-staged-ask",
+     "- `open` with `read_staged` → say in one line that a newer read of the period was interrupted before its "
+     "document was written; ask `1 Resume the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`."),
+    (STEP1, "read-staged-resume",
+     "Resume the new read → step 4 with the entry's `period` and `kind`, without `--fresh`, then step 5 (its "
+     "`write` refuses with `review-exists` and step 5 asks before replacing)."),
+    (STEP1, "read-staged-rest",
+     "Continue, Start over, Discard and Abort → as at an `open` entry without `new_read` and without `read_staged`."),
     (STEP1, "discard-run",
      "- Discard at an `open` entry → run `python3 scripts/review-doc.py discard --stem <stem> --doc-path "
      "\"<doc_path>\"` with the entry's `stem` and `doc_path`, and branch on its `status`."),
@@ -224,13 +237,27 @@ def test_pin_labels_are_unique():
 def test_discard_comes_before_abort_and_names_every_stop_reason_of_the_script():
     text = _section(STEP1)
     for ask in ("`1 Continue · 2 Start over · 3 Discard · 4 Abort`",
-                "`1 Replace with the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`"):
+                "`1 Replace with the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`",
+                "`1 Resume the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`"):
         assert _count(ask) == 1, ask
     assert "3 Abort`" not in text.replace("· 3 Discard · 4 Abort`", "")
     from lib import review_discard as rdisc
     named = set(re.findall(r"- `([a-z-]+)` → ", text[text.index("- Discard at an `open` entry"):
                                                        text.index("- `delivered` →")]))
     assert named == set(rdisc.REASONS)
+
+
+def test_the_open_bullets_state_their_precedence_and_resume_reads_without_fresh():
+    """Spec 047 v1.14: a bullet keyed on `open` without `new_read` alone would also match a `read_staged` entry and
+    offer Start over (`--fresh`) as the only way to a new document. The three `open` bullets stand in the order
+    plain, `new_read`, `read_staged`; Resume names no `--fresh` and is no Start over route."""
+    text = _section(STEP1)
+    assert "- `open` without `new_read` →" not in _flat(_text(SKILL))
+    plain = text.index("- `open` without `new_read` and without `read_staged` →")
+    assert plain < text.index("- `open` with `new_read` →") < text.index("- `open` with `read_staged` →")
+    resume = text[text.index("Resume the new read →"):]
+    resume = resume[:resume.index(". Continue")]
+    assert "without `--fresh`" in resume and "step 4" in resume and "step 5" in resume
 
 
 def test_the_discard_call_parses_with_the_scripts_parser():

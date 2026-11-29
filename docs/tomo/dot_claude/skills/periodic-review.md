@@ -81,11 +81,13 @@ never from files the model inspects:
 
 - `failed-delivery` → `1 Resume · 2 Drop`: resume reruns `review-instructions.py deliver` (steps already done are
   skipped, F5-AC10); drop runs `review-instructions.py drop` (see "Why drop Withdraws").
-- `open` without `new_read` → `1 Continue · 2 Start over · 3 Discard · 4 Abort`: continue is Pass 2 (see "Why Pass 2
+- `open` without `new_read` and without `read_staged` → `1 Continue · 2 Start over · 3 Discard · 4 Abort`: continue is Pass 2 (see "Why Pass 2
   Is parse, Then preview"); start over goes through `review-doc.py replace` (see "Why Start Over Asks Twice"); discard
   runs `review-doc.py discard` (see "Why an Open Review Offers Discard"); abort leaves the document as it is.
 - `open` with `new_read` → `1 Replace with the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort` (see "Why
   an Open Review With a Staged New Read Offers Replace").
+- `open` with `read_staged` → `1 Resume the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort` (see "Why an
+  Open Review With an Interrupted Read Offers Resume").
 - `delivered` → one line: the set waits for Hashi or for the user to apply it by hand; no second set is delivered
   (F6-AC2, the script would refuse it as `set-exists` anyway). A set Hashi applied in full is no longer `delivered`:
   the stem reads `applied`, and a rerun of the period (Start over) writes its new set over it — the skill has no line
@@ -765,6 +767,27 @@ answer `replace --confirm` gives (`stopped`, `proposals-invalid`, `condense-inco
 are the same recovery a stopped `write` gets in step 5. Continue, Start over and Abort stay what they are for a plain
 `open` entry, so the user can still prefer the edited old document or a fresh read. An `open` entry without
 `new_read` keeps the three options unchanged.
+
+## Why an Open Review With an Interrupted Read Offers Resume (Spec 047 v1.14)
+
+WHY: a newer read of a period whose document is open can stop after `review-read.py` stored it (its manifest is
+written last) and before the proposer wrote `proposals.json`: a stopped digester round, a closed session. The live
+walk left this open (F-R5-2 note: "a read interrupted on a period whose document is open cannot be resumed"): the
+plain `open` question offered Continue, Pass 2 of the old document, and Start over, which passes `--fresh` and throws
+the stored read and every passed digest away. The owner decided on 2026-11-29 to add a resume. `start` marks such an
+entry `read_staged` (WHY in `docs/tomo/scripts/lib/review_state.md`), and the skill asks `1 Resume the new read ·
+2 Continue · 3 Start over · 4 Discard · 5 Abort`.
+
+Resume the new read is step 4 without `--fresh`: `review-read.py` finds the manifest's layout, period, kind and
+sections equal to the current ones and continues the stored read with no Kado call (a changed section setup reads
+anew, as at any continue), and step 5's `plan` sends only the jobs that have not passed. Step 5 then runs as for any
+read: its `write` meets the open document, refuses `review-exists`, and step 5 asks Replace or Keep it. The Resume
+answer is not that confirm, unlike Replace with the new read, because no proposals exist yet that would replace the
+document; the user's edits in it are never lost without the question. Continue, Start over, Discard and Abort stay
+what they are for a plain `open` entry. The plain bullet names both keys it lacks (`open` without `new_read` and
+without `read_staged`): a bullet keyed on `new_read` alone also matches a `read_staged` entry, and the model could
+take either. Step 4's `--fresh` sentence still names only a Start over answer and a `read-stale` refusal, so Resume
+reads without it.
 
 ## Why an Open Review Offers Discard (Spec 047 Walk F-R5-2)
 

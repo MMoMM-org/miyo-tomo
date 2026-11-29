@@ -441,6 +441,28 @@ state (`status`, `deliver`) is unchanged. The file name is a local constant
 because `review-doc.py` (hyphenated, a script) cannot be imported from
 `lib/`; it must stay equal to that script's `PROPOSALS_FILE`.
 
+## WHY `read_staged` Is a Manifest Without `proposals.json` (Spec 047 v1.14)
+
+WHY: once a period's review document is written, a newer read of the same
+period can stop before its proposals (a stopped digester round, a closed
+session). `review-read.py` writes `manifest.json` last, so such a read stands
+in the stage as a complete stored read without `proposals.json`, beside the
+open document. With `new_read` alone the entry looked like any `open` one:
+Continue ran Pass 2 on the old document and Start over passed `--fresh`,
+which threw the stored read away (live-walk open item of F-R5-2, "a read
+interrupted on a period whose document is open cannot be resumed"; owner
+decision 2026-11-29). `open_reviews` sets `read_staged` when the stage holds `manifest.json` and no `proposals.json`.
+`new_read` keeps priority: once `proposals.json` exists the entry is `new_read` and `read_staged` stays false, so the two are never both true.
+The proposals are the further step, and the skill's Replace path writes
+them without a new proposer run. A read that crashed before its manifest
+leaves no `manifest.json` and reads as no read, the same rule
+`review-read.py` applies. A written document's stage holds only `meta.json`
+(and `payloads.json`) after `review_stage.discard`, so both keys stay false.
+The file name is `review_stage.MANIFEST`, imported rather than spelled a
+second time; `review_stage` does not import `review_state`, so there is no
+cycle. Like `new_read` it is a file check only and a listing key, not a
+state.
+
 ## WHY a Discarded Document Is Never Listed (Spec 047 Walk F-R5-2)
 
 WHY: `review-doc.py discard` marks an open review document `tomo.state:

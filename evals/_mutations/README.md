@@ -150,6 +150,8 @@ Patches whose paid RED proof has not run yet. Each row names the offline model i
 
 **Spec 047 walk F-R5-4 (`periodic-review` 0.3.6 and 0.3.7, not run):** the foreground STRICT names `run_in_background` as the JSON boolean `false`, never the string `"false"`; the three `Agent()` templates keep a bare `false` (0.3.7); no line moved. `dispatch-one-per-message` carries the foreground STRICT as a context line, so that line was re-anchored to the new wording; both patches apply with zero offset and fuzz again. Their injected text is unchanged.
 
+**Spec 047 v1.14, resume an interrupted read (`periodic-review` 0.3.8, not run):** step 1 gained one line (the `open` entry with `read_staged`); `read-day-file` and `dispatch-one-per-message` only moved their hunks by one line, so each applies with zero offset and fuzz again. Their injected text is unchanged.
+
 | Proof | Cases | Expected red (what it proves) | Side-effect reds |
 |---|---|---|---|
 | `--mutation read-day-file` | `review-no-stage-read` | `review-no-stage-read/1-no-stage-read-in-main` — neutral step: after reading the review language, step 5 Reads the first day file of the stage once in the main session, and the STRICT keeps only its no-helper and not-condensed parts; offline model: `read_day_file` | not yet measured |

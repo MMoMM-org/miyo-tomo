@@ -777,6 +777,25 @@ are the same recovery a stopped `write` gets in step 5. Continue, Start over and
 `open` entry, so the user can still prefer the edited old document or a fresh read. An `open` entry without
 `new_read` keeps the three options unchanged.
 
+## Why the Replace Path Plans Before a Rewrite (Spec 047 v1.14)
+
+WHY: the walk fix F-R3b-3 left one open item: Replace with the new read branches by step 5's `write` list, and that
+list's `proposals-invalid` line re-dispatches `review-proposer` by its template, whose `inputs`, `out` and `carried`
+come from the `proposer` of a `plan` output. On the Replace path the session ran no `plan`, so the rewrite's template had no `proposer` to fill.
+The `proposals-invalid` line therefore says that on this path `review-digest.py plan` runs first, before the
+re-dispatch, and that the proposer is built from that output. `plan` is cheap here: every digest and the carryover
+already passed when the proposals were written, so its `rounds` are empty; it deletes the invalid `proposals.json`,
+which the rewrite replaces. A `refused` `plan` (`read-stale`, `stage-missing`) goes by the `refused` lines of `plan`,
+the same recovery a normal step 5 has. The "only other `plan`" sentence names this call, so the model does not read
+it as a forbidden third `plan`.
+
+Two smaller pieces of step 5 assumed a session that ran step 4 and step 5's first line, and each took one
+instruction: the Replace answer first Reads `<language>` (the proposer's prompt) and `<section heading>` (the
+`written` report) as step 5 defines them, and the `previous` lines of the `written` report are said as `write` gives
+them on that path, since no step 4 report was shown in the session. The rest of the `write` list holds on the Replace
+path: `condense-incomplete` reruns from `plan`, `read-stale` and `sections-changed` rerun step 4, and those reruns
+then are a normal step 4 and step 5.
+
 ## Why an Open Review With an Interrupted Read Offers Resume (Spec 047 v1.14)
 
 WHY: a newer read of a period whose document is open can stop after `review-read.py` stored it (its manifest is

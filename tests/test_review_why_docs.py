@@ -493,3 +493,8 @@ def test_skill_doc_says_why_the_read_call_passes_a_600_s_timeout(skill_doc):
     assert _count(skill_doc, r"## Why the Read Call Passes a 600 s Timeout \(Spec 047 v1\.14\)") == 1
     assert _count(skill_doc, r"the quarter read of live walk R3c took 121 s, over the Bash tool's 120 s default, and "
                              r"moved to the background") == 1
+
+
+def test_skill_doc_says_why_the_replace_path_plans_before_a_rewrite(skill_doc):
+    assert _count(skill_doc, r"## Why the Replace Path Plans Before a Rewrite \(Spec 047 v1\.14\)") == 1
+    assert _count(skill_doc, r"the session ran no `plan`, so the rewrite's template had no `proposer` to fill") == 1

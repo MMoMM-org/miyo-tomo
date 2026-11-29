@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.9
+# version: 0.1.10
 """test_review_skill_contract.py — spec 045 T5.2 / P5: the SDD's Error Handling rows, the WHY document's
 option lines and the CLI-contract sweep over every skill that names a review script.
 
@@ -139,9 +139,10 @@ def test_the_review_skill_calls_every_script_of_the_flow():
     # review-doc.py: write, parse, replace --confirm / --abort, the parse of step 7's section stop (046 T4.4)
     # and the Pass 1 Abort's replace --abort (047 T6.3), and step 1's replace --confirm for an open review with
     # a staged new read (047 walk F-R3b-3), and step 1's discard of an open review (047 walk F-R5-2) — 8;
-    # review-digest.py 2: plan and check (047 T4.3, covered by the derived REVIEW_SCRIPTS since T7.4)
+    # review-digest.py 3: plan and check (047 T4.3, covered by the derived REVIEW_SCRIPTS since T7.4), and the
+    # plan of step 5's proposals-invalid line on the Replace path of step 1 (047 v1.14)
     assert calls == {"review-session.py": 6, "review-read.py": 1, "review-doc.py": 8, "review-instructions.py": 3,
-                     "review-digest.py": 2, "vault-config-writer.py": 1}
+                     "review-digest.py": 3, "vault-config-writer.py": 1}
 
 
 @pytest.mark.parametrize("skill,script,rest", _all_review_calls(), ids=lambda v: str(v)[:60])

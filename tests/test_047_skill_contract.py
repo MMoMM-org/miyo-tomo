@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.11
+# version: 0.1.12
 """test_047_skill_contract.py — the periodic-review skill's step 4 and step 5 on the stage (spec 047 T6.3; ADR-8,
 ADR-10; PRD F3-AC6, F3-AC8, F6-AC1, F6-AC2, F6-AC3, F6-AC4, F6-AC5, F6-AC6, F6-AC8).
 
@@ -14,7 +14,8 @@ in tomo/dot_claude/skills/periodic-review/SKILL.md and that the names it uses ar
   verbatim (walk F-R5-1: the script renders the continue line, the report and the previous-note lines; the skill
   renders no report field itself); no setup question for a previous kind
 - step 5: ``plan`` once → one message per round → ``check`` → the retries in one message → ``check`` → the proposer
-  with ``proposer.inputs`` → ``write`` → one rewrite with ``errors``; ``condense-incomplete`` reruns from ``plan``
+  with ``proposer.inputs`` → ``write`` → one rewrite with ``errors`` (on the Replace path of step 1, where the
+  session ran no ``plan``, after a ``plan`` for the proposer's inputs; spec 047 v1.14, F-R3b-3); ``condense-incomplete`` reruns from ``plan``
   once; ``stopped nothing-condensed`` names every week; the run report repeats the previous-note lines and names
   the not-condensed weeks and a failed carry
 - the agent prompt templates carry exactly the fields of each agent's ``## Input`` line, and no note text; the
@@ -70,8 +71,8 @@ def test_allowed_tools_add_agent():
     assert [t.strip() for t in tools.split(",")] == ["Read", "Write", "Bash", "Agent"]
 
 
-def test_carries_version_0_3_9():
-    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.9"]
+def test_carries_version_0_3_10():
+    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.10"]
 
 
 # ── the old read files are gone ─────────────────────────────────────────────
@@ -128,8 +129,8 @@ PINS = [
     (STEP4, "report-text", REPORT_TEXT),
     (STEP4, "read-timeout", "Pass the Bash tool `timeout: 600000` on this call."),
     (STEP5, "language", "`<language>` is the value of `review.language` in `config/vault-config.yaml`; Read it."),
-    (STEP5, "plan-once", "Run `plan` once after each run of step 4; the only other `plan` is the `condense-incomplete` "
-     "line below."),
+    (STEP5, "plan-once", "Run `plan` once after each run of step 4; the only other `plan` calls are the "
+     "`condense-incomplete` line and the Replace path of the `proposals-invalid` line below."),
     (STEP5, "read-stale",
      "- `refused` with `read-stale` → run step 4 with `--fresh`, once per run, counted over `plan`, `check` and `write` "
      "together, and continue there; a second `read-stale` → show it and stop."),
@@ -165,13 +166,20 @@ PINS = [
      "- `refused` with `proposals-invalid` → show `errors` verbatim, dispatch `review-proposer` once more by its "
      "template with the line `errors: <errors>` added last, `<errors>` the `errors` of `write` verbatim as JSON, and "
      "rerun `write`; a second `proposals-invalid` → show it and stop; no document is written."),
+    (STEP5, "replace-plan",
+     "On the Replace path of step 1, where no `plan` ran in this session, run `python3 scripts/review-digest.py plan "
+     "--stem <stem>` before that dispatch, branch a `refused` by the `refused` lines of `plan` above, and build the "
+     "proposer from the `proposer` of its output."),
+    (STEP5, "replace-previous", "(on the Replace path of step 1, as `write` gives them)"),
+    (STEP1, "replace-reads-config",
+     "Replace with the new read → Read `<language>` and `<section heading>` as step 5 defines them, then run"),
     (STEP5, "condense-incomplete",
      "- `refused` with `condense-incomplete` → run this step again from `plan`, once: a new `plan` with its own "
      "rounds and at most two `check` calls; a second `condense-incomplete` → show it and stop."),
     (STEP5, "write-read-stale", "- `refused` with `read-stale` → the `read-stale` line of `plan` above."),
     (STEP5, "report-previous",
-     "Then one line per entry of `previous`: its `kind`, `name` and `state` as step 4 said them, and that its items "
-     "could not be carried when `carry_failed` is set on it."),
+     "Then one line per entry of `previous`: its `kind`, `name` and `state` as step 4 said them (on the Replace path "
+     "of step 1, as `write` gives them), and that its items could not be carried when `carry_failed` is set on it."),
     (STEP5, "report-not-condensed",
      "One line per entry of `not_condensed`: the week `unit` and its `days` could not be condensed and are missing "
      "from the review."),
@@ -347,6 +355,16 @@ def test_step5_order():
     assert at == sorted(at), [m for m, a, b in zip(marks, at, sorted(at)) if a != b]
 
 
+def test_the_replace_path_plans_after_the_refusal_and_before_the_rewrite():
+    """Spec 047 v1.14 (open item of F-R3b-3): on the Replace path the session ran no `plan`, so the rewrite's
+    template had no `proposer` to fill. The re-plan sentence sits in the `proposals-invalid` bullet, after its
+    dispatch, and names the dispatch it precedes."""
+    text = _section(STEP5)
+    bullet = text[text.index("- `refused` with `proposals-invalid` →"):text.index("- `refused` with `condense-incomplete` →")]
+    assert "On the Replace path of step 1" in bullet
+    assert bullet.index("dispatch `review-proposer` once more") < bullet.index("before that dispatch")
+
+
 def test_the_strict_blocks_are_one_line_each_with_one_why():
     lines = [ln for ln in _text(SKILL).splitlines() if ln.startswith("# STRICT")]
     assert lines == [ln for ln in lines if ln.count("Why:") == 1]
@@ -356,7 +374,7 @@ def test_the_strict_blocks_are_one_line_each_with_one_why():
 def test_every_review_digest_call_parses_with_its_argparse(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     calls = re.findall(r"python3 scripts/review-digest\.py([^`\n]*)", _text(SKILL))
-    assert sorted(c.split()[0] for c in calls) == ["check", "plan"]
+    assert sorted(c.split()[0] for c in calls) == ["check", "plan", "plan"]
     for rest in calls:
         parse_call("review-digest.py", rest.strip())
 

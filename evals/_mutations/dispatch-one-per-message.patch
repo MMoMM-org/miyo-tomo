@@ -1,7 +1,7 @@
 --- a/skills/periodic-review/SKILL.md
 +++ b/skills/periodic-review/SKILL.md
 @@ -149,9 +149,8 @@
- Run `plan` once after each run of step 4; the only other `plan` is the `condense-incomplete` line below. Branch on `status` first:
+ Run `plan` once after each run of step 4; the only other `plan` calls are the `condense-incomplete` line and the Replace path of the `proposals-invalid` line below. Branch on `status` first:
  - `refused` with `read-stale` → run step 4 with `--fresh`, once per run, counted over `plan`, `check` and `write` together, and continue there; a second `read-stale` → show it and stop.
  - `refused` with `stage-missing` or `stage-invalid` → run step 4 again, once, and continue there; a second refusal → show `problems` verbatim and stop.
 -- `ok` → `<read_id>` is its `read_id`. Send each entry of `rounds`, in order, as one message that holds one `Agent()` call per job, built by the template of the job's `agent` below. After the last round run `check`. `rounds` empty → run no agent and go to the proposer with this output's `proposer`.

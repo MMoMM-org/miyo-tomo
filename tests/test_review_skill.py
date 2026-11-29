@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.27
+# version: 0.2.28
 """test_review_skill.py — spec 045 T5.2: the /review command shim, the periodic-review skill and the help entry;
 Pass 1 and the rules (the Pass 2 steps, the SDD rows and the CLI sweep are in the sibling files, P5 D8).
 
@@ -85,7 +85,7 @@ from review_skill_helpers import (
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.3.9")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.3.10")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -234,7 +234,8 @@ def test_every_listed_state_has_its_offer(state):
 OPEN_NEW_READ = ("- `open` with `new_read` → say that a newer read of the period is staged whose document was not "
                  "written, and that replacing the document with it discards the user's edits in it; ask "
                  "`1 Replace with the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`.")
-OPEN_NEW_READ_REPLACE = ("Replace with the new read → run `python3 scripts/review-doc.py replace --stem <stem> "
+OPEN_NEW_READ_REPLACE = ("Replace with the new read → Read `<language>` and `<section heading>` as step 5 defines "
+                         "them, then run `python3 scripts/review-doc.py replace --stem <stem> "
                          "--confirm` with the entry's `stem` and branch on its `status` by the list of step 5's "
                          "`write`, `replaced` as `written`.")
 OPEN_NEW_READ_REST = ("Continue, Start over, Discard and Abort → as for `open` without `new_read` and without "

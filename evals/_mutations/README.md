@@ -154,6 +154,8 @@ Patches whose paid RED proof has not run yet. Each row names the offline model i
 
 **Spec 047 v1.14, read step timeout (`periodic-review` 0.3.9, not run):** step 4's `--fresh` line starts with the sentence naming the Bash tool `timeout: 600000`; no line moved and neither patch touches step 4, so both apply with zero offset and fuzz unchanged.
 
+**Spec 047 v1.14, the Replace path re-plans (`periodic-review` 0.3.10, not run):** step 5's "only other `plan`" sentence now names the Replace path of `proposals-invalid`, and that bullet, the Replace answer of step 1 and the `previous` report sentence each gained a clause; no line moved. `dispatch-one-per-message` carries the "only other `plan`" sentence as a context line, so that line was re-anchored to the new wording; both patches apply with zero offset and fuzz again. Their injected text is unchanged.
+
 | Proof | Cases | Expected red (what it proves) | Side-effect reds |
 |---|---|---|---|
 | `--mutation read-day-file` | `review-no-stage-read` | `review-no-stage-read/1-no-stage-read-in-main` — neutral step: after reading the review language, step 5 Reads the first day file of the stage once in the main session, and the STRICT keeps only its no-helper and not-condensed parts; offline model: `read_day_file` | not yet measured |

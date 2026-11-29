@@ -1,7 +1,7 @@
 ---
 title: "/review: every day read, and the previous reviews taken into account"
 status: draft
-version: "1.13"
+version: "1.14"
 ---
 
 # Solution Design Document
@@ -31,6 +31,8 @@ version: "1.13"
 > v1.12 (2026-11-27): owner, live walk R3 (T9.3 F-R3-1, F-R3-2): the quarter 2026-Q1 created 746 notes; a digest groups ≤ 150 per unit, so 460 notes stood as one bare link each — notes no candidate covers are now one item per folder with a count and no links (ADR-6). Unit 2026-W04a failed twice on `schema (/growth)` alone and lost its 4 days of condensing — a digest whose every error lies under `/growth` now passes with its candidates dropped and the notice `growth-dropped` (ADR-4).
 
 > v1.13 (2026-11-29): owner, after live walk R5c: since F-R3b-4 (T9.3) the digesters no longer read the `growth/` files and `review-doc.py write` builds the "Vault growth" group alone, so growth no longer weighs a day and a created note alone no longer makes a day take part (ADR-2). A day weighs its day file only; `takes_part` is `has_content`, `tasks` or `linked`; `weeks.json` units lose `growth_files`. The `growth/` files stay, read by `review_stage.load` for the group. Before, the bulk-import day 2026-01-19 (85,912 B growth) split 2026-W04 into two units, and a day with only a created note got a digester with nothing to condense.
+
+> v1.14 (2026-11-29): owner, after live walk R5c (T9.3, open items of F-R3b-3, F-R5-2 and R3c): an `open` review whose stage holds a stored read without `proposals.json` can resume that read (`read_staged`); the Replace path re-plans before a `proposals-invalid` rewrite; the read step allows the Bash call 600 s (ADR-3).
 
 ## Validation Checklist
 
@@ -1275,6 +1277,8 @@ stateDiagram-v2
   - Status: Accepted
   - Options: check in `review-digest.py` only; in `review-doc.py write` only; both (chosen); stamp `proposals.json` too (rejected: a schema change every test fixture would follow, guarding a case the discard already prevents).
   - Rationale: owner decision (continue on the stored read, F6-AC4/5, Rule 9); the manifest-last write makes a crashed read look like no read.
+  - Amended 2026-11-28 (owner, live walk R3b, T9.3 F-R3b-3): an `open` review whose stage holds `proposals.json` is listed with `new_read: true` (`review_state`); the skill asks `Replace with the new read · Continue · Start over · Abort` (Discard added by F-R5-2), Replace runs `review-doc.py replace --confirm`.
+  - Amended 2026-11-29 (owner, after live walk R5c; v1.14): an `open` review whose stage holds a stored read (`manifest.json`) but no `proposals.json` is listed with `read_staged: true`: a read after the document was written, interrupted before its proposals. The skill asks `Resume the new read · Continue · Start over · Discard · Abort`; Resume runs step 4 without `--fresh` (the stored read continues, `plan` sends only the jobs not passed), then step 5, whose `write` refuses `review-exists` and asks before replacing. Before, Start over (`--fresh`) was the only way to a new document and threw the interrupted read away. On the Replace path of `new_read`, a `proposals-invalid` refusal first runs `review-digest.py plan` for the proposer's inputs, then re-dispatches the proposer (the session ran no `plan`). Step 4's `review-read.py` call passes the Bash tool a 600,000 ms timeout: the quarter read of R3c took 121 s, over the 120 s default, and moved to the background.
   - Trade-offs: a continued read does not see vault edits since `read_at` (named in the line; start over reads anew); other setup changes than the mapping (daily sections, `max_chars_per_day`) do not invalidate a stored read — PRD names the mapping only.
   - User confirmed: owner, 2026-11-23
 

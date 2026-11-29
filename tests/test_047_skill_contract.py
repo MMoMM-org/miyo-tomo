@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.6
+# version: 0.1.7
 """test_047_skill_contract.py — the periodic-review skill's step 4 and step 5 on the stage (spec 047 T6.3; ADR-8,
 ADR-10; PRD F3-AC6, F3-AC8, F6-AC1, F6-AC2, F6-AC3, F6-AC4, F6-AC5, F6-AC6, F6-AC8).
 
@@ -8,8 +8,9 @@ in tomo/dot_claude/skills/periodic-review/SKILL.md and that the names it uses ar
 - ``allowed-tools`` adds ``Agent``; the write rule and the step 8 STRICT name the agents' files as the only
   exceptions, and the skill writes only ``confirmed-<kind>.json``
 - the privacy rule forbids quoting any stage file; no line names ``read_path``, ``read.json`` or ``read*.json``
-- step 4: ``--fresh`` on every Start-over route and on ``read-stale``; one line for a continued read with its time;
-  the previous-note lines; no setup question for a previous kind
+- step 4: ``--fresh`` on every Start-over route and on ``read-stale``; an ``ok`` read shows ``report_text``
+  verbatim (walk F-R5-1: the script renders the continue line, the report and the previous-note lines; the skill
+  renders no report field itself); no setup question for a previous kind
 - step 5: ``plan`` once → one message per round → ``check`` → the retries in one message → ``check`` → the proposer
   with ``proposer.inputs`` → ``write`` → one rewrite with ``errors``; ``condense-incomplete`` reruns from ``plan``
   once; ``stopped nothing-condensed`` names every week; the run report repeats the previous-note lines and names
@@ -64,8 +65,8 @@ def test_allowed_tools_add_agent():
     assert [t.strip() for t in tools.split(",")] == ["Read", "Write", "Bash", "Agent"]
 
 
-def test_carries_version_0_3_4():
-    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.4"]
+def test_carries_version_0_3_5():
+    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.5"]
 
 
 # ── the old read files are gone ─────────────────────────────────────────────
@@ -98,9 +99,11 @@ STRICT_STAGE = ("# STRICT — never read a stage file or search the day files wi
                 "Why: a grep fallback and self-started helpers reviewed a sample of the period while claiming the "
                 "whole.")
 STEP5_STRICTS = (STRICT_BATCH, STRICT_TYPE, STRICT_FG, STRICT_STAGE)
-STRICT_READ = ("# STRICT — before any command of step 5 runs, show the continue line or the printed `report` to the "
-               "user as text in your reply. Why: the read result was summarised only in thinking, and the run went on "
-               "to `plan` with nothing shown.")
+STRICT_READ = ("# STRICT — before any command of step 5 runs, show the lines of `report_text` to the user as text in "
+               "your reply. Why: the read result was summarised only in thinking, and the run went on to `plan` with "
+               "nothing shown.")
+REPORT_TEXT = ("- `ok` otherwise → show `report_text` to the user verbatim, one line per entry; ask no setup question "
+               "for a `not-set-up` line. Then step 5.")
 
 PINS = [
     ("Periodic Review", "write-rule", WRITE_RULE),
@@ -115,14 +118,7 @@ PINS = [
      "else, and say in one line that the read is discarded and no document was written."),
     (STEP4, "fresh",
      "Add `--fresh` to the call when this step follows a Start over answer or a `read-stale` refusal of step 5."),
-    (STEP4, "continued",
-     "- `ok` with `continued` true → say in one line that the review continues on the read made at `read_at` and "
-     "reads nothing anew; then go on with the next bullet."),
-    (STEP4, "previous-lines",
-     "Print one line per entry of `report.previous`: its `kind` and `name`, its `state`, its `cause` when set, and "
-     "read in part when `partly_read` is true."),
-    (STEP4, "previous-not-set-up",
-     "A `not-set-up` entry is such a line too; ask no setup question for it."),
+    (STEP4, "report-text", REPORT_TEXT),
     (STEP5, "language", "`<language>` is the value of `review.language` in `config/vault-config.yaml`; Read it."),
     (STEP5, "plan-once", "Run `plan` once after each run of step 4; the only other `plan` is the `condense-incomplete` "
      "line below."),
@@ -251,12 +247,19 @@ def test_every_start_over_route_reaches_step_4():
     assert all(r.startswith("step 4") for r in routes), routes
 
 
-def test_continued_read_line():
-    """F6-AC4: on `continued: true` one line names the time of the stored read, before the report."""
-    text = _section(STEP4)
-    line = text.index("- `ok` with `continued` true →")
-    assert "`read_at`" in text[line:text.index("- `ok` otherwise →")]
-    assert text.index("- `ok` with `nothing_to_review` true →") < line < text.index("- `ok` otherwise →")
+def test_continued_and_new_reads_show_report_text_and_render_no_field_themselves():
+    """F6-AC4 and walk F-R5-1: one bullet shows `report_text` for a new and a continued read (the script puts the
+    continue line with `read_at` first, tests/test_review_read_text.py); the skill names no report field to print.
+    RED on the 0.3.4 step 4: its continued bullet and the field-by-field `ok` otherwise bullet."""
+    text = _flat(_section(STEP4))
+    ok = text.index("- `ok` otherwise →")
+    assert text.index("- `ok` with `nothing_to_review` true →") < ok
+    assert "- `ok` with `continued` true →" not in text
+    shown = text[ok:text.index("# STRICT")]
+    assert shown.strip() == REPORT_TEXT
+    for field in ("`read_at`", "`report.previous`", "`calls`", "`not_read`", "`day_after`", "`growth`",
+                  "`raise-kado-limit`", "`partly_read`"):
+        assert field not in shown, field
 
 
 def test_step4_holds_one_strict_after_the_ok_bullets():
@@ -271,10 +274,13 @@ SKILL_WHY_STRICT_READ = (
     "In three live runs of the spec 047 walk (R3c, R4, R5) the session showed nothing of the `review-read.py` "
     "result and went straight on to `review-digest.py plan`.",
     "The owner chose a `STRICT` block over a script-rendered line:",
+    "In R5b (2026-11-29) the block held for the continue line, but the report of a new read was again not shown.",
+    "The owner then chose that the script prints the line:",
 )
 
 
-@pytest.mark.parametrize("sentence", SKILL_WHY_STRICT_READ, ids=["heading", "failure", "decision"])
+@pytest.mark.parametrize("sentence", SKILL_WHY_STRICT_READ,
+                         ids=["heading", "failure", "decision", "r5b-failure", "r5b-decision"])
 def test_why_doc_records_the_step4_strict(sentence):
     found = _flat(_text(SKILL_WHY)).count(sentence)
     assert found == 1, f"periodic-review.md must hold {sentence!r} exactly once, found {found}"

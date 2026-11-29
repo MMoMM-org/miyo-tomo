@@ -493,6 +493,16 @@ bullets, the continue line and the report, since both hand the result to the sam
 failure mode in one line. Pinned in `tests/test_047_skill_contract.py` (`strict-read`,
 `test_step4_holds_one_strict_after_the_ok_bullets`).
 
+In R5b (2026-11-29) the block held for the continue line, but the report of a new read was again not shown. The
+session thought, read `config/vault-config.yaml` and ran `plan` in the same turn, with no text between the read and
+`plan`. That made four runs (R3c, R4, R5, R5b) in which the read result was not shown, the report of a new read in three of them. The owner then chose that
+the script prints the line: a walk decision, no reason stated. `review-read.py` prints `report_text`, the continue
+line and the report as lines (`lib/review_read_text.py`, see docs/tomo/scripts/lib/review_read_text.md), and
+step 4 now has one `ok` bullet that shows `report_text` verbatim, one line per entry, for a new and a continued
+read alike. The `STRICT` block stays and names `report_text`; its `Why:` is unchanged, since the failure mode it
+guards is the same. Pinned in `tests/test_047_skill_contract.py` (`report-text`,
+`test_continued_and_new_reads_show_report_text_and_render_no_field_themselves`).
+
 ## Why the Model Writes Only `proposals.json` (ADR-12)
 
 Since spec 047 the model that writes `proposals.json` is the `review-proposer` agent, and the rationale of what it

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.1
+# version: 0.5.2
 """test_review_read.py — Behavioural tests for review-read.py (spec 045 T3.4, T3.8;
 PRD F3-AC8..F3-AC13; SDD Internal API Changes, Error Handling).
 
@@ -48,6 +48,9 @@ and the real lib.review_day readers:
   weeks.json without its units is a stage-invalid discard, not exit 1
 - spec 047 walk F-R5-2: after review-doc.py discard the period is read anew
   (continued false, Kado called), never continued on the old read
+- spec 047 walk F-R5-1: a fresh and a continued ok output carry report_text, the
+  lines lib/review_read_text renders from that output; nothing_to_review and
+  every stopped output carry none
 
 All data is synthetic.
 """
@@ -94,6 +97,7 @@ from lib.review_period import ADVICE_CHECK_ACCESS  # noqa: E402
 from lib.review_weeks import UNIT_BUDGET  # noqa: E402
 from lib.review_period import read_period as real_read_period  # noqa: E402
 from lib import review_stage as rs  # noqa: E402
+from lib.review_read_text import report_text  # noqa: E402
 from review_scaled_quarter import SHAPES, scaled_quarter  # noqa: E402
 
 TODAY = "2026-11-11"
@@ -814,6 +818,33 @@ def test_continued_read_makes_no_kado_call(mod, instance, monkeypatch, capsys):
     assert out["read_id"] == first["read_id"] and out["read_at"] == first["read_at"]
     assert out["report"] == first["report"] and out["stage"] == first["stage"] and out["units"] == first["units"]
     assert "discarded" not in out
+
+
+def test_a_fresh_and_a_continued_read_carry_the_rendered_report_text(mod, instance, monkeypatch, capsys):
+    """Walk F-R5-1: the script prints the lines step 4 shows; a continued read's start with the continue line."""
+    _, first, _ = _week(mod, monkeypatch, capsys, _week_with_links())
+    assert first["continued"] is False
+    assert first["report_text"] == report_text(first["report"], continued=False, read_at=first["read_at"])
+    assert any(line.startswith("2026-03-26:") and "linked missing: Missing-2026-03-26" in line
+               for line in first["report_text"])
+    _, again, _ = _week(mod, monkeypatch, capsys, _week_with_links())
+    assert again["continued"] is True
+    assert again["report_text"] == report_text(again["report"], continued=True, read_at=again["read_at"])
+    assert again["report_text"][0] == (f"The review continues on the read made at {first['read_at']}; "
+                                       "nothing is read anew.")
+    assert again["report_text"][1:] == first["report_text"]
+    assert MARKER not in json.dumps(first["report_text"])
+
+
+def test_nothing_to_review_and_a_stop_carry_no_report_text(mod, instance, monkeypatch, capsys):
+    fake = ReviewFakeVault({TASK_NOTE: "- [ ] open\n"}, folders=[DAILY, WEEKLY, MOCS])
+    _, empty, _ = _week(mod, monkeypatch, capsys, fake)
+    assert empty["nothing_to_review"] is True and "report_text" not in empty
+    for arrange in (_stop_dailies_not_read, _stop_kado_unreachable):
+        fake = week_vault()
+        arrange(fake)
+        _, out, _ = _week(mod, monkeypatch, capsys, fake)
+        assert out["status"] == "stopped" and "report_text" not in out, out
 
 
 def _reread(mod, instance, monkeypatch, capsys, between, *extra):

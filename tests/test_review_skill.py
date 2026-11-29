@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.22
+# version: 0.2.23
 """test_review_skill.py — spec 045 T5.2: the /review command shim, the periodic-review skill and the help entry;
 Pass 1 and the rules (the Pass 2 steps, the SDD rows and the CLI sweep are in the sibling files, P5 D8).
 
@@ -48,6 +48,9 @@ line for `mode` `replace` in the preview, for `check-key-access`, nor for
 RED before the spec 047 walk fix F-R3b-3: an `open` entry whose stage holds a
 newer read (`new_read`) was offered only Continue, Start over and Abort — no
 path wrote the staged proposals.
+RED before the spec 047 walk fix F-R5-1 (round 2): step 4 listed the report
+fields for the model to print; it now shows review-read.py's `report_text`, and
+each advice sentence is checked in what lib/review_read_text renders.
 """
 from __future__ import annotations
 
@@ -79,7 +82,7 @@ from review_skill_helpers import (
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.3.4")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.3.5")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -476,38 +479,36 @@ def test_nothing_to_review_says_so_and_names_the_access_hint_only_on_the_advice(
     assert "that an empty result may also mean the Kado key cannot read the folder" not in text
 
 
-def test_the_read_report_names_states_pacing_and_the_limit_advice():
+def test_the_read_report_is_shown_as_the_scripts_report_text():
+    """Walk F-R5-1 (owner 2026-11-29): review-read.py prints the report lines as `report_text` and step 4 shows
+    them verbatim; the skill no longer lists the fields to print. RED on the 0.3.4 field-by-field bullet."""
     text = _section("4. Read the period")
-    assert "per day the dailies found and their `state`, the `linked` notes with `state` `missing` or `failed`" in text
-    assert "`kado_empty` with the access hint" in text
-    assert "the pacing line: `calls`, `retried`, `waited_s`, `not_read`" in text
-    assert ("When `advice` holds `raise-kado-limit`, say that Kado turned calls away for its rate limit and suggest "
-            "raising Kado's rate limit.") in text
-    assert ("When `not_read` is non-empty, say that these days or notes are missing from the review and that the "
-            "document will name them at its top; never say that everything was read.") in text
+    assert "show `report_text` to the user verbatim, one line per entry" in text
+    for old in ("print the `report` as the script prints it", "the pacing line: `calls`, `retried`, `waited_s`",
+                "When `not_read` is non-empty, say", "When `advice` holds `raise-kado-limit`, say"):
+        assert old not in text, old
 
 
 ADVICE_LINES = {
-    "raise-kado-limit": ("When `advice` holds `raise-kado-limit`, say that Kado turned calls away for its rate limit "
-                         "and suggest raising Kado's rate limit."),
-    "check-key-access": ("When `advice` holds `check-key-access`, say that Kado answered with nothing for the "
-                         "`kado_empty` sources and that the Kado key may not reach those folders; the user checks "
-                         "its access."),
+    "raise-kado-limit": "Kado turned calls away for its rate limit; consider raising Kado's rate limit.",
+    "check-key-access": "the Kado key may not reach those folders; check its access.",
 }
 
 
 def test_every_advice_of_the_read_script_has_its_line():
     """The advice set is the `ADVICE_*` constants of the two libs whose reports review-read.py prints
-    (lib/review_pacer, lib/review_period); the script itself appends none since the Phase 6 live-walk fix."""
+    (lib/review_pacer, lib/review_period); since walk F-R5-1 lib/review_read_text renders each one's sentence
+    into `report_text`."""
     load_script("review-read.py")
     from lib import review_pacer, review_period  # the scripts put tomo/scripts on sys.path
+    from lib.review_read_text import report_text
 
     advice = {value for lib in (review_pacer, review_period)
               for name, value in vars(lib).items() if name.startswith("ADVICE_")}
     assert advice == set(ADVICE_LINES), sorted(advice ^ set(ADVICE_LINES))
-    text = _section("4. Read the period")
     for token, line in ADVICE_LINES.items():
-        assert line in text, token
+        lines = report_text({"advice": [token], "kado_empty": ["dailies"]}, continued=False, read_at=None)
+        assert any(ln.endswith(line) for ln in lines), (token, lines)
 
 
 # ── Proposals and the document (F4, F6) ─────────────────────────────────────

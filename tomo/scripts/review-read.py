@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-read.py — Read one finished period for /review: the stage for the agents, the report on stdout.
-# version: 0.5.1
+# version: 0.6.0
 """The reading step of /review (spec 045 T3.4; PRD F3-AC8..F3-AC13; spec 046 T3.3; spec 047 T2.4).
 
 After ``review-session.py start`` named a finished period and the setup of
@@ -12,7 +12,8 @@ stage ``tomo-tmp/review/<stem>/`` (lib/review_stage.py: day, growth, child
 and context files, weeks.json, manifest.json last) and prints the report:
 per day which dailies were found and in what state, which linked notes were
 read or missing, the pacing summary (calls, retried, waited_s, not_read,
-advice) and what Kado answered with nothing. A stored read of the same
+advice) and what Kado answered with nothing, with ``report_text``, the
+report as lines to show (lib/review_read_text.py). A stored read of the same
 period, kind and section mapping is continued without any Kado call. No
 note text reaches stdout or stderr.
 
@@ -23,7 +24,8 @@ Usage (cwd = instance root):
 
 Output: one JSON object on stdout, ASCII-escaped.
     new read:  status ok, stem, period {kind, name, start, end}, continued false, read_id, read_at,
-               stage "tomo-tmp/review/<stem>", units (count of weeks.json units), report, nothing_to_review false,
+               stage "tomo-tmp/review/<stem>", units (count of weeks.json units), report, report_text [lines],
+               nothing_to_review false,
                discarded? fresh | sections-changed | stage-invalid (a stored read was thrown away first)
     report {days [{date, dailies [{path, state found|empty|partly-read|failed}], duplicate,
                    linked [{name, path, state read|missing|failed}]}],
@@ -36,13 +38,17 @@ Output: one JSON object on stdout, ASCII-escaped.
                        partly_read}] (the previous review notes, read in the same paced pass; no text),
             calls, retried, waited_s, not_read [paths], kado_empty [sources],
             advice [raise-kado-limit | check-key-access]}
+    report_text: the report as English lines to show verbatim, one per entry (lib/review_read_text.report_text);
+               paths, states and counts only
     continued: status ok, stem, period, continued true, read_id, read_at (of the stored read), stage, units,
-               report (stored), nothing_to_review false
+               report (stored), report_text (its first line: the review continues on the read made at read_at),
+               nothing_to_review false
     nothing to review: status ok, stem, period, continued false, report, nothing_to_review true, discarded?
+               (no report_text)
     stopped:   error {kind kado-unreachable|kado-auth, detail} when stopped by Kado,
                problems [setup-missing | setup-invalid | daily-not-configured | dailies-not-read] when stopped
                before or without a usable read (errors [pointers] with setup-invalid);
-               a stopped output never carries nothing_to_review
+               a stopped output never carries nothing_to_review nor report_text
     --measure (status ok): status, stem, period, nothing_to_review and
         measure {calls, retried, waited_s, not_read (count), bytes {<stage-relative file>: n} (every file the run
                  would write, the manifest last), units [{unit, bytes}], over_ceiling [files], over_budget [units]}
@@ -94,6 +100,7 @@ from lib.review_stage_codec import compact, size  # noqa: E402
 from lib.review_day import day_settings  # noqa: E402
 from lib.review_pacer import ADVICE_RAISE_LIMIT, ReviewPacer  # noqa: E402
 from lib.review_period import read_period, sources_from_config  # noqa: E402
+from lib.review_read_text import report_text  # noqa: E402
 from lib.review_sections import REVIEW as ANALYSIS_PLACEMENT  # noqa: E402
 from lib.review_state import STEM_SUFFIX, safe_stem  # noqa: E402
 
@@ -260,7 +267,9 @@ def run(args: argparse.Namespace) -> dict:
         if stored is not None:
             return {"status": "ok", "stem": stem, "period": stored["period"], "continued": True,
                     "read_id": stored["read_id"], "read_at": stored["read_at"], "stage": str(stage),
-                    "units": units, "report": stored["report"], "nothing_to_review": False}
+                    "units": units, "report": stored["report"],
+                    "report_text": report_text(stored["report"], continued=True, read_at=stored["read_at"]),
+                    "nothing_to_review": False}
         review_stage.discard(stage)
     try:
         result = _read(period, sources, day_settings(setup, config))
@@ -286,7 +295,10 @@ def run(args: argparse.Namespace) -> dict:
     if not nothing:
         manifest = review_stage.write(stage, result, stem=stem, rule=setup.rule, sections_digest=digest)
         out.update(read_id=manifest["read_id"], read_at=manifest["read_at"], stage=str(stage), units=_units(stage))
-    out.update(report=report, nothing_to_review=nothing)
+    out["report"] = report
+    if not nothing:
+        out["report_text"] = report_text(report, continued=False, read_at=out["read_at"])
+    out["nothing_to_review"] = nothing
     if discarded:
         out["discarded"] = discarded
     return out

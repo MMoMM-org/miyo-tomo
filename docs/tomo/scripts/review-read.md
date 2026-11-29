@@ -236,8 +236,25 @@ waited_s, not_read, advice) covers them with the period's notes. The report
 gains `previous`: one row per previous period with kind, name, role, path,
 state (`found` / `empty` / `missing` / `not-set-up` / `not-read`), cause
 (`refused` / `failed`, only for `not-read`; an empty folder listing is `missing`) and `partly_read` —
-no text (CON-3). The skill and `review-doc.py` render the top lines from it;
-the text rests in `previous/` of the stage.
+no text (CON-3). `report_text` (see below) and `review-doc.py` render the top
+lines from it; the text rests in `previous/` of the stage.
+
+## WHY the Report Is Printed as `report_text` Too (Spec 047 Walk F-R5-1)
+
+WHY: step 4 of the skill used to list the report fields for the model to
+print. In four live runs of the spec 047 walk (R3c, R4, R5, R5b) the read
+result was not shown (in R5b the report of a new read, despite a `STRICT`
+block); the owner then
+chose that the script prints the line (2026-11-29, see
+docs/tomo/dot_claude/skills/periodic-review.md, "Why Step 4's STRICT Block").
+Both `ok` outputs of a read with content, the new and the continued one, carry
+`report_text`: the lines `lib/review_read_text.py` renders from the `report`,
+`continued` and `read_at` of that output, the continue line first on a
+continued read. `report` stays beside it unchanged, because `review-doc.py`,
+the agents and the tests read its fields. `nothing_to_review` and every
+`stopped` output carry no `report_text`: the skill says those in its own
+branch lines, and a stop's report is shown with its `problems`. The lines hold
+paths, states and counts only, as the report does (CON-3).
 
 ## WHY a New Read Discards First (F2-AC5, F6-AC4, ADR-10)
 

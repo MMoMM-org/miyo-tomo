@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_046_t4_5_skill_quarter.py — the periodic-review skill's quarter branch (spec 046 T4.5; ADR-7; F6-AC6).
 
 Model behaviour; these pins prove each imperative is in tomo/dot_claude/skills/periodic-review/SKILL.md:
-- step 4 prints ``monthly_status`` and ``monthly_notes``
+- step 4 prints ``monthly_status`` and ``monthly_notes``: since spec 047 walk F-R5-1 the script renders them into
+  ``report_text`` (lib/review_read_text) and step 4 shows it
 - a set-up quarter request goes on to step 3: the interim "cannot review a quarter yet" line is gone
 - ``/review setup`` walks the quarter like the week and the month (no ``setup.quarter`` gate)
 - the skill's and the command's descriptions name the quarter
@@ -18,16 +19,25 @@ and the setup walked the quarter only when ``setup.quarter`` was ``present``.
 from __future__ import annotations
 
 import re
+import sys
 
+from review_cli_contract import REPO
 from review_skill_helpers import COMMAND, SKILL, _section, _text
+
+SCRIPTS_DIR = REPO / "tomo" / "scripts"
 
 SETUP_LINE = ("- `setup` → step 2 for `week`, then for `month`, then for `quarter`, each starting from "
               "`current.<kind>`; then stop.")
 
 
 def test_step4_prints_the_monthly_status_and_notes():
-    assert ("`weekly_status` and `weekly_notes`, `monthly_status` and `monthly_notes` when present"
-            in _section("4. Read the period"))
+    sys.path.insert(0, str(SCRIPTS_DIR))
+    from lib.review_read_text import report_text
+
+    assert "show `report_text` to the user verbatim" in _section("4. Read the period")
+    lines = report_text({"weekly_status": "found", "weekly_notes": [],
+                         "monthly_status": "none-found", "monthly_notes": []}, continued=False, read_at=None)
+    assert "Weekly notes: found" in lines and "Monthly notes: none-found" in lines
 
 
 def test_a_set_up_quarter_request_goes_on_to_step3():

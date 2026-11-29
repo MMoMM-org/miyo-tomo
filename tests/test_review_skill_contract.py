@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.8
+# version: 0.1.9
 """test_review_skill_contract.py — spec 045 T5.2 / P5: the SDD's Error Handling rows, the WHY document's
 option lines and the CLI-contract sweep over every skill that names a review script.
 
@@ -12,11 +12,13 @@ own argparse parser (tests/review_cli_contract.py). Split out of tests/test_revi
 from __future__ import annotations
 
 import re
+import sys
 from collections import Counter
 
 import pytest
 
 from review_cli_contract import (
+    REPO,
     build_parsers,
     flags,
     parse_call,
@@ -38,7 +40,6 @@ ERROR_HANDLING_ROWS = {
     "start invalid argument": "show `error.kind`, `expected` and `example` verbatim (`invalid-period`, `not-periodic-note`, `unknown-argument`)",
     "start unfinished period": "say that only finished periods can be reviewed and name `last_finished`",
     "any reader kado unreachable / auth": STOPPED_RULE,
-    "review-read rate limit": "suggest raising Kado's rate limit",
     "review-read / match empty listing": ACCESS_RULE,
     "start bare argument while a review is listed": "say in one line that a bare `/review` starts no new period while a review is listed",
     "review-read no daily has content": "say that no daily note of the period holds content and name the days of `report.days`; when `advice` holds `check-key-access`, add that Kado answered with nothing",
@@ -60,7 +61,6 @@ ERROR_HANDLING_ROWS = {
     "preview place-missing / place-too-deep": "print `headings` as a numbered list and ask: Which number, or 0 Abort?",
     "preview place-too-deep names the anchor": "name `place.anchor` and `place.placement`",
     "preview mode replace": "the note already holds Tomo's review section; it is replaced, not added to",
-    "review-read check-key-access": "the Kado key may not reach those folders; the user checks its access",
     "drop setup-missing / setup-invalid / inbox-not-configured": "`inbox-not-configured` → as the `refused` line of step 7",
     "preview marker without a heading above (place-missing, mode replace)": "with `mode` `replace` → say what is wrong with the heading above the Tomo marker in the target note: there is none (`place-missing`)",
     "preview place-too-deep, mode replace": "it is too deep to replace under, the review heading would pass level 5 (`place-too-deep`). Ask `1 Start over · 2 Abort`",
@@ -90,6 +90,25 @@ ERROR_HANDLING_ROWS = {
 @pytest.mark.parametrize("row", ERROR_HANDLING_ROWS)
 def test_every_error_handling_row_with_a_user_message_has_its_skill_branch(row):
     assert ERROR_HANDLING_ROWS[row] in _flat(SKILL), row
+
+
+# The rows whose message review-read.py prints in `report_text` since spec 047 walk F-R5-1 (lib/review_read_text);
+# step 4 of the skill shows those lines verbatim.
+READ_TEXT_ROWS = {
+    "review-read rate limit": ("raise-kado-limit", "consider raising Kado's rate limit"),
+    "review-read check-key-access": ("check-key-access", "the Kado key may not reach those folders; check its access"),
+}
+
+
+@pytest.mark.parametrize("row", READ_TEXT_ROWS)
+def test_every_error_handling_row_review_read_prints_is_in_its_report_text(row):
+    sys.path.insert(0, str(REPO / "tomo" / "scripts"))
+    from lib.review_read_text import report_text
+
+    advice, message = READ_TEXT_ROWS[row]
+    lines = report_text({"advice": [advice], "kado_empty": ["dailies"]}, continued=False, read_at=None)
+    assert any(message in line for line in lines), (row, lines)
+    assert "show `report_text` to the user verbatim" in _flat(SKILL)
 
 
 # ── The WHY document and the skill agree on every option line ───────────────

@@ -246,6 +246,16 @@ Other observations: one digester (W09) left a `.json.tmp-check` scratch file in 
 
 Not covered, again: the interruption fell before the dispatch, so a partly passed round was not walked live.
 
+### R5c — month 2026-01, resume after a partly passed round (2026-11-29, sessions 109b320b + 98ac1940) — Pass 1 written
+
+Session 1: `start` listed 2026-02 `open` → owner 3 Discard → `discarded` (one call) → `review-read.py` (6 units, 46 s, `continued: false`) → the `report_text` lines shown before `plan` (F-R5-1 holds on the fresh path) → `plan` → 6 digesters (haiku) + carryover (sonnet) in one round → 6 of 7 reported (carryover, W04b, W03, W01, W05, W02) → owner `/exit` while W04a was still running. No `check` ran. $1.53, 2.4 min.
+
+Session 2: `start` (`open_reviews` empty) → `review-read.py` `continued: true`, same `read_id`, nothing read anew → the continue line and the `report_text` lines shown → `plan`: `done` W01, W02, W03, W04a, W04b (W04a had written its digest before the exit), one job W05 → W05 digester → `check` all 6 passed, no retry, carryover passed (2025-12 10 items, 2025-Q4 13) → proposer (sonnet) → `write` `written`. Session-1 W05 digest was 10,329 bytes against `cap_bytes` 8,192, so `plan` sent it again without counting an attempt. Counts: growth 19, habits 12, 0 not condensed. Stage after write: `meta.json` only. $1.61 (main $0.55, W05 digester $0.12, proposer $0.93), 5.2 min. R5c total $3.14 / 7.6 min.
+
+Resume after a partly passed round: walked, works as designed (the passed and the written-but-unreported units kept, the over-cap one sent again, no re-read). F-R5-1: the report shown on both paths.
+
+Other observations: one status line per agent notification again (6 in session 1). The monthly cost is over the $2.00 guidance, the proposer being the largest step ($0.93).
+
 ## KPI table
 
 | KPI | Limit | Kind | R1 | R2 | R3 | R4 | R5 |
@@ -254,9 +264,9 @@ Not covered, again: the interruption fell before the dispatch, so a partly passe
 | Sample / grep fallbacks | 0 | hard | 0 | 0 | 0 | 0 | 0 |
 | Main-session reads of stage files | 0 | hard | 0 | 0 | 0 | 0 | 0 |
 | Carried items placed twice / without previous link | 0 / 0 | quality | 0 / 0 (R1d, owner) | | | | |
-| Content files left after write, abort, drop | 0 | quality | 0 after write | 0 after write | 0 after write | 0 after write | 0 after write; R5b 0 after discard and write |
+| Content files left after write, abort, drop | 0 | quality | 0 after write | 0 after write | 0 after write | 0 after write | 0 after write; R5b 0 after discard and write; R5c 0 after write |
 | Weekly Pass 1 cost | ≤ $0.80 | guidance | $2.40 (R1d; R1c $2.84, R1b $2.80, R1a $1.25 failed) | — | — | $1.05 / 2.2 min | — |
-| Monthly Pass 1 cost / time | ≤ $2.00 / 7 min | guidance | — | $6.27 / 8.3 min | — | — | $2.76 / 6.8 min (two sessions); R5b $2.65 / 6.6 min (two sessions) |
+| Monthly Pass 1 cost / time | ≤ $2.00 / 7 min | guidance | — | $6.27 / 8.3 min | — | — | $2.76 / 6.8 min (two sessions); R5b $2.65 / 6.6 min (two sessions); R5c $3.14 / 7.6 min (two sessions) |
 | Quarterly Pass 1 cost / time | ≤ $5.00 / 20 min | guidance | — | — | $6.48 / 15.2 min (W04a not condensed); R3c $4.93 / 9.9 min | — | — |
 | Pass 2 cost | ≤ $0.85 | guidance | $0.34 (R1d) | $0.52 | $1.03 (R3c session, Pass 1 context carried) | $0.33 (same session as Pass 1) | |
 | Cost, time, peak context per step (main, digesters, carryover, proposer) | recorded | F8-AC1 | R1a above | | | | |

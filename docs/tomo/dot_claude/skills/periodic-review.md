@@ -667,7 +667,14 @@ one, and its `Why:` line is that failure mode in one line:
 - **`run_in_background: false`.** Failure mode: the CLI started a dispatched agent in the background without being
   asked (spec 043: `claude` 2.1.316 backgrounded the conductor, 3 of 307 traces), so the reply arrived as a later task
   notification and the run went on, or ended, before the file existed. `/inbox` passes the flag since then; step 5
-  does the same.
+  does the same. The spec 047 live walk (rounds R5, R5b and R5c, 2026-11-29) found a second path to the same
+  failure: the main session passed the flag as the string `"false"` in 117 of 117 review-agent calls
+  (`review-digester`, `review-carryover`, `review-proposer`). A non-empty string counts as true, so the CLI answered
+  "Async agent launched successfully" to every call, every agent ran in the background, and the main session woke
+  once per task notification to print one status line, a main-session turn of about 100k tokens each. The `STRICT`
+  and the three templates therefore name the value as the JSON boolean `false`, never the string `"false"`.
+  Foreground calls sent in one message still run in parallel, and the turn returns when all of them are done (SDD
+  CON-2, ADR-8).
 - **Never read a stage file in the main session, never search day files with `grep` or Bash, never start an agent
   `plan` did not list; a unit without a passed digest is named as not condensed.** Failure mode: the spec 046 walk
   (2026-11-17/18): both round-3 quarter runs fell back to `grep` over parts of the read files and reported a partial read,

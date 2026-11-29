@@ -363,6 +363,8 @@ SKILL_STEP_4_5 = [
     ("subagent-type-general-purpose", r"starts a `general-purpose` agent, which has every tool"),
     ("run-in-background-false", r"\*\*`run_in_background: false`\.\*\* Failure mode"),
     ("spec-043-backgrounded", r"`claude` 2\.1\.316 backgrounded the conductor"),
+    ("run-in-background-string", r"passed the flag as the string `\"false\"` in 117 of 117 review-agent calls"),
+    ("run-in-background-json-boolean", r"name the value as the JSON boolean `false`, never the string `\"false\"`"),
     ("grep-fallback", r"fell back to `grep` over parts of the read files"),
     ("four-self-started-helpers", r"four `general-purpose` subagents it started itself \(\$2\.83"),
     ("never-an-agent-plan-did-not-list", r"never start an agent `plan` did not list; a unit without a passed digest"),

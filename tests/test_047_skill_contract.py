@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.7
+# version: 0.1.8
 """test_047_skill_contract.py — the periodic-review skill's step 4 and step 5 on the stage (spec 047 T6.3; ADR-8,
 ADR-10; PRD F3-AC6, F3-AC8, F6-AC1, F6-AC2, F6-AC3, F6-AC4, F6-AC5, F6-AC6, F6-AC8).
 
@@ -65,8 +65,8 @@ def test_allowed_tools_add_agent():
     assert [t.strip() for t in tools.split(",")] == ["Read", "Write", "Bash", "Agent"]
 
 
-def test_carries_version_0_3_5():
-    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.5"]
+def test_carries_version_0_3_6():
+    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.6"]
 
 
 # ── the old read files are gone ─────────────────────────────────────────────
@@ -92,8 +92,10 @@ STRICT_BATCH = ("# STRICT — send every `Agent()` call of a round in ONE messag
                 "agents one after another, a quarter's digesters sixteen times as long.")
 STRICT_TYPE = ("# STRICT — every `Agent()` call names `subagent_type` with the job's `agent`. Why: a call without it "
                "starts a general-purpose agent with every tool and none of the review agent's rules.")
-STRICT_FG = ("# STRICT — every `Agent()` call passes `run_in_background: false`. Why: a backgrounded agent answers "
+STRICT_FG = ("# STRICT — every `Agent()` call passes `run_in_background: false`, the JSON boolean, never the string "
+             "`\"false\"`. Why: the string counts as true and starts the agent in the background, so it answers "
              "after the run went on, before its file exists.")
+FG_ARG = 'run_in_background: false (JSON boolean, never the string "false"),'
 STRICT_STAGE = ("# STRICT — never read a stage file or search the day files with `grep` or Bash in this session, and "
                 "never start an agent `plan` did not list; a unit without a passed digest is named as not condensed. "
                 "Why: a grep fallback and self-started helpers reviewed a sample of the period while claiming the "
@@ -355,6 +357,18 @@ def test_the_template_is_the_agents_input_line(agent):
     assert len(keys) == len(set(keys))
     assert set(keys) == _input_fields(agent) - {"errors"}           # `errors` is the retry / rewrite line
     assert all(v == f"<{k}>" for k, v in fields), fields          # a placeholder per key, never text
+
+
+@pytest.mark.parametrize("agent", ["review-digester", "review-carryover", "review-proposer"])
+def test_the_template_names_the_boolean_not_the_string(agent):
+    """Walk F-R5-4: the main session passed the string "false", which counts as true and backgrounds the agent."""
+    head, _fields = _template(agent)
+    assert head.count(FG_ARG) == 1, head
+    assert head.startswith(f'Agent(subagent_type: "{agent}", {FG_ARG} description: '), head
+
+
+def test_the_boolean_wording_stands_once_per_template_and_nowhere_else():
+    assert _text(SKILL).count(FG_ARG) == 3
 
 
 @pytest.mark.parametrize("agent", ["review-digester", "review-carryover", "review-proposer"])

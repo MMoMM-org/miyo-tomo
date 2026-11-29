@@ -9,7 +9,7 @@
  
 -# STRICT — send every `Agent()` call of a round in ONE message. Why: one call per message runs the agents one after another, a quarter's digesters sixteen times as long.
  # STRICT — every `Agent()` call names `subagent_type` with the job's `agent`. Why: a call without it starts a general-purpose agent with every tool and none of the review agent's rules.
- # STRICT — every `Agent()` call passes `run_in_background: false`. Why: a backgrounded agent answers after the run went on, before its file exists.
+ # STRICT — every `Agent()` call passes `run_in_background: false`, the JSON boolean, never the string `"false"`. Why: the string counts as true and starts the agent in the background, so it answers after the run went on, before its file exists.
  
 @@ -190,7 +189,7 @@
  Run `check` at most twice after each `plan`. Branch on `status` first:

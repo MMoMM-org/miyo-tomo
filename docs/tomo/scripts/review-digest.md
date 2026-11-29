@@ -138,8 +138,7 @@ WHY: F1-AC1, F1-AC6. A digest's `days` must equal its unit's taking-part days
 day files, so the digester is never asked to condense an empty day nor
 handed a day outside the period. A unit without a taking-part day has no job
 at all. The job names no growth file: the digester reads no created note
-(F-R3b-4); `weeks.json` still lists each unit's `growth_files`, which no job
-carries.
+(F-R3b-4), and since SDD v1.13 `weeks.json` lists none either.
 
 ## WHY a Digester Job Names Its `section_files`
 

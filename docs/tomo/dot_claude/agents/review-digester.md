@@ -13,7 +13,7 @@ WHY: the spec 046 quarter read was one 717 KB set of files, about 390k tokens; t
 call, so the main session fell back to `grep` over parts of the files and once started four `general-purpose`
 subagents of its own ($2.83), and the quarter was reviewed on a partial read (046 close-out, #270). F1-AC1 forbids
 that: every day of the period takes part with everything read of it. The fix is to cut the period into units that fit
-one agent (`lib/review_weeks.py`: ≤ 128 KB of day files and growth files, a heavy week split into `<week>a`,
+one agent (`lib/review_weeks.py`: ≤ 128 KB of day files, a heavy week split into `<week>a`,
 `<week>b`…) and condense each unit into a small digest; the proposer then sees the whole period through the digests.
 The digester is the step that reads every day file, so no day is ever sampled.
 
@@ -63,9 +63,10 @@ model no longer spends output on texts nobody reads. The digest schema dropped `
 digester that still writes it (an instance not yet synced) fails `check` with `schema (/)` and is retried, rather than
 having the key silently ignored ([review-digest](../../scripts/review-digest.md)).
 
-The stage still writes the `growth/` files and the unit budget of `lib/review_weeks.py` still counts them with the
-unit's day files: `review_stage.load` rebuilds `read["growth"]["created"]` from them, which the group needs. A day
-with a created note also still takes part (`review_weeks.takes_part`), so its unit is digested from its day file.
+The stage still writes the `growth/` files: `review_stage.load` rebuilds `read["growth"]["created"]` from them,
+which the group needs. Since SDD v1.13 (owner decision after live walk R5c) the unit budget of `lib/review_weeks.py`
+counts the day files only, and a day with only created notes does not take part (`review_weeks.takes_part`): the
+digester would get an empty day file, and its notes reach the review through the Vault growth group.
 
 ## WHY the Cap
 

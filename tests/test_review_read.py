@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.2
+# version: 0.5.3
 """test_review_read.py — Behavioural tests for review-read.py (spec 045 T3.4, T3.8;
 PRD F3-AC8..F3-AC13; SDD Internal API Changes, Error Handling).
 
@@ -43,7 +43,7 @@ and the real lib.review_day readers:
   writes nothing and leaves nothing to continue, --fresh before a stop too
   (F2-AC5); missing weekly / monthly notes are none-found with an empty level;
   --measure prints the bytes of every stage file (growth/ included), the unit
-  bytes (day + growth files), over_ceiling and over_budget and writes no file;
+  bytes (day files only, SDD v1.13), over_ceiling and over_budget and writes no file;
   the scaled 2026-Q1 read loads back as read_period returned it; a stamped
   weeks.json without its units is a stage-invalid discard, not exit 1
 - spec 047 walk F-R5-2: after review-doc.py discard the period is read anew
@@ -714,11 +714,12 @@ def test_measure_writes_no_file_and_prints_the_bytes_of_every_stage_file(mod, in
     assert measure["over_ceiling"] == [] and measure["over_budget"] == []
 
 
-def test_measure_of_a_week_unit_counts_its_day_and_growth_files(mod, instance, monkeypatch, capsys):
-    # RED when a unit's bytes leave out the growth files: the week weighs its day files alone
+def test_measure_of_a_week_unit_counts_its_day_files_only(mod, instance, monkeypatch, capsys):
+    # RED when a unit's bytes still add the growth files (SDD v1.13: a day weighs its day file only)
     written, _, out = _written_then_measured(mod, instance, monkeypatch, capsys,
                                              ["--period", "2026-W13", "--kind", "week"], growth_vault, W13_STEM)
-    expected = sum(n for name, n in written.items() if name.startswith(("days/", "growth/")))
+    assert any(name.startswith("growth/") for name in written), "fixture: the week has growth files"
+    expected = sum(n for name, n in written.items() if name.startswith("days/"))
     assert out["measure"]["units"] == [{"unit": "2026-W13", "bytes": expected}]
 
 

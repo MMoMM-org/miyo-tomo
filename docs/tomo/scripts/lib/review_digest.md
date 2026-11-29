@@ -28,8 +28,9 @@ directions refuses a left-out day (the loss the spec removes) and a day beyond
 it (an empty day that does not take part, or another unit's day — the digester
 was not given it, so it cannot have read it). Taking part is the same
 `review_weeks.takes_part` rule `review_stage` used to set the unit's
-`takes_part`, fed with the day entry and that day's created-note count, so the
-unit packer and the digest check never disagree about which days count.
+`takes_part`, fed with the day entry alone (SDD v1.13: a created note does not
+make its day take part), so the unit packer and the digest check never
+disagree about which days count.
 
 ## WHY Sources Resolve Through `review_doc.Sources`
 

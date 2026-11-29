@@ -52,23 +52,27 @@ A day absent from `day_bytes` weighs 0 and is still placed: the unit list is
 built from the period's days, not from the weights, so a caller bug in the
 weights cannot lose a day.
 
-## WHY a Day Weighs Its Day File Plus Its Growth Files
+## WHY a Day Weighs Its Day File Only
 
-The digester of a unit reads the day files and the growth files (the notes
-created on each day) of that unit. Budgeting on day files alone let a week
-with a burst of created notes exceed what one digester reads. The caller
-(`lib/review_stage.py`) passes each day's summed, indented UTF-8 bytes; this
-module never measures, so the one encoding rule (ADR-2: `indent=1`,
+The budget bounds what one digester reads. Since F-R3b-4 (#274) the digester
+reads the day files of its unit and no growth file (the notes created on each
+day): `review-doc.py write` builds the Vault growth group alone. Counting the
+growth files would split a week with a burst of created notes into units the
+digester does not need (SDD v1.13, owner decision after live walk R5c). The
+caller (`lib/review_stage.py`) passes each day file's indented UTF-8 bytes;
+this module never measures, so the one encoding rule (ADR-2: `indent=1`,
 `ensure_ascii=False`) has one owner.
 
 ## WHY `takes_part` Reads Plain Dict Fields
 
 A unit with no taking-part day gets no digester; it has nothing to condense
 and is not reported "not condensed". A day takes part when it has content,
-tasks, linked notes, or at least one created note in `growth/` — a day whose
-only trace is three new notes is still part of the user's period. The
-function takes the day entry as a plain dict (`has_content`, `tasks`,
-`linked`) and the created-note count, so it does not depend on the private
+tasks or linked notes. A day with only created notes does not take part
+(SDD v1.13): the digester reads no created note, so such a day would hand it
+an empty day file, and its notes still reach the review through the Vault
+growth group, which `review-doc.py write` builds from the `growth/` files.
+The function takes the day entry as a plain dict (`has_content`, `tasks`,
+`linked`) and nothing else, so it does not depend on the private
 helpers of `lib/review_day.py` and the stage can call it while building
 `weeks.json`. `units` takes the resulting set of dates, so the packer stays
 independent of the day entry's shape.

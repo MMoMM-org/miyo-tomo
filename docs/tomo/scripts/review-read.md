@@ -280,8 +280,9 @@ through the same client and pacer and the same stop rules, then prints
 per stage file the run would write (stage-relative names, `growth/` files
 and context parts included; the texts come from `review_stage.render`, the
 function `write` writes, so the measured bytes are the written bytes),
-`units` (`{unit, bytes}`, a unit's bytes being its day files plus its
-growth files — the weight the unit budget is applied to), `over_ceiling`
+`units` (`{unit, bytes}`, a unit's bytes being its day files — the
+weight the unit budget is applied to; growth files do not count since SDD
+v1.13, the digester reads none), `over_ceiling`
 (files still over 32,768 B after every cut) and `over_budget` (units over
 131,072 B) — next to `status`, `stem`, `period` and `nothing_to_review`. It
 neither continues nor discards a stored read and writes no file, so a

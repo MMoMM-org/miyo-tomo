@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_review_weeks.py — the units of a period for condensing (spec 047 T2.2; PRD F1-AC1, F1-AC2; ADR-2).
 
 Mechanisms a mutation of ``lib/review_weeks.py`` falsifies:
@@ -10,8 +10,8 @@ Mechanisms a mutation of ``lib/review_weeks.py`` falsifies:
   unit names and other edges than ISO;
 - greedy date-order packing under ``UNIT_BUDGET`` with suffixes ``a``, ``b``… —
   reordering, dropping or duplicating a day fails the exactly-once checks;
-- a day's weight includes its growth files (the caller sums them; the packer
-  must use the summed number, not a day-file-only number);
+- a day's weight is the caller's number (the indented bytes of its day file;
+  SDD v1.13): the packer must use it, not a fixed or recomputed weight;
 - a single day over the budget stays one unit alone and is named by
   ``over_budget``;
 - the budget boundary is inclusive: days summing to exactly ``UNIT_BUDGET``
@@ -19,11 +19,13 @@ Mechanisms a mutation of ``lib/review_weeks.py`` falsifies:
   ``>`` turned into ``>=`` in ``_pack`` or ``over_budget`` fails them;
 - the budget is 131,072 bytes (owner 2026-11-23 after T2.5): the measured
   bulk-import day of 92,890 bytes is not over it — the old 81,920 fails it;
-- ``takes_part``: content, tasks, linked notes or ≥ 1 created note;
+- ``takes_part(day)``: content, tasks or linked notes; a day with only created
+  notes does not take part (SDD v1.13, one argument);
 - ``digest_cap`` = ``min(DIGEST_MAX, DIGEST_TOTAL // units)``.
 """
 from __future__ import annotations
 
+import inspect
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -153,13 +155,13 @@ def test_every_day_of_a_split_quarter_is_in_exactly_one_unit():
     assert any(u["unit"].endswith("b") for u in result)
 
 
-def test_growth_bytes_in_the_day_weight_split_the_week():
+def test_the_callers_day_weight_splits_the_week():
     week = Period.week(2026, 13, ISO)
-    day_files = {d: 15_000 for d in week.days()}                   # 105,000 on day files alone
+    day_files = {d: 15_000 for d in week.days()}                   # 105,000 in all
     assert len(units(week, ISO, day_files, set())) == 1
-    with_growth = dict(day_files)
-    with_growth[week.days()[5]] += 60_000                          # growth files on day 6: 75k + 75k > budget
-    result = units(week, ISO, with_growth, set())
+    heavier = dict(day_files)
+    heavier[week.days()[5]] += 60_000                              # day 6 weighs 75k: 75k + 75k > budget
+    result = units(week, ISO, heavier, set())
     assert [u["unit"] for u in result] == ["2026-W13a", "2026-W13b"]
     assert result[0]["days"] == [_iso(d) for d in week.days()[:5]]
     assert result[1]["days"] == [_iso(d) for d in week.days()[5:]]
@@ -273,24 +275,24 @@ def test_takes_part_after_a_split_is_per_unit():
 EMPTY_DAY = {"has_content": False, "tasks": [], "linked": []}
 
 
-@pytest.mark.parametrize("day, created, expected", [
-    (EMPTY_DAY, 0, False),
-    (dict(EMPTY_DAY, has_content=True), 0, True),
-    (dict(EMPTY_DAY, tasks=[{"text": "x"}]), 0, True),
-    (dict(EMPTY_DAY, linked=[{"path": "DP"}]), 0, True),
-    (EMPTY_DAY, 1, True),
-    ({}, 0, False),
+@pytest.mark.parametrize("day, expected", [
+    (EMPTY_DAY, False),
+    (dict(EMPTY_DAY, has_content=True), True),
+    (dict(EMPTY_DAY, tasks=[{"text": "x"}]), True),
+    (dict(EMPTY_DAY, linked=[{"path": "DP"}]), True),
+    ({}, False),
 ])
-def test_takes_part_per_day(day, created, expected):
-    assert takes_part(day, created) is expected
+def test_takes_part_per_day(day, expected):
+    assert takes_part(day) is expected
 
 
-def test_a_day_with_only_created_notes_takes_part():
-    assert takes_part(EMPTY_DAY, created=3) is True
+def test_a_day_with_only_created_notes_does_not_take_part():
+    # RED while takes_part still takes a created count: one argument raises TypeError
+    assert list(inspect.signature(takes_part).parameters) == ["day"]
+    assert takes_part(EMPTY_DAY) is False
     week = Period.week(2026, 13, ISO)
-    day = week.days()[1]
-    part = {d for d in week.days() if takes_part(EMPTY_DAY, 2 if d == day else 0)}
-    assert units(week, ISO, _even(week), part)[0]["takes_part"] is True
+    part = {d for d in week.days() if takes_part(EMPTY_DAY)}
+    assert units(week, ISO, _even(week), part)[0]["takes_part"] is False
 
 
 # --- the digest cap -------------------------------------------------------------

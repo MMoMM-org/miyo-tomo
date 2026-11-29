@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """test_review_stage.py — the stage a /review read rests in (lib/review_stage.py; spec 047 T2.3;
 PRD F1-AC2, F2-AC3, F6-AC5, F7-AC1; SDD ADR-1, ADR-2, ADR-3, ADR-10, "Data Storage Changes").
 
@@ -22,6 +22,9 @@ Mechanisms each test falsifies:
   days, min, max, mean per period and per weeks.json unit for a numeric field, days only for any
   other) and growth counts only, one file on a fields-heavy scaled quarter; load gives back the
   days' raw fields from the day files; load rebuilds growth.created; every created note sits in the growth file of its creation day;
+- weeks.json (SDD v1.13): a unit's bytes are its day files alone (growth files that would push a week over the
+  budget leave it one unit), no unit names growth_files, and a day with only created notes takes no part while its
+  growth file is still written and load still rebuilds it;
   the read report is only in manifest.json;
 - load refuses a stale file (read_id) and a pre-047 stage (missing); a manifest or context name that
   leaves the stage (the name string is checked, not its last component) and a name or list of the
@@ -544,13 +547,50 @@ def test_weeks_json_names_the_files_and_the_weekly_note_of_each_unit(tmp_path):
     for unit in weeks["units"]:
         assert unit["day_files"] == [f"{d}.json" for d in unit["days"]]
         size = sum((tmp_path / "s" / "days" / n).stat().st_size for n in unit["day_files"])
-        size += sum((tmp_path / "s" / "growth" / n).stat().st_size for n in unit["growth_files"])
         assert unit["bytes"] == size
+        assert "growth_files" not in unit
         assert unit["weekly_note"] == (f"weekly-{unit['week']}.json" if unit["week"] in weekly else None)
         covered += unit["days"]
     assert covered == [d.isoformat() for d in MARCH.days()]
     unit_10 = next(u for u in weeks["units"] if "2026-03-10" in u["days"])
-    assert unit_10["growth_files"] == ["2026-03-10.json"] and unit_10["takes_part"] is True
+    # 2026-W11 has no daily: its created note on 03-10 keeps its growth file but makes no day take part
+    assert (tmp_path / "s" / "growth" / "2026-03-10.json").is_file() and unit_10["takes_part"] is False
+
+
+def _heavy_day(day: str, lines: int) -> dict:
+    return _day(day, sections={"Daily Log": "\n".join(f"line {i} " + "w" * 90 for i in range(lines))})
+
+
+def test_growth_files_do_not_weigh_in_a_unit(tmp_path):
+    # RED while a day weighs its day file plus its growth files: the week splits into 2026-W13a / b
+    days = [_heavy_day(d.isoformat(), 150) for d in W13.days()]
+    created = [{"path": f"Notes/New {i:04d}.md", "links": [f"Link {j:03d} " + "q" * 40 for j in range(20)],
+                "day": "2026-03-25"} for i in range(40)]
+    result = _result(days=days, growth={"created": created, "mocs_changed": [], "mocs_linked_by_new": []})
+    stage = tmp_path / "s"
+    _write(stage, result)
+    day_bytes = sum(p.stat().st_size for p in (stage / "days").iterdir())
+    growth_bytes = sum(p.stat().st_size for p in (stage / "growth").iterdir())
+    assert day_bytes < 131_072 < day_bytes + growth_bytes, "fixture: only the growth files push the week over"
+    (unit,) = _json(stage / "weeks.json")["units"]
+    assert unit["unit"] == "2026-W13"
+    assert unit["bytes"] == day_bytes
+    assert "growth_files" not in unit
+
+
+def test_a_day_with_only_created_notes_takes_no_part_but_keeps_its_growth_file(tmp_path):
+    # RED while created notes feed takes_part: the week's only created-only day makes it take part
+    days = [_day(d.isoformat(), sections={}, has_content=False) for d in W13.days()]
+    created = [{"path": "Notes/Lonely.md", "links": ["Topic MOC"], "day": "2026-03-25"}]
+    result = _result(days=days, growth={"created": created, "mocs_changed": [], "mocs_linked_by_new": []})
+    stage = tmp_path / "s"
+    _write(stage, result)
+    (unit,) = _json(stage / "weeks.json")["units"]
+    assert unit["takes_part"] is False
+    assert "growth_files" not in unit
+    assert _json(stage / "growth" / "2026-03-25.json")["created"] == [{"path": "Notes/Lonely.md",
+                                                                       "links": ["Topic MOC"]}]
+    assert rs.load(stage)["growth"]["created"] == created
 
 
 @pytest.mark.parametrize("target", ["days/2026-03-24.json", "growth/2026-03-23.json", "context.json", "weeks.json",

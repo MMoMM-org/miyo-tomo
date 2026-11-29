@@ -1,12 +1,12 @@
 # review_weeks.py — the units of a /review period: weeks clipped to it, packed under the unit budget.
-# version: 0.2.0
+# version: 0.3.0
 """Units of a period for condensing in ``/review`` (spec 047 T2.2; PRD F1-AC1, F1-AC2; ADR-2).
 
 ``units`` turns a week, month or quarter into units: the weeks of the period
 under the configured week rule, clipped to the period (a week review is one
 unclipped unit), each split in date order into ``<week>a``, ``<week>b``… when
 its days weigh more than ``UNIT_BUDGET``. A day's weight is the caller's
-number: the indented UTF-8 bytes of its day file plus its growth files. Every
+number: the indented UTF-8 bytes of its day file. Every
 day of the period is in exactly one unit; a day heavier than the budget is a
 unit alone and ``over_budget`` names it. ``takes_part`` decides whether a day
 gives its unit something to condense. ``digest_cap`` is the byte cap of one
@@ -31,9 +31,9 @@ DIGEST_MAX = 8_192
 _SUFFIXES = "abcdefg"
 
 
-def takes_part(day: Mapping[str, Any], created: int) -> bool:
-    """A day with content, tasks, linked notes or at least one created note."""
-    return bool(day.get("has_content") or day.get("tasks") or day.get("linked") or created > 0)
+def takes_part(day: Mapping[str, Any]) -> bool:
+    """A day with content, tasks or linked notes."""
+    return bool(day.get("has_content") or day.get("tasks") or day.get("linked"))
 
 
 def _pack(days: List[date], day_bytes: Mapping[date, int]) -> List[List[date]]:

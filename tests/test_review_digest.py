@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-# version: 0.6.0
+# version: 0.7.0
 """test_review_digest.py — spec 047 T4.2/T4.3: digest and carryover file checks, the condensed.json job state,
 the ``review-digest.py plan | check`` CLI.
 
 Lib part (``lib/review_digest.py``; PRD F1-AC1, F6-AC1, F6-AC2; SDD ADR-4). The
 fixture is a month read of 2026-03 cut to two units: ``2026-W13`` (03-23 … 03-29,
-03-28 an empty day that does not take part, 03-29 taking part only by a created
-note) and ``2026-W14`` (03-30, 03-31; clipped). Every refusal case mutates one
+03-28 an empty day that does not take part, 03-29 a day with only a created note,
+which does not take part either, SDD v1.13) and ``2026-W14`` (03-30, 03-31; clipped). Every refusal case mutates one
 field of a valid file and asserts the WHOLE error list, so each fixture produces
 exactly one error code.
 
 Mechanisms a mutation of ``lib/review_digest.py`` falsifies:
 - ``days == the unit's taking-part days`` (F1-AC1) — dropping the comparison
-  fails the left-out-day and the beyond-the-unit-day cases;
+  fails the left-out-day and the beyond-the-unit-day cases; a created note
+  does not make its day take part (the created-only-day case);
 - every source a daily of the unit — a W14 day in W13's digest is refused;
 - the unit's weekly-note stem accepted in ``child_notes`` only;
 - theme days and section keys inside the unit / the mapping;
@@ -71,7 +72,7 @@ R = "2026-11-22T10-04-12Z-3f9a1c"
 SECRET = "SECRET-NOTE-TEXT"
 DAILY = "Calendar/301 Daily/{}.md"
 W13_DAYS = [f"2026-03-{d}" for d in range(23, 30)]
-W13_TAKING = ["2026-03-23", "2026-03-24", "2026-03-25", "2026-03-26", "2026-03-27", "2026-03-29"]
+W13_TAKING = ["2026-03-23", "2026-03-24", "2026-03-25", "2026-03-26", "2026-03-27"]
 W14_DAYS = ["2026-03-30", "2026-03-31"]
 MONTH_PREV = "Calendar/303 Monthly/2026-02.md"
 QUARTER_PREV = "Calendar/304 Quarterly/2025-Q4.md"
@@ -168,6 +169,12 @@ def test_taking_part_days_follow_review_weeks_takes_part():
     assert rd.taking_part_days(W13, READ) == W13_TAKING
 
 
+def test_a_day_with_only_created_notes_is_not_a_taking_part_day():
+    # RED while the growth counts feed taking_part_days: 03-29 (only Notes/Beta.md) is listed
+    assert "2026-03-29" not in rd.taking_part_days(W13, READ)
+    assert rd.taking_part_days({"days": ["2026-03-29"]}, READ) == []
+
+
 def test_a_child_note_may_also_name_a_day_of_its_unit():
     assert _digest(lambda d: d["child_notes"][0]["sources"].append("2026-03-27")) == []
 
@@ -175,7 +182,7 @@ def test_a_child_note_may_also_name_a_day_of_its_unit():
 # ---------------------------------------------------------------- digests: one fixture per error code
 
 def _drop_day(d):
-    d["days"].remove("2026-03-29")
+    d["days"].remove("2026-03-27")
 
 
 DIGEST_CASES = [
@@ -187,6 +194,7 @@ DIGEST_CASES = [
     ("unit-mismatch", lambda d: d.update(unit="2026-W14"), ["/unit: unit-mismatch"]),
     ("days-mismatch-left-out", _drop_day, ["/days: days-mismatch"]),
     ("days-mismatch-empty-day", lambda d: d["days"].append("2026-03-28"), ["/days: days-mismatch"]),
+    ("days-mismatch-created-only-day", lambda d: d["days"].append("2026-03-29"), ["/days: days-mismatch"]),
     ("days-mismatch-other-unit", lambda d: d["days"].append("2026-03-30"), ["/days: days-mismatch"]),
     ("source-outside-unit", lambda d: d["done"][0].update(sources=["2026-03-30"]),
      ["/done/0/sources/0: source-outside-unit"]),
@@ -644,7 +652,7 @@ def test_plan_march_dispatches_six_digesters_and_the_carryover_of_the_found_note
     assert [j.get("unit") for j in jobs] == MARCH_UNITS + [None]
     by_unit = {j["unit"]: j for j in jobs[:-1]}
     assert by_unit["2026-W09"]["days"] == ["2026-03-01"]
-    # 03-28 has no daily and nothing created: it does not take part and is not dispatched (F1-AC6)
+    # 03-28 has no daily: it does not take part and is not dispatched (F1-AC6)
     assert by_unit["2026-W13"]["days"] == [f"2026-03-{d}" for d in (23, 24, 25, 26, 27, 29)]
     assert "days/2026-03-28.json" not in by_unit["2026-W13"]["day_files"]
     assert by_unit["2026-W13"]["weekly_note"] == "children/weekly-2026-W13.json"

@@ -1,5 +1,5 @@
 # review_digest.py — file checks of a /review unit digest and the carryover; the condensed.json job state.
-# version: 0.4.0
+# version: 0.5.0
 """Digest and carryover checks for ``/review`` condensing (spec 047 T4.2; PRD F1-AC1, F6-AC1, F6-AC2; ADR-4).
 
 ``check_digest(text, unit, read, *, read_id, cap_bytes)`` gives the errors of
@@ -35,7 +35,6 @@ Design notes: docs/tomo/scripts/lib/review_digest.md
 from __future__ import annotations
 
 import json
-from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set
@@ -121,9 +120,7 @@ def digest_bytes(_text: str, data: Any) -> int:
 def taking_part_days(unit: Mapping[str, Any], read: Mapping[str, Any]) -> List[str]:
     """The unit's days that take part (``review_weeks.takes_part``), in date order."""
     days = set(unit.get("days") or [])
-    counts = Counter(str(c.get("day")) for c in (read.get("growth") or {}).get("created") or [])
-    return sorted(str(e["date"]) for e in read.get("days") or []
-                  if str(e.get("date")) in days and takes_part(e, counts.get(str(e["date"]), 0)))
+    return sorted(str(e["date"]) for e in read.get("days") or [] if str(e.get("date")) in days and takes_part(e))
 
 
 def _weekly_stems(unit: Mapping[str, Any], read: Mapping[str, Any]) -> Set[str]:

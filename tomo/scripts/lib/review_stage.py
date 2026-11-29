@@ -1,5 +1,5 @@
 # review_stage.py — the stage a /review read rests in: day, growth, child and context files, weeks.json, the manifest.
-# version: 0.4.0
+# version: 0.5.0
 """The stage folder of a ``/review`` read (spec 047 T2.3; PRD F1-AC2, F2-AC3, F6-AC5, F7-AC1; ADR-1/2/3/10).
 
 ``write(stage, result, *, stem, rule, sections_digest)`` discards the stage's
@@ -123,17 +123,13 @@ def _context_files(read_id: str, result: dict, units: List[dict]) -> Dict[str, s
 
 
 def _weeks(read_id: str, result: dict, rule: WeekRule, day_texts: Dict[str, str],
-           growth: Dict[str, Dict[str, str]], children: Dict[str, str]) -> Tuple[str, List[dict]]:
+           children: Dict[str, str]) -> Tuple[str, List[dict]]:
     period = Period.containing(result["period"]["kind"], date.fromisoformat(result["period"]["start"]), rule)
-    created = {day: sum(len(json.loads(t)["created"]) for t in files.values()) for day, files in growth.items()}
-    day_bytes = {date.fromisoformat(d): size(t) + sum(size(g) for g in growth.get(d, {}).values())
-                 for d, t in day_texts.items()}
-    taking = {date.fromisoformat(e["date"]) for e in result["days"]
-              if review_weeks.takes_part(e, created.get(e["date"], 0))}
+    day_bytes = {date.fromisoformat(d): size(t) for d, t in day_texts.items()}
+    taking = {date.fromisoformat(e["date"]) for e in result["days"] if review_weeks.takes_part(e)}
     units = review_weeks.units(period, rule, day_bytes, taking)
     for unit in units:
         unit["day_files"] = [f"{d}.json" for d in unit["days"]]
-        unit["growth_files"] = [n for d in unit["days"] for n in growth.get(d, {})]
         weekly = f"weekly-{unit['week']}.json"
         unit["weekly_note"] = weekly if weekly in children else None
     return encode({"read_id": read_id, "rule": {"first_day": rule.first_day,
@@ -154,7 +150,7 @@ def render(result: dict, *, stem: str, rule: WeekRule, sections_digest: str, rea
     growth = growth_files(read_id, (result.get("growth") or {}).get("created") or [], result["period"]["start"])
     children, labels = _child_files(read_id, result)
     previous = {f"{e['kind']}-{e['name']}.json": encode(previous_doc(read_id, e)) for e in result.get("previous", [])}
-    weeks, units = _weeks(read_id, result, rule, day_texts, growth, children)
+    weeks, units = _weeks(read_id, result, rule, day_texts, children)
     context = _context_files(read_id, result, units)
     written = {**{f"{folder}/{name}": text for folder, files in (
         (DAYS, {f"{d}.json": t for d, t in day_texts.items()}),

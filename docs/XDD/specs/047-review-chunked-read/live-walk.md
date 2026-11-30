@@ -264,6 +264,12 @@ Finding F-R5-5 (→ T9.3, the open items of F-R5-2, R3c and F-R3b-3): owner chos
 
 Closed as noted, no change (owner 2026-11-29): Discard on an approved document over a partly applied set leaves the set as it is (rare; the set is Hashi's); the set `.md` staying `pending-apply` after a Hashi apply is the agreed design (Hashi flips it only in its opt-in cleanup, ADR-018 §4; Tomo finds sets by `tomo.doc_type`, never by state, handoff 2026-10-11); the main session misreporting a removed stray file after `write` (once, R5b).
 
+### R6 — month 2026-01, Start over then Resume a staged read (2026-11-30, sessions 558f0f85 + 64a585dc) — Pass 1 written (replaced)
+
+Walks F-R5-3, F-R5-4 and F-R5-5 on `periodic-review` 0.3.10. Session 1 ($1.08, about 2.3 min): `open` review listed with `new_read` and `read_staged` false; Start over read `--fresh` (46 s, `timeout: 600000` passed); `plan` sent 5 digesters W01–W05 (2026-W04 one unit, F-R5-3 holds) and the carryover; /exit after W01, W05 and the carryover had reported. Session 2 ($2.02, 5.7 min): listed `read_staged: true`, the skill asked Resume, owner chose it; the read continued without `--fresh` (same `read_id`, `timeout: 600000`); `plan` `done` W01 and W05, sent W02–W04 and the carryover again (the carryover had written `carryover.json` in session 1; why `plan` kept it pending is not known, the stage was cleaned by `replace`; about $0.11); `check` all passed, carryover 2025-12 12 items, 2025-Q4 13; proposer, `write` refused `review-exists`, owner chose Replace, `replace` `replaced`. F-R5-5 (a) and (b) hold live; the Replace path of (c) ran without a `proposals-invalid` refusal. Total $3.10 / 8.0 min.
+
+Finding F-R6-1 (→ T9.3, F-R5-4): the STRICT of 0.3.7 changed nothing. 11 of 11 review `Agent()` calls still passed `run_in_background` as the string `"false"`, and every call was answered "Async agent launched". Across all container sessions no Tomo dispatch ever passed the boolean; the 176 calls without the parameter ran in the background too, and the agent meta says `launchedWithDefaults`. The skill cannot steer it. Owner accepted background dispatch (2026-11-30); the STRICT is removed (0dcbe600 + 3b10014e, `periodic-review` 0.3.11, templates keep a bare `false`, WHY in docs/tomo). Cost of the status lines: one main-session turn per agent notification. Spec review PASS, code review PASS. Full suite 12,539 passed, 1 known failure. Synced.
+
 ## KPI table
 
 | KPI | Limit | Kind | R1 | R2 | R3 | R4 | R5 |
@@ -272,9 +278,9 @@ Closed as noted, no change (owner 2026-11-29): Discard on an approved document o
 | Sample / grep fallbacks | 0 | hard | 0 | 0 | 0 | 0 | 0 |
 | Main-session reads of stage files | 0 | hard | 0 | 0 | 0 | 0 | 0 |
 | Carried items placed twice / without previous link | 0 / 0 | quality | 0 / 0 (R1d, owner) | | | | |
-| Content files left after write, abort, drop | 0 | quality | 0 after write | 0 after write | 0 after write | 0 after write | 0 after write; R5b 0 after discard and write; R5c 0 after write |
+| Content files left after write, abort, drop | 0 | quality | 0 after write | 0 after write | 0 after write | 0 after write | 0 after write; R5b 0 after discard and write; R5c 0 after write; R6 0 after replace |
 | Weekly Pass 1 cost | ≤ $0.80 | guidance | $2.40 (R1d; R1c $2.84, R1b $2.80, R1a $1.25 failed) | — | — | $1.05 / 2.2 min | — |
-| Monthly Pass 1 cost / time | ≤ $2.00 / 7 min | guidance | — | $6.27 / 8.3 min | — | — | $2.76 / 6.8 min (two sessions); R5b $2.65 / 6.6 min (two sessions); R5c $3.14 / 7.6 min (two sessions) |
+| Monthly Pass 1 cost / time | ≤ $2.00 / 7 min | guidance | — | $6.27 / 8.3 min | — | — | $2.76 / 6.8 min (two sessions); R5b $2.65 / 6.6 min (two sessions); R5c $3.14 / 7.6 min (two sessions); R6 $3.10 / 8.0 min (two sessions) |
 | Quarterly Pass 1 cost / time | ≤ $5.00 / 20 min | guidance | — | — | $6.48 / 15.2 min (W04a not condensed); R3c $4.93 / 9.9 min | — | — |
 | Pass 2 cost | ≤ $0.85 | guidance | $0.34 (R1d) | $0.52 | $1.03 (R3c session, Pass 1 context carried) | $0.33 (same session as Pass 1) | |
 | Cost, time, peak context per step (main, digesters, carryover, proposer) | recorded | F8-AC1 | R1a above | | | | |

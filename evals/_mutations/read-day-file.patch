@@ -9,7 +9,7 @@
  
  ```bash
  python3 scripts/review-digest.py plan --stem <stem>
-@@ -186,7 +186,7 @@
+@@ -185,7 +185,7 @@
  python3 scripts/review-digest.py check --stem <stem>
  ```
  

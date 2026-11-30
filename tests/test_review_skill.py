@@ -104,7 +104,7 @@ def test_help_version_was_bumped():
 def test_the_skill_carries_one_strict_line_in_the_deliver_step():
     strict = [ln for ln in _section("8. Deliver").split("# STRICT")[1:]]
     assert len(strict) == 1 and "Why:" in strict[0]
-    assert _text(SKILL).count("# STRICT") == 6
+    assert _text(SKILL).count("# STRICT") == 5
 
 
 @pytest.mark.parametrize("path", [COMMAND, SKILL], ids=["command", "skill"])

@@ -71,8 +71,8 @@ def test_allowed_tools_add_agent():
     assert [t.strip() for t in tools.split(",")] == ["Read", "Write", "Bash", "Agent"]
 
 
-def test_carries_version_0_3_10():
-    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.10"]
+def test_carries_version_0_3_11():
+    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.11"]
 
 
 # ── the old read files are gone ─────────────────────────────────────────────
@@ -98,15 +98,12 @@ STRICT_BATCH = ("# STRICT — send every `Agent()` call of a round in ONE messag
                 "agents one after another, a quarter's digesters sixteen times as long.")
 STRICT_TYPE = ("# STRICT — every `Agent()` call names `subagent_type` with the job's `agent`. Why: a call without it "
                "starts a general-purpose agent with every tool and none of the review agent's rules.")
-STRICT_FG = ("# STRICT — every `Agent()` call passes `run_in_background: false`, the JSON boolean, never the string "
-             "`\"false\"`. Why: the string counts as true and starts the agent in the background, so it answers "
-             "after the run went on, before its file exists.")
 FG_ARG = "run_in_background: false,"
 STRICT_STAGE = ("# STRICT — never read a stage file or search the day files with `grep` or Bash in this session, and "
                 "never start an agent `plan` did not list; a unit without a passed digest is named as not condensed. "
                 "Why: a grep fallback and self-started helpers reviewed a sample of the period while claiming the "
                 "whole.")
-STEP5_STRICTS = (STRICT_BATCH, STRICT_TYPE, STRICT_FG, STRICT_STAGE)
+STEP5_STRICTS = (STRICT_BATCH, STRICT_TYPE, STRICT_STAGE)
 STRICT_READ = ("# STRICT — before any command of step 5 runs, show the lines of `report_text` to the user as text in "
                "your reply. Why: the read result was summarised only in thinking, and the run went on to `plan` with "
                "nothing shown.")
@@ -435,3 +432,10 @@ def test_the_templates_are_plans_jobs(tmp_path, capsys):
         assert {k for k, _v in fields} - RUN_FIELDS == set(job) - {"agent"}, job["agent"]
     _head, fields = _template("review-proposer")
     assert {k for k, _v in fields} - RUN_FIELDS == set(plan["proposer"])
+
+
+def test_no_strict_names_the_run_in_background_value():
+    """R6 showed the CLI backgrounds every agent regardless of the value, so a STRICT on it is a conscious re-add."""
+    lines = _text(SKILL).splitlines()
+    assert not [ln for ln in lines if "JSON boolean" in ln]
+    assert not [ln for ln in lines if ln.startswith("# STRICT") and "run_in_background" in ln]

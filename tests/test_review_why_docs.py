@@ -364,7 +364,7 @@ SKILL_STEP_4_5 = [
     ("run-in-background-false", r"\*\*`run_in_background: false`\.\*\* Failure mode"),
     ("spec-043-backgrounded", r"`claude` 2\.1\.316 backgrounded the conductor"),
     ("run-in-background-string", r"passed the flag as the string `\"false\"` in 117 of 117 review-agent calls"),
-    ("run-in-background-json-boolean", r"the templates keep a bare `false` because free text in the value slot can be copied into the parameter"),
+    ("run-in-background-json-boolean", r"0\.3\.11 removed the `STRICT`"),
     ("grep-fallback", r"fell back to `grep` over parts of the read files"),
     ("four-self-started-helpers", r"four `general-purpose` subagents it started itself \(\$2\.83"),
     ("never-an-agent-plan-did-not-list", r"never start an agent `plan` did not list; a unit without a passed digest"),

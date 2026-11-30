@@ -682,9 +682,12 @@ one, and its `Why:` line is that failure mode in one line:
   failure: the main session passed the flag as the string `"false"` in 117 of 117 review-agent calls
   (`review-digester`, `review-carryover`, `review-proposer`). A non-empty string counts as true, so the CLI answered
   "Async agent launched successfully" to every call, every agent ran in the background, and the main session woke
-  once per task notification to print one status line, a main-session turn of about 100k tokens each. The `STRICT`
-  therefore names the value as the JSON boolean `false`, never the string `"false"`; the templates keep a bare `false` because free text in the value slot can be copied into the parameter.
-  Foreground calls sent in one message still run in parallel, and the turn returns when all of them are done (SDD
+  once per task notification to print one status line, a main-session turn of about 100k tokens each. Version 0.3.7 added a `STRICT` naming the value as the JSON boolean `false`, never the string `"false"`. Live
+  run R6 (2026-11-30) showed it changed nothing: 11 of 11 review `Agent()` calls still passed the string, and the
+  container CLI ran all 176 Tomo agent calls that passed no parameter at all in the background too (the agent meta
+  records `launchedWithDefaults`). The owner accepted background dispatch and 0.3.11 removed the `STRICT`; the
+  templates keep a bare `false`. The cost is one status line and one main-session turn per agent notification.
+  Calls sent in one message still run in parallel, and the skill waits for every reply before `check` (SDD
   CON-2, ADR-8).
 - **Never read a stage file in the main session, never search day files with `grep` or Bash, never start an agent
   `plan` did not list; a unit without a passed digest is named as not condensed.** Failure mode: the spec 046 walk

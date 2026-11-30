@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, Agent
 argument-hint: "a period (2026-W13, W13, 2026-03, 2026-Q1), month, quarter, setup, an @-picked periodic note, or nothing"
 ---
 # Periodic Review
-# version: 0.3.10
+# version: 0.3.11
 
 Review one finished week, month or quarter with the user: Pass 1 writes a review document to the inbox, Pass 2 turns the edited document into an instruction set. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/review/confirmed-<kind>.json` yourself; the review agents of step 5 write their own files (the digests, `carryover.json`, `proposals.json`), and every other change goes through the scripts below.
 
@@ -153,7 +153,6 @@ Run `plan` once after each run of step 4; the only other `plan` calls are the `c
 
 # STRICT — send every `Agent()` call of a round in ONE message. Why: one call per message runs the agents one after another, a quarter's digesters sixteen times as long.
 # STRICT — every `Agent()` call names `subagent_type` with the job's `agent`. Why: a call without it starts a general-purpose agent with every tool and none of the review agent's rules.
-# STRICT — every `Agent()` call passes `run_in_background: false`, the JSON boolean, never the string `"false"`. Why: the string counts as true and starts the agent in the background, so it answers after the run went on, before its file exists.
 
 ```text
 Agent(subagent_type: "review-digester", run_in_background: false, description: "Condense <unit>", prompt:

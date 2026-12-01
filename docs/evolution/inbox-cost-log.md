@@ -11,9 +11,20 @@ python3 scripts/tomo-session-stats.py --session-latest
 Copy the output into a new row below. Note the conductor/analyst versions
 from `tomo/dot_claude/agents/*.md` headers.
 
-**Pricing**: Sonnet list rates ($3/$15/$3.75/$0.30 per M tokens for
-input/output/cache_create/cache_read). Actual billed cost may differ
-(volume discounts, batch API).
+**Pricing**: until `tomo-session-stats.py` 0.2.0 every token was priced at Sonnet list rates
+($3/$15/$3.75/$0.30 per M tokens for input/output/cache_create/cache_read). Since 0.2.0 each reply is
+priced at its model family's rate from the `PRICE` table of `scripts/tomo-token-usage.py` (the single
+source; opus $15/$75, sonnet $3/$15, haiku $0.80/$4), so a step run on opus or haiku costs what its model
+costs (spec 047 F8-AC1). A model id outside the table falls back to the `--price-*` rates (default
+Sonnet) and the report marks the step `default price`. Actual billed cost may differ (volume discounts,
+batch API); rows logged before 0.2.0 keep their Sonnet-rate figures.
+
+**Per step** (since 0.2.0): the `=== Per step ===` block lists the main session and each subagent
+(labelled by its `agentType`) with turns, model families, cost, wall time (first to last transcript
+timestamp) and peak single-turn context, counts only.
+
+**Peak** = the largest single reply's input + cache_read tokens (cache_create excluded); spec 046's
+close-out peaks used input + cache_read + cache_write and are not comparable.
 
 **Correction (2026-11-13, #262)**: until `tomo-session-stats.py` 0.1.1 the tool summed `usage` once per
 transcript line. Claude Code writes one line per content block of a reply, and every line repeats the
@@ -773,3 +784,24 @@ Per-pass table, method and KPI verdicts: `docs/XDD/specs/046-review-template-sec
 Total $22.75 (main $19.92, subagents $2.83) over 21 `/review` spans. The quarter read files exceed the Read limit (#270): the round-3
 Pass 1 runs (11:16, 14:52) fell back to partial `grep` reads, and the 08:30 run handed the read to 4 subagents it started itself.
 So the quarter costs are not the cost of a full read.
+
+## Spec 047 — T9.2 live walk (`/review` reads every day, three review agents)
+
+**Date**: 2026-11-26 … 2026-11-30 · **Branch**: `feature/270-redesign-the-quarterly-read-chunked-data` · **Models**: main session sonnet; `review-digester` haiku, `review-carryover` sonnet, `review-proposer` opus until F-R2-1, then sonnet · 16 container sessions on `tomo-instance`
+
+Cost per step at each model's rate (`tomo-session-stats.py` 0.2.x, the `PRICE` table of `scripts/tomo-token-usage.py`); time is machine time without the owner's answers; peak = input + cache_read.
+Per-step figures and run notes: `docs/XDD/specs/047-review-chunked-read/live-walk.md`; KPI verdicts and overruns: `docs/XDD/specs/047-review-chunked-read/close-out.md` §5.
+
+| run | what | Pass 1 cost / time | Pass 2 | proposer |
+|---|---|---|---|---|
+| R1a | week 2026-W13, `nothing-condensed` (digest over cap) | $1.25 / — | — | — |
+| R1b / R1c / R1d | week 2026-W13 | $2.80 / $2.84 / $2.40 | R1d $0.34 | opus $1.95 / $2.06 / $1.50 |
+| R2 | month 2026-03 | $6.27 / 8.3 min | $0.52 | opus $4.45 |
+| R2b | month 2026-03 | $2.83 / 7.3 min | — | sonnet $0.95 |
+| R3 | quarter 2026-Q1, W04a not condensed | $6.48 / 15.2 min | — | sonnet $1.19 |
+| R3b + retry | quarter 2026-Q1, stopped at `replace` (F-R3b-1) | $6.53 + $0.35 | — | sonnet $1.34 |
+| R3c | quarter 2026-Q1 | $4.93 / 9.9 min | $1.03 (Pass 1 context carried) | sonnet $1.06 |
+| R4 | week 2026-W14 | $1.05 / 2.2 min | $0.33 | sonnet $0.31 |
+| R5 / R5b / R5c / R6 | month resumes (two sessions each) | $2.76 / 6.8 · $2.65 / 6.6 · $3.14 / 7.6 · $3.10 / 8.0 min | — | sonnet $0.93 / $0.75 / $0.93 / — |
+
+Total $51.60 over R1a–R6 (R3b and its retry computed from sessions `27684b9f` and `63e0739c` for the close-out). Every run read every day (0 not read because of size, 0 grep fallbacks). Guidance missed: weekly Pass 1 ($0.80) by every week run, monthly Pass 1 ($2.00) by every month run, quarterly ($5.00) by R3, Pass 2 ($0.85) by R3c; none blocks (F8-AC2).

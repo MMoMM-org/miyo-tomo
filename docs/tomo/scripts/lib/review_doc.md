@@ -15,7 +15,7 @@ the period — is the one guarantee that keeps a review from reading as a
 generic summary (PRD risk 2). The model writes `proposals.json` and nothing
 else; a prompt asking for sources produces sources most of the time, which
 is not a rule. `check_items` is the rule: every item in `done`, `open`,
-`themes`, `growth` and `not_in_weekly` needs at least one source that is a
+`themes` and `not_in_weekly` needs at least one source that is a
 daily of a day in the period, a `weekly_only` item needs a weekly note the
 reader listed, a theme needs two distinct days. An item that fails is not
 silently dropped and not silently kept: it goes to `rejected` with its
@@ -25,11 +25,10 @@ vault path the reader listed or as the note's stem (`2026-03-24`) — the
 model sees both in `read.json` and either resolves to the same day; it is
 rendered as `[[stem]]`, the link form the owner's notes already use.
 
-Growth items follow the same rule although their facts come from the growth
-listing: the SDD rule names only dailies (and weekly notes for
-`weekly_only`), and a growth proposal that no day of the period mentions is
-a listing, not a review observation. An open question for the owner is
-recorded in the task report.
+Growth items were checked by the same rule until spec 047 T9.3; since then
+the growth group is not the model's (`MODEL_GROUPS` leaves it out, as it
+leaves out habits) and `review-doc.py write` builds it from the created
+notes per folder and the MOC lists ([review_growth](review_growth.md)).
 
 An item whose `text` is empty after cleaning (whitespace only, or nothing
 but `%%` marks) passes the schema's `minLength: 1` yet has nothing to
@@ -272,3 +271,117 @@ text, before its first sub-heading, not at the end of its whole subtree. "At the
 and so promised the wrong place. The `end_h` label now says `at the end of the own text of "H"` /
 `am Ende des eigenen Texts von „H“`. Tests: `test_046_t4_2_doc_sections.py`, `test_046_t5_2_new_note_sections.py`.
 The owner chose the wording (2026-11-19): "the text under H" still read as covering the sub-headings.
+
+## WHY `Sources` Leaves Out the Days of a Not-Condensed Unit (Spec 047 T4.4, 0.5.4)
+
+WHY: F6-AC1, ADR-4. A unit that failed its retry was condensed by nobody: the
+proposer never saw its days, so an item citing one of them can only be
+invented. `Sources.of` drops the dailies of every day listed in the read's
+`not_condensed` (`[{unit, days}]`, set by `review-doc.py` from
+`condensed.json` and `weeks.json`) and an item resting only on such a day is
+rejected exactly as spec 045 rejects a source outside the period — no new
+reason, the user sees the same rejection. The rule keys on `not_condensed`,
+which only `review-doc.py` sets: `review-digest.py` builds `Sources` from the
+plain loaded read, so when it offers a failed unit again on a continued read
+that unit's own digest is checked against its own days.
+
+## WHY the Carried Labels and the Top Lines (Spec 047 T5.2, 0.6.0)
+
+`Sources`, `previous_of` and the one source resolver `resolve_sources` moved
+to `lib/review_sources.py` in the same version (CON-5); `review_doc`
+re-imports them. Their WHY: docs/tomo/scripts/lib/review_sources.md.
+
+WHY the carried labels live in `_LABELS` (F5-AC1): every other mark of an
+item line comes from this table, EN and DE, English for any other language.
+The wording is the owner's: "done (previous review)", "still open (previous
+review)", "not mentioned again (previous review)" / "erledigt (letzter
+Rückblick)", "noch offen (letzter Rückblick)", "nicht mehr erwähnt (letzter
+Rückblick)". The suffix itself is built by the section parts (T5.3/T5.4).
+
+WHY the top lines are continuation lines of the info callout (ADR-12): the
+callout is already the place the document says what it read and did not
+read (spec 045 F3-AC13). The first line stays byte for byte, so a document
+without previous notes, failed units or a failed carry is unchanged; new
+facts are `> ` lines under it. One plain line per previous note,
+`Previous review · <kind> <name>: <state>` / `Letzter Rückblick · …`, in the
+record shape `lib/review_previous` produces, plus the carried count:
+"found, n carried" or "found, nothing carried" (F3-AC11), ", read in part"
+appended when the note was cut at the reading limit (F3-AC10), "empty",
+"no note found for <name>" — no error tone, it is also every user's first
+review (F3-AC6; an empty folder listing is this state, PRD v1.2), "<kind>ly
+notes are not set up" (F3-AC8, no setup question), "not read: Kado refused
+it" / "not read: Kado did not return it" (F3-AC9) and a bare "not read" for a
+row without a cause. One `Not condensed: <unit> (<first> – <last>)` line per
+failed unit (F6-AC1) and one "The previous reviews could not be taken into
+account." line when the carry failed as a whole (F6-AC2). Pass 2 is
+unaffected: `review_doc_parse` reads nothing above the first `## ` but the
+column-0 `- [ ] Approved` line, and no top line starts with a checkbox.
+
+WHY a found or empty previous note is a link (owner, T9.2 R1b, spec 047
+T9.3 F-R1-2, 0.6.3): the user wants to open the previous review from the
+inbox document. The line names such a note as `[[<stem>]]`, the stem of the
+read's `path` (`previous_rows` carries it; `review-doc.py`'s
+`written.previous` copies a fixed key list, so stdout is unchanged):
+`Letzter Rückblick · Woche [[2026-W12]]: gefunden, 16 übernommen`. A missing,
+not-set-up or not-read note keeps its plain name — there is no note to open,
+or none Tomo read. The link is never a source: `review_doc_parse` collects
+link stems from item lines only, and the callout lines are no items.
+
+WHY a blank line before and after the callout (same owner request): the
+title, the callout and the Approved box read as three blocks in Obsidian.
+The parser and the delivered mark skip blank lines (`is_delivered` and
+`mark_delivered` take the first non-blank line as the title).
+
+## WHY the Carried Branch Sits in `check_items` (Spec 047 T5.4, 0.6.1)
+
+WHY an explicit branch at the call site (ADR-6): a carried item follows
+other rules than a found one — it must rest on a previous note within its
+carryover ids, `not_mentioned` forbids a day, and the two-day theme rule does
+not apply. Folding those into `check_item` would change the spec 045/046
+behaviour every existing test pins. So `check_items` asks `item["carried"]`
+first and sends a carried item to `check_carried` (which runs the
+`empty-text` test `check_item` uses, then `review_carried.check` with
+`in_section=False`); every other item goes through `check_item` unchanged.
+`review_sections.check` uses the same `check_carried` with `in_section=True`
+and the item's mark, so the empty-text test exists once.
+
+WHY carried failures are `errors`, never `rejected`: a rejected row is
+dropped from the document and only counted. A carried item exists because
+the previous review left it open; dropping it silently would lose exactly
+what the carry is for. An error refuses the whole file (`proposals-invalid`)
+and the skill re-dispatches the proposer once with the errors verbatim.
+That is why `check_items` now returns `(accepted, rejected, errors)`: a third
+value no caller can overlook, rather than a list a caller could forget to
+read. A carried item in a group its kind does not render (a child group of
+another kind, growth) is an error too (`carried-not-allowed (<group>)`),
+not a group-wide rejection.
+
+WHY the carryover comes from the read: `review_stage.load` puts
+`carryover.json` into the read only when its state is `passed`, else None.
+A carried item without it is `carried-without-carryover` — the proposer
+cannot have seen a carryover that never passed.
+
+WHY `previous_rows` counts carried items by link: a top line says how many
+items were carried from one note (F3-AC11). An accepted carried item links
+the previous notes it rests on, so the count per found note is the number of
+accepted carried items (groups and sections) whose links hold that note's
+stem. A not-found note carries nothing and shows no count.
+
+WHY a single-day not-condensed unit shows the day alone: "(2026-03-02 –
+2026-03-02)" reads as a range that is not one. A unit of one taking-part day
+renders "Not condensed: W10 (2026-03-02)".
+
+## WHY a Found Note Can Say "Not Taken Into Account" (Spec 047 T5.4, 0.6.2)
+
+WHY: F6-AC2, owner 2026-11-24. When the carry of one previous note fails
+(its own state in `condensed.json`'s carryover `notes` is `failed`) while
+the carryover passed for the other, that note's top line says "found, not
+taken into account" / "gefunden, nicht berücksichtigt"; the other note's
+items stay carried. When the whole carryover did not pass (`pending`,
+`retry`, `failed`), every found note says the same, beside the one
+carry-failed line: "found, nothing carried" would claim the note held
+nothing to follow up, which nobody checked. `previous_rows` sets
+`carry_failed` on such a row; `review-doc.py write` reports it in
+`previous`.
+
+See also: [review_sources](review_sources.md), [review_carried](review_carried.md), [review_sections](review_sections.md), [review_doc_parse](review_doc_parse.md).

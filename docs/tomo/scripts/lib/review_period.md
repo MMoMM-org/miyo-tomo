@@ -188,6 +188,23 @@ recognised as a MOC; filtering that listing by `modifiedAfter` would lose
 exactly the MOCs the new notes link to. No configured MOC folder means no
 MOC query and `moc_folders: 0` in the report.
 
+### WHY Each Created Note Keeps Its `day`
+
+WHY: spec 047 ADR-1 (amended 2026-11-23, T1.5 measurement: 746 created notes
+≈ 157.7 KB indented, 4× the stage's file ceiling). The stage files the created
+notes per creation day in `growth/<YYYY-MM-DD>.json`, beside the day files,
+so a unit's growth follows its days with no second packing; the day must come
+from the read, because only the read sees Kado's item. `created_day` is the
+local date of Kado's `created` ms — the local-day convention of
+`period_bounds_ms` (below), so a note created at the period's last millisecond
+lands on the period's last day, not the next one. `created` is a base field of
+every Kado search item, not gated by `fields: ["links"]` (Kado
+`src/types/canonical.ts` `CoreSearchItem`, `src/obsidian/search-adapter.ts`).
+An entry without a usable `created` (missing, not a number, or a date outside
+the period — the created query already bounds it to the period, so only a
+malformed stamp lands there) goes to the period's first day: never dropped,
+and the day it sits on is still a day of the period.
+
 ### WHY an Empty Growth Part Is Not an Access Problem
 
 WHY: review of T3.3. A week in which nothing was created is the normal
@@ -302,3 +319,31 @@ config lookups `review_config` already owns the keys for (`folder_for`,
 `configured_formats`, `get_path`). Building `PeriodSources` here keeps
 `review-read.py` a CLI over the libs and keeps the key paths in one place;
 the defaults (`YYYY-MM-DD`, ISO) match `vault-example.yaml`.
+
+## WHY the Previous Notes Are Read in the Period Pass (Spec 047 T3.2, ADR-5)
+
+WHY: F2-AC6 — the period's notes and the previous review notes are read under
+one pacer in one pass with one retry/wait report. `run()` calls
+`review_previous.set_up` and `prefetch` before `reader.finish()`, through the
+same `PacedReader`, so a previous note Kado turned away in the first pass is
+retried by the one end pass like any daily; `resolve` runs after it and
+answers from the cache, before `not_read` is set, so a previous note still
+failing is in the one `not_read` list. The dailies are listed and read first:
+a refusal of the period's own dailies is not caught and still stops the read,
+while a refused previous note is only that note's `not-read` / `refused`.
+
+The result gains `previous` (one row per previous period, `sections` as line
+arrays for a found note) and the report gains `previous` with the same rows
+minus `sections` — metadata only (CON-3); `review_previous.report_rows` makes
+them. Nothing else of the result changes: a kind not set up costs no call, so
+a read without previous kinds is the spec 046 read plus the key (the T3.1
+goldens are compared with `previous` taken out).
+
+The folders and formats come from `PeriodSources` (weekly, monthly and the new
+`quarterly_folder`, config over profile through `folder_for`), not from a
+second config read: one place builds the period's sources. A previous note's
+cut limit is the day's `max_chars_per_day` (ADR-2). CON-5: this module gets
+call sites and the field only; finding, states and text are
+`lib/review_previous.py`'s.
+
+See also: [review_day](review_day.md), [review_children](review_children.md), [review_sources](review_sources.md).

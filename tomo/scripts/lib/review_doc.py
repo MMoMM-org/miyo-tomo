@@ -1,42 +1,43 @@
 # review_doc.py — the Pass 1 review document of /review: proposals checked against the period, then rendered.
-# version: 0.5.3
-"""The review document ``<period> Review.md`` (spec 045, PRD F4, ADR-12, ADR-13).
+# version: 0.7.3
+"""The review document ``<period> Review.md`` (spec 045, PRD F4, ADR-12, ADR-13; spec 047 ADR-6, ADR-12).
 
-Pure functions between the model's ``proposals.json`` and the document the
-script writes: ``load_proposals`` / ``proposal_problems`` validate the file
-against ``tomo/schemas/review-proposals.schema.json``; ``period_of`` rebuilds
-the ``Period`` from ``read.json`` under the configured week rule;
-``check_items`` applies the source rule (every item needs a daily of the
-period, a ``weekly_only`` item a weekly note the reader listed, a theme two
-distinct days, a text that is not empty; the month-only groups only for a
-month with weekly notes) and returns the accepted items per group with their
-links and the rejected ones with group, index and reason. The groups come
-from ``KIND_GROUPS`` per kind (the quarter's ``monthly_only`` needs a listed
-monthly note, its pair only a quarter with monthly notes; ``group_reason``);
-``check_item`` and ``group_reason`` also serve ``review_sections`` for the
-section items. A link is the stem
-of a note ``read.json`` lists that a source resolved to — a daily of the
-period or, for ``weekly_only`` / ``monthly_only``, a listed weekly / monthly — deduplicated in source
-order; a source that resolves to nothing is dropped from the links, and no
-model string is ever rendered as a link. ``render_document`` renders the
-frontmatter (a schema-valid ``tomo:`` block plus the top-level ``review_*``
-keys) and the body: title, info callout, ``- [ ] Approved``, one H2 per group
-from the de/en label table (English otherwise), Tomo items as
-``- [x] <text> ([[stem]], …) %%t<n>%%`` with the id on the checkbox line and
-continuation lines indented by two spaces, a plain ``- …`` bullet for an
-empty group. Every item line that starts with a structural marker (heading,
-checkbox bullet, quote, fence, thematic break) is escaped with a leading
-backslash so the text cannot forge a line Pass 2 would read (``neutralised``
-is that predicate, shared with ``review_actions`` for the landing). Habits arrive
-rendered from ``review_habits`` and get an id like every Tomo item; no habits
-means no habits heading. With a mapping (``DocInput.sections``) the body is
-``review_sections.render_parts``; without one it is spec 045's byte for byte
-(``review_sections.group_parts``, every group).
-``ID_PATTERN`` and ``group_labels`` are the shared
-vocabulary of ``review_doc_parse``, which reads the document back.
-``mark_delivered`` (F5-AC11) is the delivered mark: ``tomo.state``
-becomes ``approved`` and the title line gets the language's "delivered"
-word; idempotent, a marked text comes back unchanged.
+Pure functions between the model's ``proposals.json`` and the document the script writes: ``load_proposals`` /
+``proposal_problems`` validate the file against ``tomo/schemas/review-proposals.schema.json``; ``period_of`` rebuilds
+the ``Period`` from ``read.json`` under the configured week rule; ``check_items`` applies the source rule (every item
+needs a daily of the period — never one of a day the read's ``not_condensed`` units hold — a ``weekly_only`` item a
+weekly note the reader listed, a theme two distinct days, a text that is not empty; the month-only groups only for a
+month with weekly notes) and returns the accepted items per group with their links, the rejected ones with group,
+index and reason, and the refusal ``errors`` of the carried items. A carried item (``carried`` set) takes the
+explicit carried branch instead: ``check_carried`` (the empty-text test, then ``review_carried.check`` against
+``read["carryover"]``, None unless it passed); its failure is an ``"<pointer>: <error>"`` entry, never a rejected
+row, and an accepted one keeps ``carried``. The groups come from ``KIND_GROUPS`` per kind (the quarter's
+``monthly_only`` needs a listed monthly note, its pair only a quarter with monthly notes; ``group_reason``);
+``check_item``, ``check_carried`` and ``group_reason`` also serve ``review_sections`` for the section items.
+
+``MODEL_GROUPS`` are the groups the proposer fills: neither ``habits`` nor ``growth``. ``review_growth``
+builds the growth group; a proposed one is never read.
+
+``check_item`` rests on ``review_sources.resolve_sources`` (re-exported here with ``Sources`` and ``note_stem``); a
+found previous review note is never a source of a non-carried item. A link is the stem of a note ``read.json`` lists
+that a source resolved to — a daily of the period or, for ``weekly_only`` / ``monthly_only``, a listed weekly /
+monthly — deduplicated in source order; a source that resolves to nothing is dropped from the links, and no model
+string is ever rendered as a link. ``previous_rows`` gives the read's previous notes with the number of accepted
+carried items linking each found one, its ``path`` when the read has one, ``carry_failed`` on a found one whose carry
+failed (its own ``condensed.json`` note state, or the whole carryover not passed). ``render_document`` renders the frontmatter (a schema-valid ``tomo:`` block plus the
+top-level ``review_*`` keys) and the body: title, a blank line, info callout (its first line, then one ``> `` line
+per previous note — a found or empty one as ``[[stem]]`` of its path, any other by its plain name — per not-condensed
+unit and for a failed carry), a blank line, ``- [ ] Approved``, one H2 per group from the de/en label
+table (English otherwise), Tomo items as ``- [x] <text> ([[stem]], …) %%t<n>%%`` with the id on the checkbox line
+and continuation lines indented by two spaces, a plain ``- …`` bullet for an empty group. Every item line that
+starts with a structural marker (heading, checkbox bullet, quote, fence, thematic break) is escaped with a leading
+backslash so the text cannot forge a line Pass 2 would read (``neutralised`` is that predicate, shared with
+``review_actions`` for the landing). Habits arrive rendered from ``review_habits`` and get an id like every Tomo
+item; no habits means no habits heading. With a mapping (``DocInput.sections``) the body is
+``review_sections.render_parts``; without one spec 045's byte for byte (``group_parts``). ``ID_PATTERN`` and
+``group_labels`` are the shared vocabulary of ``review_doc_parse``, which reads the document back.
+``mark_delivered`` (F5-AC11) is the delivered mark: ``tomo.state`` becomes ``approved`` and the title line gets the
+language's "delivered" word; idempotent, a marked text comes back unchanged.
 
 No Kado, no model, no file I/O beyond the schema. Needs jsonschema and PyYAML.
 
@@ -45,15 +46,17 @@ Design notes: docs/tomo/scripts/lib/review_doc.md
 from __future__ import annotations
 
 import json
-import posixpath
 import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from lib import review_carried
 from lib.doc_frontmatter import build_tomo_block
 from lib.period import KINDS, MONTH, QUARTER, WEEK, Period, WeekRule
+from lib.review_sources import (  # noqa: F401 - re-exported: rd.Sources / rd.note_stem / rd.resolve_sources
+    ONLY_IN_CHILD, MONTHLY_ONLY, WEEKLY_ONLY, Resolved, Sources, note_stem, resolve_sources)
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "review-proposals.schema.json"
 
@@ -65,18 +68,16 @@ APPROVED_LINE = "- [ ] Approved"
 _FENCE = "---"
 _DELIVERED_SEP = " — "
 
-DONE, OPEN, THEMES, GROWTH, HABITS, WEEKLY_ONLY, NOT_IN_WEEKLY = (
-    "done", "open", "themes", "growth", "habits", "weekly_only", "not_in_weekly")
-MONTHLY_ONLY, NOT_IN_MONTHLY = "monthly_only", "not_in_monthly"
+DONE, OPEN, THEMES, GROWTH, HABITS, NOT_IN_WEEKLY = "done", "open", "themes", "growth", "habits", "not_in_weekly"
+NOT_IN_MONTHLY = "not_in_monthly"
 MONTH_GROUPS = (WEEKLY_ONLY, NOT_IN_WEEKLY)
 QUARTER_GROUPS = (MONTHLY_ONLY, NOT_IN_MONTHLY)
 _BASE_GROUPS = (DONE, OPEN, THEMES, GROWTH, HABITS)
 KIND_GROUPS = {WEEK: _BASE_GROUPS, MONTH: _BASE_GROUPS + MONTH_GROUPS, QUARTER: _BASE_GROUPS + QUARTER_GROUPS}
 GROUPS = _BASE_GROUPS + MONTH_GROUPS + QUARTER_GROUPS
-MODEL_GROUPS = tuple(g for g in GROUPS if g != HABITS)
+MODEL_GROUPS = tuple(g for g in GROUPS if g not in (HABITS, GROWTH))     # the groups the proposer fills
 CHILD_GROUPS = {MONTH: MONTH_GROUPS, QUARTER: QUARTER_GROUPS}       # the marks of a kind, against its child notes
 _CHILD_NOTES = {MONTH: "weekly", QUARTER: "monthly"}                # the read.json key of those child notes
-_ONLY_IN_CHILD = (WEEKLY_ONLY, MONTHLY_ONLY)                         # rests on a child note, not on a daily
 MIN_THEME_DAYS = 2
 
 NO_SOURCE = "no-source-in-period"
@@ -110,6 +111,18 @@ _LABELS: Dict[str, Dict[str, str]] = {
         "review_h": 'in the section "{r}" under "{h}"', "place_h": 'as the section "{r}" {where} "{h}"',
         "mark_weekly_only": "only in the weekly review", "mark_not_in_weekly": "in no weekly review",
         "mark_monthly_only": "only in the monthly review", "mark_not_in_monthly": "in no monthly review",
+        "carried_done": "done (previous review)", "carried_still_open": "still open (previous review)",
+        "carried_not_mentioned": "not mentioned again (previous review)", "previous": "Previous review",
+        "kind_week": "week", "kind_month": "month", "kind_quarter": "quarter", "found": "found, {n} carried",
+        "found_none": "found, nothing carried", "found_failed": "found, not taken into account",
+        "in_part": "read in part", "empty": "empty", "missing":
+        "no note found for {name}", "unset_week": "weekly notes are not set up", "unset_month":
+        "monthly notes are not set up", "unset_quarter": "quarterly notes are not set up", "cause_refused":
+        "Kado refused it", "cause_failed": "Kado did not return it", "not_condensed": "Not condensed",
+        "carry_failed": "The previous reviews could not be taken into account.",
+        "growth_mocs_changed": "MOCs changed", "growth_mocs_linked": "MOCs newly linked",
+        "growth_folder_one": "{folder}: 1 new note", "growth_folder_many": "{folder}: {n} new notes",
+        "growth_root": "vault root",
     },
     "de": {
         DONE: "Erledigt", OPEN: "Offen", THEMES: "Wiederkehrende Themen", GROWTH: "Vault-Wachstum",
@@ -123,6 +136,19 @@ _LABELS: Dict[str, Dict[str, str]] = {
         "review_h": "im Abschnitt „{r}“ unter „{h}“", "place_h": "als Abschnitt „{r}“ {where} „{h}“",
         "mark_weekly_only": "nur im Wochenrückblick", "mark_not_in_weekly": "in keinem Wochenrückblick",
         "mark_monthly_only": "nur im Monatsrückblick", "mark_not_in_monthly": "in keinem Monatsrückblick",
+        "carried_done": "erledigt (letzter Rückblick)", "carried_still_open": "noch offen (letzter Rückblick)",
+        "carried_not_mentioned": "nicht mehr erwähnt (letzter Rückblick)", "previous": "Letzter Rückblick",
+        "kind_week": "Woche", "kind_month": "Monat", "kind_quarter": "Quartal", "found": "gefunden, {n} übernommen",
+        "found_none": "gefunden, nichts übernommen", "found_failed": "gefunden, nicht berücksichtigt",
+        "in_part": "teilweise gelesen", "empty": "leer", "missing":
+        "keine Notiz für {name} gefunden", "unset_week": "Wochennotizen sind nicht eingerichtet", "unset_month":
+        "Monatsnotizen sind nicht eingerichtet", "unset_quarter": "Quartalsnotizen sind nicht eingerichtet",
+        "cause_refused": "Kado hat sie verweigert", "cause_failed": "Kado hat sie nicht geliefert",
+        "not_condensed": "Nicht verdichtet",
+        "carry_failed": "Die letzten Rückblicke konnten nicht berücksichtigt werden.",
+        "growth_mocs_changed": "Geänderte MOCs", "growth_mocs_linked": "Neu verlinkte MOCs",
+        "growth_folder_one": "{folder}: 1 neue Notiz", "growth_folder_many": "{folder}: {n} neue Notizen",
+        "growth_root": "Vault-Wurzel",
     },
 }
 
@@ -186,49 +212,6 @@ def period_of(read: dict, rule: WeekRule) -> Period:
     return period
 
 
-def note_stem(path: str) -> str:
-    name = posixpath.basename(path.strip().strip("[]"))
-    return name[:-3] if name.endswith(".md") else name
-
-
-@dataclass
-class Sources:
-    """What a source may resolve to, keyed by the listed path and by its stem: a daily → (day, stem),
-    a weekly or monthly note → stem."""
-
-    dailies: Dict[str, Tuple[date, str]] = field(default_factory=dict)
-    weeklies: Dict[str, str] = field(default_factory=dict)
-    monthlies: Dict[str, str] = field(default_factory=dict)
-
-    @classmethod
-    def of(cls, read: dict) -> "Sources":
-        sources = cls()
-        for entry in read.get("days") or []:
-            try:
-                day = date.fromisoformat(str(entry.get("date")))
-            except ValueError:
-                continue
-            for path in entry.get("dailies") or []:
-                stem = note_stem(str(path))
-                sources.dailies[str(path)] = (day, stem)
-                sources.dailies.setdefault(stem, (day, stem))
-        for key, notes in (("weekly", sources.weeklies), ("monthly", sources.monthlies)):
-            for entry in read.get(key) or []:
-                path = str(entry.get("path") or "")
-                if path:
-                    notes[path] = note_stem(path)
-                    notes.setdefault(note_stem(path), note_stem(path))
-        return sources
-
-    def daily_of(self, source: str) -> Optional[Tuple[date, str]]:
-        return self.dailies.get(source.strip()) or self.dailies.get(note_stem(source))
-
-    def child_of(self, group: str, source: str) -> Optional[str]:
-        """The weekly note of a ``weekly_only`` source, the monthly note of a ``monthly_only`` one."""
-        notes = self.weeklies if group == WEEKLY_ONLY else self.monthlies
-        return notes.get(source.strip()) or notes.get(note_stem(source))
-
-
 def _rejection(group: str, index: int, reason: str) -> dict:
     return {"group": group, "index": index, "reason": reason}
 
@@ -249,60 +232,91 @@ def group_reason(group: str, kind: str, has_children: bool) -> Optional[str]:
     return None
 
 
+def empty_text(item: dict) -> bool:
+    return _clean(item.get("text")) == [""]
+
+
 def check_item(group: str, item: dict, sources: Sources) -> Tuple[Optional[str], List[str]]:
     """``(reason, links)``: the rejection reason or None, and the stems of the resolved sources in source order.
 
     ``group`` is the item's group, or a section item's mark ("" without one)."""
-    if _clean(item.get("text")) == [""]:
+    if empty_text(item):
         return EMPTY_TEXT, []
-    days: set = set()
-    weeklies = 0
-    links: List[str] = []
-    for source in (str(s) for s in item.get("sources") or []):
-        daily = sources.daily_of(source)
-        weekly = sources.child_of(group, source) if group in _ONLY_IN_CHILD and daily is None else None
-        if daily is not None:
-            days.add(daily[0])
-            link = daily[1]
-        elif weekly is not None:
-            weeklies += 1
-            link = weekly
-        else:
-            continue
-        if link not in links:
-            links.append(link)
-    if (not weeklies) if group in _ONLY_IN_CHILD else (not days):
+    got = resolve_sources(item, sources, group)
+    links = [link for link in got.links if link not in got.previous]     # no source of a non-carried item
+    if (not got.children) if group in ONLY_IN_CHILD else (not got.days):
         return NO_SOURCE, links
-    if group == THEMES and len(days) < MIN_THEME_DAYS:
+    if group == THEMES and len(got.days) < MIN_THEME_DAYS:
         return THEME_DAYS, links
     return None, links
 
 
-def check_items(proposals: dict, read: dict) -> Tuple[Dict[str, List[dict]], List[dict]]:
-    """``(accepted {group: [{text, links}]}, rejected [{group, index, reason}])`` over the model groups.
+def check_carried(where: str, item: dict, sources: Sources, carryover: Optional[dict], *, in_section: bool,
+                  mark: Optional[str] = None) -> Tuple[Optional[str], List[str]]:
+    """``(error, links)`` of a carried item: ``empty-text`` as ``check_item`` tests it, then ``review_carried.check``."""
+    if empty_text(item):
+        return EMPTY_TEXT, []
+    return review_carried.check(where, item, sources, carryover, in_section=in_section, mark=mark)
 
-    A child group appears in ``accepted`` only for its kind (month, quarter) when
-    the reader listed that kind's child notes; its items are rejected otherwise."""
+
+def check_items(proposals: dict, read: dict) -> Tuple[Dict[str, List[dict]], List[dict], List[str]]:
+    """``(accepted {group: [{text, links, carried?}]}, rejected [{group, index, reason}], errors)`` over the groups.
+
+    A child group appears in ``accepted`` only for its kind (month, quarter) when the reader listed
+    that kind's child notes; its items are rejected otherwise. A carried item is never rejected: its
+    failure is an ``errors`` entry (also in a group its kind does not render)."""
     kind = str((read.get("period") or {}).get("kind"))
     has_children = has_child_notes(read)
     sources = Sources.of(read)
+    carryover = read.get("carryover")
     accepted: Dict[str, List[dict]] = {}
     rejected: List[dict] = []
+    errors: List[str] = []
     groups = proposals.get("groups") or {}
     for group in MODEL_GROUPS:
-        items = groups.get(group) or []
         reason = group_reason(group, kind, has_children)
-        if reason is not None:
-            rejected.extend(_rejection(group, i, reason) for i in range(len(items)))
-            continue
-        accepted[group] = []
-        for index, item in enumerate(items):
-            reason, links = check_item(group, item, sources)
+        if reason is None:
+            accepted[group] = []
+        for index, item in enumerate(groups.get(group) or []):
+            if item.get("carried"):
+                error, links = check_carried(group, item, sources, carryover, in_section=False)
+                if error is not None:
+                    errors.append(f"/groups/{group}/{index}: {error}")
+                    continue
+                accepted[group].append({"text": str(item["text"]), "links": links, "carried": str(item["carried"])})
+                continue
             if reason is not None:
                 rejected.append(_rejection(group, index, reason))
                 continue
+            why, links = check_item(group, item, sources)
+            if why is not None:
+                rejected.append(_rejection(group, index, why))
+                continue
             accepted[group].append({"text": str(item["text"]), "links": links})
-    return accepted, rejected
+    return accepted, rejected, errors
+
+
+def previous_rows(read: dict, groups: Dict[str, List[dict]], sections: Dict[str, List[dict]]) -> List[dict]:
+    """The read's previous notes ``{kind, name, state, partly_read, carried, path?, cause?, carry_failed?}``;
+    ``carried`` counts the accepted carried items (groups and sections) whose links hold a found note's stem;
+    ``carry_failed`` marks a found note whose carry failed: its own note state, or the whole carryover not passed."""
+    links = [e.get("links") or [] for entries in (*groups.values(), *sections.values()) for e in entries
+             if e.get("carried")]
+    carry = (read.get("condensed") or {}).get("carryover") or {}
+    note_states = carry.get("notes") or {}
+    rows = []
+    for prev in read.get("previous") or []:
+        stem = note_stem(str(prev.get("path") or "")) if prev.get("state") == "found" else None
+        row = {"kind": prev.get("kind"), "name": prev.get("name"), "state": prev.get("state"),
+               "partly_read": bool(prev.get("partly_read")), "carried": sum(1 for ls in links if stem in ls)}
+        if prev.get("path"):
+            row["path"] = prev["path"]
+        if prev.get("cause"):
+            row["cause"] = prev["cause"]
+        if stem is not None and (carry.get("state") != "passed" or note_states.get(prev.get("path")) == "failed"):
+            row["carry_failed"] = True
+        rows.append(row)
+    return rows
 
 
 # --- rendering ---------------------------------------------------------------------------
@@ -325,6 +339,9 @@ class DocInput:
     groups: Dict[str, List[dict]]        # group -> [{text, links}], habits included
     sections: Optional[list] = None      # review_sections.SectionPart per mapped section; None = no mapping
     review_heading: str = "Tomo Review"
+    previous: List[dict] = field(default_factory=list)       # review_previous rows + carried: int
+    not_condensed: List[dict] = field(default_factory=list)  # [{unit, days}]
+    carry_failed: bool = False
 
 
 def _clean(text: Any) -> List[str]:
@@ -358,7 +375,39 @@ def _callout(inp: DocInput, words: Dict[str, str], anchor: str) -> str:
         parts.append(f"{words['not_read']}: {', '.join(note_stem(p) for p in inp.not_read)}")
     if inp.partly_read:
         parts.append(f"{words['partly_read']}: {', '.join(inp.partly_read)}")
-    return "> [!info] " + " · ".join(parts)
+    lines = ["> [!info] " + " · ".join(parts)]
+    lines += [f"> {words['previous']} · {words.get('kind_' + p['kind'], p['kind'])} {_note_name(p)}: "
+              f"{_state(p, words)}" for p in inp.previous]
+    lines += [f"> {words['not_condensed']}: {u['unit']}{_days_span(u.get('days') or [])}" for u in inp.not_condensed]
+    return "\n".join(lines + ([f"> {words['carry_failed']}"] if inp.carry_failed else []))
+
+
+def _note_name(row: dict) -> str:
+    """A found or empty previous note as the link of its path's stem; any other state its plain name."""
+    path = row.get("path")
+    return f"[[{note_stem(str(path))}]]" if path and row.get("state") in ("found", "empty") else str(row.get("name"))
+
+
+def _days_span(days: Sequence[str]) -> str:
+    """`` (first – last)`` of a unit's days, `` (day)`` for one, nothing for none."""
+    if not days:
+        return ""
+    return f" ({days[0]})" if days[0] == days[-1] else f" ({days[0]} – {days[-1]})"
+
+
+def _state(row: dict, words: Dict[str, str]) -> str:
+    """One previous note's state words: found / empty / missing / not set up / not read with its cause."""
+    state, n = row.get("state"), int(row.get("carried") or 0)
+    found = words["found"].format(n=n) if n else words["found_none"]
+    if row.get("carry_failed"):
+        found = words["found_failed"]
+    text = {"found": found, "empty": words["empty"],
+            "missing": words["missing"].format(name=row.get("name")),
+            "not-set-up": words.get(f"unset_{row.get('kind')}", "")}.get(state)
+    if text is None:
+        cause = words.get(f"cause_{row.get('cause')}")
+        text = f"{words['not_read']}: {cause}" if cause else words["not_read"]
+    return text + (f", {words['in_part']}" if row.get("partly_read") else "")
 
 
 def rendered_groups(inp: DocInput) -> List[str]:
@@ -377,7 +426,7 @@ def render_document(inp: DocInput) -> Tuple[str, Dict[str, int]]:
     from lib import review_sections          # imports this module: the parts are rendered there
 
     anchor = inp.anchor if inp.sections is None else review_sections.display_heading(inp.anchor)
-    lines = [f"# {inp.period_name}{DOC_SUFFIX}", _callout(inp, words, anchor), APPROVED_LINE]
+    lines = [f"# {inp.period_name}{DOC_SUFFIX}", "", _callout(inp, words, anchor), "", APPROVED_LINE]
     if inp.sections is None:
         body, counts, _ = review_sections.group_parts(inp, words, 0, keep_empty=True)
     else:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.3
+# version: 0.3.9
 """test_review_doc_parse.py — lib/review_doc_parse.py and review-doc.py parse / replace
 (spec 045 T3.7, PRD F5-AC1, F5-AC6, F6-AC1, Business Rules 1-3 and 7, Edge Cases,
 SDD ENTITY ApprovedReview / ReviewDeliveryMeta, item identity).
@@ -32,9 +32,17 @@ file, not-found without document or meta.json, --doc-path overrides, Kado
 failures stop, a digest-version meta.json (pass1_items) is ignored; replace
 needs --confirm (no Kado call before), --confirm writes over Tomo's document
 from the kept files, resets meta.json and clears the stage, a non-Tomo file
-is still doc-name-taken, --abort deletes read.json and proposals.json only;
+is still doc-name-taken, --abort deletes the stage content and proposals.json only;
 write records only link-stem lists per Tomo item in meta.json — nothing
-text-derived, a low-entropy habit line is not recoverable from it. All
+text-derived, a low-entropy habit line is not recoverable from it. Spec 047
+T5.5 (ADR-9, F5-AC4, F5-AC5): a carried mark (` · done (previous review)`,
+a child mark after it) is item text — kept as rendered or as the user left
+it, never an edit, never a done tick; an unticked or deleted carried item is
+absent; a trailing done marker is cut and nothing before it. F-R3b-1
+(spec 047 Phase 9 walk): the fake holds to Kado's write guard, replace
+--confirm sends the document's `modified` and replaces it, a document
+changed after the check stops with `error.code` CONFLICT, and a stopped
+write reports only a closed uppercase code, never Kado's message. All
 data is synthetic.
 """
 from __future__ import annotations
@@ -56,10 +64,13 @@ sys.path.insert(0, str(TESTS_DIR))
 from review_fake_vault import ReviewFakeVault  # noqa: E402
 from lib import review_doc as rd  # noqa: E402
 from lib import review_doc_parse as rdp  # noqa: E402
-from lib.kado_client import KadoAuthError, KadoConnectionError  # noqa: E402
+from lib.kado_client import KadoAuthError, KadoConnectionError, KadoToolError  # noqa: E402
 from test_review_doc import GOOD, INBOX, MARKER, SCRIPT_PATH, WEEKLY, _config, _doc_input, stage, week_read  # noqa: E402
 
 STEM = "2026-W13_review"
+# the kept stage of a week read (spec 047 T2.4): no growth, no children
+KEPT_STAGE = ["condensed.json", "context.json", "days", "digests", "manifest.json", "meta.json", "proposals.json",
+              "weeks.json"]      # spec 047 T4.4: the condensed stage is kept on review-exists
 
 
 @pytest.fixture
@@ -528,6 +539,153 @@ def test_approved_review_record_keeps_only_kept_items_in_rendering_order():
     assert "text" not in json.dumps(public) and "Ganz neu" not in json.dumps(public)
 
 
+# ---------------------------------------------------------------- carried items (spec 047 T5.5, ADR-9, F5-AC4, F5-AC5)
+# The lines are written literally in the rendered shape of SDD "Example: The rendered line" (labels from ADR-6),
+# so this regression does not depend on the renderer: a carried mark is text of the item line, nothing more.
+
+CARRIED_FRONT = ["---", "tomo:", "  doc_type: review", "review_period: 2026-W14", "review_kind: week",
+                 "review_language: en", "---"]
+CARRIED_T1 = ("- [x] Started running again: 5 km run ([[2026-W13]], [[2026-02]], [[2026-03-31]])"
+              " · done (previous review) %%t1%%")
+CARRIED_T2 = "- [x] Call Jana about the trip ([[2026-W13]]) · not mentioned again (previous review) %%t2%%"
+CARRIED_T3 = "- [x] Fix the bike ([[2026-W13]], [[2026-03-30]]) · still open (previous review) %%t3%%"
+CARRIED_T4 = "- [x] Book the dentist ([[2026-W13]], [[2026-03-31]]) · still open (previous review) %%t4%%"
+CARRIED_T5 = "- [x] Sleep before midnight ([[2026-W13]]) · not mentioned again (previous review) %%t5%%"
+CARRIED_LINKS = {"t1": ["2026-W13", "2026-02", "2026-03-31"], "t2": ["2026-W13"], "t3": ["2026-W13", "2026-03-30"],
+                 "t4": ["2026-W13", "2026-03-31"], "t5": ["2026-W13"]}
+
+
+def carried_document() -> str:
+    return "\n".join(CARRIED_FRONT + [
+        "# 2026-W14 Review",
+        "",
+        "> [!info] Target: [[2026-W14]] (exists)",
+        "> Previous review · week [[2026-W13]]: found, 5 carried",
+        "",
+        "- [x] Approved",
+        "",
+        "## Done", CARRIED_T1,
+        "",
+        "## Open", CARRIED_T2, CARRIED_T3, CARRIED_T4,
+        "",
+        "## Recurring themes", CARRIED_T5,
+    ]) + "\n"
+
+
+def item_text(line: str) -> str:
+    """What the parser reads as the item's text: everything between the box and the id."""
+    return line[len("- [x] "):line.rindex(" %%t")]
+
+
+# a month review whose section s1 holds a carried item with a child mark too (ADR-6 suffix order: carried, child)
+CARRIED_T7 = ("- [x] Weniger Bildschirm am Abend ([[2026-02]], [[2026-03-12]]) · noch offen (letzter Rückblick)"
+              " · in keinem Wochenrückblick %%t7%%")
+CARRIED_SECTIONS = [{"key": "s1", "count": 1, "empty": False}]
+
+
+def carried_section_document(t7: str = CARRIED_T7) -> str:
+    return "\n".join(["---", "tomo:", "  doc_type: review", "review_period: 2026-03", "review_kind: month",
+                      "review_language: de", "---",
+                      "# 2026-03 Review",
+                      "",
+                      "> [!info] Ziel: [[2026-03]] (vorhanden)",
+                      "> Letzter Rückblick · Monat [[2026-02]]: gefunden, 1 übernommen",
+                      "",
+                      "- [x] Approved",
+                      "",
+                      "## Gewohnheiten %%s1%%",
+                      "- [x] Abschnitt übernehmen %%s1%%",
+                      "*Landet: direkt unter „Gewohnheiten“ (Ebene 2)*",
+                      t7,
+                      ""]) + "\n"
+
+
+def test_a_ticked_carried_line_keeps_its_mark_as_item_text():
+    # falsifies M1 (text after " · " stripped on parse): the mark would be cut from every text below
+    text = carried_document()
+    reference = rdp.link_stems(text)
+    assert reference == CARRIED_LINKS                   # the mark adds no link stem
+    doc = parse(text, reference)
+    assert doc.warnings == [] and doc.approved is True  # the info callout's continuation line is no structure
+    items = by_id(doc)
+    assert [it.id for it in doc.items] == ["t1", "t2", "t3", "t4", "t5"]
+    for item_id, line in zip(["t1", "t2", "t3", "t4", "t5"], [CARRIED_T1, CARRIED_T2, CARRIED_T3, CARRIED_T4, CARRIED_T5]):
+        item = items[item_id]
+        assert (item.origin, item.kept, item.edited, item.text, item.lines) == \
+            ("tomo", True, False, item_text(line), []), item_id
+    assert items["t1"].text.endswith(" · done (previous review)")
+    assert doc.counts() == {"kept": 5, "unticked": 0, "deleted": 0, "added": 0}
+    record = doc.approved_review()
+    assert [it["text"] for it in record["groups"]["done"]] == [item_text(CARRIED_T1)]
+    assert [it["text"] for it in record["groups"]["open"]] == [item_text(x) for x in (CARRIED_T2, CARRIED_T3, CARRIED_T4)]
+    assert [it["text"] for it in record["groups"]["themes"]] == [item_text(CARRIED_T5)]
+
+
+def test_a_carried_mark_the_user_edited_or_deleted_is_kept_as_left_and_is_no_edit():
+    # falsifies M1 (the user's words after " · " cut) and M4 (a changed mark read as an edit)
+    text = carried_document()
+    reference = rdp.link_stems(text)
+    reworded = CARRIED_T1.replace(" · done (previous review)", " · done, ran twice")
+    no_mark = CARRIED_T3.replace(" · still open (previous review)", "")
+    retagged = CARRIED_T4.replace("still open (previous review)", "done (previous review)")
+    edited_doc = replace_line(replace_line(replace_line(text, CARRIED_T1, reworded), CARRIED_T3, no_mark),
+                              CARRIED_T4, retagged)
+    doc = parse(edited_doc, reference)
+    items = by_id(doc)
+    assert (items["t1"].text, items["t1"].edited, items["t1"].kept) == (
+        "Started running again: 5 km run ([[2026-W13]], [[2026-02]], [[2026-03-31]]) · done, ran twice", False, True)
+    assert (items["t3"].text, items["t3"].edited, items["t3"].kept) == (
+        "Fix the bike ([[2026-W13]], [[2026-03-30]])", False, True)
+    assert (items["t4"].text, items["t4"].edited, items["t4"].kept) == (
+        "Book the dentist ([[2026-W13]], [[2026-03-31]]) · done (previous review)", False, True)
+    assert rdp.link_stems(edited_doc) == reference      # link stems unchanged by any mark edit
+    assert doc.counts() == {"kept": 5, "unticked": 0, "deleted": 0, "added": 0}
+    # a dropped link next to the mark is an edit, as for any item
+    dropped = replace_line(text, CARRIED_T1, CARRIED_T1.replace(", [[2026-02]]", ""))
+    assert by_id(parse(dropped, reference))["t1"].edited is True
+
+
+def test_an_unticked_or_deleted_carried_item_is_absent():
+    # falsifies M3 (a carried "done" mark read as a done tick): the unticked t1 would land
+    text = carried_document()
+    reference = rdp.link_stems(text)
+    edited_doc = replace_line(text, CARRIED_T1, "- [ ]" + CARRIED_T1[5:])
+    edited_doc = replace_line(edited_doc, CARRIED_T2, "- [ ]" + CARRIED_T2[5:])
+    edited_doc = replace_line(edited_doc, CARRIED_T4, None)
+    doc = parse(edited_doc, reference)
+    items = by_id(doc)
+    assert items["t1"].kept is False and items["t2"].kept is False and "t4" not in items
+    assert doc.counts() == {"kept": 2, "unticked": 2, "deleted": 1, "added": 0}
+    record = doc.approved_review()
+    landed = [it["id"] for group in record["groups"].values() for it in group]
+    assert landed == ["t3", "t5"]
+    assert "done (previous review)" not in json.dumps(record, ensure_ascii=False)
+    # every carried item unticked: nothing to deliver
+    for line in (CARRIED_T3, CARRIED_T5):
+        edited_doc = replace_line(edited_doc, line, "- [ ]" + line[5:])
+    assert parse(edited_doc, reference).nothing_to_deliver() is True
+
+
+def test_both_marks_and_a_trailing_done_date_read_the_date_only_as_the_done_mark():
+    # falsifies M1 (both marks cut) and M2 (the done mark swallowing the " · " suffix before it)
+    plain = item_text(CARRIED_T7)
+    assert plain.endswith(" · noch offen (letzter Rückblick) · in keinem Wochenrückblick")
+    reference = rdp.link_stems(carried_section_document())
+    assert reference == {"t7": ["2026-02", "2026-03-12"]}
+    for marked in (CARRIED_T7 + DONE_MARK, CARRIED_T7 + " ✅️ 2026-11-12",
+                   CARRIED_T7[:-len(" %%t7%%")] + DONE_MARK + " %%t7%%"):
+        doc = rdp.parse_document(carried_section_document(marked), pass1_links=reference,
+                                 pass1_sections=CARRIED_SECTIONS)
+        item = by_id(doc)["t7"]
+        assert (item.group, item.kept, item.edited, item.text) == ("s1", True, False, plain), marked
+        assert doc.warnings == [] and doc.sections == {"s1": True} and doc.lands(item)
+        assert "✅" not in json.dumps(doc.approved_review(), ensure_ascii=False)
+    # the same holds for a group item with one carried mark
+    text = carried_document()
+    doc = parse(replace_line(text, CARRIED_T1, CARRIED_T1 + DONE_MARK), rdp.link_stems(text))
+    assert (by_id(doc)["t1"].text, by_id(doc)["t1"].edited) == (item_text(CARRIED_T1), False)
+
+
 # ---------------------------------------------------------------- the script
 
 def _run(mod, monkeypatch, capsys, argv, fake):
@@ -551,8 +709,8 @@ def test_write_records_only_link_stem_lists_per_tomo_item(mod, instance, monkeyp
     fake, text, stage_dir = written(mod, monkeypatch, capsys, instance)
     raw = (stage_dir / "meta.json").read_text(encoding="utf-8")
     meta = json.loads(raw)
-    assert meta["pass1_links"] == rdp.link_stems(text) and set(meta["pass1_links"]) == {"t1", "t2", "t3", "t4", "t5"}
-    assert meta["pass1_links"]["t5"] == []                                  # the habit: present, no links
+    assert meta["pass1_links"] == rdp.link_stems(text) and set(meta["pass1_links"]) == {"t1", "t2", "t3", "t4"}
+    assert meta["pass1_links"]["t4"] == []                                  # the habit: present, no links
     assert all(isinstance(v, list) and all(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", s) for s in v)
                for v in meta["pass1_links"].values())
     assert sum(meta["pass1_counts"].values()) == len(meta["pass1_links"])
@@ -565,10 +723,10 @@ def test_a_low_entropy_habit_line_is_not_recoverable_from_meta(mod, instance, mo
     fake, text, stage_dir = written(mod, monkeypatch, capsys, instance)
     raw = (stage_dir / "meta.json").read_text(encoding="utf-8")
     habit = [it for it in rdp.parse_document(text).items if it.group == "habits"]
-    assert len(habit) == 1 and "von" in habit[0].text and habit[0].id == "t5"
-    forms = {habit[0].text, line_of(text, "t5"), "\n".join([habit[0].text, *habit[0].lines])}
+    assert len(habit) == 1 and "von" in habit[0].text and habit[0].id == "t4"
+    forms = {habit[0].text, line_of(text, "t4"), "\n".join([habit[0].text, *habit[0].lines])}
     for form in forms:
-        for word in form.replace("%%t5%%", "").split():
+        for word in form.replace("%%t4%%", "").split():
             if len(word) > 1:
                 assert word not in raw, word
         for algo in ("sha256", "sha1", "md5"):
@@ -589,7 +747,7 @@ def test_parse_reads_the_document_prints_counts_only_and_writes_no_file(mod, ins
     assert code == 0 and err == ""
     assert out["status"] == "ok" and out["stem"] == STEM and out["doc_path"] == DOC_PATH
     assert out["approved"] is True and out["nothing_to_deliver"] is False and out["warnings"] == []
-    assert out["counts"] == {"kept": 3, "unticked": 1, "deleted": 1, "added": 1}      # t1, t4, t5 kept; t3's id gone
+    assert out["counts"] == {"kept": 2, "unticked": 1, "deleted": 1, "added": 1}      # t1, t4 kept; t3's id gone
     assert out["items"]["done"] == [{"id": "t1", "origin": "tomo", "kept": True, "edited": True}]
     assert out["items"]["open"] == [{"id": "t2", "origin": "tomo", "kept": False, "edited": False}]
     assert out["items"]["themes"] == [{"origin": "user", "kept": True, "edited": False}]
@@ -602,7 +760,7 @@ def test_parse_reads_the_document_prints_counts_only_and_writes_no_file(mod, ins
     # an unapproved document is parsed too
     fake.files[DOC_PATH] = text
     code, out, _ = _run(mod, monkeypatch, capsys, ["parse", "--stem", STEM], fake)
-    assert out["approved"] is False and out["counts"]["kept"] == 5
+    assert out["approved"] is False and out["counts"]["kept"] == 4
     assert sorted(p.name for p in stage_dir.iterdir()) == ["meta.json"]
 
 
@@ -610,7 +768,7 @@ def test_parse_ignores_a_digest_version_meta_and_guesses_no_edit(mod, instance, 
     fake, text, stage_dir = written(mod, monkeypatch, capsys, instance)
     meta = json.loads((stage_dir / "meta.json").read_text(encoding="utf-8"))
     del meta["pass1_links"]
-    meta["pass1_items"] = {"t1": "0" * 16, "t2": "1" * 16, "t3": "2" * 16, "t4": "3" * 16, "t5": "4" * 16}
+    meta["pass1_items"] = {"t1": "0" * 16, "t2": "1" * 16, "t3": "2" * 16, "t4": "3" * 16}
     (stage_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     edited = replace_line(text, line_of(text, "t1"), f"- [x] {MARKER} ohne Links %%t1%%")
     edited = replace_line(edited, line_of(edited, "t4"), None)
@@ -618,7 +776,7 @@ def test_parse_ignores_a_digest_version_meta_and_guesses_no_edit(mod, instance, 
     code, out, _ = _run(mod, monkeypatch, capsys, ["parse", "--stem", STEM], fake)
     assert code == 0 and out["status"] == "ok"
     assert not any(it["edited"] for group in out["items"].values() for it in group)
-    assert out["counts"] == {"kept": 4, "unticked": 0, "deleted": 1, "added": 0}    # deleted from the counts sum
+    assert out["counts"] == {"kept": 3, "unticked": 0, "deleted": 1, "added": 0}    # deleted from the counts sum
 
 
 def test_parse_missing_document_or_meta_is_not_found_and_doc_path_overrides(mod, instance, monkeypatch, capsys):
@@ -629,7 +787,7 @@ def test_parse_missing_document_or_meta_is_not_found_and_doc_path_overrides(mod,
     moved = f"{INBOX}Renamed Review.md"
     fake.files[moved] = text
     code, out, _ = _run(mod, monkeypatch, capsys, ["parse", "--stem", STEM, "--doc-path", moved], fake)
-    assert out["status"] == "ok" and out["doc_path"] == moved and out["counts"]["kept"] == 5
+    assert out["status"] == "ok" and out["doc_path"] == moved and out["counts"]["kept"] == 4
     (stage_dir / "meta.json").unlink()
     code, out, _ = _run(mod, monkeypatch, capsys, ["parse", "--stem", STEM], fake)
     assert code == 0 and out == {"status": "not-found", "stem": STEM}
@@ -656,13 +814,13 @@ def test_parse_kado_failure_is_stopped_and_writes_nothing(mod, instance, monkeyp
 
 
 def _review_exists(mod, monkeypatch, capsys, instance):
-    """Pass 1 written, then a second write refused with review-exists: the stage keeps read.json and proposals.json."""
+    """Pass 1 written, then a second write refused with review-exists: the stage keeps the read and proposals.json."""
     fake, text, stage_dir = written(mod, monkeypatch, capsys, instance)
     meta_before = (stage_dir / "meta.json").read_text(encoding="utf-8")
     stem, path = stage(instance, week_read(), GOOD)
     code, out, _ = _run(mod, monkeypatch, capsys, ["write", "--stem", stem, "--proposals", str(path), "--run-id", "r2"], fake)
     assert out["status"] == "refused" and out["problems"] == ["review-exists"]
-    assert sorted(p.name for p in stage_dir.iterdir()) == ["meta.json", "proposals.json", "read.json"]
+    assert sorted(p.name for p in stage_dir.iterdir()) == KEPT_STAGE
     return fake, text, stage_dir, meta_before
 
 
@@ -672,7 +830,7 @@ def test_replace_without_confirm_needs_confirm_and_names_the_document(mod, insta
     code, out, _ = _run(mod, monkeypatch, capsys, ["replace", "--stem", STEM], fake)
     assert code == 0 and out == {"status": "needs-confirm", "stem": STEM, "doc_path": DOC_PATH}
     assert fake.call_count == calls and fake.text(DOC_PATH) == text
-    assert sorted(p.name for p in stage_dir.iterdir()) == ["meta.json", "proposals.json", "read.json"]
+    assert sorted(p.name for p in stage_dir.iterdir()) == KEPT_STAGE
     assert (stage_dir / "meta.json").read_text(encoding="utf-8") == meta_before
 
 
@@ -683,7 +841,7 @@ def test_replace_confirm_writes_over_tomos_document_resets_meta_and_deletes_stag
                                                      "pass1_links": {"t9": ["x"]}}), encoding="utf-8")
     code, out, _ = _run(mod, monkeypatch, capsys, ["replace", "--stem", STEM, "--confirm", "--run-id", "r3"], fake)
     assert code == 0 and out["status"] == "replaced" and out["doc_path"] == DOC_PATH
-    assert out["counts"] == {"done": 1, "open": 1, "themes": 1, "growth": 1, "habits": 1}
+    assert out["counts"] == {"done": 1, "open": 1, "themes": 1, "growth": 0, "habits": 1}
     assert fake.writes[-1] == DOC_PATH and "- [ ] Approved" in fake.text(DOC_PATH) and "run_id: r3" in fake.text(DOC_PATH)
     assert sorted(p.name for p in stage_dir.iterdir()) == ["meta.json"]
     meta = json.loads((stage_dir / "meta.json").read_text(encoding="utf-8"))
@@ -698,7 +856,7 @@ def test_replace_confirm_on_a_non_tomo_document_is_still_doc_name_taken(mod, ins
     code, out, _ = _run(mod, monkeypatch, capsys, ["replace", "--stem", stem, "--confirm"], fake)
     assert code == 0 and out["status"] == "refused" and out["problems"] == ["doc-name-taken"]
     assert fake.writes == [] and fake.text(DOC_PATH) == mine
-    assert (instance / "tomo-tmp" / "review" / stem / "read.json").exists() and path.exists()
+    assert (instance / "tomo-tmp" / "review" / stem / "manifest.json").exists() and path.exists()
 
 
 def test_replace_abort_deletes_the_content_files_and_leaves_document_and_meta(mod, instance, monkeypatch, capsys):
@@ -721,3 +879,78 @@ def test_replace_confirm_and_abort_are_exclusive_and_replace_needs_a_stage(mod, 
     capsys.readouterr()
     code, out, _ = _run(mod, monkeypatch, capsys, ["replace", "--stem", STEM], ReviewFakeVault({}))
     assert code == 0 and out["status"] == "refused" and out["problems"] == ["read-missing"]
+
+
+# ---------------------------------------------------------------- F-R3b-1: Kado's write guard on replace
+
+CONFLICT_TEXT = 'kado-write returned an error: {"code":"CONFLICT","message":"File was updated in the background."}'
+
+
+def test_the_fake_refuses_an_overwrite_the_way_kados_write_guard_does():
+    fake = ReviewFakeVault({DOC_PATH: "old\n"})
+    for method, data in (("write_note", "new\n"), ("write_file", b"new\n")):
+        with pytest.raises(KadoToolError) as missing:
+            getattr(fake, method)(DOC_PATH, data)
+        assert '"code":"CONFLICT"' in str(missing.value)
+        with pytest.raises(KadoToolError) as stale:
+            getattr(fake, method)(DOC_PATH, data, expected_modified=fake.modified[DOC_PATH] + 1)
+        assert '"code":"CONFLICT"' in str(stale.value)
+        assert fake.files[DOC_PATH] == "old\n" and fake.writes == []
+    before = fake.read_frontmatter(DOC_PATH)["modified"]
+    fake.write_note(DOC_PATH, "new\n", expected_modified=before)
+    assert fake.text(DOC_PATH) == "new\n" and fake.read_frontmatter(DOC_PATH)["modified"] > before
+    fake.write_note(f"{INBOX}fresh.md", "created\n")          # an absent path is created without a guard
+    assert fake.text(f"{INBOX}fresh.md") == "created\n"
+
+
+def test_replace_confirm_sends_the_documents_modified_and_replaces_it(mod, instance, monkeypatch, capsys):
+    fake, text, stage_dir, _ = _review_exists(mod, monkeypatch, capsys, instance)
+    fake.files[DOC_PATH] = text.replace("- [ ] Approved", "- [x] Approved")
+    fake.modified[DOC_PATH] = 1764000000000              # the user's edit moved the stamp
+    code, out, _ = _run(mod, monkeypatch, capsys, ["replace", "--stem", STEM, "--confirm", "--run-id", "r3"], fake)
+    assert code == 0 and out["status"] == "replaced", out
+    assert "- [ ] Approved" in fake.text(DOC_PATH) and "run_id: r3" in fake.text(DOC_PATH)
+    assert fake.modified[DOC_PATH] == 1764000000001
+
+
+def test_replace_confirm_over_a_document_changed_after_the_check_is_stopped_with_the_code(mod, instance,
+                                                                                          monkeypatch, capsys):
+    fake, text, stage_dir, _ = _review_exists(mod, monkeypatch, capsys, instance)
+    original = fake.read_frontmatter
+
+    def read_then_edit(path):
+        out = original(path)
+        if path == DOC_PATH:
+            fake.modified[DOC_PATH] += 1                     # the user saves between the check and the write
+        return out
+    fake.read_frontmatter = read_then_edit
+    stamp_read = fake.modified[DOC_PATH]
+    sent = []
+    write_note = fake.write_note
+
+    def record_then_write(path, content, expected_modified=None):
+        sent.append((path, expected_modified))
+        return write_note(path, content, expected_modified)
+    fake.write_note = record_then_write
+    code, out, _ = _run(mod, monkeypatch, capsys, ["replace", "--stem", STEM, "--confirm"], fake)
+    assert code == 0 and out["status"] == "stopped" and out["problems"] == ["kado-write-failed"]
+    assert out["error"] == {"kind": "KadoToolError", "code": "CONFLICT"}
+    # the stale-stamp path, not a missing stamp (which Kado refuses with CONFLICT too)
+    assert sent == [(DOC_PATH, stamp_read)] and fake.modified[DOC_PATH] == stamp_read + 1
+    assert fake.text(DOC_PATH) == text
+
+
+@pytest.mark.parametrize("error, expected", [
+    (CONFLICT_TEXT, {"kind": "KadoToolError", "code": "CONFLICT"}),
+    ('kado-write returned an error: {"code":"FORBIDDEN","message":"denied"}', {"kind": "KadoToolError", "code": "FORBIDDEN"}),
+    ("kado-write returned an error: denied", {"kind": "KadoToolError"}),
+    ('kado-write returned an error: {"code":"Secret Note Text","message":"x"}', {"kind": "KadoToolError"}),
+    ('kado-write returned an error: {"code":7,"message":"x"}', {"kind": "KadoToolError"}),
+])
+def test_a_stopped_write_reports_only_the_closed_uppercase_code(mod, instance, monkeypatch, capsys, error, expected):
+    stem, path = stage(instance, week_read(), GOOD)
+    fake = ReviewFakeVault({f"{WEEKLY}2026-W13.md": "# W13\n"})
+    fake.fail[("write_note", DOC_PATH)] = KadoToolError(error)
+    code, out, _ = _run(mod, monkeypatch, capsys, ["write", "--stem", stem, "--proposals", str(path)], fake)
+    assert code == 0 and out["status"] == "stopped" and out["error"] == expected
+    assert "denied" not in json.dumps(out) and "background" not in json.dumps(out)

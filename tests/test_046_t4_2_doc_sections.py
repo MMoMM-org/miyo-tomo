@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.1.5
 """test_046_t4_2_doc_sections.py — the review document by section and its write path (spec 046 T4.2).
 
 On tests/review_fake_vault with synthetic read.json / proposals.json files and a vault config that
@@ -149,7 +149,9 @@ WEEK_PROPS = {
 
 WEEK_BODY = [
     "# 2026-W13 Review",
+    "",
     '> [!info] Ziel: [[2026-W13]] (vorhanden) · vor "In my own words"',
+    "",
     "- [ ] Approved",
     "",
     "## What Went Well This Week? %%s1%%",
@@ -367,7 +369,7 @@ def test_write_and_replace_refuse_a_section_error_before_any_kado_call(script, i
     assert code == 0 and out["status"] == "refused" and out["problems"] == ["proposals-invalid"]
     assert out["errors"] == ["/sections/3/key: duplicate-section", "/sections/4/key: unknown-section"]
     assert fake.call_count == 0 and fake.writes == []
-    assert (inst / "tomo-tmp" / "review" / "2026-W13_review" / "read.json").exists()
+    assert (inst / "tomo-tmp" / "review" / "2026-W13_review" / "manifest.json").exists()
 
 
 def test_an_over_cap_section_is_refused_naming_its_key(script, inst, monkeypatch, capsys):
@@ -479,5 +481,5 @@ def test_a_folded_anchor_shows_without_its_comment_in_the_mapped_callout():
 def test_the_unmapped_callout_keeps_the_anchor_raw_as_spec_045():
     text, _ = rd.render_document(_doc_input(anchor="R %%s7%%\n## z"))
     lines = text.splitlines()
-    assert lines[lines.index("# 2026-Q1 Review") + 1:][:2] == ['> [!info] Target: [[2026-Q1]] (exists) · inside "R %%s7%%',
+    assert lines[lines.index("# 2026-Q1 Review") + 2:][:2] == ['> [!info] Target: [[2026-Q1]] (exists) · inside "R %%s7%%',
                                                               '## z"']

@@ -322,6 +322,12 @@ The rules are unchanged: None only on `KadoNotFoundError`, `{}` for a file
 that is not a JSON object, any other Kado failure stops through
 `kado_stops`. `stem_state` reads `.data` and ignores `modified`.
 
+`md_modified` is the readable set's stamp for the same reason on the MD
+(F-R3b-2): Kado refuses an overwrite without `expectedModified`. It raises
+any Kado failure but NOT_FOUND instead of stopping through `kado_stops`, so
+the writer reports it as that write's failure (`deliver`'s resumable
+`set_md` stop, `drop`'s `kado-write-failed`).
+
 ## WHY Only Approved Documents Are Probed, and the Step 5/6 Probes Are Lazy
 
 WHY: ADR-6 and the coordinator's cost decision 2026-11-11. A set JSON can
@@ -416,6 +422,61 @@ Finished, Not Failed") — while an approved document with no meta but a
 set in the inbox is whatever the set says. A document whose frontmatter
 Kado cannot read or that carries no `review_period` is listed under
 `skipped_review_docs` with its reason rather than dropped.
+
+## WHY `new_read` Is the Presence of `proposals.json` (Spec 047 Walk F-R3b-3)
+
+WHY: in the spec 047 live walk a quarter Pass 1 finished its proposals, then
+its `write` stopped, so the older review document of the period stayed in
+the inbox, state `open`. The state cannot tell that apart from an open
+document with nothing behind it: the document and `meta.json` are the old
+run's. The stage can: `review-doc.py` deletes `proposals.json` when `write`
+or `replace --confirm` writes the document and when `replace --abort`
+discards the read, so a `proposals.json` next to an open document is a newer
+Pass 1 whose document was never written. `open_reviews` therefore sets
+`new_read` per entry from `<meta_root>/<stem>/proposals.json` existing — a
+file check only, its content is never read, and any other stage file
+(`meta.json`, the read, the digests) leaves it false. It is a listing key,
+not a state: the review is `open` either way and every other reader of the
+state (`status`, `deliver`) is unchanged. The file name is a local constant
+because `review-doc.py` (hyphenated, a script) cannot be imported from
+`lib/`; it must stay equal to that script's `PROPOSALS_FILE`.
+
+## WHY `read_staged` Is a Manifest Without `proposals.json` (Spec 047 v1.14)
+
+WHY: once a period's review document is written, a newer read of the same
+period can stop before its proposals (a stopped digester round, a closed
+session). `review-read.py` writes `manifest.json` last, so such a read stands
+in the stage as a complete stored read without `proposals.json`, beside the
+open document. With `new_read` alone the entry looked like any `open` one:
+Continue ran Pass 2 on the old document and Start over passed `--fresh`,
+which threw the stored read away (live-walk open item of F-R5-2, "a read
+interrupted on a period whose document is open cannot be resumed"; owner
+decision 2026-11-29). `open_reviews` sets `read_staged` when the stage holds `manifest.json` and no `proposals.json`.
+`new_read` keeps priority: once `proposals.json` exists the entry is `new_read` and `read_staged` stays false, so the two are never both true.
+The proposals are the further step, and the skill's Replace path writes
+them without a new proposer run. A read that crashed before its manifest
+leaves no `manifest.json` and reads as no read, the same rule
+`review-read.py` applies. A written document's stage holds only `meta.json`
+(and `payloads.json`) after `review_stage.discard`, so both keys stay false.
+The file name is `review_stage.MANIFEST`, imported rather than spelled a
+second time; `review_stage` does not import `review_state`, so there is no
+cycle. Like `new_read` it is a file check only and a listing key, not a
+state.
+
+## WHY a Discarded Document Is Never Listed (Spec 047 Walk F-R5-2)
+
+WHY: `review-doc.py discard` marks an open review document `tomo.state:
+discarded` and keeps the file (the owner's decision; WHY in
+`docs/tomo/scripts/lib/review_discard.md`). `open_reviews` skips a document
+whose `doc_state` is `DOC_STATE_DISCARDED` before `read_meta` and
+`stem_state`, so the mark is all it takes and the entry costs no Kado call.
+It is a named constant beside `DOC_STATE_APPROVED`, so the script that
+writes the mark and the listing that reads it cannot spell it differently.
+The skip lives in the listing, not in `review_state`: `discarded` is not
+one of the `STATES`, and the one-stem reader (`review-instructions.py
+status`) is unchanged. A later `/review` of that period still meets the
+file at the document's name: `write` refuses `review-exists` and the skill
+asks before replacing it.
 
 ## WHY the Stem Falls Back to `<period>_review`
 

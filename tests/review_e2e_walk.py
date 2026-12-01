@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.3
+# version: 0.6.2
 """review_e2e_walk.py — the driver of the /review end-to-end tests (spec 045 T6.1).
 
 Lives in tests/, not tomo/scripts/lib/: never a production code path. Not
@@ -31,6 +31,23 @@ over whatever `WRITES` holds when it runs (any order, any subset), so a write
 outside the inbox fails in the test that attempted it and in every sweep
 that runs after it. Shared by test_review_e2e.py, test_review_e2e_failures.py
 and test_review_e2e_edges.py.
+
+The quarter (spec 047 T1.2): `QUARTER` / `QUARTER_PERIOD` (2026-Q1) and its
+stem, target and document paths; `Walk(..., quarter=True)` builds the vault
+with the quarter's March days (`build_vault(quarter=True)`), and the quarter
+walk passes `config=QUARTER_CONFIG`.
+
+The condensing (spec 047 T4.4): `write` runs step 5 the way the skill does
+before the proposals — `review-digest.py plan`, the agents' files built by the
+privacy fixture's `condense_files` (the digests from the stage's `days/` files,
+the carryover from its `previous/` files), `check` —
+unless `condense=False`; a stage `plan` refuses (no read) is left alone, so
+`write`'s own refusal still shows. `condense` keeps `check`'s answer in
+`checked`; `write(..., proposer=)` hands the proposals, the stage and that
+answer's `proposer.inputs` to a fixture proposer (spec 047 T8.1) and writes
+what it returns. `carry` is the privacy fixture's opt-in: True or a count.
+`read(period, kind, *flags)` passes the skill's extra flags, e.g. `--fresh` on a start over
+(spec 047 T8.2).
 """
 from __future__ import annotations
 
@@ -49,21 +66,26 @@ for entry in (str(SCRIPTS_DIR), str(TESTS_DIR)):
         sys.path.insert(0, entry)
 
 from review_fake_vault import _folder_key, split_frontmatter  # noqa: E402
-from review_privacy_fixture import CONFIG, DAILY, INBOX, MOCS, MONTHLY, WEEKLY, build_vault, proposals  # noqa: E402
+from review_privacy_fixture import (  # noqa: E402
+    CONFIG, DAILY, INBOX, MOCS, MONTHLY, QUARTERLY, WEEKLY, build_vault, condense_with, proposals, with_carried,
+)
 from review_deliver_helpers import GuardedVault  # noqa: E402
 
 TODAY = "2026-11-11"
-SCRIPTS = ("review-session", "review-read", "review-doc", "review-instructions")
+SCRIPTS = ("review-session", "review-read", "review-doc", "review-instructions", "review-digest")
 WRITER = SCRIPTS_DIR / "vault-config-writer.py"
 WEEK, MONTH = "week", "month"
 WEEK_PERIOD, MONTH_PERIOD = "2026-W13", "2026-03"
 WEEK_STEM, MONTH_STEM = f"{WEEK_PERIOD}_review", f"{MONTH_PERIOD}_review"
 WEEK_TARGET, MONTH_TARGET = f"{WEEKLY}{WEEK_PERIOD}.md", f"{MONTHLY}{MONTH_PERIOD}.md"
 WEEK_DOC, MONTH_DOC = f"{INBOX}{WEEK_PERIOD} Review.md", f"{INBOX}{MONTH_PERIOD} Review.md"
+QUARTER, QUARTER_PERIOD = "quarter", "2026-Q1"
+QUARTER_STEM, QUARTER_TARGET = f"{QUARTER_PERIOD}_review", f"{QUARTERLY}{QUARTER_PERIOD}.md"
+QUARTER_DOC = f"{INBOX}{QUARTER_PERIOD} Review.md"
 APPROVED, TICKED = "- [ ] Approved", "- [x] Approved"
 MARKER_RE = re.compile(r"^%% tomo-review \S+ %%$", re.M)
 _HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
-_FOLDERS = (DAILY, WEEKLY, MONTHLY, MOCS, INBOX)
+_FOLDERS = (DAILY, WEEKLY, MONTHLY, QUARTERLY, MOCS, INBOX)
 # the week's target with the configured anchor ("In my own words") in place, no Tomo section yet
 WEEK_TARGET_TEXT = ("---\njournal-start-date: 2026-03-23\n---\n# 2026-W13\n\nweek text\n\n"
                     "## Review of the Week\n### [[2026-03-23|2026-03-23 Mon]]\n- day block [[Alpha]]\n\n"
@@ -132,19 +154,21 @@ def _load(name: str):
 class Walk:
     """One instance root in `root` (cwd), the scripts loaded in-process against `vault`."""
 
-    def __init__(self, root: Path, monkeypatch, capsys, test_id: str, *, config: dict | None = None):
+    def __init__(self, root: Path, monkeypatch, capsys, test_id: str, *, config: dict | None = None,
+                 quarter: bool = False):
         self.root, self.monkeypatch, self.capsys = root, monkeypatch, capsys
         monkeypatch.chdir(root)
         (root / "config").mkdir()
         (root / "config" / "vault-config.yaml").write_text(
             yaml.safe_dump(config if config is not None else config_without_setup()), encoding="utf-8")
-        files = build_vault().files
+        files = build_vault(quarter=quarter).files
         files[WEEK_TARGET] = WEEK_TARGET_TEXT
         self.vault = RecordingVault(files, test_id=test_id)
         self.mods = {name: _load(name) for name in SCRIPTS}
         for mod in self.mods.values():
-            monkeypatch.setattr(mod, "KadoClient", self.vault)
+            monkeypatch.setattr(mod, "KadoClient", self.vault, raising=False)   # review-digest has none
         self.writer = _load("vault-config-writer")
+        self.checked: dict | None = None          # the last condense's check answer
 
     # ── running the scripts the way the skill does ──
     def run(self, script: str, *argv: str) -> dict:
@@ -160,13 +184,32 @@ class Walk:
     def start(self, request: str = "") -> dict:
         return self.run("review-session", "start", f"--args={request}", "--today", TODAY)
 
-    def read(self, period: str, kind: str) -> dict:
-        return self.run("review-read", "--period", period, "--kind", kind, "--stem", f"{period}_review")
+    def read(self, period: str, kind: str, *flags: str) -> dict:
+        """``flags``: what the skill adds, e.g. ``--fresh`` on a start over."""
+        return self.run("review-read", "--period", period, "--kind", kind, "--stem", f"{period}_review", *flags)
 
-    def write(self, stem: str, kind: str, props: dict | None = None) -> dict:
+    def condense(self, stem: str, *, carry: bool | int = False) -> dict:
+        """Step 5 before the proposer: plan, the agents' files, check; ``plan``'s refusal as it stands.
+        ``carry``: the carryover holds one item, or that many (the privacy fixture's opt-in). The answer is
+        kept in ``checked``."""
+        self.checked = condense_with(lambda command: self.run("review-digest", command, "--stem", stem),
+                                     self.stage(stem), carry=carry)
+        return self.checked
+
+    def write(self, stem: str, kind: str, props: dict | None = None, *, condense: bool = True,
+              carry: bool | int = False, proposer=None) -> dict:
+        """``carry``: condense with that many carryover items and add their carried proposals (``with_carried``).
+        ``proposer(props, stage, inputs)``: the fixture proposer, given ``checked``'s ``proposer.inputs``."""
+        if condense:
+            self.condense(stem, carry=carry)
+        props = props if props is not None else proposals(kind)
+        if carry:
+            props = with_carried(props, self.stage(stem))
+        if proposer is not None:
+            props = proposer(props, self.stage(stem), self.checked["proposer"]["inputs"])
         path = self.stage(stem) / "proposals.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(props if props is not None else proposals(kind)), encoding="utf-8")
+        path.write_text(json.dumps(props), encoding="utf-8")
         return self.run("review-doc", "write", "--stem", stem, "--proposals", str(path), "--today", TODAY)
 
     def pass1(self, period: str, kind: str, props: dict | None = None) -> dict:

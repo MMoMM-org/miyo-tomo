@@ -1,5 +1,5 @@
 # review_state.py — the open-review states of /review and the listing a session start prints.
-# version: 0.7.0
+# version: 0.7.4
 """The one owner of ``/review``'s open-review states (spec 045, SDD Complex Logic; ADR-2, ADR-6).
 
 ``STATES`` is the canonical list; ``review_state`` is the only function that
@@ -16,7 +16,9 @@ start`` (per listed document, through ``open_reviews``) and
 through ``review_vault.kado_stops``. ``read_set`` is the one reader of the
 set JSON — ``review-instructions.py drop`` reads through it too, before it
 rewrites the set — and returns the parsed object with the file's
-``modified`` (``SetRead``); ``any_applied`` says whether Hashi marked any of
+``modified`` (``SetRead``); ``md_modified`` is the readable set's
+``modified`` for a guarded overwrite (None when absent, any other Kado
+failure raised to the writer); ``any_applied`` says whether Hashi marked any of
 its actions ``applied``, ``all_applied`` whether it marked every one (at
 least one action; the predicate ``review_delivery.ReviewMeta.second_set``
 takes, so a rerun may write over the finished set of an earlier run),
@@ -46,7 +48,16 @@ drops an ``applied`` review whose meta carries ``applied_reported`` (the
 caller that reported it writes the flag), lists a document whose stem fails
 ``safe_stem`` under ``skipped_review_docs`` with ``stem-unsafe``, and orders
 by period start under the configured week rule and name formats, inferring a
-missing ``review_kind`` by parsing the period under them.
+missing ``review_kind`` by parsing the period under them. A document whose
+``tomo.state`` is ``DOC_STATE_DISCARDED`` (``review-doc.py discard``) is never
+listed and costs no Kado call. Each entry carries
+``new_read``: whether ``<meta_root>/<stem>/proposals.json`` exists, a Pass 1
+whose document was never written (``review-doc.py`` deletes the file once it
+writes the document or aborts the read), and ``read_staged``: whether the stage
+holds ``manifest.json`` (``review_stage.MANIFEST``) without ``proposals.json``,
+a read after the document was written, interrupted before its proposals.
+``new_read`` keeps priority: with ``proposals.json`` present ``read_staged`` is
+false. A written document's stage holds only ``meta.json``: both are false.
 
 ``safe_stem`` is the one guard for a stem: a plain folder name under
 ``tomo-tmp/review/``, never empty, ``.``, ``..`` or carrying ``/`` or ``\\``.
@@ -68,6 +79,7 @@ from lib import review_delivery as rdl
 from lib.kado_client import KadoNotFoundError
 from lib.note_meta import META_FILE
 from lib.period import DEFAULT_FORMATS, ISO, KINDS, MONTH, QUARTER, WEEK, WeekRule, parse_name
+from lib.review_stage import MANIFEST
 from lib.review_vault import Vault, kado_stops
 
 OPEN = "open"
@@ -79,6 +91,7 @@ TARGET_MISSING = "target-missing"
 STATES = (OPEN, FAILED_DELIVERY, DELIVERED, APPLIED, MOVE_REFUSED, TARGET_MISSING)
 
 DOC_STATE_APPROVED = "approved"
+DOC_STATE_DISCARDED = "discarded"
 STEM_SUFFIX = "_review"
 APPLIED_REPORTED = "applied_reported"
 STEM_UNSAFE = "stem-unsafe"
@@ -86,6 +99,7 @@ MOVE_NOTE = "move_note"
 SECTION_ACTIONS = ("insert_under_marker", "replace_section", "replace_between_markers")
 _UNSAFE_MARKS = ("/", "\\", "..")
 _NOT_A_FOLDER = ("", ".")
+PROPOSALS_FILE = "proposals.json"   # review-doc.py's PROPOSALS_FILE; that script is not importable from lib
 
 
 # ---------------------------------------------------------------- the stem
@@ -246,6 +260,16 @@ def read_set(vault: Vault, path: str) -> Optional[SetRead]:
     return SetRead(data if isinstance(data, dict) else {}, modified if isinstance(modified, int) else None)
 
 
+def md_modified(vault: Vault, path: str) -> Optional[int]:
+    """The ``modified`` of the readable set at ``path`` for a guarded overwrite; None on NOT_FOUND (created
+    without one) or when Kado gave none. Any other Kado failure is raised to the caller's write."""
+    try:
+        modified = vault.client.read_frontmatter(path).get("modified")
+    except KadoNotFoundError:
+        return None
+    return modified if isinstance(modified, int) and not isinstance(modified, bool) else None
+
+
 def _present(vault: Vault, path) -> Optional[bool]:
     """Whether ``path`` answers through Kado: False only on NOT_FOUND, None when the set names no
     path. Any other Kado failure stops the run — a denial is never read as absent."""
@@ -313,10 +337,13 @@ class OpenReview:
     doc_path: str
     stem: str
     state: str
+    new_read: bool = False
+    read_staged: bool = False
 
-    def to_dict(self) -> Dict[str, str]:
+    def to_dict(self) -> Dict[str, object]:
         return {"period": self.period, "kind": self.kind, "doc_path": self.doc_path,
-                "stem": self.stem, "state": self.state}
+                "stem": self.stem, "state": self.state, "new_read": self.new_read,
+                "read_staged": self.read_staged}
 
 
 def _str(value) -> Optional[str]:
@@ -345,9 +372,11 @@ def open_reviews(docs: Iterable[Tuple[str, Optional[dict]]], meta_root: Path, va
                  formats: Optional[Dict[str, str]] = None) -> Tuple[List[OpenReview], List[dict]]:
     """``(reviews ordered by period start, skipped)`` over ``(doc_path, frontmatter)`` pairs, each
     classified through ``stem_state`` with ``vault`` and ``inbox``; ``skipped`` names a document
-    with unreadable frontmatter, no period or an unsafe stem. A withdrawn review and an applied one
-    whose meta says ``applied_reported`` are not listed. ``formats`` are the configured name
-    formats per kind, merged over the defaults."""
+    with unreadable frontmatter, no period or an unsafe stem. A discarded document, a withdrawn review
+    and an applied one whose meta says ``applied_reported`` are not listed. ``new_read`` is true when the stem's stage
+    under ``meta_root`` holds ``proposals.json``; ``read_staged`` when it holds ``manifest.json`` and no
+    ``proposals.json``. ``formats`` are the configured name formats per kind,
+    merged over the defaults."""
     formats = dict(DEFAULT_FORMATS, **(formats or {}))
     reviews: List[Tuple[date, OpenReview]] = []
     skipped: List[dict] = []
@@ -363,6 +392,8 @@ def open_reviews(docs: Iterable[Tuple[str, Optional[dict]]], meta_root: Path, va
         if not safe_stem(stem):
             skipped.append({"doc_path": doc_path, "reason": STEM_UNSAFE})
             continue
+        if doc_state(doc) == DOC_STATE_DISCARDED:
+            continue
         kind = doc.get("review_kind")
         if kind not in KINDS:
             kind = _infer_kind(period, rule, formats)
@@ -370,6 +401,10 @@ def open_reviews(docs: Iterable[Tuple[str, Optional[dict]]], meta_root: Path, va
         state = stem_state(vault, doc, meta, stem, inbox)
         if state is None or (state == APPLIED and applied_reported(meta)):
             continue
-        reviews.append((_period_start(period, kind, rule, formats), OpenReview(period, kind, doc_path, stem, state)))
+        stage = Path(meta_root) / stem
+        new_read = (stage / PROPOSALS_FILE).is_file()
+        read_staged = not new_read and (stage / MANIFEST).is_file()
+        reviews.append((_period_start(period, kind, rule, formats),
+                        OpenReview(period, kind, doc_path, stem, state, new_read, read_staged)))
     reviews.sort(key=lambda item: (item[0], item[1].period, item[1].doc_path))
     return [review for _, review in reviews], skipped

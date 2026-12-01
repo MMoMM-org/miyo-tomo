@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.8
+# version: 0.6.1
 """test_review_privacy.py — No journal content in the output of the /review scripts (spec 045 T5.4).
 
 PRD F7-AC1 / SDD ADR-9: Tomo's own records — stdout, stderr and the files under
@@ -17,7 +17,8 @@ of the target — the delivery stopped at the set MD, resumed without the pick
 meta.json) and then with it — status, a second deliver (set-exists), drop
 after a complete delivery; the month read, a write refused by `review-exists`, `replace`
 without a flag, `--confirm` and `--abort`, a new-note preview, a delivery
-that fails at the set MD, drop after it. One forced exception per script,
+that fails at the set MD, drop after it, and `discard` on a new month read (spec 047 walk
+F-R5-2). One forced exception per script,
 raised while a marker-bearing text is being parsed, must leave only the
 class name on stderr. A list of bad invocations puts a marker into the
 arguments; neither stream may echo it.
@@ -34,21 +35,39 @@ which marker kinds it may carry and why. The walk then asserts:
   table needs no test of its own;
 - no marker in any file under tomo-tmp/review/ that a step leaves behind;
 - (spec 046 T6.3, owner decision 2026-11-18) `payloads.json`, the paths and texts the first delivery
-  attempt stores for its resume, carries the set and note text by design and is exempt like read.json
-  and proposals.json; it exists while a delivery is open and is gone once every delivery of the walk
+  attempt stores for its resume, carries the set and note text by design and is exempt like the stage's content
+  files (spec 047 T2.4: days/, growth/, children/, previous/, context*.json) and proposals.json; it exists while a delivery is open and is gone once every delivery of the walk
   finished or was withdrawn. The week's stop at the set MD removes it before the resume, so the walk
   keeps covering the legacy `anchor-needed` refusal with its `headings`;
-- the readable tracker value reaches read.json and the document's habits
+- the readable tracker value reaches the stage content and the document's habits
   line, and nothing else of Tomo's: not stderr, not stdout outside the named
-  fields, no working file but read.json;
+  fields, no working file but the stage content files;
 - every marker kind really reached the scripts: the daily text, the journal
-  answer and the tracker values were in read.json before the write deleted
+  answer and the tracker values were in the stage before the write deleted
   it, the tracker marker's days are named unreadable in the habits line;
-- read.json and proposals.json are gone after `write`, `replace --confirm`
+- the stage manifest and proposals.json are gone after `write`, `replace --confirm`
   and `replace --abort`, and kept after a refused or failed write.
 - (spec 046 T4.2, amended CON-3) a mapped write's meta.json is a closed key set: spec 045's keys
   plus `pass1_sections` with entries exactly {key, count, empty}; section headings, parents,
   descriptions and keywords carrying a marker never reach it.
+- (spec 047 T4.3, T4.4) `review-digest.py plan` and `check` run on the week's stage and after each month read, with
+  digests and a carryover whose text carries the daily marker; `digests/` and `carryover.json` are content files
+  like the stage's, `condensed.json` stays under the guard; a `plan` on a stem without a stage is refused;
+  one forced exception and one bad invocation of `review-digest.py` join the lists.
+- (spec 047 T7.2, F7-AC4) `_digest_paths` runs `review-digest.py` over every answer it has on a stage of its
+  own whose files carry the daily marker: a `check` that sends jobs back (`retry` with `errors`), a second
+  `check` that stops on `nothing-condensed`, and `plan` and `check` refused with `stage-invalid` (a day file
+  that is not JSON) and `read-stale` (a day file of another read); `review-read.py --measure` runs for the
+  week and the month. The general stdout, stderr and working-file checks cover every one of those calls.
+- (spec 047 T7.2, ADR-10) the working-file allowlist is `STAGE_CONTENT`, exactly `days/`, `growth/`,
+  `children/`, `previous/`, `digests/`, `context*.json`, `weeks.json`, `carryover.json` and `proposals.json`;
+  `payloads.json` is the separate spec 046 T6.3 exemption (`DELIVERY_PAYLOADS`), not stage content.
+  `manifest.json`, `condensed.json` and `meta.json` stay under the guard.
+- (spec 047 T7.2) every agent prompt step 5 of the periodic-review skill would send for the walk's `plan`
+  and `check` answers (its `Agent()` templates filled with the job's fields, a retry with its `errors`
+  line) holds no marker and not the readable value.
+- (spec 047 T7.2, F7-AC4) a cost record: `scripts/tomo-session-stats.py`, run as a black box on a
+  synthetic session whose messages, tool calls and agent transcript carry every marker, prints none.
 - (spec 046 T5.7) the mapped walk (`_mapped`, its own instance): a mapped heading, the note's text,
   the section's items and a user-added item carry markers through `review-doc.py write` and `parse`,
   a clean `preview`, a renamed heading (`preview`, refused `deliver`), a moved block (`preview`,
@@ -65,8 +84,11 @@ from __future__ import annotations
 
 import argparse
 import copy
+import fnmatch
 import importlib.util
 import json
+import re
+import subprocess
 import sys
 import traceback
 from contextlib import contextmanager
@@ -81,7 +103,8 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(TESTS_DIR))
 
 from review_privacy_fixture import (  # noqa: E402
-    ANCHOR, ANS, CONFIG, DAY, INBOX, KIND_OF, MARKER_RE, PRP, READABLE, TRK, WKL, build_vault, proposals,
+    ANCHOR, ANS, CONFIG, DAY, INBOX, KIND_OF, MARKER_RE, PRP, READABLE, TRK, WKL, build_vault, condense_files,
+    proposals, put_files, with_carried,
 )
 from lib import review_day as rday  # noqa: E402
 from lib import review_doc as rd  # noqa: E402
@@ -124,7 +147,8 @@ TODAY = "2026-11-11"
 WEEK_STEM, MONTH_STEM = "2026-W13_review", "2026-03_review"
 WEEK_DOC, MONTH_DOC = f"{INBOX}2026-W13 Review.md", f"{INBOX}2026-03 Review.md"
 WEEK_SET_MD, MONTH_SET_MD = f"{INBOX}{WEEK_STEM}_instructions.md", f"{INBOX}{MONTH_STEM}_instructions.md"
-SCRIPTS = ("review-session", "review-read", "review-doc", "review-instructions")
+SCRIPTS = ("review-session", "review-read", "review-doc", "review-instructions", "review-digest")
+NO_PROFILES = ("review-digest",)   # reads only the stage: no --profiles-dir
 
 
 # ── loading and running ──────────────────────────────────────────────────
@@ -182,6 +206,24 @@ def _patched(obj, name: str, value):
         setattr(obj, name, original)
 
 
+# The stage content files (spec 047 ADR-10): they hold note text by design while a stage lives, and
+# review_stage.discard deletes them. A folder entry ends in `/`; a file entry is an fnmatch pattern on the name.
+STAGE_CONTENT = ("days/", "growth/", "children/", "previous/", "digests/", "context*.json", "weeks.json",
+                 "carryover.json", "proposals.json")
+# Not stage content: an open delivery's stored set and note text (spec 046 T6.3, owner decision 2026-11-18),
+# exempt on its own and gone once the delivery is finished or withdrawn (test_no_stored_payload_outlives_...).
+DELIVERY_PAYLOADS = "payloads.json"
+
+
+def _content_file(path: Path) -> bool:
+    """A file that holds note or proposal text by design: stage content (`STAGE_CONTENT`) or payloads.json."""
+    if path.name == DELIVERY_PAYLOADS:
+        return True
+    if f"{path.parent.name}/" in STAGE_CONTENT and path.parent.parent.parent.name == "review":
+        return True
+    return any(fnmatch.fnmatchcase(path.name, entry) for entry in STAGE_CONTENT if not entry.endswith("/"))
+
+
 class Walk:
     """Runs the scripts in-process and keeps every call's output and Tomo's files after it."""
 
@@ -190,7 +232,7 @@ class Walk:
         self.subcommands = {name: _subcommands(mod) for name, mod in mods.items()}
         self.calls, self.bad_calls, self.forced_calls = [], [], []
         self.stage_files: dict = {}
-        self.read_files: dict = {}          # label -> read.json text, taken before the write deletes it
+        self.read_files: dict = {}          # label -> the stage's content files' text, taken before the write deletes it
 
     def _call(self, script: str, argv: list[str]) -> dict:
         try:
@@ -205,18 +247,19 @@ class Walk:
                 "tmp_leaks": self._tmp_leaks()}
 
     def _tmp_leaks(self) -> list:
-        """Markers or the readable value in any file under tomo-tmp/review/ except the two the model
-        reads and writes by design."""
+        """Markers or the readable value in any file under tomo-tmp/review/ except the stage's content files
+        (`STAGE_CONTENT`) and payloads.json (`DELIVERY_PAYLOADS`), which hold note text by design;
+        manifest.json, condensed.json and meta.json stay under the guard."""
         leaks = []
         for path in sorted((self.root / "tomo-tmp").rglob("*")):
-            if path.is_file() and path.name not in ("read.json", "proposals.json", "payloads.json"):
+            if path.is_file() and not _content_file(path):
                 kinds = _kinds_and_readable(path.read_text(encoding="utf-8", errors="replace"))
                 if kinds:
                     leaks.append((str(path.relative_to(self.root)), sorted(kinds)))
         return leaks
 
     def _record(self, bucket: list, script: str, sub: str, argv: list[str]) -> dict:
-        call = self._call(script, ["--profiles-dir", "profiles", *argv])
+        call = self._call(script, argv if script in NO_PROFILES else ["--profiles-dir", "profiles", *argv])
         call["sub"] = sub
         bucket.append(call)
         return call
@@ -240,15 +283,16 @@ class Walk:
     def write_proposals(self, stem: str, kind: str) -> Path:
         path = self.stage(stem) / "proposals.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(proposals(kind)), encoding="utf-8")
+        path.write_text(json.dumps(with_carried(proposals(kind), self.stage(stem))), encoding="utf-8")
         return path
 
     def note_stage_files(self, label: str, stem: str) -> None:
         stage = self.stage(stem)
-        self.stage_files[label] = ((stage / "read.json").exists(), (stage / "proposals.json").exists())
+        self.stage_files[label] = ((stage / "manifest.json").exists(), (stage / "proposals.json").exists())
 
-    def keep_read_file(self, label: str, read_path: str) -> None:
-        self.read_files[label] = Path(read_path).read_text(encoding="utf-8")
+    def keep_read_file(self, label: str, stage: str) -> None:
+        self.read_files[label] = "\n".join(p.read_text(encoding="utf-8") for p in sorted(Path(stage).rglob("*.json"))
+                                           if _content_file(p))
 
 
 def _named(call: dict) -> dict:
@@ -279,11 +323,12 @@ def walk(tmp_path, monkeypatch, capsys):
     vault = build_vault()
     mods = {name: _load(name) for name in SCRIPTS}
     for mod in mods.values():
-        monkeypatch.setattr(mod, "KadoClient", vault)
+        monkeypatch.setattr(mod, "KadoClient", vault, raising=False)   # review-digest has none
     w = Walk(capsys, mods, tmp_path, vault)
     _session(w)
     _week(w)
     _month(w)
+    _digest_paths(w)
     _forced_exceptions(w)
     _bad_invocations(w)
     w.mapped = _mapped(tmp_path / "mapped", monkeypatch, capsys, mods)
@@ -341,11 +386,19 @@ def _session(w: Walk) -> None:
     assert (w.root / "tomo-tmp" / "review" / "rows-week.json").is_file()
 
 
+def _measure(w: Walk, period: str, kind: str) -> None:
+    """spec 047 T7.2: `--measure` prints counts and bytes of the stage it would write, and writes no file."""
+    rc, out = w.run("review-read", "-", ["--period", period, "--kind", kind, "--measure", "--today", TODAY])
+    assert rc == 0 and out["status"] == "ok" and out["measure"]["bytes"] and out["measure"]["units"], out
+
+
 def _week(w: Walk) -> None:
+    _measure(w, "2026-W13", "week")
     rc, out = w.run("review-read", "-", ["--period", "2026-W13", "--kind", "week", "--today", TODAY])
     assert rc == 0 and out["status"] == "ok" and out["nothing_to_review"] is False, out
     assert out["report"]["days"][2]["linked"][0]["state"] == "read"
-    w.keep_read_file("week", out["read_path"])
+    w.keep_read_file("week", out["stage"])
+    _condense(w, WEEK_STEM)
     path = w.write_proposals(WEEK_STEM, "week")
     rc, out = w.run("review-doc", "write", ["write", "--stem", WEEK_STEM, "--proposals", str(path),
                                             "--run-id", "r-week", "--today", TODAY])
@@ -392,11 +445,27 @@ def _week(w: Walk) -> None:
 def _month_read(w: Walk) -> Path:
     rc, out = w.run("review-read", "-", ["--period", "2026-03", "--kind", "month", "--today", TODAY])
     assert rc == 0 and out["status"] == "ok" and out["report"]["weekly_status"] == "found", out
-    w.keep_read_file("month", out["read_path"])
+    w.keep_read_file("month", out["stage"])
+    _condense(w)
     return w.write_proposals(MONTH_STEM, "month")
 
 
+def _condense(w: Walk, stem: str = MONTH_STEM, carried: bool = True) -> None:
+    """spec 047 T4.3/T4.4: plan, the agents' files (the privacy fixture's one builder) with the daily marker in
+    their text, check — no marker reaches stdout or stderr, condensed.json stays content-free (the tmp-leak
+    check of every call)."""
+    rc, out = w.run("review-digest", "plan", ["plan", "--stem", stem])
+    assert rc == 0 and out["status"] == "ok" and out["rounds"], out
+    put_files(w.stage(stem), condense_files(out, w.stage(stem), text=DAY, carry=True))
+    rc, out = w.run("review-digest", "check", ["check", "--stem", stem])
+    assert rc == 0 and out["status"] == "ok" and out["ready"] is True and out["retry"] == [], out
+    assert out["proposer"]["carried"] is carried, "the previous note was carried"
+    rc, out = w.run("review-digest", "plan", ["plan", "--stem", "2026-02_review"])
+    assert rc == 0 and out["problems"] == ["stage-missing"], out
+
+
 def _month(w: Walk) -> None:
+    _measure(w, "2026-03", "month")
     path = _month_read(w)
     rc, out = w.run("review-doc", "write", ["write", "--stem", MONTH_STEM, "--proposals", str(path),
                                             "--run-id", "r-month", "--today", TODAY])
@@ -439,6 +508,58 @@ def _month(w: Walk) -> None:
     assert rc == 0 and out["status"] == "withdrawn" and "note" in out["paths"], out
     rc, out = w.run("review-instructions", "status", ["status", "--stem", MONTH_STEM])
     assert rc == 0 and out == {"state": None, "stem": MONTH_STEM}, out
+    # spec 047 walk F-R5-2: discard marks the document, keeps the file, clears the stage of a staged read
+    _month_read(w)
+    rc, out = w.run("review-doc", "discard", ["discard", "--stem", MONTH_STEM])
+    assert rc == 0 and out == {"status": "discarded", "stem": MONTH_STEM, "doc_path": MONTH_DOC}, out
+    assert MONTH_DOC in w.vault.files and not (w.stage(MONTH_STEM) / "proposals.json").exists()
+
+
+DIGEST_STEM = "2026-W13_digest"       # a stage of its own for review-digest.py's other answers
+
+
+def _digest(w: Walk, sub: str) -> dict:
+    rc, out = w.run("review-digest", sub, [sub, "--stem", DIGEST_STEM])
+    assert rc == 0, out
+    return out
+
+
+def _read_digest_stage(w: Walk, *flags: str) -> None:
+    rc, out = w.run("review-read", "-", ["--period", "2026-W13", "--kind", "week", "--stem", DIGEST_STEM, *flags,
+                                         "--today", TODAY])
+    assert rc == 0 and out["status"] == "ok" and out["stage"], out
+
+
+def _rewrite_day(w: Walk, text_of) -> None:
+    """Replace the first day file of the stage with ``text_of(its data)``; the data carries the daily marker."""
+    path = sorted((w.stage(DIGEST_STEM) / "days").glob("*.json"))[0]
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert DAY in json.dumps(data, ensure_ascii=False), "the day file holds the daily text"
+    path.write_text(text_of(data), encoding="utf-8")
+
+
+def _digest_paths(w: Walk) -> None:
+    """spec 047 T7.2: review-digest.py's retry, stop and refusals on a stage whose files carry the markers."""
+    _read_digest_stage(w)
+    plan = _digest(w, "plan")
+    assert plan["status"] == "ok" and plan["rounds"], plan
+    files = condense_files(plan, w.stage(DIGEST_STEM), text=DAY, carry=True)
+    for data in files.values():
+        data["read_id"] = f"other {DAY}"          # every agent file fails: read-id-mismatch, its text a marker
+    put_files(w.stage(DIGEST_STEM), files)
+    out = _digest(w, "check")
+    assert out["status"] == "ok" and out["retry"] and all(r["errors"] for r in out["retry"]), out
+    out = _digest(w, "check")
+    assert out["status"] == "stopped" and out["problems"] == ["nothing-condensed"], out
+    _rewrite_day(w, lambda data: f"not json {json.dumps(data, ensure_ascii=False)}")
+    for sub in ("plan", "check"):
+        out = _digest(w, sub)
+        assert out["status"] == "refused" and out["problems"] == ["stage-invalid"], out
+    _read_digest_stage(w, "--fresh")
+    _rewrite_day(w, lambda data: json.dumps({**data, "read_id": "another-read"}, ensure_ascii=False))
+    for sub in ("plan", "check"):
+        out = _digest(w, sub)
+        assert out["status"] == "refused" and out["problems"] == ["read-stale"], out
 
 
 def _raise_with(message_of):
@@ -470,6 +591,10 @@ def _forced_exceptions(w: Walk) -> None:
     with _patched(w.mods["review-session"], "open_reviews",
                   _raise_with(lambda docs, *a, **kw: f"{DAY} {ANS} {TRK} {PRP} {WKL} {docs}")):
         w.run_forced("review-session", "start", ["start", "--args=", "--today", TODAY])
+    _month_read(w)
+    (w.stage(MONTH_STEM) / "condensed.json").unlink()     # every job open again: check reads the marker digests
+    with _patched(w.mods["review-digest"].rd, "check_digest", _raise_with(lambda text, *a, **kw: text)):
+        w.run_forced("review-digest", "check", ["check", "--stem", MONTH_STEM])
 
 
 def _bad_invocations(w: Walk) -> None:
@@ -480,6 +605,7 @@ def _bad_invocations(w: Walk) -> None:
         ("review-read", "-", ["--period", DAY, "--kind", "week", "--today", TODAY]),
         ("review-session", "setup-input", ["setup-input", "--kind", "week", "--confirmed", f"{ANS}.json"]),
         ("review-session", "match", ["match", "--kind", "week", "--format", WKL, "--first-day", "monday"]),
+        ("review-digest", "plan", ["plan", "--stem", f"../{DAY}"]),
     ]
     for script, sub, argv in bad:
         assert w.run_bad(script, sub, argv) == 2, (script, sub, argv)
@@ -508,7 +634,7 @@ def _mapped(root: Path, monkeypatch, capsys, mods) -> Walk:
     target = f"{tds.WEEKLY}2026-W13.md"
     vault = GuardedVault({target: MAPPED_NOTE})
     for mod in mods.values():
-        monkeypatch.setattr(mod, "KadoClient", vault)
+        monkeypatch.setattr(mod, "KadoClient", vault, raising=False)   # review-digest has none
     w = Walk(capsys, mods, root, vault)
     props = {"language": "de", "sections": [tds.section("s4", tds.item(f"Notiz {PRP}", "2026-03-24"))],
              "groups": {"done": [tds.item(f"erledigt {PRP}", "2026-03-28")]}}
@@ -568,7 +694,7 @@ def test_no_marker_on_stderr_of_any_script(walk):
 def test_a_forced_exception_leaves_only_its_class_name_on_stderr(walk):
     assert {(c["script"], c["sub"]) for c in walk.forced_calls} == {
         ("review-read", "-"), ("review-doc", "parse"), ("review-doc", "write"),
-        ("review-instructions", "preview"), ("review-session", "start")}
+        ("review-instructions", "preview"), ("review-session", "start"), ("review-digest", "check")}
     for call in walk.forced_calls:
         assert call["rc"] == 1 and call["stdout"] == "", _label(call)
         assert call["stderr"] in ("ValueError\n", "RuntimeError\n"), (_label(call), call["stderr"])
@@ -577,7 +703,7 @@ def test_a_forced_exception_leaves_only_its_class_name_on_stderr(walk):
 def test_bad_invocations_echo_no_marker(walk):
     assert {(c["script"], c["sub"]) for c in walk.bad_calls} == {
         ("review-doc", "parse"), ("review-instructions", "preview"), ("review-read", "-"),
-        ("review-session", "setup-input"), ("review-session", "match")}
+        ("review-session", "setup-input"), ("review-session", "match"), ("review-digest", "plan")}
     leaks = [(_label(c), c["argv"], sorted(_kinds(c["stdout"] + c["stderr"])))
              for c in walk.bad_calls if _kinds(c["stdout"] + c["stderr"])]
     assert leaks == []
@@ -627,7 +753,7 @@ def test_no_stored_payload_outlives_its_delivery(walk):
 
 
 def test_a_readable_tracker_value_stays_in_read_json_and_the_document(walk):
-    """The value the habits count is in read.json and the habits line; the averages must not carry it
+    """The value the habits count is in the stage content and the habits line; the averages must not carry it
     anywhere else of Tomo's: stderr, stdout outside the named fields, a working file."""
     assert READABLE in walk.read_files["week"] and READABLE in walk.read_files["month"]
     assert f"Energy: average {READABLE}.0 over 1 days" in walk.vault.text(WEEK_DOC), "the habits counted it"
@@ -654,9 +780,9 @@ def test_every_marker_reached_the_scripts(walk):
     assert any(WKL in json.dumps(_payload(c["stdout"]).get("headings", [])) for c in preview)
     forced = {(c["script"], c["sub"]): c for c in walk.forced_calls}
     assert forced[("review-read", "-")]["stderr"] == "ValueError\n", "the daily field parser saw a marker line"
-    # read.json held the daily text, the journal answers and the tracker values before the write deleted it
-    reads = [c for c in walk.calls if c["script"] == "review-read" and _payload(c["stdout"]).get("read_path")]
-    assert reads and all(not Path(_payload(c["stdout"])["read_path"]).exists() for c in reads)
+    # the stage held the daily text, the journal answers and the tracker values before the write deleted it
+    reads = [c for c in walk.calls if c["script"] == "review-read" and _payload(c["stdout"]).get("stage")]
+    assert reads and all(not (Path(_payload(c["stdout"])["stage"]) / "manifest.json").exists() for c in reads)
     assert _payload(reads[0]["stdout"])["report"]["days"][2]["linked"][0]["name"] == "5J-2026-03-25"
     for label in ("week", "month"):
         assert _kinds(walk.read_files[label]) >= {"daily", "answer", "tracker"}, label
@@ -727,3 +853,138 @@ def test_the_mapped_walk_is_live_and_its_records_hold_no_marker(walk):
     assert {(c["script"], c["sub"]) for c in m.calls} == {
         ("review-doc", "write"), ("review-doc", "parse"), ("review-instructions", "preview"),
         ("review-instructions", "deliver")}
+
+
+# ── spec 047 T7.2: the allowlist, the digest answers, the agent prompts, a cost record ──────
+
+
+def test_the_allowlist_is_exactly_the_stage_content_files_and_payloads_stays_apart():
+    """ADR-10: the nine stage content files and nothing else; payloads.json is spec 046 T6.3's own exemption."""
+    assert sorted(STAGE_CONTENT) == sorted(("days/", "growth/", "children/", "previous/", "context*.json",
+                                            "weeks.json", "digests/", "carryover.json", "proposals.json"))
+    assert DELIVERY_PAYLOADS == "payloads.json" and DELIVERY_PAYLOADS not in STAGE_CONTENT
+    stage = Path("tomo-tmp/review/2026-W13_review")
+    allowed = ["days/2026-03-23.json", "growth/2026-03-23-2.json", "children/weekly-2026-W12.json",
+               "previous/week-2026-W12.json", "digests/2026-W13.json", "context.json", "context-2.json",
+               "weeks.json", "carryover.json", "proposals.json", "payloads.json"]
+    guarded = ["manifest.json", "condensed.json", "meta.json", "read.json", "read-2026-03.json",
+               "days.json", "notes/2026-03-23.json"]
+    assert [n for n in allowed if not _content_file(stage / n)] == []
+    assert [n for n in guarded if _content_file(stage / n)] == []
+    assert not _content_file(Path("tomo-tmp/review/rows-week.json"))
+
+
+def test_review_digest_gave_every_answer_in_the_walk(walk):
+    """Each refusal and the stop of plan and check ran (their output is under the walk's general checks)."""
+    seen = set()
+    for c in walk.calls:
+        if c["script"] == "review-digest":
+            out = _payload(c["stdout"])
+            seen.add((c["sub"], out["status"], tuple(out.get("problems") or ())))
+            if out.get("retry"):
+                seen.add((c["sub"], "retry", ()))
+    assert seen >= {("plan", "ok", ()), ("check", "ok", ()), ("check", "retry", ()),
+                    ("check", "stopped", ("nothing-condensed",)), ("plan", "refused", ("stage-missing",))} | {
+        (sub, "refused", (problem,)) for sub in ("plan", "check") for problem in ("stage-invalid", "read-stale")}
+    measured = [c for c in walk.calls if c["script"] == "review-read" and "--measure" in c["argv"]]
+    assert len(measured) == 2 and all(_payload(c["stdout"])["measure"]["bytes"] for c in measured)
+
+
+SKILL = TESTS_DIR.parent / "tomo" / "dot_claude" / "skills" / "periodic-review" / "SKILL.md"
+_TEMPLATE_RE = re.compile(r'```text\n(Agent\(subagent_type: "(review-[a-z]+)".*?\))\n```', re.S)
+
+
+def _templates() -> dict:
+    found = {agent: text for text, agent in _TEMPLATE_RE.findall(SKILL.read_text(encoding="utf-8"))}
+    assert set(found) == {"review-digester", "review-carryover", "review-proposer"}, sorted(found)
+    return found
+
+
+def _fill(template: str, values: dict) -> str:
+    """Step 5's rule: each `<key>` is the job's value written as JSON; stem, read_id, language are the run's."""
+    def value(match):
+        key = match.group(1)
+        assert key in values, f"no value for <{key}>"
+        return values[key] if key in ("stem", "read_id", "language") else json.dumps(values[key])
+    return re.sub(r"<([a-z_]+)>", value, template)
+
+
+def _prompts(calls: list) -> list[tuple[str, str]]:
+    """Every prompt step 5 would send for the walk's review-digest answers: the jobs of each plan, the jobs a
+    check sends back with their `errors` line, the proposer of each check and of a plan with no rounds."""
+    templates, prompts, jobs = _templates(), [], {}
+    run = {"language": CONFIG["review"]["language"]}
+    for c in calls:
+        if c["script"] != "review-digest":
+            continue
+        out = _payload(c["stdout"])
+        if out.get("status") != "ok":
+            continue
+        stem = c["argv"][c["argv"].index("--stem") + 1]
+        if c["sub"] == "plan":
+            jobs[stem] = (out["read_id"], [j for r in out["rounds"] for j in r])
+        read_id, planned = jobs[stem]
+        values = {**run, "stem": stem, "read_id": read_id}
+        if c["sub"] == "plan":
+            prompts += [(job["agent"], _fill(templates[job["agent"]], {**values, **job})) for job in planned]
+        for entry in out.get("retry") or []:
+            job = next(j for j in planned if j["agent"] == entry["agent"] and j.get("unit") == entry.get("unit"))
+            text = _fill(templates[job["agent"]], {**values, **job})
+            prompts.append((job["agent"], f"{text}\nerrors: {json.dumps(entry['errors'])}"))
+        if c["sub"] == "check" or not out["rounds"]:
+            prompts.append(("review-proposer", _fill(templates["review-proposer"], {**values, **out["proposer"]})))
+    return prompts
+
+
+def test_no_agent_prompt_built_from_plan_and_check_holds_note_text(walk):
+    """The prompts carry the job's fields only (stage-relative paths, dates, counts); the files they name hold
+    the markers (test_every_marker_reached_the_scripts), the prompts never."""
+    prompts = _prompts(walk.calls)
+    agents = [agent for agent, _ in prompts]
+    assert {"review-digester", "review-carryover", "review-proposer"} <= set(agents), agents
+    assert any("\nerrors: " in text for _, text in prompts), "a retry prompt was built"
+    leaks = [(agent, sorted(_kinds_and_readable(text))) for agent, text in prompts if _kinds_and_readable(text)]
+    assert leaks == []
+
+
+STATS = TESTS_DIR.parent / "scripts" / "tomo-session-stats.py"
+
+
+def _transcript_line(kind: str, n: int, content) -> dict:
+    line = {"type": kind, "timestamp": f"2026-11-24T10:00:{n:02d}Z", "message": {"role": kind, "content": content}}
+    if kind == "assistant":
+        line["message"].update(id=f"msg_{n}", model="claude-opus-4-1",
+                               usage={"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": 100,
+                                      "cache_creation_input_tokens": 20})
+    return line
+
+
+def _marked_session(root: Path) -> Path:
+    """A session whose user text, assistant text, tool call and tool result, and agent transcript carry every
+    marker and the readable value."""
+    text = f"{DAY} {ANS} {TRK} {PRP} {WKL} {READABLE}"
+    main = [_transcript_line("user", 1, f"/review {text}"),
+            _transcript_line("assistant", 2, [{"type": "text", "text": text},
+                                              {"type": "tool_use", "id": "t1", "name": "Agent",
+                                               "input": {"subagent_type": "review-digester", "prompt": text}}]),
+            {**_transcript_line("user", 3, [{"type": "tool_result", "tool_use_id": "t1", "content": text}]),
+             "toolUseResult": {"content": text}}]
+    session = root / "s1.jsonl"
+    session.write_text("".join(json.dumps(line) + "\n" for line in main), encoding="utf-8")
+    sub = root / "s1" / "subagents"
+    sub.mkdir(parents=True)
+    agent = [_transcript_line("user", 4, text), _transcript_line("assistant", 5, [{"type": "text", "text": text}])]
+    (sub / "agent-a1.jsonl").write_text("".join(json.dumps(line) + "\n" for line in agent), encoding="utf-8")
+    (sub / "agent-a1.meta.json").write_text(json.dumps({"agentType": "review-digester"}), encoding="utf-8")
+    return session
+
+
+def test_a_cost_record_of_a_marked_session_holds_no_marker(tmp_path):
+    """F7-AC4: the per-step cost record of the live walk (scripts/tomo-session-stats.py, run as a black box)
+    names counts, models and costs only."""
+    done = subprocess.run([sys.executable, str(STATS), "--session", str(_marked_session(tmp_path))],
+                          capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert re.search(r"\$\s*\d", done.stdout) and "review-digester" in done.stdout, done.stdout
+    record = done.stdout + done.stderr
+    assert sorted(_kinds_and_readable(record)) == [], record

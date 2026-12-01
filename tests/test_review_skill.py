@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.17
+# version: 0.2.28
 """test_review_skill.py — spec 045 T5.2: the /review command shim, the periodic-review skill and the help entry;
 Pass 1 and the rules (the Pass 2 steps, the SDD rows and the CLI sweep are in the sibling files, P5 D8).
 
@@ -45,6 +45,15 @@ an open-review question went on with the next entry and the new request; no
 line for `mode` `replace` in the preview, for `check-key-access`, nor for
 `drop`'s shared refusals (`setup-missing`, `setup-invalid`,
 `inbox-not-configured`); the heading pick did not name `place.anchor`.
+RED before the spec 047 walk fix F-R3b-3: an `open` entry whose stage holds a
+newer read (`new_read`) was offered only Continue, Start over and Abort — no
+path wrote the staged proposals.
+RED before spec 047 v1.14: an `open` entry whose stage holds an interrupted read
+(`read_staged`) had no Resume, and the plain `open` bullet keyed on `new_read`
+alone.
+RED before the spec 047 walk fix F-R5-1 (round 2): step 4 listed the report
+fields for the model to print; it now shows review-read.py's `report_text`, and
+each advice sentence is checked in what lib/review_read_text renders.
 """
 from __future__ import annotations
 
@@ -76,7 +85,7 @@ from review_skill_helpers import (
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.2.13")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.3.11")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -88,21 +97,19 @@ def test_help_version_was_bumped():
 
 # The one STRICT line of the skill (spec 046 T6.3): the model hand-wrote the document mark and edited meta.json
 # after a refused resume in the live walk. Its `Why:` is the one rationale the runtime text may carry.
-STRICT_LINE = ("# STRICT — never write the review document, the instruction set, the new note or a file under "
-               "`tomo-tmp/` other than the two named at the top yourself, not through Kado and not with Write; only the review scripts write "
-               "them. Why: a hand-written document mark and a hand-edited `meta.json` "
-               "make the next deliver or drop act on a delivery that never happened.")
+# Its text, the four STRICT lines of step 5 (spec 047 T6.3) and the step 4 STRICT (walk F-R5-1) are pinned in
+# tests/test_047_skill_contract.py.
 
 
 def test_the_skill_carries_one_strict_line_in_the_deliver_step():
-    text = _text(SKILL)
-    assert text.count("# STRICT") == 1 and text.count(STRICT_LINE) == 1
-    assert STRICT_LINE.split(" Why:")[0][:60] in _section("8. Deliver")
+    strict = [ln for ln in _section("8. Deliver").split("# STRICT")[1:]]
+    assert len(strict) == 1 and "Why:" in strict[0]
+    assert _text(SKILL).count("# STRICT") == 5
 
 
 @pytest.mark.parametrize("path", [COMMAND, SKILL], ids=["command", "skill"])
 def test_has_no_rationale_prose(path):
-    text = _text(path).replace(STRICT_LINE, "")
+    text = "\n".join(ln for ln in _text(path).splitlines() if not ln.startswith("# STRICT — "))
     for pattern in (r"\bF\d+-AC\d+\b", r"\bADR-\d+\b", r"\bWhy:", r"\bWHY\b", r"\b20\d\d-\d\d-\d\d\b",
                     r"#31\b", r"\b[Ss]pec 0\d\d\b", r"\bT\d\.\d\b", r"\b[Bb]ecause\b", r"\b[Rr]ationale\b",
                     r"# STRICT"):
@@ -115,7 +122,7 @@ def test_skill_frontmatter_names_the_skill_with_minimal_tools_and_no_model_pin()
     assert "user-invocable: true" in head
     assert "argument-hint:" in head
     (tools,) = re.findall(r"^allowed-tools: (.*)$", head, re.MULTILINE)
-    assert {t.strip() for t in tools.split(",")} == {"Read", "Write", "Bash"}
+    assert {t.strip() for t in tools.split(",")} == {"Read", "Write", "Bash", "Agent"}
     assert not re.search(r"^model:", head, re.MULTILINE)
     assert not re.search(r"^context:", head, re.MULTILINE)
     (description,) = re.findall(r"^description: (.*)$", head, re.MULTILINE)
@@ -174,11 +181,6 @@ def test_scripts_run_from_the_working_directory_not_the_skill_dir():
             "never from the skill's base directory.") in text
 
 
-def test_the_skill_writes_only_the_two_named_files_itself():
-    assert ("Write only `tomo-tmp/review/<stem>/proposals.json` and `tomo-tmp/review/confirmed-<kind>.json` "
-            "yourself; every other change goes through the scripts below.") in _flat(SKILL)
-
-
 # ── Start (F2) ──────────────────────────────────────────────────────────────
 
 
@@ -208,9 +210,10 @@ def test_open_reviews_are_handled_before_the_new_request_in_listed_order():
 
 OPEN_REVIEW_STATES = {
     "failed-delivery": "- `failed-delivery` → ask `1 Resume · 2 Drop`. Resume → step 8 with the entry's `stem`. Drop → step 9 with the entry's `stem`.",
-    "open": ("- `open` → ask `1 Continue · 2 Start over · 3 Abort`. Continue → step 6 with the entry's `stem`. "
+    "open": ("- `open` without `new_read` and without `read_staged` → ask `1 Continue · 2 Start over · 3 Discard · 4 Abort`. Continue → step 6 with the entry's `stem`. "
              "Start over → step 4 with the entry's `period` and `kind` (the `write` there refuses with "
-             "`review-exists` and step 5 asks before replacing). Abort → say in one line that the document stays "
+             "`review-exists` and step 5 asks before replacing). Discard → the Discard line below. Abort → say in one line "
+             "that the document stays "
              "as it is and end the run: no further entry, not the new request."),
     "delivered": ("- `delivered` → say in one line that its instruction set waits for Hashi, or for the user to "
                   "apply it by hand; no second set is delivered."),
@@ -226,6 +229,30 @@ OPEN_REVIEW_STATES = {
 @pytest.mark.parametrize("state", OPEN_REVIEW_STATES)
 def test_every_listed_state_has_its_offer(state):
     assert OPEN_REVIEW_STATES[state] in _section("1. Start"), state
+
+
+OPEN_NEW_READ = ("- `open` with `new_read` → say that a newer read of the period is staged whose document was not "
+                 "written, and that replacing the document with it discards the user's edits in it; ask "
+                 "`1 Replace with the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`.")
+OPEN_NEW_READ_REPLACE = ("Replace with the new read → Read `<language>` and `<section heading>` as step 5 defines "
+                         "them, then run `python3 scripts/review-doc.py replace --stem <stem> "
+                         "--confirm` with the entry's `stem` and branch on its `status` by the list of step 5's "
+                         "`write`, `replaced` as `written`.")
+OPEN_NEW_READ_REST = ("Continue, Start over, Discard and Abort → as for `open` without `new_read` and without "
+                      "`read_staged`.")
+
+
+@pytest.mark.parametrize("sentence", [OPEN_NEW_READ, OPEN_NEW_READ_REPLACE, OPEN_NEW_READ_REST,
+                                      OPEN_REVIEW_STATES["open"]],
+                         ids=["new-read-question", "new-read-replace", "new-read-rest", "plain-open"])
+def test_an_open_review_with_a_staged_new_read_is_offered_the_replace(sentence):
+    """Spec 047 walk F-R3b-3: a quarter Pass 1 whose `write` stopped left proposals.json staged beside the older
+    open document; the plain three options either read the old document (Continue) or discarded the staged read
+    (Start over). Each sentence matches exactly once in the whole skill, the replace one only after the question."""
+    assert _flat(SKILL).count(sentence) == 1, sentence
+    text = _section("1. Start")
+    assert text.index(OPEN_NEW_READ) < text.index(OPEN_NEW_READ_REPLACE) < text.index(OPEN_NEW_READ_REST)
+    assert _flat(SKILL).count("`1 Continue · 2 Start over · 3 Discard · 4 Abort`") == 1
 
 
 def test_an_abort_at_an_open_review_question_ends_the_whole_run():
@@ -457,59 +484,45 @@ def test_nothing_to_review_says_so_and_names_the_access_hint_only_on_the_advice(
     assert "that an empty result may also mean the Kado key cannot read the folder" not in text
 
 
-def test_the_read_report_names_states_pacing_and_the_limit_advice():
+def test_the_read_report_is_shown_as_the_scripts_report_text():
+    """Walk F-R5-1 (owner 2026-11-29): review-read.py prints the report lines as `report_text` and step 4 shows
+    them verbatim; the skill no longer lists the fields to print. RED on the 0.3.4 field-by-field bullet."""
     text = _section("4. Read the period")
-    assert "per day the dailies found and their `state`, the `linked` notes with `state` `missing` or `failed`" in text
-    assert "`kado_empty` with the access hint" in text
-    assert "the pacing line: `calls`, `retried`, `waited_s`, `not_read`" in text
-    assert ("When `advice` holds `raise-kado-limit`, say that Kado turned calls away for its rate limit and suggest "
-            "raising Kado's rate limit.") in text
-    assert ("When `not_read` is non-empty, say that these days or notes are missing from the review and that the "
-            "document will name them at its top; never say that everything was read.") in text
+    assert "show `report_text` to the user verbatim, one line per entry" in text
+    for old in ("print the `report` as the script prints it", "the pacing line: `calls`, `retried`, `waited_s`",
+                "When `not_read` is non-empty, say", "When `advice` holds `raise-kado-limit`, say"):
+        assert old not in text, old
 
 
 ADVICE_LINES = {
-    "raise-kado-limit": ("When `advice` holds `raise-kado-limit`, say that Kado turned calls away for its rate limit "
-                         "and suggest raising Kado's rate limit."),
-    "check-key-access": ("When `advice` holds `check-key-access`, say that Kado answered with nothing for the "
-                         "`kado_empty` sources and that the Kado key may not reach those folders; the user checks "
-                         "its access."),
+    "raise-kado-limit": "Kado turned calls away for its rate limit; consider raising Kado's rate limit.",
+    "check-key-access": "the Kado key may not reach those folders; check its access.",
 }
 
 
 def test_every_advice_of_the_read_script_has_its_line():
     """The advice set is the `ADVICE_*` constants of the two libs whose reports review-read.py prints
-    (lib/review_pacer, lib/review_period); the script itself appends none since the Phase 6 live-walk fix."""
+    (lib/review_pacer, lib/review_period); since walk F-R5-1 lib/review_read_text renders each one's sentence
+    into `report_text`."""
     load_script("review-read.py")
     from lib import review_pacer, review_period  # the scripts put tomo/scripts on sys.path
+    from lib.review_read_text import report_text
 
     advice = {value for lib in (review_pacer, review_period)
               for name, value in vars(lib).items() if name.startswith("ADVICE_")}
     assert advice == set(ADVICE_LINES), sorted(advice ^ set(ADVICE_LINES))
-    text = _section("4. Read the period")
     for token, line in ADVICE_LINES.items():
-        assert line in text, token
+        lines = report_text({"advice": [token], "kado_empty": ["dailies"]}, continued=False, read_at=None)
+        assert any(ln.endswith(line) for ln in lines), (token, lines)
 
 
 # ── Proposals and the document (F4, F6) ─────────────────────────────────────
 
 
-def test_the_model_reads_read_json_and_the_language_and_writes_proposals_json_only():
-    text = _section("5. Propose and write the document")
-    assert ("Read `read_path` of step 4 and `config/vault-config.yaml`; `<language>` is the value of "
-            "`review.language` in the config file.") in text
-    assert "Write `tomo-tmp/review/<stem>/proposals.json`:" in text
-    assert '{"language": "<language>", "groups": {"done": [{"text": "<proposal>", "sources": [' in text
-    assert ("Habits are computed by the script: never propose them. Never propose text for the user's own sections "
-            "other than the `sections` of `read.json`.") in text
-    assert "at least one a daily of the period (for `weekly_only` a weekly note of the period)" in text
-    assert "python3 scripts/review-doc.py write --stem <stem> --proposals tomo-tmp/review/<stem>/proposals.json" in text
-
-
 def test_write_refusals_each_have_their_branch():
     text = _section("5. Propose and write the document")
-    assert ("- `refused` with `proposals-invalid` → show `errors` verbatim, rewrite `proposals.json` once and rerun "
-            "`write`; a second `proposals-invalid` → show it and stop.") in text
+    assert "- `refused` with `proposals-invalid` → show `errors` verbatim, dispatch `review-proposer` once more" in text
+    assert "a second `proposals-invalid` → show it and stop; no document is written." in text
     assert ("- `refused` with `doc-name-taken` → say `doc_path` is a note that is not Tomo's review document and "
             "nothing was overwritten; stop.") in text
     assert "- `stopped` → the stopped rule; `problems` `kado-write-failed` → say nothing was written and stop." in text
@@ -556,5 +569,6 @@ def test_pass_1_ends_the_turn_with_the_document_report():
     text = _section("5. Propose and write the document")
     assert ("- `written` → report `doc_path`, `target` and `target_exists`, `target_found_elsewhere` when set, "
             "`counts` per group and per section (by `<section heading>`), and every `rejected` item with its "
-            "`group` or `section`, `index` and `reason`. Then say: edit "
-            "the document in Obsidian, tick `- [x] Approved` and run `/review` again. End the turn.") in text
+            "`group` or `section`, `index` and `reason`.") in text
+    assert ("Then say: edit the document in Obsidian, tick `- [x] Approved` and run `/review` again. End the "
+            "turn.") in text

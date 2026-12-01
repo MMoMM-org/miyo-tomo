@@ -33,14 +33,14 @@
 #   suggestions doc      tomo/scripts/suggestions-reducer.py:2891-2911 (doc),
 #                        :2775-2780 (section), :2552 (S<nn> ids)
 #   reducer summary      tomo/scripts/suggestions-reducer.py:2963-2978 (stderr)
-#   rendered markdown    tomo/scripts/suggestions-render.py:33-57 (frontmatter; tomo
-#                        block tomo/scripts/lib/doc_frontmatter.py:120-125), :60-72
-#                        (header), :88-104 (summary), :148-160 (suggestions),
-#                        :163-198 (proposed MOCs)
-#   wire JSON            tomo/scripts/suggestions-render.py:293-333 (_wire_note), :545-557
+#   rendered markdown    tomo/scripts/suggestions-render.py:33-58 (frontmatter; tomo
+#                        block tomo/scripts/lib/doc_frontmatter.py:125-130), :61-73
+#                        (header), :89-105 (summary), :149-161 (suggestions),
+#                        :164-199 (proposed MOCs)
+#   wire JSON            tomo/scripts/suggestions-render.py:294-334 (_wire_note), :546-558
 #                        (payload); digest tomo/scripts/lib/render_md.py:396-412; keys and
 #                        schema_version tomo/schemas/suggestions-wire.schema.json
-#   render summary       tomo/scripts/suggestions-render.py:597-606 (stderr)
+#   render summary       tomo/scripts/suggestions-render.py:598-607 (stderr)
 #   kado-write-file      tomo/scripts/kado-write-file.py:164-165 (op by --vault
 #                        extension), :205-209 (stderr, with the modified suffix a real
 #                        Kado write returns), :139-144 (input errors, exit 2)
@@ -434,6 +434,8 @@ rid = d["run_id"]
 lines = [
     "---",
     "type: tomo-suggestions",
+    "cssclasses:",
+    "- tomo-doc",
     "generated: '%s'" % d["generated"],
     "tomo_version: 0.1.0",
     "profile: %s" % d["profile"],

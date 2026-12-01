@@ -1,0 +1,5 @@
+/* tomo-doc.css — checked items in Tomo documents read as accepted, not as done. */
+.tomo-doc {
+  --checklist-done-decoration: none;
+  --checklist-done-color: var(--text-normal);
+}

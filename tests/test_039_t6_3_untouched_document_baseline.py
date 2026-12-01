@@ -32,7 +32,9 @@ A later spec added one more, also pinned exactly: spec 046 T6.1 moved the
 instruction wire `schema_version` "3" -> "4" (`replace_between_markers`). The
 baseline was recorded from a pre-v4 tree, so re-recording cannot absorb it;
 the replay reads the version off the schema the renderer reads and compares
-the rest unchanged.
+the rest unchanged. And #275 added `cssclasses: [tomo-doc]` to the
+instruction set's frontmatter; the replay strips it exactly once
+(`without_tomo_doc_class`) before comparing the markdown.
 
 Mechanism falsified: "an untouched document changes Pass 2's output". Mutation
 proven RED in an isolated `git archive` copy: drop the subtraction of this
@@ -49,6 +51,8 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+from tomo_doc_class_helpers import without_tomo_doc_class
 
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
@@ -261,7 +265,7 @@ def test_an_untouched_document_renders_todays_output_apart_from_two_sanctioned_c
 
     # instructions.md: exactly one line differs — the Keep-in-inbox remedy.
     old_lines = expected["files"]["instructions.md"].splitlines()
-    new_lines = actual["files"]["instructions.md"].splitlines()
+    new_lines = without_tomo_doc_class(actual["files"]["instructions.md"]).splitlines()  # #275
     assert len(new_lines) == len(old_lines)
     changed = [i for i, (o, n) in enumerate(zip(old_lines, new_lines)) if o != n]
     assert len(changed) == 1, [(old_lines[i], new_lines[i]) for i in changed]

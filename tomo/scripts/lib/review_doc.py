@@ -1,5 +1,5 @@
 # review_doc.py — the Pass 1 review document of /review: proposals checked against the period, then rendered.
-# version: 0.7.3
+# version: 0.8.0
 """The review document ``<period> Review.md`` (spec 045, PRD F4, ADR-12, ADR-13; spec 047 ADR-6, ADR-12).
 
 Pure functions between the model's ``proposals.json`` and the document the script writes: ``load_proposals`` /
@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from lib import review_carried
-from lib.doc_frontmatter import build_tomo_block
+from lib.doc_frontmatter import TOMO_DOC_CSSCLASS, build_tomo_block
 from lib.period import KINDS, MONTH, QUARTER, WEEK, Period, WeekRule
 from lib.review_sources import (  # noqa: F401 - re-exported: rd.Sources / rd.note_stem / rd.resolve_sources
     ONLY_IN_CHILD, MONTHLY_ONLY, WEEKLY_ONLY, Resolved, Sources, note_stem, resolve_sources)
@@ -433,7 +433,7 @@ def render_document(inp: DocInput) -> Tuple[str, Dict[str, int]]:
         body, counts = review_sections.render_parts(inp, words)
     lines += body
     front = {
-        "tomo": build_tomo_block(DOC_TYPE, DOC_STATE, inp.run_id),
+        "tomo": build_tomo_block(DOC_TYPE, DOC_STATE, inp.run_id), "cssclasses": [TOMO_DOC_CSSCLASS],
         "review_period": inp.period_name, "review_kind": inp.kind, "review_target": inp.target,
         "review_target_exists": bool(inp.target_exists), "review_language": inp.language, "review_stem": inp.stem,
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_pass2_flat_instruction_golden.py — the Pass-2 no-regression baseline.
 
 WHAT THIS GUARDS: every future change to the Pass-2 chain —
@@ -32,6 +32,10 @@ cannot do is tell "this line changed for a reason we reviewed" from "someone
 added a delta to make the test pass" — only the pinned count and code review
 separate those, and a diff that touches this list is the review.
 
+One inserted line is not a line delta and so is not in that list: #275's
+`cssclasses: [tomo-doc]`, stripped from the replay exactly once (the helper
+fails when it is missing or doubled) before any comparison.
+
 CON-7: fixtures and fakes only. No live vault, no live Kado, no Docker.
 """
 from __future__ import annotations
@@ -49,6 +53,8 @@ SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 GOLDEN_DIR = TESTS_DIR / "fixtures" / "034-t6-2-instructions-golden"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
+
+from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 RE_OLD_DELETE_HEADING = re.compile(
     r"^(### I\d+ — Delete source note) \(content captured in daily note\)$"
@@ -107,9 +113,9 @@ class TestFlatInboxInstructionGolden:
 
     @pytest.fixture(scope="class")
     def replayed(self, record, tmp_path_factory) -> str:
-        return record.normalise(
+        return without_tomo_doc_class(record.normalise(
             record.run_pass2(SCRIPTS_DIR, tmp_path_factory.mktemp("pass2_golden"))
-        )
+        ))
 
     @pytest.fixture(scope="class")
     def golden(self) -> str:

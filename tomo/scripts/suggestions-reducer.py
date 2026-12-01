@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.69.2
+# version: 1.70.0
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -45,7 +45,7 @@ import yaml
 # F-43 T1.5: clustering algorithm extracted into `lib/topic_clusters.py` so
 # `moc-discovery.py` (Phase 2) can reuse it without copy-paste.
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # noqa: E402
-from lib.doc_frontmatter import build_tomo_block, body_after_frontmatter  # noqa: E402 — F-47 T2.4 / spec 024 T4.2
+from lib.doc_frontmatter import TOMO_DOC_CSSCLASS, build_tomo_block, body_after_frontmatter  # noqa: E402 — F-47 T2.4 / spec 024 T4.2
 from lib.topic_clusters import (  # noqa: E402, F401
     ClusterCandidate,
     build_topic_clusters,
@@ -1731,6 +1731,7 @@ def render_moc_proposal_doc(
     frontmatter_lines = [
         "---",
         "type: tomo-proposal",
+        f"cssclasses: [{TOMO_DOC_CSSCLASS}]",
         "proposal_kind: moc-extension" if extension else "proposal_kind: moc",
         f"created: {now_str}",
         f"trigger: {trigger_field}",

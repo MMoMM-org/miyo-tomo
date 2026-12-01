@@ -421,11 +421,11 @@ Walk spend: $51.60 over R1a–R6 (the runs recorded in `live-walk.md` $44.72; R3
   2. ADR-4's F-R3-2 amendment (`growth-dropped`, the cap measured without the growth `notes`) predates F-R3b-4, which removed `growth` from the digest; the code has no `growth-dropped` (`tests/test_review_digest.py::test_the_growth_drop_is_gone_from_the_lib`);
   3. the error table has no row for `review-doc.py discard` and its stops (`doc-missing`, `doc-changed`, `kado-failed`, `not-a-review`; F-R5-2), though the file tree lists `lib/review_discard.py`;
   4. the growth group's folder rule (`calendar_base`: Calendar folders as counts, other folders as links up to 10 notes; F-R3b-4) is not in the SDD.
-  Recorded as backlog R-47h for an SDD v1.15; `solution.md` was not edited here.
+  Recorded as backlog R-47h for an SDD v1.15; `solution.md` was not edited here. Closed the same day: SDD v1.15 (owner 2026-12-01), R-47h removed from the backlog.
 
 ## 7. Open items
 
-- R-47h (new, backlog): SDD v1.15 for the four drifts of §6.
+- R-47h: SDD v1.15 for the four drifts of §6 — closed 2026-12-01 (SDD v1.15).
 - The monthly Pass 1 cost: every sonnet month $2.65–$3.14 against $2.00 (§5); the owner kept the proposer's `effort: high`. No limit changed.
 - Model parts with a prose pin alone (§4): 14 criteria, among them F4-AC5's next-section placement, F4-AC10's same-mark merge and F6-AC3's real correction, which no run met.
 - `review-carryover` 0.1.2 (F-R6-2) is committed but not synced to `tomo-instance` and not walked live.

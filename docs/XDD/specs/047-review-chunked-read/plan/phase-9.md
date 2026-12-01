@@ -45,7 +45,7 @@ Runs the new flow on the test vault, measures it per step, fixes what the walk f
 
   - **Outcome (2026-11-24):** synced at ca952d0e with `scripts/update-tomo.sh --instance tomo-instance --yolo` (13 created, 10 updated, 0 deleted; run outside the sandbox, which blocks the instance `.claude/`); all 50 review files on the instance (3 agents, SKILL.md 0.3.0, `review-*.py`, `lib/review_*.py`, `review-*.schema.json`) are byte-identical to the repo; the orphan `review_read_parts.py` is present as expected; `tomo-privat` untouched (0 files under its `.claude/` or `scripts/` newer than phase 8). Container session restarted by the owner. `review-read.py --measure` from the host against the test vault's Kado (counts only, no file written): 2026-W13 45 calls, 7/7 days, 1 unit, 6.8 s waited; 2026-03 169 calls, 31/31 days, 6 units, 37.8 s; 2026-Q1 456 calls, 90/90 days, 15 units (W04 split into W04a/W04b), 105.1 s; 0 retried, 0 not read, nothing over the ceiling or the budget in all three. Previous notes: 2026-W12 and 2026-02 found as assumed; **2025-Q4 found** (`Calendar/304 Quarterly/2025-Q4.md`), against the PRD assumption — owner: keep the vault as is, R2 and R3 walk the 2025-Q4 carryover (Decisions Log). Optional paid eval not run (owner chose the sync only).
 
-- [ ] **T9.2 Live walk runs (owner-orchestrated)** `[activity: validate]`
+- [x] **T9.2 Live walk runs (owner-orchestrated)** `[activity: validate]`
 
   1. Prime: T9.1; spec 046 walk documents for W13, 2026-03 and 2026-Q1 (for the owner's comparison); `scripts/tomo-session-stats.py` (T7.3) `[ref: PRD/Success Metrics]` `[ref: SDD/Quality Requirements]`
   2. Test, each run in a fresh session, Pass 1 and Pass 2, cost per step recorded right after it:
@@ -79,7 +79,7 @@ Runs the new flow on the test vault, measures it per step, fixes what the walk f
 
   - **Carry-over from the T8.3 trace (2026-11-24, orchestrator):** model-behaviour rows — the continued-read line names the read's time (F6-AC4, skill prose; the script returns `read_at`); on `proposals-invalid` the proposer actually corrects the named errors in one rewrite (F6-AC3; the e2e uses a fixture proposer).
 
-- [ ] **T9.3 Walk-found fixes** `[activity: backend-api]`
+- [x] **T9.3 Walk-found fixes** `[activity: backend-api]`
 
   1. Prime: `live-walk.md` findings `[ref: SDD/Deployment View; lines: 1055]` `[ref: SDD/Error Handling; lines: 962]`
   2. Test: each finding becomes a task with a RED test first (proven by reverting the fix); throttling at 16 → `MAX_PARALLEL = 8` (constant only, `test_plan_rounds` updated, skill text unchanged); a size limit too tight → constants only, brought to the owner first; a runtime-prose fix → WHY doc first, version bump, re-pinned contract test.

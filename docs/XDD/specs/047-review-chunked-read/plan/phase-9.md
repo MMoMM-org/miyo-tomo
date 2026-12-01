@@ -87,13 +87,15 @@ Runs the new flow on the test vault, measures it per step, fixes what the walk f
   4. Validate: full suite green after each fix; no eval-gated file changed (if one must, the full eval suite runs before merge, CLAUDE.md eval gate).
   5. Success: every walk finding is fixed with a regression test or recorded with the owner's decision `[ref: PRD/Risks and Mitigations]`
 
-- [ ] **T9.4 Close-out** `[activity: validate]`
+- [x] **T9.4 Close-out** `[activity: validate]`
 
   1. Prime: spec 046 and 045 `close-out.md` (method), the cost log reference, this plan's criteria → task map `[ref: PRD all criteria]` `[ref: SDD/Quality Requirements/Reliability; lines: 1238]`
   2. Test: every one of the 56 PRD criteria traced to node ids executed in ONE pytest invocation, or to a recorded live-walk row for model behaviour (the † criteria of the map); criteria parts no test can fail closed by RED-proven tests in `tests/test_047_close_out_gaps.py`; every cost and time overrun of T9.2 reported with its number, blocking nothing (F8-AC2); the inbox cost log updated.
   3. Implement: `docs/XDD/specs/047-review-chunked-read/close-out.md`; spec README Decisions Log and status; the memory index Critical Documentation entry (`docs/ai/memory/memory.md`); `docs/XDD/backlog.md` for open items; an optional FYI to Kokoro in `_outbox/for-kokoro/` (previous-review follow-up as a review behaviour; no contract change).
   4. Validate: drift check spec vs code once more; the PR carries the spec ID 047, #270 and the close-out link; no eval-gated file in the branch diff.
   5. Success: the spec closes with its evidence and its overruns named `[ref: PRD/F8-AC2; all criteria]`
+
+  - **Outcome (2026-12-01):** [`close-out.md`](../close-out.md). 56/56 criteria traced: 221 node ids in ONE pytest invocation at 05b59926 + the gap file, 305 passed; 31 test-traced alone, 24 with a model part (10 with live evidence, 14 on a prose pin alone), F8-AC2 to §5 (no code reads a cost or time). Two gaps closed by RED-proven tests in `tests/test_047_close_out_gaps.py` (F7-AC5: `plan`/`check` reach no Kado and only `write` writes the document; F1-AC3: a theme on two days in different weeks of a month). Overruns named in §5 (monthly Pass 1 $2.65–$3.14 on sonnet vs $2.00; walk spend $51.60, cost log updated). Drift: the SDD v1.14 is stale in four places (foreground dispatch after F-R6-1, `growth-dropped`, Discard's stops, `calendar_base`) → backlog R-47h. No eval-gated file in the branch diff. Kokoro FYI not sent (optional; no contract change).
 
 - [ ] **T9.5 Phase Validation** `[activity: validate]`
 

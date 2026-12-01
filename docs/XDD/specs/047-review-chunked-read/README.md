@@ -5,10 +5,10 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-11-22 |
-| **Current Phase** | Ready |
+| **Current Phase** | Close-out |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
-| **Last Updated** | 2026-11-24 |
+| **Last Updated** | 2026-12-01 |
 
 ## Documents
 
@@ -82,6 +82,7 @@
 | 2026-11-27 | T9.3 F-R2-1 (owner): `review-proposer` runs on `sonnet` instead of `opus` (agent 0.2.1, `effort: high` kept); SDD ADR-7 amended (v1.11). Walk numbers: proposer on opus week $1.50 / 98 s, month $4.45 / 286 s; Pass 1 week $2.40 (guidance ≤ $0.80), month $6.27 / 8.3 min (guidance ≤ $2.00 / 7 min); a quarter would not hold ≤ $5.00. | Cost: the proposer was the largest share of Pass 1. The scripts own habits and growth and `review-doc.py write` validates every proposal, so a slip is bounded; a re-run of month 2026-03 is compared with the opus document, and opus is revisited if quality drops. |
 | 2026-11-27 | T9.3 F-R3-1 (owner, live walk R3): created notes no digest candidate covers are counted per folder (one item per folder, count, no links) instead of one bare link each (`review_growth.py` 0.3.0, 180708f1); ADR-6 amended (solution.md v1.12). | The quarter created 746 notes; a digest groups ≤ 150 per unit, so 460 bare links made the group unusable. Presentation follow-up in #274. |
 | 2026-11-27 | T9.3 F-R3-2 (owner, live walk R3): a digest whose every error lies under `/growth` passes with its candidates dropped and the notice `growth-dropped` (`review_digest.py` 0.3.0, `review-digest.py` 0.2.0, f8e91450); ADR-4 amended. | W04a lost its 4 days of condensing over growth candidates that only group links the script builds anyway. |
+| 2026-12-01 | T9.4 close-out: [`close-out.md`](close-out.md). 56/56 criteria traced — 221 node ids in ONE invocation, 305 passed; 31 test-traced alone, 24 with a model part (10 with live evidence, 14 on a prose pin alone), F8-AC2 to the KPI section. Two gaps closed by RED-proven tests (`tests/test_047_close_out_gaps.py`: F7-AC5, F1-AC3). Full suite 12,543 passed, 1 known failure. Overruns named (monthly Pass 1 $2.65–$3.14 vs $2.00; walk $51.60). SDD v1.14 drift in four places → backlog R-47h | F8-AC2: overruns are reported, they block nothing; `requirements.md` / `solution.md` not edited by the close-out |
 
 ## Context
 

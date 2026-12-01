@@ -70,7 +70,10 @@ conversation. The reply is `<out> written` or `<out> not written: <reason word>`
 ## WHY the Notes List and Stems as Sources
 
 WHY: `check` refuses a carryover whose `notes` are not exactly the found previous notes (`carryover-notes-mismatch`,
-compared by `path`, `kind`, `name`), so the agent copies the three from each previous file it read. Each note's
+compared by `path`, `kind`, `name`), so the agent copies the three from each previous file it read. The `path` is
+the file's `path` field, the note's vault path; the line names the stage file name as the wrong value because
+"copied from the file" alone let the agent write the stage file's own path (`previous/month-2025-12.json`) in 2 of 18
+live runs (spec 047 walk R1a and R6, F-R6-2): `check` refused it and the job ran a second time. Each note's
 `items` counts the items resting on it, which the script recounts after dropping a failed note's items. An item's
 `sources` are the previous notes' stems (the schema's form; `check` accepts path or stem), and the proposer copies
 them into the carried item, where `lib/review_carried.py` matches them against the ids' sources.

@@ -9,7 +9,7 @@ tools: Read, Write
 ---
 
 # Review Carryover Subagent
-# version: 0.1.1
+# version: 0.1.2
 
 ## Identity
 
@@ -47,7 +47,7 @@ The prompt names: `stem`, `read_id`, `previous_files`, `out`, `cap_bytes`, `lang
 3. Take only what the note's text holds as it stands; never add what an earlier proposal may have said.
 4. Build the file:
    - `read_id` copied from the prompt.
-   - `notes`: one `{path, kind, name, items}` per previous file, `path`, `kind` and `name` copied from the file, `items` the number of items whose `sources` name that note.
+   - `notes`: one `{path, kind, name, items}` per previous file, `path`, `kind` and `name` copied from the file's fields (`path` is the note's vault path ending in `.md`, never the `previous/` file name), `items` the number of items whose `sources` name that note.
    - `items`: one `{id, type, text, sources}` per matter: `id` `c1`, `c2`, … in order, each once; `type` `open` for an open item, `intention` for an intention or goal, `theme` for a recurring theme; `sources` the stems of the notes it comes from (the file name of the note's `path` without `.md`).
    - The same matter in both notes is one item with both stems in `sources`.
 5. Write every `text` in `language`, as the matter stands in the note, one short statement each.

@@ -64,7 +64,7 @@ def _count(agent: str, phrase: str) -> int:
 # ── frontmatter (ADR-7, F7-AC5) ──────────────────────────────────────────────
 
 
-VERSIONS = {"review-digester": "0.2.0", "review-carryover": "0.1.1", "review-proposer": "0.2.1"}
+VERSIONS = {"review-digester": "0.2.0", "review-carryover": "0.1.2", "review-proposer": "0.2.1"}
 
 
 @pytest.mark.parametrize("agent", AGENTS)
@@ -212,7 +212,9 @@ PINS = [(a, label, phrase) for a in AGENTS for label, phrase in _COMMON] + [
     ("review-carryover", "user-text-and-tomo-blocks",
      "the user's own sections and Tomo's blocks alike. No marker decides what counts;"),
     ("review-carryover", "as-it-stands", "never add what an earlier proposal may have said."),
-    ("review-carryover", "notes-copied", "`path`, `kind` and `name` copied from the file"),
+    ("review-carryover", "notes-copied", "`path`, `kind` and `name` copied from the file's fields"),
+    ("review-carryover", "notes-vault-path",
+     "(`path` is the note's vault path ending in `.md`, never the `previous/` file name)"),
     ("review-carryover", "types",
      "`type` `open` for an open item, `intention` for an intention or goal, `theme` for a recurring theme"),
     ("review-carryover", "stems", "`sources` the stems of the notes it comes from"),

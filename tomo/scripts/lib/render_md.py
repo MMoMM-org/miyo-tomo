@@ -1,4 +1,4 @@
-# version: 0.38.1
+# version: 0.39.0
 """render_md.py — deterministic markdown rendering for the instruction set.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from lib.doc_frontmatter import body_after_frontmatter, build_tomo_block
+from lib.doc_frontmatter import TOMO_DOC_CSSCLASS, body_after_frontmatter, build_tomo_block
 from lib.refusal_sentences import (
     folder_created_sentence,
     qualified_embed_sentence,
@@ -1004,6 +1004,7 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
 
     fm_lines = ["---"]
     fm_lines.append("type: tomo-instructions")
+    fm_lines.append(f"cssclasses: [{TOMO_DOC_CSSCLASS}]")
     # Emit the tomo: block (F-47 AC-1.3) when run_id is present in metadata.
     tomo_block = _build_tomo_block_for_instructions(metadata)
     if tomo_block is not None:

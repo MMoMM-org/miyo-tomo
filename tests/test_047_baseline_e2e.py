@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.2
+# version: 0.3.3
 """test_047_baseline_e2e.py — the before-state of the /review document and of Pass 2 (spec 047 T1.3, ADR-11).
 
 Spec 047 rebuilds how /review reads a period; PRD F2-AC1 asks that the document keeps its shape and F2-AC2
@@ -25,7 +25,9 @@ Golden files, under tests/fixtures/047-baseline/, sorted-key JSON:
 Masked, and nothing else: the value of `generated` (the set JSON's top-level key and the MD peer's
 frontmatter key), and of `run_id` and `updated_at` in a `tomo:` frontmatter block — each only when the value
 has the timestamp / run-id shape (`2026-11-23T07:12:27Z`, `2026-11-23T07-12-27Z-bb64ac`); any other value
-stays and is compared. Action ids (`I01`) are deterministic and compared.
+stays and is compared. Action ids (`I01`) are deterministic and compared. One declared exception, #275:
+the MD peer's `cssclasses: [miyo-tomo-doc]` postdates the goldens and is stripped from it exactly once
+(`pass2_lines`) before the masking — on every write too, so a re-recorded golden keeps the pre-#275 shape.
 
 A normal run never writes a golden: a missing golden fails and names the command that writes it,
 `TOMO_047_WRITE_BASELINE=1 ./venv/bin/python -m pytest tests/test_047_baseline_e2e.py::test_baseline`. With
@@ -77,6 +79,7 @@ from review_privacy_fixture import (  # noqa: E402
     CONFIG, PRP, QUARTER_CONFIG, condense_files, propose_from_inputs, proposals,
 )
 from review_doc_fingerprint import diff, fingerprint  # noqa: E402  (after the walk: it puts tomo/scripts on the path)
+from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 GOLDEN_DIR = TESTS_DIR / "fixtures" / "047-baseline"
 WRITE_ENV = "TOMO_047_WRITE_BASELINE"
@@ -143,6 +146,11 @@ def mask(text: str) -> List[str]:
     return out
 
 
+def pass2_lines(path: str, text: str) -> List[str]:
+    """A Pass 2 file as masked lines; the MD peer without #275's miyo-tomo-doc class (module docstring)."""
+    return mask(without_tomo_doc_class(text) if path.endswith("_instructions.md") else text)
+
+
 def golden_paths(kind: str) -> Tuple[Path, Path]:
     return GOLDEN_DIR / f"{kind}-fingerprint.json", GOLDEN_DIR / f"{kind}-instructions.json"
 
@@ -178,7 +186,7 @@ def assert_baseline(kind: str, document: str, pass2_files: Dict[str, str],
     """The document's fingerprint equals the golden except the ``allowed`` keys; the Pass 2 files equal theirs."""
     fp_path, set_path = golden_paths(kind)
     actual_fp = fingerprint(document)
-    actual_set = {path: mask(text) for path, text in pass2_files.items()}
+    actual_set = {path: pass2_lines(path, text) for path, text in pass2_files.items()}
     if os.environ.get(WRITE_ENV) == "1":
         GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
         fp_path.write_text(_dump(actual_fp), encoding="utf-8")
@@ -446,7 +454,7 @@ def test_the_new_flow_adds_only_what_spec_047_adds(kind, make_walk, monkeypatch)
         assert [(rows[ids[c]]["kept"], rows[ids[c]]["edited"]) for c in ("c1", "c2", "c3")] == \
             [(False, False), (True, False), (True, False)]
     expected = _expected_set(golden_set, _inserts(kind) if carry else [])
-    actual = {path: mask(text) for path, text in files.items()}
+    actual = {path: pass2_lines(path, text) for path, text in files.items()}
     changed = _instruction_diff(expected, actual)
     assert changed == [], f"{set_path.name}: instruction files differ beyond the carried lines: {changed}"
     if carry:

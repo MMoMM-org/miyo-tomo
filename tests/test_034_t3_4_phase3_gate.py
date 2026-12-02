@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """test_034_t3_4_phase3_gate.py — the Phase 3 validation gate.
 
 Spec 034 (recursive inbox discovery), Phase 3 T3.4.
@@ -59,6 +59,7 @@ GOLDEN = TESTS_DIR / "fixtures" / "034-t3-4-flat-golden" / "suggestions.md"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from lib.item_key import to_filename  # noqa: E402
+from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 INBOX = "100 Inbox/"
 
@@ -295,9 +296,10 @@ def nested_run(tmp_path_factory) -> dict:
 class TestFlatInboxGolden:
     def test_rendered_document_matches_the_pre_phase_1_render(self, flat_run):
         """The whole string, not selected fields. The golden was produced by
-        the pipeline at ee44cb3 from this same fixture."""
+        the pipeline at ee44cb3 from this same fixture. One declared
+        exception: #275's miyo-tomo-doc class, which postdates the golden."""
         expected = GOLDEN.read_text(encoding="utf-8")
-        actual = _normalise(flat_run["markdown"])
+        actual = without_tomo_doc_class(_normalise(flat_run["markdown"]))
         assert actual == expected, (
             "the flat-inbox suggestions document changed since ee44cb3 — "
             "recursion must change WHERE files are found, never what is rendered"

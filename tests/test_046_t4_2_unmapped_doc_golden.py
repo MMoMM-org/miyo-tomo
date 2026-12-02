@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_046_t4_2_unmapped_doc_golden.py — the unmapped review document stays spec 045's byte for byte (046 T4.2).
 
 WHAT THIS GUARDS (spec 046 F1-AC10, CON-2): without a mapping, `review-doc.py
@@ -13,7 +13,8 @@ groups, empty groups). The stdout result and meta.json's keys,
 The goldens in tests/fixtures/046-t4-2-unmapped-doc-golden/ were recorded by
 `record.py` beside them from an export of the branch head before T4.2; its
 docstring says when a re-record is legitimate. A failure here is a changed
-unmapped document, not a stale golden.
+unmapped document, not a stale golden. The one declared exception is #275's
+`cssclasses: [miyo-tomo-doc]`, stripped from today's render exactly once.
 
 Fixtures and fakes only: no live vault, no live Kado.
 """
@@ -24,6 +25,8 @@ import json
 from pathlib import Path
 
 import pytest
+
+from tomo_doc_class_helpers import without_tomo_doc_class
 
 TESTS_DIR = Path(__file__).resolve().parent
 GOLDEN_DIR = TESTS_DIR / "fixtures" / "046-t4-2-unmapped-doc-golden"
@@ -36,7 +39,7 @@ _spec.loader.exec_module(record)
 @pytest.mark.parametrize("name", sorted(record.CASES))
 def test_the_unmapped_document_is_byte_identical_to_spec_045(name):
     got = record.capture(TESTS_DIR.parent, name)
-    assert got["doc"] == (GOLDEN_DIR / f"{name}.md").read_text(encoding="utf-8")
+    assert without_tomo_doc_class(got["doc"]) == (GOLDEN_DIR / f"{name}.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("name", sorted(record.CASES))

@@ -1,4 +1,4 @@
-# version: 0.5.0
+# version: 0.6.1
 """doc_frontmatter.py — Producer helper for the 'tomo:' frontmatter block.
 
 Every Tomo-produced doc (suggestions, suggestions-fan, moc-proposal,
@@ -82,6 +82,11 @@ if not _SCHEMA_PATH.exists():
 
 with _SCHEMA_PATH.open() as _f:
     _SCHEMA: dict = json.load(_f)
+
+
+# The class every Tomo working document carries in `cssclasses`, so the
+# miyo-tomo-doc.css snippet (and Hashi) can style its checked items as accepted.
+TOMO_DOC_CSSCLASS = "miyo-tomo-doc"
 
 
 def build_tomo_block(

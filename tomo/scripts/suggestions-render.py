@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.25.0
+# version: 0.26.0
 """Render tomo-tmp/suggestions-doc.json to final suggestions markdown.
 
 Deterministic markdown renderer — no LLM involved. The orchestrator runs
@@ -24,7 +24,7 @@ import argparse
 
 import yaml
 
-from lib.doc_frontmatter import build_tomo_block
+from lib.doc_frontmatter import TOMO_DOC_CSSCLASS, build_tomo_block
 from lib.profile_conventions import ensure_suffix
 from lib.render_md import compute_payload_digest
 from lib.wire_version import wire_schema_version
@@ -45,6 +45,7 @@ def render_frontmatter(d: dict) -> list[str]:
     )
     fm: dict = {
         "type": "tomo-suggestions",
+        "cssclasses": [TOMO_DOC_CSSCLASS],
         "generated": d["generated"],
         "tomo_version": "0.1.0",
         "profile": d["profile"],

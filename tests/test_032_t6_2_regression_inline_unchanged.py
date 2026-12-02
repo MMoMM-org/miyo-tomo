@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 1.0.0
+# version: 1.0.1
 """test_032_t6_2_regression_inline_unchanged.py — Phase 6 T6.2 (spec 032).
 
 CON-7: "This is a routing addition, not a rewrite." For an all-inline fixture
@@ -51,6 +51,10 @@ same all-inline fixture:
      baseline predates the whole per-situation-counts feature, so it never
      had it.
 
+Plus one frontmatter exception for every report, broken_up or not: #275's
+`cssclasses: [miyo-tomo-doc]`, stripped from the new render by
+tomo_doc_class_helpers.without_tomo_doc_class before any comparison.
+
 TestReportByteIdenticalCon7 asserts the narrower property these four imply:
 every line OTHER than these four declared differences is untouched, and
 proves the differences are real (not cover for a bug) by also asserting
@@ -72,6 +76,8 @@ _PARSER_PATH = _SCRIPTS_DIR / "garden-audit-parser.py"
 _RENDER_PATH = _SCRIPTS_DIR / "garden-audit-render.py"
 
 sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 _PRE_032_SHA = "781aaf2"  # last commit before this branch's first code change (995e35a)
 
@@ -347,7 +353,9 @@ class TestReportByteIdenticalCon7:
         old_report = (
             "\n".join(old_gar.render_frontmatter(doc)) + "\n" + old_gar.render_report(doc)
         )
-        new_report = (
+        # #275: the miyo-tomo-doc class is a declared exception on the frontmatter
+        # side, stripped (exactly once, or the helper fails) before comparing.
+        new_report = without_tomo_doc_class(
             "\n".join(new_gar.render_frontmatter(doc)) + "\n" + new_gar.render_report(doc)
         )
 
@@ -415,7 +423,9 @@ class TestReportByteIdenticalCon7:
         old_report = (
             "\n".join(old_gar.render_frontmatter(doc)) + "\n" + old_gar.render_report(doc)
         )
-        new_report = (
+        # #275: the miyo-tomo-doc class is a declared exception on the frontmatter
+        # side, stripped (exactly once, or the helper fails) before comparing.
+        new_report = without_tomo_doc_class(
             "\n".join(new_gar.render_frontmatter(doc)) + "\n" + new_gar.render_report(doc)
         )
         assert new_report == old_report

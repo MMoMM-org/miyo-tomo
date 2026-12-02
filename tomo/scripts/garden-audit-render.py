@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.23.0
+# version: 0.24.0
 """Render garden-audit-doc.json to a severity-ordered markdown report + wire JSON.
 
 Deterministic renderer — no LLM. The garden-auditor agent runs this after the scan
@@ -36,7 +36,7 @@ from pathlib import Path
 
 import yaml
 
-from lib.doc_frontmatter import build_tomo_block
+from lib.doc_frontmatter import TOMO_DOC_CSSCLASS, build_tomo_block
 from lib.profile_conventions import marker_word, resolve_conventions
 from lib.render_md import compute_garden_audit_digest, unwrap_list_repr
 from lib.wire_version import wire_schema_version
@@ -413,6 +413,7 @@ def render_frontmatter(d: dict) -> list[str]:
         run_id=d["run_id"],
     )
     fm: dict = {
+        "cssclasses": [TOMO_DOC_CSSCLASS],
         "generated": d["generated"],
         "profile": d["profile"],
         "run_id": d["run_id"],

@@ -1,6 +1,6 @@
-# tomo-doc.css — WHY
+# miyo-tomo-doc.css — WHY
 
-Runtime file: `tomo/config/snippets/tomo-doc.css`. Issue #275.
+Runtime file: `tomo/config/snippets/miyo-tomo-doc.css`. Issue #275.
 
 ## WHY the snippet exists
 
@@ -9,7 +9,7 @@ A checked box in a Tomo document means "accepted" (a suggestion, a MOC proposal 
 ## WHY a class plus the two variables
 
 - CSS cannot see frontmatter; `cssclasses` is the only frontmatter key Obsidian turns into a class on the view, so it is the one hook that limits the change to Tomo's documents.
-- Setting the two variables on `.tomo-doc` overrides both core and theme values for everything inside the view, in both modes, without restating Obsidian's selectors.
+- Setting the two variables on `.miyo-tomo-doc` overrides both core and theme values for everything inside the view, in both modes, without restating Obsidian's selectors.
 - `--text-normal` keeps the line at the normal text colour instead of the theme's faded "done" colour.
 
 ## WHY only Tomo's working documents

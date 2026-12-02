@@ -435,7 +435,7 @@ lines = [
     "---",
     "type: tomo-suggestions",
     "cssclasses:",
-    "- tomo-doc",
+    "- miyo-tomo-doc",
     "generated: '%s'" % d["generated"],
     "tomo_version: 0.1.0",
     "profile: %s" % d["profile"],

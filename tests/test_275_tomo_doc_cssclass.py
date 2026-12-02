@@ -1,9 +1,9 @@
 # version: 0.1.0
-"""test_275_tomo_doc_cssclass.py — every Tomo working document carries cssclasses: [tomo-doc] (#275).
+"""test_275_tomo_doc_cssclass.py — every Tomo working document carries cssclasses: [miyo-tomo-doc] (#275).
 
 A checked box in a Tomo document means "accepted", but Obsidian's default
 (--checklist-done-decoration: line-through) strikes it through. The class lets a
-snippet scoped to `.tomo-doc` undo that for Tomo's documents only.
+snippet scoped to `.miyo-tomo-doc` undo that for Tomo's documents only.
 
 One test per producer, so a producer that drops the class fails by name:
 suggestions (+ fan), MOC proposal, instruction set (with and without run_id —
@@ -24,7 +24,7 @@ import yaml
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
 SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
-SNIPPET = REPO_ROOT / "tomo" / "config" / "snippets" / "tomo-doc.css"
+SNIPPET = REPO_ROOT / "tomo" / "config" / "snippets" / "miyo-tomo-doc.css"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
 
@@ -51,7 +51,7 @@ def _front(text: str) -> dict:
 
 
 def test_the_class_is_tomo_doc():
-    assert TOMO_DOC_CSSCLASS == "tomo-doc"
+    assert TOMO_DOC_CSSCLASS == "miyo-tomo-doc"
 
 
 @pytest.mark.parametrize("variant", ["primary", "fan-resolve"])
@@ -109,8 +109,8 @@ def test_garden_audit_report_carries_the_class():
 
 def test_snippet_turns_the_strike_through_off_for_the_class_only():
     css = SNIPPET.read_text(encoding="utf-8")
-    block = re.search(r"\.tomo-doc\s*\{([^}]*)\}", css)
+    block = re.search(r"\.miyo-tomo-doc\s*\{([^}]*)\}", css)
     assert block, css
     rules = dict(re.findall(r"(--checklist-done-[a-z]+)\s*:\s*([^;]+);", block.group(1)))
     assert rules == {"--checklist-done-decoration": "none", "--checklist-done-color": "var(--text-normal)"}
-    assert css.count("{") == 1, "the snippet styles nothing outside .tomo-doc"
+    assert css.count("{") == 1, "the snippet styles nothing outside .miyo-tomo-doc"

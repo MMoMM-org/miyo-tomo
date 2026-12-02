@@ -33,7 +33,7 @@ added a delta to make the test pass" — only the pinned count and code review
 separate those, and a diff that touches this list is the review.
 
 One inserted line is not a line delta and so is not in that list: #275's
-`cssclasses: [tomo-doc]`, stripped from the replay exactly once (the helper
+`cssclasses: [miyo-tomo-doc]`, stripped from the replay exactly once (the helper
 fails when it is missing or doubled) before any comparison.
 
 CON-7: fixtures and fakes only. No live vault, no live Kado, no Docker.

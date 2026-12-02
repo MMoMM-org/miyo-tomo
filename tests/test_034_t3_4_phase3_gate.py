@@ -297,7 +297,7 @@ class TestFlatInboxGolden:
     def test_rendered_document_matches_the_pre_phase_1_render(self, flat_run):
         """The whole string, not selected fields. The golden was produced by
         the pipeline at ee44cb3 from this same fixture. One declared
-        exception: #275's tomo-doc class, which postdates the golden."""
+        exception: #275's miyo-tomo-doc class, which postdates the golden."""
         expected = GOLDEN.read_text(encoding="utf-8")
         actual = without_tomo_doc_class(_normalise(flat_run["markdown"]))
         assert actual == expected, (

@@ -26,7 +26,7 @@ Masked, and nothing else: the value of `generated` (the set JSON's top-level key
 frontmatter key), and of `run_id` and `updated_at` in a `tomo:` frontmatter block — each only when the value
 has the timestamp / run-id shape (`2026-11-23T07:12:27Z`, `2026-11-23T07-12-27Z-bb64ac`); any other value
 stays and is compared. Action ids (`I01`) are deterministic and compared. One declared exception, #275:
-the MD peer's `cssclasses: [tomo-doc]` postdates the goldens and is stripped from it exactly once
+the MD peer's `cssclasses: [miyo-tomo-doc]` postdates the goldens and is stripped from it exactly once
 (`pass2_lines`) before the masking — on every write too, so a re-recorded golden keeps the pre-#275 shape.
 
 A normal run never writes a golden: a missing golden fails and names the command that writes it,
@@ -147,7 +147,7 @@ def mask(text: str) -> List[str]:
 
 
 def pass2_lines(path: str, text: str) -> List[str]:
-    """A Pass 2 file as masked lines; the MD peer without #275's tomo-doc class (module docstring)."""
+    """A Pass 2 file as masked lines; the MD peer without #275's miyo-tomo-doc class (module docstring)."""
     return mask(without_tomo_doc_class(text) if path.endswith("_instructions.md") else text)
 
 

@@ -14,7 +14,7 @@ The goldens in tests/fixtures/046-t4-2-unmapped-doc-golden/ were recorded by
 `record.py` beside them from an export of the branch head before T4.2; its
 docstring says when a re-record is legitimate. A failure here is a changed
 unmapped document, not a stale golden. The one declared exception is #275's
-`cssclasses: [tomo-doc]`, stripped from today's render exactly once.
+`cssclasses: [miyo-tomo-doc]`, stripped from today's render exactly once.
 
 Fixtures and fakes only: no live vault, no live Kado.
 """

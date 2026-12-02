@@ -52,7 +52,7 @@ same all-inline fixture:
      had it.
 
 Plus one frontmatter exception for every report, broken_up or not: #275's
-`cssclasses: [tomo-doc]`, stripped from the new render by
+`cssclasses: [miyo-tomo-doc]`, stripped from the new render by
 tomo_doc_class_helpers.without_tomo_doc_class before any comparison.
 
 TestReportByteIdenticalCon7 asserts the narrower property these four imply:
@@ -353,7 +353,7 @@ class TestReportByteIdenticalCon7:
         old_report = (
             "\n".join(old_gar.render_frontmatter(doc)) + "\n" + old_gar.render_report(doc)
         )
-        # #275: the tomo-doc class is a declared exception on the frontmatter
+        # #275: the miyo-tomo-doc class is a declared exception on the frontmatter
         # side, stripped (exactly once, or the helper fails) before comparing.
         new_report = without_tomo_doc_class(
             "\n".join(new_gar.render_frontmatter(doc)) + "\n" + new_gar.render_report(doc)
@@ -423,7 +423,7 @@ class TestReportByteIdenticalCon7:
         old_report = (
             "\n".join(old_gar.render_frontmatter(doc)) + "\n" + old_gar.render_report(doc)
         )
-        # #275: the tomo-doc class is a declared exception on the frontmatter
+        # #275: the miyo-tomo-doc class is a declared exception on the frontmatter
         # side, stripped (exactly once, or the helper fails) before comparing.
         new_report = without_tomo_doc_class(
             "\n".join(new_gar.render_frontmatter(doc)) + "\n" + new_gar.render_report(doc)

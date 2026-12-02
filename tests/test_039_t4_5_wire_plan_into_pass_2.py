@@ -333,7 +333,7 @@ def test_garden_audit_and_daily_only_runs_are_byte_identical_to_before(
         doc = actual[run]["instructions.json"]
         assert doc.count(v4) == 1 and expected[run]["instructions.json"].count(v3) == 1, run
         actual[run]["instructions.json"] = doc.replace(v4, v3)
-        # #275 added the tomo-doc class to the instruction set's frontmatter
+        # #275 added the miyo-tomo-doc class to the instruction set's frontmatter
         # after this baseline was recorded: stripped exactly once, or it fails.
         actual[run]["instructions.md"] = without_tomo_doc_class(actual[run]["instructions.md"])
     for run in ("garden-audit", "daily-only"):

@@ -67,14 +67,14 @@ To check: deliver a review that creates a new note. The note stays in the inbox 
 
 **What you see:** when you tick a box in a Tomo document (suggestions, MOC proposal, instruction set, review document, garden audit), the line turns grey and is crossed out. In a Tomo document a ticked box means "accepted", so the line looks like the opposite.
 
-**Why:** Obsidian crosses out every checked item by default, and many themes do the same. Tomo puts `cssclasses: [tomo-doc]` into the frontmatter of each of its documents, so a style can change only those documents. Your own notes, including the ones Tomo creates for Hashi to move into your vault, do not get the class.
+**Why:** Obsidian crosses out every checked item by default, and many themes do the same. Tomo puts `cssclasses: [miyo-tomo-doc]` into the frontmatter of each of its documents, so a style can change only those documents. Your own notes, including the ones Tomo creates for Hashi to move into your vault, do not get the class.
 
 **What to do:**
 
 - With **Hashi** installed you need nothing else; Hashi brings the style.
-- Without Hashi, copy [`tomo/config/snippets/tomo-doc.css`](../tomo/config/snippets/tomo-doc.css) into your vault's `.obsidian/snippets/` folder, then switch it on under **Settings → Appearance → CSS snippets**. Tomo cannot install it for you, because it writes only to your inbox.
+- Without Hashi, copy [`tomo/config/snippets/miyo-tomo-doc.css`](../tomo/config/snippets/miyo-tomo-doc.css) into your vault's `.obsidian/snippets/` folder, then switch it on under **Settings → Appearance → CSS snippets**. Tomo cannot install it for you, because it writes only to your inbox.
 
-The snippet changes only documents with the `tomo-doc` class. Checked items in your other notes stay crossed out.
+The snippet changes only documents with the `miyo-tomo-doc` class. Checked items in your other notes stay crossed out.
 
 ## Related
 

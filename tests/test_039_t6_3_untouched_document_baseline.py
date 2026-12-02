@@ -32,7 +32,7 @@ A later spec added one more, also pinned exactly: spec 046 T6.1 moved the
 instruction wire `schema_version` "3" -> "4" (`replace_between_markers`). The
 baseline was recorded from a pre-v4 tree, so re-recording cannot absorb it;
 the replay reads the version off the schema the renderer reads and compares
-the rest unchanged. And #275 added `cssclasses: [tomo-doc]` to the
+the rest unchanged. And #275 added `cssclasses: [miyo-tomo-doc]` to the
 instruction set's frontmatter; the replay strips it exactly once
 (`without_tomo_doc_class`) before comparing the markdown.
 

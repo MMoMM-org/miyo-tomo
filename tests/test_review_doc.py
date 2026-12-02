@@ -545,7 +545,7 @@ def test_approved_unticked_and_frontmatter_schema_valid(mod, instance, monkeypat
     assert front["tomo"]["doc_type"] == "review" and front["tomo"]["state"] == "pending-approval"
     assert front["tomo"]["run_id"] == "r-test" and front["tomo"]["updated_at"]
     assert {k: v for k, v in front.items() if k != "tomo"} == {
-        "cssclasses": ["tomo-doc"],  # #275
+        "cssclasses": ["miyo-tomo-doc"],  # #275
         "review_period": "2026-W13", "review_kind": "week", "review_target": f"{WEEKLY}2026-W13.md",
         "review_target_exists": True, "review_language": "de", "review_stem": "2026-W13_review"}
     assert out["doc_path"] == f"{INBOX}2026-W13 Review.md" and fake.writes == [out["doc_path"]]

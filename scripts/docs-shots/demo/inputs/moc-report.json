@@ -1,0 +1,81 @@
+{
+  "schema_version": "1",
+  "run_id": "docs-demo-moc_proposal",
+  "mode": "tag",
+  "trigger_arg": "topic/bookbinding",
+  "profile": "miyo",
+  "candidates_total": 3,
+  "candidates_after_prefilter": 3,
+  "candidates_capped": false,
+  "candidates": [
+    {
+      "stem": "Coptic stitch",
+      "path": "Notes/Coptic stitch.md",
+      "topics": ["bookbinding", "sewing"],
+      "existing_up": "Home (MOC)",
+      "classification": null,
+      "level": 0
+    },
+    {
+      "stem": "Grain direction",
+      "path": "Notes/Grain direction.md",
+      "topics": ["bookbinding", "paper"],
+      "existing_up": "Home (MOC)",
+      "classification": null,
+      "level": 0
+    },
+    {
+      "stem": "Wheat paste",
+      "path": "Notes/Wheat paste.md",
+      "topics": ["bookbinding", "glue"],
+      "existing_up": null,
+      "classification": null,
+      "level": 0
+    }
+  ],
+  "topic_clusters": [
+    {
+      "topic": "bookbinding",
+      "items": ["Coptic stitch", "Grain direction", "Wheat paste"],
+      "parent": null,
+      "tags": ["topic/bookbinding"],
+      "cluster_id": "MOC01",
+      "title": "Bookbinding (MOC)",
+      "confidence": 0.86,
+      "candidate_stems": ["Coptic stitch", "Grain direction", "Wheat paste"],
+      "topic_keywords": ["bookbinding", "paper"],
+      "location": "Maps/",
+      "template": "MOC Note",
+      "slug": "bookbinding-moc",
+      "existing_up": [
+        {"stem": "Coptic stitch", "state": "valid", "target": "Home (MOC)"},
+        {"stem": "Grain direction", "state": "valid", "target": "Home (MOC)"},
+        {"stem": "Wheat paste", "state": "absent", "target": null}
+      ],
+      "link_lookup_status": "done",
+      "link_members": []
+    }
+  ],
+  "parent_options_per_cluster": {
+    "MOC01": [
+      {"moc_stem": "Home (MOC)", "confidence": 0.72, "label": ""}
+    ]
+  },
+  "duplicates_skipped": [],
+  "squelched": [],
+  "orphan_suggestions": [],
+  "orphan_total": 0,
+  "orphan_overflow": 0,
+  "abort_reason": null,
+  "abort_message": null,
+  "extracted_via_llm_count": 0,
+  "cache_miss_batches_used": 0,
+  "link_stats": {
+    "lookups": 1,
+    "attempts": 1,
+    "failed": 0,
+    "clusters_skipped_budget": 0,
+    "members_total": 0,
+    "skipped_uncached": 0
+  }
+}

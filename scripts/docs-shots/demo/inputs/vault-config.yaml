@@ -1,0 +1,36 @@
+# The demo vault's configuration for the docs screenshots (spec 048).
+# Every folder is invented; the builder passes this file to the Pass-2 renderer.
+profile: miyo
+concepts:
+  inbox: "100 Inbox/"
+  atomic_note:
+    path: "Notes/"
+  map_note:
+    paths:
+      - "Maps/"
+    tags:
+      - "type/others/moc"
+  calendar:
+    base_path: "Journal/"
+    granularities:
+      daily:
+        enabled: true
+        path: "Journal/Daily/"
+      weekly:
+        enabled: true
+        path: "Journal/Weekly/"
+  template: "Templates/"
+templates:
+  base_path: "Templates/"
+  mapping:
+    atomic_note: "Atomic Note.md"
+    map_note: "MOC Note.md"
+    daily: "Daily Note.md"
+    weekly: "Weekly Note.md"
+daily_log:
+  heading: "Daily Log"
+  heading_level: 2
+callouts:
+  editable:
+    - connect
+    - blocks

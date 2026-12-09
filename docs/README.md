@@ -30,6 +30,7 @@ The documentation is organised around the user journey:
   - [How Tomo proposes new MOCs](workflows/moc-propose.md) — `/moc-propose`, cache freshness, exclude tags
   - [Audit your vault](workflows/garden-audit.md) — `/garden-audit`, exclusions
   - [Author a Hashi hook](workflows/hashi-hooks.md) — `/hashi-hook`
+  - [Write a note from a template](workflows/note.md) — `/note`, process files, discarding a delivered note
 - [FAQ](faq.md) — short answers to common questions
 - [Troubleshooting](troubleshooting.md) — common errors and recovery
 - [Vault Compatibility](vault-compatibility.md) — templates and plugins (Templater, update-time-on-edit, Linter) that act on the files Tomo writes

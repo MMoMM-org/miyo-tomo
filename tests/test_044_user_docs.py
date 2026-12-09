@@ -1,8 +1,10 @@
 """test_044_user_docs.py — spec 044 F9: users can find and follow the /note documentation.
 
-Pins the /note section of docs/usage.md (modes, first run, process files, the discard
-path of two deletions and `/inbox --recover`), the troubleshooting remedy, the
-instructions-json.md sentence, and that none of it leaks executor internals.
+Pins the /note page docs/workflows/note.md (modes, first run, process files, the discard
+path of two deletions and `/inbox --recover`), its row in the docs/usage.md command table,
+the troubleshooting remedy, the instructions-json.md sentence, and that none of it leaks
+executor internals. Test names keep "usage" so the spec 044 close-out node ids stay valid;
+the text moved to workflows/note.md in #41 step 8.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 USAGE = DOCS / "usage.md"
+NOTE_PAGE = DOCS / "workflows" / "note.md"
 TROUBLE = DOCS / "troubleshooting.md"
 INSTR = DOCS / "instructions-json.md"
 
@@ -33,7 +36,7 @@ def _section(path: Path, heading: str) -> str:
 
 
 def _note_usage() -> str:
-    return _section(USAGE, "Write a note from a template")
+    return _section(NOTE_PAGE, "Write a note from a template")
 
 
 def _trouble_section() -> str:
@@ -43,7 +46,7 @@ def _trouble_section() -> str:
 
 
 def test_usage_has_note_section() -> None:
-    assert re.search(r"^## Write a note from a template\s*$", USAGE.read_text(encoding="utf-8"), re.M)
+    assert re.search(r"^# Write a note from a template\s*$", NOTE_PAGE.read_text(encoding="utf-8"), re.M)
     assert "`/note` turns your material into a note" in _note_usage()
 
 
@@ -55,7 +58,7 @@ def test_usage_covers_both_modes_and_first_run_and_process() -> None:
 
 
 def test_usage_names_both_deletions_and_recover() -> None:
-    discard = _section(USAGE, "Discard a delivered note")
+    discard = _section(NOTE_PAGE, "Discard a delivered note")
     assert "Run `/inbox --recover`" in discard
     assert "Delete the note in Obsidian" in discard
     assert "Delete the instruction set in Obsidian" in discard
@@ -70,7 +73,7 @@ def test_usage_states_title_and_destination_rules() -> None:
 
 
 def test_usage_lists_note_command_in_table() -> None:
-    assert re.search(r"^\| `/note` \|[^\n]*\(#write-a-note-from-a-template\)", USAGE.read_text(encoding="utf-8"), re.M)
+    assert re.search(r"^\| `/note` \|[^\n]*\(workflows/note\.md\)", USAGE.read_text(encoding="utf-8"), re.M)
 
 
 def test_troubleshooting_remedy_for_template_folder_access() -> None:
@@ -85,7 +88,7 @@ def test_instructions_json_mentions_note() -> None:
 
 
 def test_no_executor_internals_in_note_text() -> None:
-    chunks = {"usage.md /note section": _note_usage(), "troubleshooting.md /note section": _trouble_section()}
+    chunks = {"workflows/note.md": _note_usage(), "troubleshooting.md /note section": _trouble_section()}
     for i, line in enumerate(INSTR.read_text(encoding="utf-8").splitlines(), 1):
         if "`/note`" in line:
             chunks[f"instructions-json.md line {i}"] = line
@@ -95,7 +98,7 @@ def test_no_executor_internals_in_note_text() -> None:
 
 
 def test_relative_links_resolve() -> None:
-    for path in (USAGE, TROUBLE, INSTR):
+    for path in (USAGE, NOTE_PAGE, TROUBLE, INSTR):
         for target in re.findall(r"\]\((?!https?:|#|mailto:)([^)#\s]+)", path.read_text(encoding="utf-8")):
             assert (path.parent / target).exists(), f"{path.name}: broken link {target}"
 

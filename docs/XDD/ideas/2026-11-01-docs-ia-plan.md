@@ -1,6 +1,6 @@
 # User Docs: Information Architecture Plan (#41)
 
-> Status: approved, steps 1 to 6 done. Created 2026-11-01. Addendum 2026-12-09 (steps 8 to 10) awaits owner approval.
+> Status: approved, steps 1 to 6 done. Created 2026-11-01. Addendum 2026-12-09 (steps 8 to 10) approved 2026-12-09.
 > Scope: the reader-facing pages in `docs/`. `docs/tomo/`, `docs/XDD/`, `docs/ai/` and `docs/evolution/` are maintainer material and stay where they are.
 
 ## Inventory

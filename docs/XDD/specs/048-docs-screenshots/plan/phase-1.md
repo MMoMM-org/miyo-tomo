@@ -55,7 +55,7 @@ Delivers a builder that turns checked-in invented content into the five Tomo doc
   4. Validate: tests green; `docs_demo.py` imports nothing from `tests/`; ruff clean.
   5. Success: `[ref: PRD/F2-AC5]`; `[ref: SDD/ADR-5]`
 
-- [ ] **T1.4 build(), the vault, the snippet and the manifest** `[activity: backend]`
+- [x] **T1.4 build(), the vault, the snippet and the manifest** `[activity: backend]`
 
   1. Prime: `[ref: SDD/Builder API]` `[ref: SDD/Build manifest]`; `tomo/config/snippets/miyo-tomo-doc.css`; `docs/vault-compatibility.md` `## Checked items are crossed out`
   2. Test: `build(out)` refuses an `out` outside `tempfile.gettempdir()` (e.g. inside the repo) and an existing non-empty one (F1-AC2); writes the six document files to the Document keys paths, copies the rendered notes into `100 Inbox/`, and lists the keys in `.docs-demo.json` (F2-AC1); copies the snippet and lists it in `.obsidian/appearance.json` `enabledCssSnippets` (F1-AC3); every wikilink and every action target naming an existing note in the five documents resolves in the built vault, notes the set would create excluded (F1-AC1, RED: drop the copy of the rendered notes); the privacy test also scans a built vault (F1-AC4); CLI `build --out` exits 0, and 1 with stderr on a render error.

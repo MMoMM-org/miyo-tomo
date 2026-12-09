@@ -1,6 +1,6 @@
 ---
 title: "Phase 1: Demo content and builder"
-status: pending
+status: in_progress
 version: "1.1.1"
 phase: 1
 ---
@@ -31,7 +31,7 @@ phase: 1
 
 Delivers a builder that turns checked-in invented content into the five Tomo documents and a throwaway vault, plus the drift and privacy checks that guard them, all without Obsidian, Kado or network.
 
-- [ ] **T1.1 Invented demo content and the privacy check** `[activity: testing]`
+- [x] **T1.1 Invented demo content and the privacy check** `[activity: testing]`
 
   1. Prime: PRD Feature 1; SDD Document keys (vault paths, demo week); `tomo/schemas/suggestions-doc.schema.json`; `tests/fixtures/034-t6-2-instructions-golden/{suggestions-doc.json,vault.json,vault-config.yaml}` as shape references only `[ref: SDD/Internal API Changes]` `[ref: PRD/F1-AC1, F1-AC4]`
   2. Test: `tests/test_docs_shots.py::test_demo_content_has_no_personal_data` with the SDD F1-AC4 matching rule (whole-word, case-insensitive user name, skipped under 3 characters or `you`; the absolute-path pattern) — RED on a planted file with the OS user name and on one with `/Users/<other>/`, GREEN on `scripts/docs-shots/demo/`; a planted `encoder` does not trip a user named `coder`; `test_demo_vault_has_the_demo_week` — seven dailies 2026-03-02..08, a weekly template, at least one MOC, `100 Inbox/`, no attachment files.

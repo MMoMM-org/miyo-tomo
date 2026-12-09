@@ -45,6 +45,7 @@
 | 2026-12-09 | ADR-2 amended: tests and expected documents under tests/ | `scripts/CLAUDE.md` allows only user-invoked scripts in scripts/; owner chose tests/docs_shots/ and tests/fixtures/048-docs-shots/expected/ |
 | 2026-12-09 | SDD v1.1, plan v1.1: all validation findings worked in | Owner: work in all findings. F2-AC5 by item ids; instruction-set staging; PRIVACY.md note (constitution L1); phases sequential; link test; reference corrections. PRD unchanged |
 | 2026-12-09 | SDD v1.1.1, phase-1 v1.1.1: re-check findings worked in | Re-check reviewer: actions carry no item id, so F2-AC5 joins via the staging manifest; parser/renderer inputs pinned (config, cwd, fixed parsed file name); approval tick step specified (ticked document is the suggestions picture); token-render subprocess outside the freeze, so demo templates carry no clock tokens; time stand-in keeps strftime |
+| 2026-12-09 | F1-AC4 path rule widened (SDD text) | T1.1 code review: the prefix class missed paths after a backtick, `=`, `,`, `file://` or a tag; rule now rejects only a preceding path character |
 | 2026-12-09 | Terminal shots out of scope | Session output (`/review setup` table, Pass 2 preview) goes into the docs as text blocks; only Obsidian-rendered documents and the Hashi preview are pictures |
 
 ## Context

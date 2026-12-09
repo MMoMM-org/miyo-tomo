@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.5.0
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -1231,6 +1231,23 @@ class TestBuildRefusesAnUnsafeOut:
             docs_demo.build(out)
         assert out.read_text(encoding="utf-8") == "mine\n"
 
+    def test_an_out_filled_between_the_check_and_the_copy(self, temp_root, monkeypatch):
+        """The out is looked at again right before the copy: rendering takes its time."""
+        out = temp_root / "Tomo-Demo"
+        real_render = docs_demo._render_all
+
+        def render_while_someone_fills_the_out(content_dir):
+            rendered = real_render(content_dir)
+            out.mkdir()
+            (out / "kept.md").write_text("mine\n", encoding="utf-8")
+            return rendered
+
+        monkeypatch.setattr(docs_demo, "_render_all", render_while_someone_fills_the_out)
+        with pytest.raises(docs_demo.DemoBuildError, match="not empty"):
+            docs_demo.build(out)
+        assert _files(out) == {"kept.md"}
+        assert (out / "kept.md").read_text(encoding="utf-8") == "mine\n"
+
     def test_an_empty_out_is_built_into(self, temp_root):
         manifest = docs_demo.build(temp_root)
         assert json.loads((temp_root / MANIFEST_NAME).read_text(encoding="utf-8")) == manifest
@@ -1673,9 +1690,9 @@ def test_the_clock_check_scans_the_vault_and_names_the_prefix():
 # One case per patch of `frozen_clock()`: (the helper that sets it, the name it
 # is set under, what the clock check must then report).
 CLOCK_PATCHES = {
-    "doc_frontmatter._utc_now": ("_attribute", "_utc_now", r"^review_week: holds the real date "),
-    "instruction-render datetime": ("_attribute", "datetime", r"^instructions_md: holds the real file-name prefix "),
-    "suggestions-reducer time": ("_attribute", "time", r"^moc_proposal: holds the real "),
+    "doc_frontmatter._utc_now": ("patched_attribute", "_utc_now", r"^review_week: holds the real date "),
+    "instruction-render datetime": ("patched_attribute", "datetime", r"^instructions_md: holds the real file-name prefix "),
+    "suggestions-reducer time": ("patched_attribute", "time", r"^moc_proposal: holds the real "),
     "TZ pin": ("_env", "TZ", r"^instructions_md: differs between TZ=UTC and TZ=Pacific/Kiritimati$"),
 }
 

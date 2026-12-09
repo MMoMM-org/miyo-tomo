@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.5.0
 """docs_demo.py — builds the demo vault and documents behind the documentation pictures (spec 048).
 
 Why this file exists: the pictures in the docs must show what Tomo really writes,
@@ -54,7 +54,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import NamedTuple
 
-from docs_demo_clock import RUN_AT, RUN_AT_ISO, _attribute  # noqa: F401 -- RUN_AT_ISO is re-exported
+from docs_demo_clock import RUN_AT, patched_attribute
 from docs_demo_clock import frozen_clock as _frozen_clock
 from docs_demo_kado import DemoKado
 
@@ -275,8 +275,8 @@ def _run_instruction_render(module: ModuleType, argv: list[str], vault: Path) ->
     """
     kado, log = DemoKado(vault, _tomo_lib("kado_client").KadoNotFoundError), io.StringIO()
     with ExitStack() as stack:
-        stack.enter_context(_attribute(sys, "argv", argv))
-        stack.enter_context(_attribute(module, "KadoClient", lambda: kado))
+        stack.enter_context(patched_attribute(sys, "argv", argv))
+        stack.enter_context(patched_attribute(module, "KadoClient", lambda: kado))
         stack.enter_context(contextlib.redirect_stderr(log))
         try:
             code = module.main()
@@ -415,7 +415,9 @@ def _enable_snippet(vault: Path) -> None:
 
 def build(out_dir: Path) -> dict:
     """Build the demo vault in `out_dir`; returns the manifest written to `.docs-demo.json`.
-    Everything is rendered before the first file is written, so a render error leaves `out_dir` as it was."""
+    Everything is rendered before the first file is written, so a render error leaves `out_dir` as it was.
+    Rendering takes its time, so `out_dir` is checked again right before the copy.
+    The manifest is written last; without it the folder is incomplete."""
     out = _checked_out_dir(out_dir)
     content_dir = DEFAULT_CONTENT_DIR
     rendered = _render_all(content_dir)
@@ -425,6 +427,7 @@ def build(out_dir: Path) -> dict:
         "version": MANIFEST_VERSION,
         "documents": {key: f"{inbox}{name}" for key, name in rendered.names.items()},
     }
+    out = _checked_out_dir(out)
     shutil.copytree(content_dir / "vault", out, dirs_exist_ok=True)
     _enable_snippet(out)
     (out / inbox).mkdir(parents=True, exist_ok=True)

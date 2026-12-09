@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """docs_demo_clock.py — the frozen clock of the docs demo builder (spec 048, SDD ADR-3).
 
 Why this file exists: the demo documents are compared byte for byte, so every
@@ -66,7 +66,8 @@ def _env(name: str, value: str | None) -> Iterator[None]:
 
 
 @contextmanager
-def _attribute(owner: object, name: str, value: object) -> Iterator[None]:
+def patched_attribute(owner: object, name: str, value: object) -> Iterator[None]:
+    """Set one attribute of `owner`; put the old value back on exit."""
     before = getattr(owner, name)
     setattr(owner, name, value)
     try:
@@ -89,7 +90,7 @@ def frozen_clock(doc_frontmatter: ModuleType, reducer: ModuleType, instruction: 
         stack.enter_context(_env("TZ", "UTC"))
         time.tzset()
         stack.enter_context(_env("TOMO_VERSION", None))
-        stack.enter_context(_attribute(doc_frontmatter, "_utc_now", lambda: RUN_AT_ISO))
-        stack.enter_context(_attribute(reducer, "time", _FrozenTime()))
-        stack.enter_context(_attribute(instruction, "datetime", _FrozenDatetime))
+        stack.enter_context(patched_attribute(doc_frontmatter, "_utc_now", lambda: RUN_AT_ISO))
+        stack.enter_context(patched_attribute(reducer, "time", _FrozenTime()))
+        stack.enter_context(patched_attribute(instruction, "datetime", _FrozenDatetime))
         yield

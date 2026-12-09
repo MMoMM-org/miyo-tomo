@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.6.0
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -697,6 +697,29 @@ def test_the_builder_imports_nothing_from_the_tests():
                 continue
             for module in modules:
                 assert module.split(".")[0] not in ("tests", "conftest", "fake_kado"), f"{name}: {module}"
+        assert _expected_dir_uses(ast.parse(source)) == (EXPECTED_DIR_USES if name == "docs_demo.py" else []), name
+
+
+# Where the builder may name the fixture folder: its own assignment and `refresh()`.
+EXPECTED_DIR_USES = ["EXPECTED_DIR = ...", "refresh()"]
+
+
+def _expected_dir_uses(tree) -> list[str]:
+    """The top-level statements of a module that name `EXPECTED_DIR`, each once, in file order."""
+    import ast
+
+    uses = []
+    for statement in tree.body:
+        named = [n for n in ast.walk(statement) if isinstance(n, ast.Name) and n.id == "EXPECTED_DIR"]
+        if not named:
+            continue
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            uses.append(f"{statement.name}()")
+        elif isinstance(statement, ast.Assign) and named == statement.targets:
+            uses.append("EXPECTED_DIR = ...")
+        else:
+            uses.append(f"line {statement.lineno}")
+    return uses
 
 
 # ---------------------------------------------------------------------------
@@ -1688,12 +1711,30 @@ def test_the_clock_check_scans_the_vault_and_names_the_prefix():
 
 
 # One case per patch of `frozen_clock()`: (the helper that sets it, the name it
-# is set under, what the clock check must then report).
+# is set under, what the clock check must then report). Each report is a tuple:
+# first the mark in a document, then the mark only the built vault or the
+# rendered notes can give, so neither half of the check can go unnoticed.
+A_REAL_DAY = r"\d{4}-\d\d-\d\d"
 CLOCK_PATCHES = {
-    "doc_frontmatter._utc_now": ("patched_attribute", "_utc_now", r"^review_week: holds the real date "),
-    "instruction-render datetime": ("patched_attribute", "datetime", r"^instructions_md: holds the real file-name prefix "),
-    "suggestions-reducer time": ("patched_attribute", "time", r"^moc_proposal: holds the real "),
-    "TZ pin": ("_env", "TZ", r"^instructions_md: differs between TZ=UTC and TZ=Pacific/Kiritimati$"),
+    "doc_frontmatter._utc_now": ("patched_attribute", "_utc_now", (
+        r"^review_week: holds the real date ",
+        # the name carries the demo stamp, so the date is found inside the rendered note
+        rf"^{INBOX}{STAMP}[^/]+\.md: holds the real date {A_REAL_DAY}$",
+    )),
+    "instruction-render datetime": ("patched_attribute", "datetime", (
+        r"^instructions_md: holds the real file-name prefix ",
+        # a rendered note NAMED with the real prefix, reported with that very prefix
+        rf"^{INBOX}({A_REAL_DAY}_\d{{4}}_)[^/]+\.md: holds the real file-name prefix \1$",
+        rf"^{re.escape(MANIFEST_NAME)}: holds the real file-name prefix {A_REAL_DAY}_\d{{4}}_$",
+    )),
+    "suggestions-reducer time": ("patched_attribute", "time", (
+        r"^moc_proposal: holds the real ",
+        rf"^{re.escape(MANIFEST_NAME)}: holds the real file-name prefix {A_REAL_DAY}_\d{{4}}_$",
+    )),
+    "TZ pin": ("_env", "TZ", (
+        r"^instructions_md: differs between TZ=UTC and TZ=Pacific/Kiritimati$",
+        r"^rendered notes: differ between TZ=UTC and TZ=Pacific/Kiritimati$",
+    )),
 }
 
 
@@ -1716,4 +1757,5 @@ def test_a_frozen_clock_without_one_of_its_patches_fails_the_clock_check(
     monkeypatch.setattr(docs_demo_clock, helper, without_one)
     problems = clock_problems(temp_root)
     assert skipped in calls
-    assert [p for p in problems if re.search(reported, p)], problems
+    for pattern in reported:
+        assert [p for p in problems if re.search(pattern, p)], f"no problem matches {pattern}: {problems}"

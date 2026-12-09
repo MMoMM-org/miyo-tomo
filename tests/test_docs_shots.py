@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -23,10 +23,16 @@ T1.4 adds `build()`: the throwaway vault with the documents, the rendered notes,
 the CSS snippet and the manifest, the refusal of any folder outside the system
 temp directory, and the command line (PRD F1-AC1/2/3/4, F2-AC1). The link and
 action-target checks live in `tests/docs_shots_links.py`.
+
+T1.5 adds the drift check against `tests/fixtures/048-docs-shots/expected/`
+(one file per document key, `<key>.md`, the JSON half as `instructions_json.json`),
+the proof that no render follows the real clock or the host time zone, and
+`refresh`, the only writer of `expected/` (PRD F5-AC1/2/3, SDD ADR-3).
 """
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import getpass
 import json
 import os
@@ -673,12 +679,15 @@ def test_the_builder_holds_no_document_markdown():
 
 
 def test_the_builder_imports_nothing_from_the_tests():
-    """ADR-5: tooling must not lean on a test fixture."""
+    """ADR-5: tooling must not lean on a test fixture. The one fixture folder it may
+    name is the one `refresh` writes, the expected documents of the drift test."""
     import ast
 
     for name in BUILDER_SOURCES:
         source = (LIB_DIR / name).read_text(encoding="utf-8")
-        assert "fake_kado" not in source and "fixtures" not in source, name
+        assert "fake_kado" not in source, name
+        for line in source.splitlines():
+            assert "fixtures" not in line or (name == "docs_demo.py" and "048-docs-shots" in line), f"{name}: {line}"
         for node in ast.walk(ast.parse(source)):
             if isinstance(node, ast.Import):
                 modules = [alias.name for alias in node.names]
@@ -1165,6 +1174,10 @@ UNSAFE_OUTS = {
 }
 
 
+# An out in the repo breaks two rules at once; either refusal is the right one.
+REFUSED_PLACE = "system temp directory|repository"
+
+
 class TestBuildRefusesAnUnsafeOut:
     """F1-AC2: only an empty or absent folder under the system temp directory."""
 
@@ -1180,7 +1193,7 @@ class TestBuildRefusesAnUnsafeOut:
     @pytest.mark.parametrize("out", list(UNSAFE_OUTS.values()), ids=list(UNSAFE_OUTS))
     def test_an_out_outside_the_temp_directory(self, out):
         assert not out.exists()
-        with pytest.raises(docs_demo.DemoBuildError, match="system temp directory"):
+        with pytest.raises(docs_demo.DemoBuildError, match=REFUSED_PLACE):
             docs_demo.build(out)
         assert not out.exists()
 
@@ -1193,7 +1206,7 @@ class TestBuildRefusesAnUnsafeOut:
     def test_a_link_in_the_temp_directory_that_leads_into_the_repo(self, temp_root):
         (temp_root / "link").symlink_to(TESTS_DIR, target_is_directory=True)
         out = temp_root / "link" / NEVER_BUILT
-        with pytest.raises(docs_demo.DemoBuildError, match="system temp directory"):
+        with pytest.raises(docs_demo.DemoBuildError, match=REFUSED_PLACE):
             docs_demo.build(out)
         assert not UNSAFE_OUTS["tests"].exists()
 
@@ -1407,9 +1420,283 @@ class TestCli:
             capture_output=True, text=True,
         )
         assert done.returncode == 1
-        assert "system temp directory" in done.stderr and "Traceback" not in done.stderr
+        assert re.search(REFUSED_PLACE, done.stderr) and "Traceback" not in done.stderr
         assert not out.exists()
+    def test_refresh_exits_0_and_prints_the_changed_keys(self, refresh_target, capsys):
+        assert docs_demo.main(["refresh"]) == 0
+        first = capsys.readouterr()
+        assert (first.out.splitlines(), first.err) == (DOCUMENT_KEYS, "")
+        assert _files(refresh_target) == set(EXPECTED_NAMES.values())
+        assert docs_demo.main(["refresh"]) == 0
+        second = capsys.readouterr()
+        assert (second.out, second.err) == ("no document changed\n", "")
 
-    def test_refresh_is_not_there_yet(self, capsys):
+    def test_a_render_error_in_refresh_exits_1_and_writes_nothing(self, monkeypatch, refresh_target, capsys):
+        from lib import review_doc
+
+        def broken(*args, **kwargs):
+            raise RuntimeError("render_document is broken")
+
+        monkeypatch.setattr(review_doc, "render_document", broken)
         assert docs_demo.main(["refresh"]) == 1
-        assert "refresh" in capsys.readouterr().err
+        captured = capsys.readouterr()
+        assert "render_document is broken" in captured.err and captured.out == ""
+        assert not refresh_target.exists()
+
+
+# ---------------------------------------------------------------------------
+# T1.5 — drift check, clock check and refresh (PRD F5-AC1/2/3, SDD ADR-3)
+# ---------------------------------------------------------------------------
+
+EXPECTED_DIR = TESTS_DIR / "fixtures" / "048-docs-shots" / "expected"
+# One file per document key: `<key>.md`, the JSON half of the pair as `.json`.
+EXPECTED_NAMES = {key: f"{key}.md" for key in DOCUMENT_KEYS}
+EXPECTED_NAMES["instructions_json"] = "instructions_json.json"
+REFRESH_COMMAND = "./venv/bin/python scripts/lib/docs_demo.py refresh"
+ZONES = ("UTC", "Pacific/Kiritimati")   # fourteen hours apart: another calendar date most of the day
+A_DATE = re.compile(r"20\d\d-\d\d-\d\d")
+
+
+@pytest.fixture
+def no_sockets(monkeypatch):
+    """F5-AC3: a check that needs the network fails instead of reaching it."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("the demo build opened a socket")
+
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+
+
+@pytest.fixture
+def refresh_target(tmp_path, monkeypatch) -> Path:
+    """Where `refresh` writes in a test: a folder that is not there yet, never the real fixture."""
+    target = tmp_path / "fixtures" / "expected"
+    monkeypatch.setattr(docs_demo, "EXPECTED_DIR", target)
+    return target
+
+
+def test_the_socket_guard_bites(no_sockets):
+    with pytest.raises(AssertionError, match="opened a socket"):
+        socket.socket()
+    with pytest.raises(AssertionError, match="opened a socket"):
+        socket.create_connection(("127.0.0.1", 9))
+
+
+def drift_problem(key: str, rendered: str, expected_dir: Path) -> str | None:
+    """None when `rendered` is `expected/<key>` byte for byte, else the F5-AC1 message.
+    The pictures taken from the document join the message with the registry (T2.1)."""
+    name = EXPECTED_NAMES[key]
+    path = expected_dir / name
+    if not path.is_file():
+        return f"{key}: expected/{name} is missing; write it with `{REFRESH_COMMAND}`"
+    expected, actual = path.read_bytes(), rendered.encode("utf-8")
+    if expected == actual:
+        return None
+    pairs = zip(expected.splitlines(), actual.splitlines())
+    line = next((n for n, (old, new) in enumerate(pairs, 1) if old != new), None)
+    where = f"first at line {line}" if line else "in length or line endings only"
+    return (
+        f"{key}: the rendered document differs from expected/{name} ({where}); "
+        f"if the change is meant, run `{REFRESH_COMMAND}`"
+    )
+
+
+@pytest.mark.parametrize("key", DOCUMENT_KEYS)
+def test_demo_documents_match_expected(key, no_sockets):
+    """F5-AC1: every document, byte for byte, no masking."""
+    problem = drift_problem(key, docs_demo.render_documents(DEMO_DIR)[key], EXPECTED_DIR)
+    assert problem is None, problem
+
+
+def test_expected_holds_one_file_per_document_key():
+    assert _files(EXPECTED_DIR) == set(EXPECTED_NAMES.values())
+    assert docs_demo.EXPECTED_DIR == EXPECTED_DIR
+    assert {key: docs_demo.expected_name(key) for key in DOCUMENT_KEYS} == EXPECTED_NAMES
+
+
+def test_expected_documents_have_no_personal_data():
+    """PRD F1-AC4 over `expected/`: it is public repository content."""
+    assert _files(EXPECTED_DIR), f"no expected documents under {EXPECTED_DIR}"
+    assert privacy_problems(EXPECTED_DIR, getpass.getuser()) == []
+
+
+class TestDriftMessage:
+    @pytest.mark.parametrize("key", DOCUMENT_KEYS)
+    def test_one_edited_line_fails_with_the_key_and_the_refresh_command(self, key, refresh_target, documents):
+        docs_demo.refresh()
+        path = refresh_target / EXPECTED_NAMES[key]
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        lines[2] = "an edited line\n"
+        path.write_text("".join(lines), encoding="utf-8")
+        problems = {k: drift_problem(k, documents[k], refresh_target) for k in DOCUMENT_KEYS}
+        assert problems.pop(key) == (
+            f"{key}: the rendered document differs from expected/{EXPECTED_NAMES[key]} (first at line 3); "
+            f"if the change is meant, run `./venv/bin/python scripts/lib/docs_demo.py refresh`"
+        )
+        assert set(problems.values()) == {None}
+
+    def test_a_single_changed_byte_at_the_end_fails(self, refresh_target, documents):
+        docs_demo.refresh()
+        path = refresh_target / EXPECTED_NAMES["review_week"]
+        path.write_bytes(path.read_bytes() + b"\n")
+        problem = drift_problem("review_week", documents["review_week"], refresh_target)
+        assert problem and "in length or line endings only" in problem and REFRESH_COMMAND in problem
+
+    def test_a_missing_expected_file_fails_with_the_key_and_the_refresh_command(self, refresh_target, documents):
+        docs_demo.refresh()
+        (refresh_target / EXPECTED_NAMES["garden_audit"]).unlink()
+        problem = drift_problem("garden_audit", documents["garden_audit"], refresh_target)
+        assert problem and problem.startswith("garden_audit: ") and REFRESH_COMMAND in problem
+
+
+class TestRefresh:
+    def test_the_first_refresh_writes_one_file_per_key_and_names_every_key(self, refresh_target, documents):
+        assert docs_demo.refresh() == DOCUMENT_KEYS
+        assert _files(refresh_target) == set(EXPECTED_NAMES.values())
+        for key, name in EXPECTED_NAMES.items():
+            assert (refresh_target / name).read_bytes() == documents[key].encode("utf-8"), key
+
+    def test_a_second_refresh_changes_nothing(self, refresh_target):
+        docs_demo.refresh()
+        before = _file_states(refresh_target)
+        assert docs_demo.refresh() == []
+        assert _file_states(refresh_target) == before
+
+    def test_only_a_changed_or_missing_document_is_rewritten_and_named(self, refresh_target, documents):
+        docs_demo.refresh()
+        (refresh_target / EXPECTED_NAMES["suggestions"]).write_text("stale\n", encoding="utf-8")
+        (refresh_target / EXPECTED_NAMES["moc_proposal"]).unlink()
+        before = _file_states(refresh_target)
+        assert docs_demo.refresh() == ["suggestions", "moc_proposal"]
+        after = _file_states(refresh_target)
+        untouched = [refresh_target / EXPECTED_NAMES[k] for k in DOCUMENT_KEYS if k not in ("suggestions", "moc_proposal")]
+        assert len(untouched) == 4 and all(after[str(p)] == before[str(p)] for p in untouched)
+        for key in ("suggestions", "moc_proposal"):
+            assert (refresh_target / EXPECTED_NAMES[key]).read_bytes() == documents[key].encode("utf-8")
+
+    def test_a_refresh_in_a_test_leaves_the_real_fixture_alone(self, refresh_target):
+        before = _file_states(EXPECTED_DIR)
+        assert docs_demo.refresh() == DOCUMENT_KEYS
+        assert _file_states(EXPECTED_DIR) == before
+
+    def test_no_socket_is_opened(self, refresh_target, no_sockets):
+        assert docs_demo.refresh() == DOCUMENT_KEYS
+
+
+# --- the clock check --------------------------------------------------------
+
+def _real_days() -> set[str]:
+    """Today's real date in both zones of the check."""
+    import zoneinfo
+
+    return {datetime.datetime.now(zoneinfo.ZoneInfo(zone)).strftime("%Y-%m-%d") for zone in ZONES}
+
+
+def _demo_days() -> set[str]:
+    """Every date the demo itself holds: on such a day a real date cannot be told from a demo date."""
+    days = {STAMP[:10]}
+    for path in DEMO_DIR.rglob("*"):
+        if path.is_file():
+            relative = path.relative_to(DEMO_DIR).as_posix()
+            days.update(A_DATE.findall(relative + "\n" + path.read_bytes().decode("utf-8", errors="replace")))
+    return days
+
+
+def real_clock_marks(name: str, text: str, days: set[str]) -> list[str]:
+    """`<name>: holds ...` for each real date in `text`, as a file-name prefix where it is one."""
+    marks = []
+    for day in sorted(days):
+        if prefix := re.search(re.escape(day) + r"_\d{4}_", text):
+            marks.append(f"{name}: holds the real file-name prefix {prefix.group(0)}")
+        elif day in text:
+            marks.append(f"{name}: holds the real date {day}")
+    return marks
+
+
+def clock_problems(root: Path) -> list[str]:
+    """What shows that a render follows the real clock or the host time zone (F5-AC2).
+
+    Renders in both zones and builds one vault in the zone that is not UTC, then
+    looks for a difference between the zones and for today's real date in the
+    documents and in every file of the vault, file names included.
+    """
+    days = _real_days()
+    renders = {}
+    vault = root / "Tomo-Demo"
+    tz_before = os.environ.get("TZ")
+    try:
+        for zone in ZONES:
+            os.environ["TZ"] = zone
+            time.tzset()
+            renders[zone] = docs_demo.render_demo(DEMO_DIR)
+        manifest = docs_demo.build(vault)
+    finally:
+        if tz_before is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = tz_before
+        time.tzset()
+    days = (days | _real_days()) - _demo_days()   # read twice: the run may cross midnight
+    if not days:
+        pytest.skip("today's date is a date of the demo itself: a real date cannot be told from a demo date")
+    (here_documents, here_notes), (far_documents, far_notes) = (renders[zone] for zone in ZONES)
+    between = " and ".join(f"TZ={zone}" for zone in ZONES)
+    problems = [f"{key}: differs between {between}" for key in DOCUMENT_KEYS if here_documents[key] != far_documents[key]]
+    if here_notes != far_notes:
+        problems.append(f"rendered notes: differ between {between}")
+    for documents_ in (here_documents, far_documents):
+        for key in DOCUMENT_KEYS:
+            problems.extend(m for m in real_clock_marks(key, documents_[key], days) if m not in problems)
+    document_paths = set(manifest["documents"].values())
+    for path in sorted(p for p in vault.rglob("*") if p.is_file()):
+        relative = path.relative_to(vault).as_posix()
+        if relative not in document_paths:
+            text = relative + "\n" + path.read_bytes().decode("utf-8", errors="replace")
+            problems.extend(real_clock_marks(relative, text, days))
+    return problems
+
+
+def test_renders_ignore_the_real_clock(temp_root, no_sockets):
+    """F5-AC2: the same bytes in two zones on two calendar dates, and no real date anywhere."""
+    assert clock_problems(temp_root) == []
+
+
+def test_the_clock_check_scans_the_vault_and_names_the_prefix():
+    days = {"2031-05-06"}
+    assert real_clock_marks("a.md", "created: 2031-05-06 10:00\n", days) == ["a.md: holds the real date 2031-05-06"]
+    assert real_clock_marks("b.md", "[[2031-05-06_1000_note]]\n", days) == [
+        "b.md: holds the real file-name prefix 2031-05-06_1000_"
+    ]
+    assert real_clock_marks("c.md", "2026-03-09_0930_note and 2031-05-07\n", days) == []
+
+
+# One case per patch of `frozen_clock()`: (the helper that sets it, the name it
+# is set under, what the clock check must then report).
+CLOCK_PATCHES = {
+    "doc_frontmatter._utc_now": ("_attribute", "_utc_now", r"^review_week: holds the real date "),
+    "instruction-render datetime": ("_attribute", "datetime", r"^instructions_md: holds the real file-name prefix "),
+    "suggestions-reducer time": ("_attribute", "time", r"^moc_proposal: holds the real "),
+    "TZ pin": ("_env", "TZ", r"^instructions_md: differs between TZ=UTC and TZ=Pacific/Kiritimati$"),
+}
+
+
+@pytest.mark.parametrize("helper,skipped,reported", list(CLOCK_PATCHES.values()), ids=list(CLOCK_PATCHES))
+def test_a_frozen_clock_without_one_of_its_patches_fails_the_clock_check(
+    monkeypatch, temp_root, no_sockets, helper, skipped, reported,
+):
+    """The planted failure of F5-AC2: each of the four patches is needed, and seen when it is gone."""
+    import contextlib
+
+    import docs_demo_clock
+
+    real, calls = getattr(docs_demo_clock, helper), []
+
+    def without_one(*args):
+        name = args[-2]   # (owner, name, value) for an attribute, (name, value) for the environment
+        calls.append(name)
+        return contextlib.nullcontext() if name == skipped else real(*args)
+
+    monkeypatch.setattr(docs_demo_clock, helper, without_one)
+    problems = clock_problems(temp_root)
+    assert skipped in calls
+    assert [p for p in problems if re.search(reported, p)], problems

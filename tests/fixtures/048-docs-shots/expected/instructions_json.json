@@ -1,0 +1,110 @@
+{
+  "schema_version": "4",
+  "type": "tomo-instructions",
+  "source_suggestions": "parsed-suggestions.json",
+  "generated": "2026-03-09T09:30:00Z",
+  "profile": "miyo",
+  "tomo_version": null,
+  "action_count": 7,
+  "md_peer": "2026-03-09_0930_instructions",
+  "actions": [
+    {
+      "id": "I01",
+      "action": "move_note",
+      "source": "100 Inbox/2026-03-09_0930_feeding-ratio-for-a-rye-starter.md",
+      "destination": "Notes/Feeding ratio for a rye starter.md",
+      "title": "Feeding ratio for a rye starter",
+      "rendered_file": "2026-03-09_0930_feeding-ratio-for-a-rye-starter.md",
+      "source_inbox_item": "100 Inbox/Starter notes.md",
+      "parent_mocs": [
+        "Sourdough (MOC)"
+      ],
+      "tags": [
+        "topic/sourdough"
+      ],
+      "applied": false
+    },
+    {
+      "id": "I02",
+      "action": "move_note",
+      "source": "100 Inbox/2026-03-09_0930_pinching-out-tomato-side-shoots.md",
+      "destination": "Notes/Pinching out tomato side shoots.md",
+      "title": "Pinching out tomato side shoots",
+      "rendered_file": "2026-03-09_0930_pinching-out-tomato-side-shoots.md",
+      "source_inbox_item": "100 Inbox/Tomatoes on the balcony.md",
+      "parent_mocs": [
+        "Balcony Garden (MOC)"
+      ],
+      "tags": [
+        "topic/balcony-garden"
+      ],
+      "applied": false
+    },
+    {
+      "id": "I03",
+      "action": "link_to_moc",
+      "target_moc": "Sourdough (MOC)",
+      "target_moc_path": "Maps/Sourdough (MOC).md",
+      "anchor": {
+        "type": "callout",
+        "value": "[!blocks] Key Concepts"
+      },
+      "placement": "after",
+      "line_to_add": "- [[Feeding ratio for a rye starter]]",
+      "source_note_title": "Feeding ratio for a rye starter",
+      "applied": false
+    },
+    {
+      "id": "I04",
+      "action": "link_to_moc",
+      "target_moc": "Balcony Garden (MOC)",
+      "target_moc_path": "Maps/Balcony Garden (MOC).md",
+      "anchor": {
+        "type": "callout",
+        "value": "[!blocks] Key Concepts"
+      },
+      "placement": "after",
+      "line_to_add": "- [[Pinching out tomato side shoots]]",
+      "source_note_title": "Pinching out tomato side shoots",
+      "applied": false
+    },
+    {
+      "id": "I05",
+      "action": "delete_source",
+      "source_path": "100 Inbox/Starter notes.md",
+      "reason": "Origin consumed by 1 atomic.",
+      "depends_on": [
+        "I01"
+      ],
+      "applied": false
+    },
+    {
+      "id": "I06",
+      "action": "delete_source",
+      "source_path": "100 Inbox/Tomatoes on the balcony.md",
+      "reason": "Origin consumed by 1 atomic.",
+      "depends_on": [
+        "I02"
+      ],
+      "applied": false
+    },
+    {
+      "id": "I07",
+      "action": "skip",
+      "source_path": "100 Inbox/Glue test.md",
+      "reason": "Skipped by user (kept in inbox).",
+      "applied": false
+    }
+  ],
+  "tomo": {
+    "doc_type": "instructions",
+    "state": "pending-apply",
+    "run_id": "docs-demo-instructions",
+    "updated_at": "2026-03-09T09:30:00Z",
+    "sources": [
+      {
+        "path": "100 Inbox/2026-03-09_0930_suggestions.md"
+      }
+    ]
+  }
+}

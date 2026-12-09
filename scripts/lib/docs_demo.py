@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """docs_demo.py — builds the demo vault and documents behind the documentation pictures (spec 048).
 
 Why this file exists: the pictures in the docs must show what Tomo really writes,
@@ -25,9 +25,16 @@ and a manifest that tells the capture harness where each document lies. It
 writes only into a folder under the system temp directory, never into the
 repository or a real vault (PRD F1-AC2).
 
+`refresh` rewrites the expected documents the drift test compares against
+(`tests/fixtures/048-docs-shots/expected/`, one file per document key: `<key>.md`,
+the JSON half of the instruction pair as `instructions_json.json`). It is the
+only writer of that folder (SDD ADR-3).
+
 Usage:
   ./venv/bin/python scripts/lib/docs_demo.py build --out <temp>/Tomo-Demo
   exit 0 and <out>/.docs-demo.json, or exit 1 with the error on stderr
+  ./venv/bin/python scripts/lib/docs_demo.py refresh
+  exit 0 and the key of each rewritten document on stdout, or exit 1 with the error on stderr
 """
 from __future__ import annotations
 
@@ -55,6 +62,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TOMO_SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 DEFAULT_CONTENT_DIR = REPO_ROOT / "scripts" / "docs-shots" / "demo"
 SNIPPET = REPO_ROOT / "tomo" / "config" / "snippets" / "miyo-tomo-doc.css"
+EXPECTED_DIR = REPO_ROOT / "tests" / "fixtures" / "048-docs-shots" / "expected"
 MANIFEST_NAME = ".docs-demo.json"
 MANIFEST_VERSION = 1
 
@@ -427,17 +435,44 @@ def build(out_dir: Path) -> dict:
     return manifest
 
 
+# ---------------------------------------------------------------------------
+# The expected documents of the drift test
+# ---------------------------------------------------------------------------
+
+def expected_name(key: str) -> str:
+    """The file of a document key in `expected/`."""
+    return f"{key}.json" if key.endswith("_json") else f"{key}.md"
+
+
+def refresh() -> list[str]:
+    """Rewrite `EXPECTED_DIR` from the current renderers; returns the keys that changed.
+
+    Everything is rendered before the first file is written, and a document that
+    is already there byte for byte is left untouched.
+    """
+    documents = render_documents(DEFAULT_CONTENT_DIR)
+    EXPECTED_DIR.mkdir(parents=True, exist_ok=True)
+    changed = []
+    for key, text in documents.items():
+        path, data = EXPECTED_DIR / expected_name(key), text.encode("utf-8")
+        if not path.is_file() or path.read_bytes() != data:
+            path.write_bytes(data)
+            changed.append(key)
+    return changed
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build the demo vault behind the documentation pictures.")
     commands = parser.add_subparsers(dest="command", required=True)
     build_command = commands.add_parser("build", help="build the demo vault in an empty folder under the temp directory")
     build_command.add_argument("--out", required=True, type=Path, help="the folder to build the vault in")
-    commands.add_parser("refresh", help="rewrite the expected documents (not available yet)")
+    commands.add_parser("refresh", help="rewrite the expected documents of the drift test")
     args = parser.parse_args(argv)
     try:
         if args.command == "refresh":
-            raise DemoBuildError("refresh is not available yet")
-        build(args.out)
+            print("\n".join(refresh()) or "no document changed")
+        else:
+            build(args.out)
     except Exception as error:   # any render, schema or completeness error ends the command
         print(f"docs_demo {args.command}: {type(error).__name__}: {error}", file=sys.stderr)
         return 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -455,25 +455,29 @@ class TestFrozenClock:
         monkeypatch.setenv("TOMO_VERSION", "9.9.9")
         monkeypatch.setenv("TZ", "Asia/Tokyo")
         time.tzset()
-        with docs_demo.frozen_clock():
-            reducer = docs_demo.load_tomo_script("suggestions-reducer")
-            instruction = docs_demo.load_tomo_script("instruction-render")
-            assert doc_frontmatter._utc_now() == GENERATED
-            assert tuple(reducer.time.localtime()[:5]) == RUN_STAMP
-            assert tuple(reducer.time.gmtime()[:5]) == RUN_STAMP
-            assert reducer.now_iso() == GENERATED
-            assert reducer.time.strftime("%Y-%m-%d_%H%M", reducer.time.localtime()) == "2026-03-09_0930"
-            now = instruction.datetime.now()
-            assert (now.year, now.month, now.day, now.hour, now.minute) == RUN_STAMP
-            aware = instruction.datetime.now(timezone.utc)
-            assert aware.isoformat() == "2026-03-09T09:30:00+00:00"
-            # the host zone must not leak into instruction-render's file-name prefix
-            assert aware.astimezone().strftime("%Y-%m-%d_%H%M") == "2026-03-09_0930"
-            assert "TOMO_VERSION" not in os.environ
-            assert os.environ["TZ"] == "UTC"
-        monkeypatch.undo()
-        time.tzset()
-        # the test's own zone must not outlive it: later tests share this process
+        try:
+            with docs_demo.frozen_clock():
+                reducer = docs_demo.load_tomo_script("suggestions-reducer")
+                instruction = docs_demo.load_tomo_script("instruction-render")
+                assert doc_frontmatter._utc_now() == GENERATED
+                assert tuple(reducer.time.localtime()[:5]) == RUN_STAMP
+                assert tuple(reducer.time.gmtime()[:5]) == RUN_STAMP
+                assert reducer.now_iso() == GENERATED
+                assert reducer.time.strftime("%Y-%m-%d_%H%M", reducer.time.localtime()) == "2026-03-09_0930"
+                now = instruction.datetime.now()
+                assert (now.year, now.month, now.day, now.hour, now.minute) == RUN_STAMP
+                aware = instruction.datetime.now(timezone.utc)
+                assert aware.isoformat() == "2026-03-09T09:30:00+00:00"
+                # the host zone must not leak into instruction-render's file-name prefix
+                assert aware.astimezone().strftime("%Y-%m-%d_%H%M") == "2026-03-09_0930"
+                assert "TOMO_VERSION" not in os.environ
+                assert os.environ["TZ"] == "UTC"
+        finally:
+            # in a finally: pytest's own teardown puts TZ back but never calls tzset()
+            monkeypatch.undo()
+            time.tzset()
+        # the test's own zone must not outlive it: later tests share this process.
+        # This only detects a leak when the host zone differs from Asia/Tokyo.
         assert time.tzname == zone_before
 
     def test_the_stand_in_clock_leaves_every_other_time_call_alone(self):

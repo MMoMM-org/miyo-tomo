@@ -1,0 +1,51 @@
+# Specification: 048-docs-screenshots
+
+## Status
+
+| Field | Value |
+|-------|-------|
+| **Created** | 2026-12-09 |
+| **Current Phase** | SDD |
+| **Decomposition tier** | {{DECOMPOSITION_TIER}} |
+| **Model tier** | {{MODEL_TIER}} |
+| **Last Updated** | 2026-12-09 |
+
+## Documents
+
+| Document | Status | Notes |
+|----------|--------|-------|
+| requirements.md | completed | v1.0 (2026-12-09): 7 features (F1–F6 Must, F7 Should), 28 criteria; approved by owner |
+| solution.md | pending | |
+| plan/ | pending | |
+
+**Status values**: `pending` | `in_progress` | `completed` | `skipped`
+
+**Decomposition tier**: `Direct` (no plan) | `Incremental` (phase plan). Set by the classifier at the decomposition step and confirmed by the user; leave the placeholder until then. Read back by `spec.py --read`, which treats anything it does not recognise as absent.
+
+**Model tier**: `routine` | `hard` | `frontier`. The classifier recommends it at the decomposition step and the user confirms it; leave the placeholder until then. `spec.py --read` treats anything it does not recognise as absent.
+
+## Decisions Log
+
+| Date | Decision | Rationale |
+|------|----------|-----------|
+| 2026-12-09 | Automated screenshots from a synthetic demo vault, not the owner's vault | The only test vault is a copy of the owner's private vault; the repo is public. Owner chose automation (Hakobi `docs:screenshots` pattern) over hand-taken shots or a full temporary Tomo instance with Kado |
+| 2026-12-09 | First batch: all five shots | Owner: suggestions + instruction set, weekly review, Hashi preview, garden-audit report + MOC proposal |
+| 2026-12-09 | Hashi installed from its GitHub repo, not a local build | Owner: "wir können hashi einfach aus dem repo installieren — manabi hat das auch für verschiedene plugins gemacht". Confirmed at PRD review: the latest GitHub release of `miyo-tomo-hashi` (not a local build) |
+| 2026-12-09 | Drift: pytest re-renders the demo documents and compares them to a checked-in state; re-shoot by command | Owner chose the recommended option over command-only |
+| 2026-12-09 | Research: Standard mode, three agents (Hakobi harness, Tomo renderers, Hashi preview) | Findings: four documents render through pure functions, the instruction set through the existing FakeKado pattern (`tests/fixtures/034-t6-2-instructions-golden/`); Hakobi harness uses five CDP methods, Python port ~750 + ~400 test lines; Hashi preview opens via `miyo-tomo-hashi:execute-instructions-document` with default settings |
+| 2026-12-09 | PRD v1.0 approved | 28 criteria; Hashi source settled; no open questions |
+| 2026-12-09 | Terminal shots out of scope | Session output (`/review setup` table, Pass 2 preview) goes into the docs as text blocks; only Obsidian-rendered documents and the Hashi preview are pictures |
+
+## Context
+
+Issue #41 step 7 (`docs/XDD/ideas/2026-11-01-docs-ia-plan.md`): screenshots for the user docs, convention `docs/images/<page>-<subject>.png` with written alt text.
+
+Starting point:
+- Tomo's documents come from deterministic renderers without an LLM (`tomo/scripts/suggestions-render.py`, `instruction-render.py`, `review-doc.py`, `garden-audit-render.py`, the MOC proposal); golden fixtures already exist under `tests/fixtures/` (e.g. `034-t6-2-instructions-golden/` with a `fake_kado.py`).
+- Hakobi's `npm run docs:screenshots` (`Hakobi/docs/live-testing.md`, `Hakobi/test/obsidian/*.ts`, ~1650 lines incl. tests, ported from obsidian-manabi) launches a separate Obsidian with its own Electron profile on a throwaway vault and captures registered shots over CDP. Tomo has no Node setup and Python's standard library has no WebSocket client.
+- The Hashi preview shot needs Hashi's build output (`Hashi/build/`).
+
+Candidate shots: inbox suggestions document, instruction set, Hashi preview modal, weekly review document; then garden-audit report, MOC proposal.
+
+---
+*This file is managed by the xdd-meta skill.*

@@ -37,7 +37,12 @@ Contents:
   results. Python, not shell.
 - `lib/docs_demo.py` — renders the demo documents behind the docs
   pictures through Tomo's own renderers under a frozen clock (spec 048).
-  No Kado, no instance, no network.
+  No Kado, no instance, no network. `build --out <dir>` writes the
+  throwaway demo vault (documents, rendered notes, CSS snippet,
+  `.docs-demo.json`); it refuses any folder that is not under the system
+  temp directory, or that exists and is not empty.
+- `lib/docs_demo_clock.py` — the frozen clock of `docs_demo.py`: the fixed
+  run time and the patches that make every renderer read it (spec 048).
 - `lib/docs_demo_kado.py` — read-only stand-in for Kado over the demo
   vault; `docs_demo.py` hands it to the Pass-2 renderer for the
   instruction set (spec 048).

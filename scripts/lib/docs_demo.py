@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# version: 0.2.1
-"""docs_demo.py — builds the demo documents behind the documentation pictures (spec 048).
+# version: 0.3.0
+"""docs_demo.py — builds the demo vault and documents behind the documentation pictures (spec 048).
 
 Why this file exists: the pictures in the docs must show what Tomo really writes,
 and they must be reproducible byte for byte. So the builder writes no document
@@ -19,36 +19,45 @@ the renderer reads the demo vault through a read-only stand-in for Kado
 An entry point that raises fails the build: there is no fallback text. So does
 an approved item that Pass 2 did not render (PRD F2-AC5).
 
-Usage (the build and refresh commands arrive with later tasks):
-  ./venv/bin/python scripts/lib/docs_demo.py     # render in memory, print the sizes
+`build` puts the result into a throwaway vault: a copy of the demo vault, the
+documents and the rendered notes in its inbox, Tomo's CSS snippet switched on,
+and a manifest that tells the capture harness where each document lies. It
+writes only into a folder under the system temp directory, never into the
+repository or a real vault (PRD F1-AC2).
+
+Usage:
+  ./venv/bin/python scripts/lib/docs_demo.py build --out <temp>/Tomo-Demo
+  exit 0 and <out>/.docs-demo.json, or exit 1 with the error on stderr
 """
 from __future__ import annotations
 
+import argparse
 import contextlib
-import datetime as _datetime
 import importlib
 import importlib.util
 import io
 import json
-import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
-import time
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Iterator, NamedTuple
+from typing import NamedTuple
 
+from docs_demo_clock import RUN_AT, RUN_AT_ISO, _attribute  # noqa: F401 -- RUN_AT_ISO is re-exported
+from docs_demo_clock import frozen_clock as _frozen_clock
 from docs_demo_kado import DemoKado
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOMO_SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 DEFAULT_CONTENT_DIR = REPO_ROOT / "scripts" / "docs-shots" / "demo"
+SNIPPET = REPO_ROOT / "tomo" / "config" / "snippets" / "miyo-tomo-doc.css"
+MANIFEST_NAME = ".docs-demo.json"
+MANIFEST_VERSION = 1
 
-RUN_AT = _datetime.datetime(2026, 3, 9, 9, 30, tzinfo=_datetime.timezone.utc)
-RUN_AT_ISO = RUN_AT.strftime("%Y-%m-%dT%H:%M:%SZ")
 RUN_ID_PREFIX = "docs-demo-"
 FILE_STAMP = RUN_AT.strftime("%Y-%m-%d_%H%M")   # the prefix Tomo gives its inbox documents
 INSTRUCTIONS_RUN_ID = RUN_ID_PREFIX + "instructions"
@@ -75,6 +84,12 @@ _loaded_scripts: dict[str, ModuleType] = {}
 
 class DemoBuildError(RuntimeError):
     """The demo content and what Tomo rendered from it do not fit together."""
+
+
+class RenderedDemo(NamedTuple):
+    documents: dict[str, str]   # document key -> text
+    notes: dict[str, str]       # file name -> text of each rendered note
+    names: dict[str, str]       # document key -> file name in the inbox
 
 
 class StagedInstructions(NamedTuple):
@@ -124,79 +139,20 @@ def _tomo_lib(name: str) -> ModuleType:
 
 
 # ---------------------------------------------------------------------------
-# The frozen clock
+# The frozen clock (the patches themselves live in docs_demo_clock.py)
 # ---------------------------------------------------------------------------
 
-class _FrozenDatetime(_datetime.datetime):
-    """`datetime` whose now() is the run time; everything else is the real class."""
-
-    @classmethod
-    def now(cls, tz=None):
-        if tz is None:
-            return RUN_AT.astimezone().replace(tzinfo=None)
-        return RUN_AT.astimezone(tz)
-
-
-class _FrozenTime:
-    """The `time` module, except that "now" as a struct is the run time."""
-
-    def __getattr__(self, name: str):
-        return getattr(time, name)
-
-    def localtime(self, secs=None):
-        return time.localtime(RUN_AT.timestamp() if secs is None else secs)
-
-    def gmtime(self, secs=None):
-        return time.gmtime(RUN_AT.timestamp() if secs is None else secs)
-
-
-@contextmanager
-def _env(name: str, value: str | None) -> Iterator[None]:
-    """Set (or, for None, unset) one environment variable; put it back on exit."""
-    before = os.environ.get(name)
-    if value is None:
-        os.environ.pop(name, None)
-    else:
-        os.environ[name] = value
-    try:
-        yield
-    finally:
-        if before is None:
-            os.environ.pop(name, None)
-        else:
-            os.environ[name] = before
-
-
-@contextmanager
-def _attribute(owner: object, name: str, value: object) -> Iterator[None]:
-    before = getattr(owner, name)
-    setattr(owner, name, value)
-    try:
-        yield
-    finally:
-        setattr(owner, name, before)
-
-
-@contextmanager
-def frozen_clock() -> Iterator[None]:
+def frozen_clock():
     """Every clock the renderers read gives RUN_AT, in UTC; all restored on exit.
 
-    Covers `lib.doc_frontmatter._utc_now`, the `time` name of suggestions-reducer,
-    the `datetime` name of instruction-render (whose file-name prefix follows the
-    host time zone, hence TZ) and the TOMO_VERSION stamp.
+    Hands the clock module the objects of this loader's cache, so the patch
+    lands on the modules the renderers below run from.
     """
-    doc_frontmatter = _tomo_lib("doc_frontmatter")
-    reducer = load_tomo_script("suggestions-reducer")
-    instruction = load_tomo_script("instruction-render")
-    with ExitStack() as stack:
-        stack.callback(time.tzset)   # registered first, so it runs after TZ is back
-        stack.enter_context(_env("TZ", "UTC"))
-        time.tzset()
-        stack.enter_context(_env("TOMO_VERSION", None))
-        stack.enter_context(_attribute(doc_frontmatter, "_utc_now", lambda: RUN_AT_ISO))
-        stack.enter_context(_attribute(reducer, "time", _FrozenTime()))
-        stack.enter_context(_attribute(instruction, "datetime", _FrozenDatetime))
-        yield
+    return _frozen_clock(
+        _tomo_lib("doc_frontmatter"),
+        load_tomo_script("suggestions-reducer"),
+        load_tomo_script("instruction-render"),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -370,10 +326,11 @@ def stage_instruction_set(content_dir: Path, ticked: str, scratch: Path) -> Stag
     return StagedInstructions(md_path.read_text(encoding="utf-8"), instructions_json, notes)
 
 
-def render_demo(content_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
-    """(document key -> text, rendered-note file name -> text), in memory, under the frozen clock."""
+def _render_all(content_dir: Path) -> RenderedDemo:
+    """Every document, the rendered notes and the file names, under the frozen clock."""
     content_dir = Path(content_dir)
     approvals = json.loads((content_dir / "inputs" / "approvals.json").read_text(encoding="utf-8"))
+    review = _input(content_dir, "review-week.json", "review_week")
     with frozen_clock():
         suggestions = tick_approvals(
             _render_suggestions(content_dir),
@@ -382,25 +339,108 @@ def render_demo(content_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
         )
         with tempfile.TemporaryDirectory(prefix=RUN_ID_PREFIX) as scratch:
             staged = stage_instruction_set(content_dir, suggestions, Path(scratch))
+        moc_name, moc_proposal = _render_moc_proposal(content_dir)
         documents = {
             "suggestions": suggestions,
             "instructions_md": staged.instructions_md,
             "instructions_json": staged.instructions_json,
             "review_week": _render_review_week(content_dir),
             "garden_audit": _render_garden_audit(content_dir),
-            "moc_proposal": _render_moc_proposal(content_dir)[1],
+            "moc_proposal": moc_proposal,
         }
-    return documents, staged.notes
+    pair = json.loads(staged.instructions_json)["md_peer"]   # the renderer's name for the pair
+    return RenderedDemo(documents, staged.notes, {
+        "suggestions": f"{FILE_STAMP}_suggestions.md",
+        "instructions_md": f"{pair}.md",
+        "instructions_json": f"{pair}.json",
+        "review_week": _tomo_lib("review_doc").doc_name(review["period_name"]),
+        "garden_audit": f"{FILE_STAMP}_garden-audit.md",
+        "moc_proposal": moc_name,
+    })
+
+
+def render_demo(content_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """(document key -> text, rendered-note file name -> text), in memory, under the frozen clock."""
+    rendered = _render_all(content_dir)
+    return rendered.documents, rendered.notes
 
 
 def render_documents(content_dir: Path) -> dict[str, str]:
     """Document key -> text, rendered in memory under the frozen clock."""
-    return render_demo(content_dir)[0]
+    return _render_all(content_dir).documents
 
 
-def main() -> int:
-    for key, text in render_documents(DEFAULT_CONTENT_DIR).items():
-        print(f"{key}: {len(text.encode('utf-8'))} bytes")
+# ---------------------------------------------------------------------------
+# The throwaway vault
+# ---------------------------------------------------------------------------
+
+def _checked_out_dir(out_dir: Path) -> Path:
+    """`out_dir` resolved (links and `..` included), or DemoBuildError: it must lie under the
+    system temp directory, outside the repository, and be absent or empty (PRD F1-AC2)."""
+    out = Path(out_dir).resolve()
+    temp = Path(tempfile.gettempdir()).resolve()
+    if temp not in out.parents:
+        raise DemoBuildError(f"{out} is not under the system temp directory {temp}: nothing built")
+    if out == REPO_ROOT or REPO_ROOT in out.parents:
+        raise DemoBuildError(f"{out} lies inside the repository {REPO_ROOT}: nothing built")
+    if out.exists() and not out.is_dir():
+        raise DemoBuildError(f"{out} exists and is not a folder: nothing built")
+    if out.is_dir() and any(out.iterdir()):
+        raise DemoBuildError(f"{out} exists and is not empty: nothing built")
+    return out
+
+
+def _write_rendered_notes(inbox: Path, notes: dict[str, str]) -> None:
+    """The notes Pass 2 rendered, where the instruction set expects them."""
+    for name, text in notes.items():
+        (inbox / name).write_bytes(text.encode("utf-8"))
+
+
+def _enable_snippet(vault: Path) -> None:
+    """Tomo's CSS snippet in the vault, switched on (PRD F1-AC3)."""
+    snippets = vault / ".obsidian" / "snippets"
+    snippets.mkdir(parents=True)
+    shutil.copyfile(SNIPPET, snippets / SNIPPET.name)
+    appearance = {"enabledCssSnippets": [SNIPPET.stem]}
+    (vault / ".obsidian" / "appearance.json").write_text(json.dumps(appearance, indent=2) + "\n", encoding="utf-8")
+
+
+def build(out_dir: Path) -> dict:
+    """Build the demo vault in `out_dir`; returns the manifest written to `.docs-demo.json`.
+    Everything is rendered before the first file is written, so a render error leaves `out_dir` as it was."""
+    out = _checked_out_dir(out_dir)
+    content_dir = DEFAULT_CONTENT_DIR
+    rendered = _render_all(content_dir)
+    config = load_tomo_script("instruction-render").load_config(str(content_dir / "inputs" / "vault-config.yaml"))
+    inbox = config["concepts.inbox"]
+    manifest = {
+        "version": MANIFEST_VERSION,
+        "documents": {key: f"{inbox}{name}" for key, name in rendered.names.items()},
+    }
+    shutil.copytree(content_dir / "vault", out, dirs_exist_ok=True)
+    _enable_snippet(out)
+    (out / inbox).mkdir(parents=True, exist_ok=True)
+    for key, path in manifest["documents"].items():
+        (out / path).write_bytes(rendered.documents[key].encode("utf-8"))
+    _write_rendered_notes(out / inbox, rendered.notes)
+    (out / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return manifest
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build the demo vault behind the documentation pictures.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    build_command = commands.add_parser("build", help="build the demo vault in an empty folder under the temp directory")
+    build_command.add_argument("--out", required=True, type=Path, help="the folder to build the vault in")
+    commands.add_parser("refresh", help="rewrite the expected documents (not available yet)")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "refresh":
+            raise DemoBuildError("refresh is not available yet")
+        build(args.out)
+    except Exception as error:   # any render, schema or completeness error ends the command
+        print(f"docs_demo {args.command}: {type(error).__name__}: {error}", file=sys.stderr)
+        return 1
     return 0
 
 

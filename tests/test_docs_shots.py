@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.3.0
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -18,6 +18,11 @@ memory through Tomo's own entry points (PRD F2-AC2/3/4).
 T1.3 adds the instruction set: the approvals ticked into the suggestions
 document, then Tomo's parser and Pass-2 renderer run in a scratch folder against
 a read-only stand-in for Kado over the demo vault (PRD F2-AC5, SDD ADR-5).
+
+T1.4 adds `build()`: the throwaway vault with the documents, the rendered notes,
+the CSS snippet and the manifest, the refusal of any folder outside the system
+temp directory, and the command line (PRD F1-AC1/2/3/4, F2-AC1). The link and
+action-target checks live in `tests/docs_shots_links.py`.
 """
 from __future__ import annotations
 
@@ -59,6 +64,9 @@ if str(SCRIPTS_DIR) not in sys.path:
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
+from docs_shots_links import (  # noqa: E402
+    WIKILINK, action_target_problems, created_stems, wikilink_problems,
+)
 from docs_shots_privacy import privacy_problems, user_name_is_checked  # noqa: E402
 
 
@@ -216,34 +224,10 @@ def test_demo_notes_are_unique_by_stem():
     assert {s: p for s, p in _vault_stems().items() if len(p) > 1} == {}
 
 
-_WIKILINK = re.compile(r"\[\[([^\[\]\n]+)\]\]")
-
-
-def wikilink_problems(vault: Path) -> list[str]:
-    """`<note>: [[<link>]]` for every wikilink in `vault` that names no note
-    there. A link is resolved the way Obsidian does by default: `|alias` and
-    `#heading` dropped, then the note stem matched anywhere in the vault,
-    case-sensitive. `Templates/` is left out: its links are placeholders such
-    as `[[{{up}}]]`."""
-    notes = sorted(p for p in vault.rglob("*.md") if p.is_file())
-    stems = {p.stem for p in notes}
-    problems: list[str] = []
-    for note in notes:
-        relative = note.relative_to(vault)
-        if relative.parts[0] == "Templates":
-            continue
-        for link in _WIKILINK.findall(note.read_text(encoding="utf-8")):
-            target = link.split("|")[0].split("#")[0].strip()
-            # `[[#heading]]` points into the note itself.
-            if target and target.rsplit("/", 1)[-1] not in stems:
-                problems.append(f"{relative.as_posix()}: [[{link}]]")
-    return problems
-
-
 def test_demo_vault_wikilinks_resolve():
     """The checked-in half of PRD F1-AC1: no demo note links to a note that is
     not in the demo vault."""
-    assert _WIKILINK.search(
+    assert WIKILINK.search(
         (VAULT_DIR / "Maps" / "Home (MOC).md").read_text(encoding="utf-8")
     ), "the link pattern finds nothing in a note that holds links"
     assert wikilink_problems(VAULT_DIR) == []
@@ -666,7 +650,7 @@ def test_a_missing_input_fails_the_build(tmp_path):
         docs_demo.render_documents(content)
 
 
-BUILDER_SOURCES = ("docs_demo.py", "docs_demo_kado.py")
+BUILDER_SOURCES = ("docs_demo.py", "docs_demo_clock.py", "docs_demo_kado.py")
 # F2-AC2: the one piece of document markdown the builder may hold.
 TOGGLE_LINE = '_APPROVE_BOX = re.compile(r"^(- \\[) (\\] Approve)$", re.MULTILINE)'
 
@@ -1128,3 +1112,304 @@ class TestDemoKado:
         monkeypatch.setattr(docs_demo.DemoKado, "list_dir", spy)
         docs_demo.render_documents(DEMO_DIR)
         assert listed == [("Notes/", len(list((VAULT_DIR / "Notes").iterdir())))]
+
+
+# ---------------------------------------------------------------------------
+# T1.4 — build(): the vault, the snippet and the manifest
+# (PRD F1-AC1/2/3/4, F2-AC1; SDD "Builder API", "Build manifest")
+# ---------------------------------------------------------------------------
+
+SNIPPET = REPO_ROOT / "tomo" / "config" / "snippets" / "miyo-tomo-doc.css"
+MANIFEST_NAME = ".docs-demo.json"
+# SDD "Document keys": where each document lies in the built vault.
+DOCUMENT_PATHS = {
+    "suggestions": f"{INBOX}{STAMP}suggestions.md",
+    "instructions_md": f"{INBOX}{STAMP}instructions.md",
+    "instructions_json": f"{INBOX}{STAMP}instructions.json",
+    "review_week": f"{INBOX}{DEMO_WEEK} Review.md",
+    "garden_audit": f"{INBOX}{STAMP}garden-audit.md",
+    "moc_proposal": f"{INBOX}{STAMP}moc-proposal-bookbinding-moc.md",
+}
+BUILD_EXTRAS = {MANIFEST_NAME, ".obsidian/appearance.json", ".obsidian/snippets/miyo-tomo-doc.css"}
+
+
+@pytest.fixture
+def temp_root():
+    """A fresh folder under the system temp directory, wherever pytest keeps its own."""
+    root = Path(tempfile.mkdtemp(prefix="docs-demo-test-"))
+    yield root
+    shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def built():
+    """(vault folder, returned manifest) of one build."""
+    root = Path(tempfile.mkdtemp(prefix="docs-demo-test-"))
+    out = root / "Tomo-Demo"
+    manifest = docs_demo.build(out)
+    yield out, manifest
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def _files(root: Path) -> set[str]:
+    return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+
+
+NEVER_BUILT = "docs-demo-never-built"
+UNSAFE_OUTS = {
+    "repo": REPO_ROOT / NEVER_BUILT,
+    "instance": REPO_ROOT / "tomo-instance" / NEVER_BUILT,
+    "tests": TESTS_DIR / NEVER_BUILT,
+    "home": Path.home() / NEVER_BUILT,
+    "dot-dot-out-of-temp": Path(tempfile.gettempdir(), "..", NEVER_BUILT),
+}
+
+
+class TestBuildRefusesAnUnsafeOut:
+    """F1-AC2: only an empty or absent folder under the system temp directory."""
+
+    @pytest.fixture(autouse=True)
+    def _no_vault_is_left_where_it_must_not_be(self):
+        """A guard that regressed would build a vault in the repo or the home
+        folder; the failing test must not leave it there for the next run."""
+        absent = [out for out in UNSAFE_OUTS.values() if not out.exists()]
+        yield
+        for out in absent:
+            shutil.rmtree(out, ignore_errors=True)
+
+    @pytest.mark.parametrize("out", list(UNSAFE_OUTS.values()), ids=list(UNSAFE_OUTS))
+    def test_an_out_outside_the_temp_directory(self, out):
+        assert not out.exists()
+        with pytest.raises(docs_demo.DemoBuildError, match="system temp directory"):
+            docs_demo.build(out)
+        assert not out.exists()
+
+    def test_the_temp_directory_itself(self):
+        before = set(os.listdir(tempfile.gettempdir()))
+        with pytest.raises(docs_demo.DemoBuildError):
+            docs_demo.build(Path(tempfile.gettempdir()))
+        assert set(os.listdir(tempfile.gettempdir())) == before
+
+    def test_a_link_in_the_temp_directory_that_leads_into_the_repo(self, temp_root):
+        (temp_root / "link").symlink_to(TESTS_DIR, target_is_directory=True)
+        out = temp_root / "link" / NEVER_BUILT
+        with pytest.raises(docs_demo.DemoBuildError, match="system temp directory"):
+            docs_demo.build(out)
+        assert not UNSAFE_OUTS["tests"].exists()
+
+    def test_a_temp_directory_that_lies_inside_the_repo(self, monkeypatch):
+        monkeypatch.setattr(docs_demo.tempfile, "gettempdir", lambda: str(TESTS_DIR))
+        out = UNSAFE_OUTS["tests"]
+        with pytest.raises(docs_demo.DemoBuildError, match="repository"):
+            docs_demo.build(out)
+        assert not out.exists()
+
+    def test_an_out_that_exists_and_is_not_empty(self, temp_root):
+        (temp_root / "kept.md").write_text("mine\n", encoding="utf-8")
+        with pytest.raises(docs_demo.DemoBuildError, match="not empty"):
+            docs_demo.build(temp_root)
+        assert _files(temp_root) == {"kept.md"}
+        assert (temp_root / "kept.md").read_text(encoding="utf-8") == "mine\n"
+
+    def test_an_out_that_is_a_file(self, temp_root):
+        out = temp_root / "a-file"
+        out.write_text("mine\n", encoding="utf-8")
+        with pytest.raises(docs_demo.DemoBuildError):
+            docs_demo.build(out)
+        assert out.read_text(encoding="utf-8") == "mine\n"
+
+    def test_an_empty_out_is_built_into(self, temp_root):
+        manifest = docs_demo.build(temp_root)
+        assert json.loads((temp_root / MANIFEST_NAME).read_text(encoding="utf-8")) == manifest
+
+
+class TestBuild:
+    def test_the_manifest_lists_the_six_keys_at_their_paths(self, built):
+        out, manifest = built
+        assert manifest == {"version": 1, "documents": DOCUMENT_PATHS}
+        assert list(manifest["documents"]) == DOCUMENT_KEYS
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8")) == manifest
+
+    def test_every_document_is_written_as_rendered(self, built, demo):
+        out, manifest = built
+        documents, _notes = demo
+        for key in DOCUMENT_KEYS:
+            written = (out / manifest["documents"][key]).read_bytes()
+            assert written == documents[key].encode("utf-8"), key
+
+    def test_the_rendered_notes_lie_in_the_inbox(self, built, demo):
+        out, _manifest = built
+        _documents, notes = demo
+        assert len(notes) == 2
+        for name, text in notes.items():
+            assert (out / INBOX / name).read_bytes() == text.encode("utf-8"), name
+
+    def test_the_demo_vault_is_copied_unchanged(self, built):
+        out, _manifest = built
+        for path in _vault_files():
+            relative = path.relative_to(VAULT_DIR)
+            assert (out / relative).read_bytes() == path.read_bytes(), relative
+
+    def test_nothing_else_reaches_the_vault(self, built, demo):
+        """No relay file, parser output or staging manifest (SDD "Instruction-set staging")."""
+        out, manifest = built
+        expected = _vault_paths() | set(manifest["documents"].values()) | BUILD_EXTRAS
+        expected |= {f"{INBOX}{name}" for name in demo[1]}
+        assert _files(out) == expected
+
+    def test_the_snippet_is_copied_and_switched_on(self, built):
+        """F1-AC3."""
+        out, _manifest = built
+        assert (out / ".obsidian" / "snippets" / SNIPPET.name).read_bytes() == SNIPPET.read_bytes()
+        appearance = json.loads((out / ".obsidian" / "appearance.json").read_text(encoding="utf-8"))
+        assert appearance["enabledCssSnippets"] == [SNIPPET.stem]
+
+    def test_every_link_and_action_target_resolves(self, built, instructions):
+        """F1-AC1: what the documents link to and act on is in the built vault."""
+        out, manifest = built
+        created = created_stems(instructions)
+        assert created == {"Feeding ratio for a rye starter", "Pinching out tomato side shoots"}
+        texts = {k: (out / p).read_text(encoding="utf-8") for k, p in manifest["documents"].items()}
+        # the check has something to resolve in every document, of every kind
+        for key, text in texts.items():
+            assert WIKILINK.search(text), f"{key} holds no link"
+        assert f"[[{STAMP}feeding-ratio-for-a-rye-starter]]" in texts["instructions_md"]
+        assert "[[Notes/]]" in texts["suggestions"] and (out / "Notes").is_dir()
+        assert "[[]]" in texts["garden_audit"]
+        assert any(f"[[{stem}]]" in texts["instructions_md"] for stem in created)
+        assert not any((out / "Notes" / f"{stem}.md").exists() for stem in created)
+
+        assert wikilink_problems(out, created) == []
+        assert action_target_problems(out, instructions) == []
+
+    def test_a_link_to_a_note_the_set_creates_is_only_excused_by_name(self, built):
+        out, manifest = built
+        problems = wikilink_problems(out)
+        assert problems and all(manifest["documents"]["instructions_md"] in p
+                                or manifest["documents"]["instructions_json"] in p for p in problems)
+
+    def test_without_the_rendered_notes_the_links_do_not_resolve(self, monkeypatch, temp_root, instructions):
+        """RED by plant for F1-AC1: a build that drops the copy of the rendered notes."""
+        monkeypatch.setattr(docs_demo, "_write_rendered_notes", lambda inbox, notes: None)
+        out = temp_root / "Tomo-Demo"
+        manifest = docs_demo.build(out)
+        md = manifest["documents"]["instructions_md"]
+        assert wikilink_problems(out, created_stems(instructions)) == [
+            f"{md}: [[{STAMP}feeding-ratio-for-a-rye-starter]]",
+            f"{md}: [[{STAMP}pinching-out-tomato-side-shoots]]",
+        ]
+        assert action_target_problems(out, instructions) == [
+            f"I01 source: {INBOX}{STAMP}feeding-ratio-for-a-rye-starter.md",
+            f"I02 source: {INBOX}{STAMP}pinching-out-tomato-side-shoots.md",
+        ]
+
+    def test_a_missing_folder_or_moc_is_found(self, built, instructions, temp_root):
+        vault = temp_root / "copy"
+        shutil.copytree(built[0], vault)
+        shutil.rmtree(vault / "Notes")
+        (vault / "Maps" / "Sourdough (MOC).md").unlink()
+        links = wikilink_problems(vault, created_stems(instructions))
+        assert f"{DOCUMENT_PATHS['suggestions']}: [[Notes/]]" in links
+        targets = action_target_problems(vault, instructions)
+        assert "I03 target_moc_path: Maps/Sourdough (MOC).md" in targets
+        assert "I03 target_moc: Sourdough (MOC)" in targets
+        assert "I01 parent_mocs: Sourdough (MOC)" in targets
+
+    def test_a_built_vault_has_no_personal_data(self, built):
+        """F1-AC4 over a built vault, the manifest and the Obsidian settings included."""
+        out, _manifest = built
+        assert privacy_problems(out, getpass.getuser()) == []
+        for name in (MANIFEST_NAME, ".obsidian/appearance.json"):
+            text = (out / name).read_text(encoding="utf-8")
+            assert str(out) not in text and tempfile.gettempdir() not in text, name
+
+    def test_the_privacy_scan_reads_a_built_vault(self, built, temp_root):
+        vault = temp_root / "copy"
+        shutil.copytree(built[0], vault)
+        (vault / ".obsidian" / "appearance.json").write_text('{"p": "/Users/someone/x"}', encoding="utf-8")
+        assert privacy_problems(vault, "nobody-at-all") == [
+            ".obsidian/appearance.json: holds the absolute path '/Users/someone/x'"
+        ]
+
+    def test_build_writes_only_under_out(self, temp_root, monkeypatch):
+        """F1-AC2: the content, the repo's script folders and the working directory stay as they were."""
+        cwd = temp_root / "cwd"
+        cwd.mkdir()
+        monkeypatch.chdir(cwd)
+        watched = (DEMO_DIR, LIB_DIR, SNIPPET.parent, TESTS_DIR / "fixtures" / "048-docs-shots")
+        before = _file_states(*watched)
+        scratches = []
+        real_scratch = tempfile.TemporaryDirectory
+
+        def scratch(*args, **kwargs):
+            scratches.append(real_scratch(*args, **kwargs))
+            return scratches[-1]
+
+        monkeypatch.setattr(docs_demo.tempfile, "TemporaryDirectory", scratch)
+        docs_demo.build(temp_root / "Tomo-Demo")
+        assert _file_states(*watched) == before
+        assert list(cwd.iterdir()) == []
+        # its own scratch directory is gone again
+        assert len(scratches) == 1 and not Path(scratches[0].name).exists()
+        assert {p.name for p in temp_root.iterdir()} == {"cwd", "Tomo-Demo"}
+
+
+class TestCli:
+    def test_build_exits_0_and_writes_the_manifest(self, temp_root, capsys):
+        out = temp_root / "Tomo-Demo"
+        assert docs_demo.main(["build", "--out", str(out)]) == 0
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["documents"] == DOCUMENT_PATHS
+        assert capsys.readouterr().err == ""
+
+    def test_a_render_error_exits_1_with_the_message_and_builds_nothing(self, monkeypatch, temp_root, capsys):
+        """The error is injected in-process: Tomo's review renderer is made to raise."""
+        from lib import review_doc
+
+        def broken(*args, **kwargs):
+            raise RuntimeError("render_document is broken")
+
+        monkeypatch.setattr(review_doc, "render_document", broken)
+        out = temp_root / "Tomo-Demo"
+        assert docs_demo.main(["build", "--out", str(out)]) == 1
+        captured = capsys.readouterr()
+        assert "render_document is broken" in captured.err
+        assert captured.out == ""
+        assert not out.exists()
+
+    def test_a_completeness_error_exits_1_with_the_message(self, monkeypatch, temp_root, capsys):
+        def incomplete(*args, **kwargs):
+            raise docs_demo.DemoBuildError("the instruction set is incomplete: approved but not rendered: S01")
+
+        monkeypatch.setattr(docs_demo, "check_instruction_set_complete", incomplete)
+        out = temp_root / "Tomo-Demo"
+        assert docs_demo.main(["build", "--out", str(out)]) == 1
+        assert "approved but not rendered: S01" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_the_command_the_harness_runs(self, temp_root):
+        """SDD "Integration Points": a child process, exit 0 and the manifest file."""
+        import subprocess
+
+        out = temp_root / "Tomo-Demo"
+        done = subprocess.run(
+            [sys.executable, str(LIB_DIR / "docs_demo.py"), "build", "--out", str(out)],
+            cwd=temp_root, capture_output=True, text=True,
+        )
+        assert (done.returncode, done.stderr) == (0, "")
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["documents"] == DOCUMENT_PATHS
+
+    def test_the_command_refuses_an_out_in_the_repo_with_exit_1(self):
+        import subprocess
+
+        out = UNSAFE_OUTS["repo"]
+        done = subprocess.run(
+            [sys.executable, str(LIB_DIR / "docs_demo.py"), "build", "--out", str(out)],
+            capture_output=True, text=True,
+        )
+        assert done.returncode == 1
+        assert "system temp directory" in done.stderr and "Traceback" not in done.stderr
+        assert not out.exists()
+
+    def test_refresh_is_not_there_yet(self, capsys):
+        assert docs_demo.main(["refresh"]) == 1
+        assert "refresh" in capsys.readouterr().err

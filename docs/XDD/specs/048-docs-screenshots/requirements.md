@@ -1,11 +1,13 @@
 ---
 title: "Docs screenshots from a demo vault, taken on command"
 status: approved
-version: "1.0"
+version: "1.0.1"
 date: "2026-12-09"
 ---
 
 # Product Requirements Document
+
+> v1.0.1 (2026-12-09): picture count corrected from five to six (the instruction set yields the note picture and the Hashi preview), found in SDD validation. No criterion changed in substance.
 
 ## Validation Checklist
 
@@ -187,7 +189,7 @@ Without a fix, step 7 of the docs plan (`docs/XDD/ideas/2026-11-01-docs-ia-plan.
 
 - **User Story:** As a docs reader, I want each picture at the place where the text explains the document so that I recognise it in my own inbox.
 - **Acceptance Criteria:**
-  - [ ] F6-AC1: Given the five pictures exist, When the docs are read, Then each appears on its page (`workflows/inbox.md` for suggestions, instruction set and Hashi preview, `workflows/review.md`, `workflows/garden-audit.md`, `workflows/moc-propose.md`) next to the text that explains that document
+  - [ ] F6-AC1: Given the six pictures exist, When the docs are read, Then each appears on its page (`workflows/inbox.md` for suggestions, instruction set and Hashi preview, `workflows/review.md`, `workflows/garden-audit.md`, `workflows/moc-propose.md`) next to the text that explains that document
   - [ ] F6-AC2: Given any picture in the docs, When it is shown, Then it has written alt text that says what the picture shows, not just its file name
   - [ ] F6-AC3: Given a maintainer wants to retake the pictures, When they look for how, Then one maintainer page names the command, its prerequisites, how to take some pictures only, and how to refresh the checked-in demo documents
 
@@ -243,7 +245,7 @@ Without a fix, step 7 of the docs plan (`docs/XDD/ideas/2026-11-01-docs-ia-plan.
 
 ### Key Performance Indicators
 
-- **Adoption:** all 5 first-batch pictures are in the docs (F6-AC1) when the spec closes; from then on every docs picture comes from the command (F5-AC4: no unregistered file in `docs/images/`).
+- **Adoption:** all 6 first-batch pictures are in the docs (F6-AC1) when the spec closes; from then on every docs picture comes from the command (F5-AC4: no unregistered file in `docs/images/`).
 - **Engagement:** a full retake of all pictures takes at most 5 minutes of wall-clock time on the owner's Mac, and needs no manual step between starting the command and reviewing the images.
 - **Quality:** 0 personal data in the repo from this feature (F1-AC4); 0 changes to the owner's Obsidian profile or vaults (F3-AC2); every format change that alters a demo document fails the test suite in the same pull request (F5-AC1).
 - **Business Impact:** issue #41 step 7 closed; the docs show Tomo's documents on every workflow page that explains one.

@@ -14,8 +14,8 @@
 
 | Document | Status | Notes |
 |----------|--------|-------|
-| requirements.md | completed | v1.0 (2026-12-09): 7 features (F1–F6 Must, F7 Should), 28 criteria; approved by owner |
-| solution.md | pending | |
+| requirements.md | completed | v1.0.1 (2026-12-09): 7 features (F1–F6 Must, F7 Should), 28 criteria; approved by owner; v1.0.1 picture count five → six |
+| solution.md | in_progress | v1.0 (2026-12-09): 5 ADRs confirmed, 28/28 criteria owned; awaiting owner review |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -34,6 +34,9 @@
 | 2026-12-09 | Drift: pytest re-renders the demo documents and compares them to a checked-in state; re-shoot by command | Owner chose the recommended option over command-only |
 | 2026-12-09 | Research: Standard mode, three agents (Hakobi harness, Tomo renderers, Hashi preview) | Findings: four documents render through pure functions, the instruction set through the existing FakeKado pattern (`tests/fixtures/034-t6-2-instructions-golden/`); Hakobi harness uses five CDP methods, Python port ~750 + ~400 test lines; Hashi preview opens via `miyo-tomo-hashi:execute-instructions-document` with default settings |
 | 2026-12-09 | PRD v1.0 approved | 28 criteria; Hashi source settled; no open questions |
+| 2026-12-09 | ADR-1 harness in Node, zero dependencies | Owner: near 1:1 Hakobi port, no own WebSocket, no new dependency; precedent scripts/notify-bridge.js |
+| 2026-12-09 | ADR-2 to ADR-5 confirmed | Layout scripts/docs-shots/ + scripts/lib/docs_demo.py; drift normalises only generated/updated_at; Hashi latest release, no cache; own Kado stand-in in the builder |
+| 2026-12-09 | PRD v1.0.1: six pictures, not five | SDD validation: the instruction set yields the note picture and the Hashi preview |
 | 2026-12-09 | Terminal shots out of scope | Session output (`/review setup` table, Pass 2 preview) goes into the docs as text blocks; only Obsidian-rendered documents and the Hashi preview are pictures |
 
 ## Context

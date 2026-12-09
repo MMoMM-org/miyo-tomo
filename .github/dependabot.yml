@@ -1,0 +1,17 @@
+# Dependabot version updates, weekly: the pinned GitHub Actions (Dependabot
+# moves the commit SHA and the version comment beside it together) and, for a
+# repository with a package.json at its root, npm.
+#
+# The commit-message prefix makes Dependabot's pull request titles
+# Conventional Commits ("chore(deps): bump …"), which the required "PR title"
+# check asks of every pull request.
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope

@@ -33,16 +33,7 @@ Each job has its own page:
 - [Audit your vault](workflows/garden-audit.md)
 - [Author a Hashi hook](workflows/hashi-hooks.md)
 - [Write a note from a template](workflows/note.md)
-
-## What the marks of a review mean
-
-A `/review` also reads your previous review notes — the previous week and the month before for a weekly review, the previous month and quarter for a monthly one, the previous quarter for a quarterly one — and follows up what they left open, intended or kept returning to. Each such item shows up in the review document with a mark after its text:
-
-- `done (previous review)` — `erledigt (letzter Rückblick)` in a German review: a day of this period shows it done.
-- `still open (previous review)` — `noch offen (letzter Rückblick)`: a day of this period shows it still open or only partly done; for a recurring theme, it came up again.
-- `not mentioned again (previous review)` — `nicht mehr erwähnt (letzter Rückblick)`: no day of this period mentions it.
-
-Other review languages use the English marks. A carried item links to the previous note it came from and to the days that show it. Treat it like every other item: keep it, edit it, untick or delete it. Only what the previous note holds now is followed up, so an item you dropped from that note is not carried again.
+- [Review a week, month or quarter](workflows/review.md)
 
 ## Re-run a setup wizard
 
@@ -148,6 +139,7 @@ Run from the Claude Code prompt once you're in a session.
 | `/explore-vault` | Vault discovery; populates `vault-config.yaml` and `discovery-cache.yaml`. | `--confirm` re-runs every detection step with prompts. |
 | `/tomo-setup` | Post-install wizard (recommended after every install). | `rules`, `templates`, `trackers`, `daily-log` to run a single phase. |
 | `/note` | Write a note from a vault template. See [Write a note from a template](workflows/note.md). | A request in free text, or `--process <template>` to create or change a process file. |
+| `/review` | Review a finished week, month or quarter from your daily notes. See [Review a week, month or quarter](workflows/review.md). | Nothing (last finished week), `week`, `month`, `quarter`, a period such as `2026-W13`, `2026-03` or `2026-Q1`, an `@`-picked periodic note, or `setup`. |
 | `/moc-propose` | Live vault scan for new MOC proposals. See [How Tomo proposes new MOCs](workflows/moc-propose.md). | Scope such as `tag:`, `folder:`, `class:`, `title:` or free text. |
 | `/garden-audit` | Audit the vault for structural problems. See [Audit your vault](workflows/garden-audit.md). | `audit`, `configure`, `suggest`, `stats`. |
 | `/hashi-hook` | Draft a Tomo Hashi hook. See [Author a Hashi hook](workflows/hashi-hooks.md). | Optional description of the behaviour you want. |

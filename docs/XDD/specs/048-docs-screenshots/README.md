@@ -49,6 +49,7 @@
 | 2026-12-09 | T1.2 BLOCKED at the highest reachable rung (fable) | Two code-review FAILs in a row on fable: 6f5de074 (TZ leak after the clock test), d4014455 (the fix restores the zone only on the success path, not in a finally). Run halted per the model ladder; owner decides |
 | 2026-12-09 | T1.2 unblocked by owner: one more fix round | Owner chose another round on fable for the finally fix, with a failure-path proof |
 | 2026-12-09 | SDD staging: three upstream arguments added | T1.1 dry run: without --upstream-type/--upstream-path/--run-id the instructions' tomo block is null, so F2-AC5 cannot read dropped_sources |
+| 2026-12-09 | SDD staging matches T1.3 code | approvals.json holds suggestion ids (one Approve box each, gate box stays open); parser gets --suggestions-doc as record.py does; source_suggestions is the base name parsed-suggestions.json |
 | 2026-12-09 | Terminal shots out of scope | Session output (`/review setup` table, Pass 2 preview) goes into the docs as text blocks; only Obsidian-rendered documents and the Hashi preview are pictures |
 
 ## Context

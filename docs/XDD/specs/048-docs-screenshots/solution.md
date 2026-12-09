@@ -297,7 +297,7 @@ Install: none (the venv already holds PyYAML; Node ≥ 22 and Obsidian are host 
 Dev:     node scripts/docs-shots/shoot.mjs --keep        # macOS host
 Test:    ./venv/bin/python -m pytest -q tests/test_docs_shots.py   (pyproject.toml [tool.pytest.ini_options])
 Harness tests: node --test tests/docs_shots/
-Lint:    ./venv/bin/ruff check scripts/lib/docs_demo.py tests/test_docs_shots.py   (owner habit: ruff at phase gates)
+Lint:    ./venv/bin/ruff check scripts/lib/docs_demo*.py tests/test_docs_shots.py   (owner habit: ruff at phase gates)
 Refresh: ./venv/bin/python scripts/lib/docs_demo.py refresh
 ```
 
@@ -346,7 +346,8 @@ graph LR
 ├── scripts/
 │   ├── CLAUDE.md                     # MODIFY: contents list names docs-shots/ and lib/docs_demo.py
 │   ├── lib/
-│   │   └── docs_demo.py              # NEW: demo builder (build, refresh) + frozen clock + Kado stand-in
+│   │   ├── docs_demo.py              # NEW: demo builder (build, refresh) + frozen clock
+│   │   └── docs_demo_kado.py         # NEW: read-only Kado stand-in (split out for file size)
 │   └── docs-shots/
 │       ├── README.md                 # NEW: maintainer page (F6-AC3)
 │       ├── shots.json                # NEW: picture registry
@@ -422,7 +423,7 @@ refresh() -> list[str]
 CLI: build --out <dir> | refresh      (exit 0 ok, 1 on any render, schema or completeness error, message on stderr)
 ```
 
-**Instruction-set staging.** The builder ticks the demo approvals into a copy of the rendered suggestions document: for every action id listed in `demo/inputs/approvals.json` it turns that action's checkbox from `[ ]` to `[x]` (one toggle pattern, no other markdown). The ticked copy is the `suggestions` document in the vault and in `expected/` (the picture shows what a user sees before Pass 2). It writes the ticked copy to `<scratch>/stage/suggestions.md` and runs `suggestion-parser.py` on it with `cwd=<scratch>`, writing `<scratch>/stage/parsed-suggestions.json` (a fixed name, because `source_suggestions` in the instruction set is its stem). It then runs `instruction-render.main()` with `--suggestions <scratch>/stage/parsed-suggestions.json --output-dir <scratch>/stage/out --config scripts/docs-shots/demo/inputs/vault-config.yaml --shared-ctx <scratch>/absent-shared-ctx.json --tag-handler-groups-dir <scratch>/absent-groups --upstream-type suggestions --upstream-path <vault-relative suggestions path> --run-id docs-demo-instructions` (all paths absolute except the upstream path; the absent paths do not exist), as `record.py:95-104` does; without the three upstream arguments the instruction set's `tomo` block is null. `instruction-render.py` writes `instructions.md`, `instructions.json`, the rendered notes and `manifest.json` into `out/` and two relay files into `stage/`. The builder copies the rendered notes into the vault's `100 Inbox/` and the pair to the Document keys paths. Nothing else from the staging folder reaches the vault.
+**Instruction-set staging.** The builder ticks the demo approvals into a copy of the rendered suggestions document: for every suggestion id listed in `demo/inputs/approvals.json` it turns the one `- [ ] Approve` box inside that suggestion's own rendered section from `[ ]` to `[x]` (one toggle pattern, no other markdown; the top-level gate box stays open, `suggestion-parser.py` does not read it). The ticked copy is the `suggestions` document in the vault and in `expected/` (the picture shows what a user sees before Pass 2). It writes the ticked copy to `<scratch>/stage/suggestions.md` and runs `suggestion-parser.py` on it with `cwd=<scratch>` and `--suggestions-doc scripts/docs-shots/demo/inputs/suggestions-doc.json` (as `record.py` does; without it items lose their `item_key`), writing `<scratch>/stage/parsed-suggestions.json` (a fixed name, because `source_suggestions` in the instruction set is its base name, `parsed-suggestions.json`). It then runs `instruction-render.main()` with `--suggestions <scratch>/stage/parsed-suggestions.json --output-dir <scratch>/stage/out --config scripts/docs-shots/demo/inputs/vault-config.yaml --shared-ctx <scratch>/absent-shared-ctx.json --tag-handler-groups-dir <scratch>/absent-groups --upstream-type suggestions --upstream-path <vault-relative suggestions path> --run-id docs-demo-instructions` (all paths absolute except the upstream path; the absent paths do not exist), as `record.py:95-104` does; without the three upstream arguments the instruction set's `tomo` block is null. `instruction-render.py` writes `instructions.md`, `instructions.json`, the rendered notes and `manifest.json` into `out/` and two relay files into `stage/`. The builder copies the rendered notes into the vault's `100 Inbox/` and the pair to the Document keys paths. Nothing else from the staging folder reaches the vault.
 
 **Document keys** (shared by manifest, registry and `expected/`):
 
@@ -654,7 +655,7 @@ The UI is the CLI output and the pictures.
 
 - [x] ADR-5 **Kado stand-in for the instruction set:** the builder has its own read-only stand-in over the demo notes (`read_note`, `search_by_name`, `note_exists`, `resolve_stem_to_path`, `list_dir`), not the test fixture `fake_kado.py`. The demo has no attachments, so the attachment census (`lib/basename_census.py`, which calls `_call_tool`) is not reached.
   - Rationale: tooling must not import test fixtures.
-  - Trade-offs: ~60 lines near-duplicate of `tests/fixtures/034-t6-2-instructions-golden/fake_kado.py` (Technical Debt).
+  - Trade-offs: ~60 lines near-duplicate of `tests/fixtures/034-t6-2-instructions-golden/fake_kado.py` (Technical Debt). It has no `graph()`: demo content that makes `lib/render_moc_actions.py` look up MOC link members would fail with an AttributeError; add the method before adding such content.
   - User confirmed: 2026-12-09
 
 ## Quality Requirements

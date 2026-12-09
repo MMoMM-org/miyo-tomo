@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """docs_demo.py — builds the demo documents behind the documentation pictures (spec 048).
 
 Why this file exists: the pictures in the docs must show what Tomo really writes,
@@ -250,23 +250,25 @@ def render_moc_proposal(content_dir: Path) -> tuple[str, str]:
 # The instruction set: approvals, parser, Pass-2 renderer in a scratch folder
 # ---------------------------------------------------------------------------
 
-def tick_approvals(text: str, doc: dict, action_ids: list[str]) -> str:
-    """`text` with the Approve box of each listed action ticked, nothing else changed.
+def tick_approvals(text: str, doc: dict, suggestion_ids: list[str]) -> str:
+    """`text` with the Approve box of each listed suggestion ticked, nothing else changed.
 
-    An action is found by the markdown the suggestions input holds for it
+    A suggestion is found by the markdown the suggestions input holds for it
     (`rendered_md`), so the builder knows nothing about the document's layout.
     """
+    if twice := sorted({i for i in suggestion_ids if suggestion_ids.count(i) > 1}):
+        raise DemoBuildError("approval " + ", ".join(twice) + ": listed twice in the approvals")
     blocks = {
         action.get("suggestion_id") or section["id"]: action["rendered_md"]
         for section in doc["sections"] for action in section["actions"]
     }
-    for action_id in action_ids:
-        block = blocks.get(action_id)
+    for suggestion_id in suggestion_ids:
+        block = blocks.get(suggestion_id)
         if block is None or text.count(block) != 1:
-            raise DemoBuildError(f"approval {action_id}: no such action in the suggestions document")
+            raise DemoBuildError(f"approval {suggestion_id}: no such suggestion in the suggestions document")
         ticked, count = _APPROVE_BOX.subn(r"\1x\2", block)
         if count != 1:
-            raise DemoBuildError(f"approval {action_id}: {count} open Approve boxes, expected 1")
+            raise DemoBuildError(f"approval {suggestion_id}: {count} open Approve boxes, expected 1")
         text = text.replace(block, ticked)
     return text
 
@@ -304,13 +306,18 @@ def _run_instruction_render(module: ModuleType, argv: list[str], vault: Path) ->
     """`instruction-render.main()` with our arguments and Kado stand-in; (exit code, its stderr).
 
     main() reads `sys.argv` and constructs `KadoClient` by name; both are put back.
+    It parses with argparse, which reports a usage error by writing to stderr and
+    raising SystemExit, so that exit is turned into the exit code it stands for.
     """
     kado, log = DemoKado(vault, _tomo_lib("kado_client").KadoNotFoundError), io.StringIO()
     with ExitStack() as stack:
         stack.enter_context(_attribute(sys, "argv", argv))
         stack.enter_context(_attribute(module, "KadoClient", lambda: kado))
         stack.enter_context(contextlib.redirect_stderr(log))
-        code = module.main()
+        try:
+            code = module.main()
+        except SystemExit as exit_:
+            code = exit_.code if isinstance(exit_.code, int) else 0 if exit_.code is None else 1
     return code, log.getvalue()
 
 
@@ -355,7 +362,7 @@ def stage_instruction_set(content_dir: Path, ticked: str, scratch: Path) -> Stag
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     instructions_json = json_path.read_text(encoding="utf-8")
     approvals = json.loads((inputs / "approvals.json").read_text(encoding="utf-8"))
-    check_instruction_set_complete(approvals["action_ids"], manifest, json.loads(instructions_json))
+    check_instruction_set_complete(approvals["suggestion_ids"], manifest, json.loads(instructions_json))
     notes = {
         entry["rendered_file"]: (out / entry["rendered_file"]).read_text(encoding="utf-8")
         for entry in manifest
@@ -371,7 +378,7 @@ def render_demo(content_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
         suggestions = tick_approvals(
             _render_suggestions(content_dir),
             _input(content_dir, "suggestions-doc.json", "suggestions"),
-            approvals["action_ids"],
+            approvals["suggestion_ids"],
         )
         with tempfile.TemporaryDirectory(prefix=RUN_ID_PREFIX) as scratch:
             staged = stage_instruction_set(content_dir, suggestions, Path(scratch))

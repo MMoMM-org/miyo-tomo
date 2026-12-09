@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -318,8 +318,8 @@ def _approve_boxes(doc: dict) -> dict[str, tuple[str, str]]:
 def test_approvals_tick_at_least_one_action_of_every_kind_used():
     boxes = _approve_boxes(_input("suggestions-doc.json"))
     approvals = _input("approvals.json")
-    assert list(approvals) == ["action_ids"]
-    approved = approvals["action_ids"]
+    assert list(approvals) == ["suggestion_ids"]
+    approved = approvals["suggestion_ids"]
     assert approved and len(set(approved)) == len(approved)
     assert set(approved) <= set(boxes), f"unknown ids: {set(approved) - set(boxes)}"
     # The builder ticks these boxes; one already ticked would leave it nothing
@@ -603,7 +603,7 @@ class TestRenderDocuments:
             for name in chain:
                 parts.extend(getattr(module, name)(doc))
         # the document in the vault is that chain with the demo approvals ticked
-        ticked = docs_demo.tick_approvals("\n".join(parts), doc, _input("approvals.json")["action_ids"])
+        ticked = docs_demo.tick_approvals("\n".join(parts), doc, _input("approvals.json")["suggestion_ids"])
         assert documents["suggestions"] == ticked
 
     def test_review_week_shows_every_group_and_a_carried_item(self, documents):
@@ -712,7 +712,7 @@ def test_the_builder_imports_nothing_from_the_tests():
 # ---------------------------------------------------------------------------
 
 STAMP = "2026-03-09_0930_"
-APPROVED = _input("approvals.json")["action_ids"]
+APPROVED = _input("approvals.json")["suggestion_ids"]
 
 
 def _file_states(*roots: Path) -> dict[str, tuple[int, int]]:
@@ -789,6 +789,11 @@ class TestApprovalTick:
     def test_a_box_that_is_already_ticked_fails(self, documents):
         with pytest.raises(docs_demo.DemoBuildError, match="S02"):
             docs_demo.tick_approvals(documents["suggestions"], _input("suggestions-doc.json"), ["S02"])
+
+    def test_an_id_listed_twice_fails_and_says_so(self, unticked):
+        with pytest.raises(docs_demo.DemoBuildError, match="S02.*listed twice") as failure:
+            docs_demo.tick_approvals(unticked, _input("suggestions-doc.json"), ["S02", "S03", "S02"])
+        assert "no such" not in str(failure.value) and "S03" not in str(failure.value)
 
 
 class TestInstructionSet:
@@ -896,6 +901,25 @@ class TestInstructionSet:
         # ... and they were in fact replaced while it ran
         assert seen["argv"][0] == "instruction-render.py" and seen["argv"] != list(argv)
         assert seen["client"] is not kado_client.KadoClient
+
+    @pytest.mark.parametrize("exit_with,code", [(2, 2), ("usage went wrong", 1), (None, 0)])
+    def test_an_argparse_exit_of_the_renderer_fails_the_build_with_its_message(
+        self, monkeypatch, tmp_path, exit_with, code,
+    ):
+        module = docs_demo.load_tomo_script("instruction-render")
+
+        def usage_error():
+            print("MARKER: unrecognized arguments: --run-id", file=sys.stderr)
+            sys.exit(exit_with)
+
+        monkeypatch.setattr(module, "main", usage_error)
+        scratch = tmp_path / "scratch"
+        scratch.mkdir()
+        with pytest.raises(docs_demo.DemoBuildError) as failure:
+            docs_demo.stage_instruction_set(DEMO_DIR, "unused", scratch)
+        message = str(failure.value)
+        assert "MARKER: unrecognized arguments: --run-id" in message
+        assert f"instruction-render exited {code} " in message
 
     def test_the_parser_and_the_renderer_get_the_pinned_arguments(self, monkeypatch, tmp_path):
         module = docs_demo.load_tomo_script("instruction-render")

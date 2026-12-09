@@ -63,7 +63,7 @@ Delivers a builder that turns checked-in invented content into the five Tomo doc
   4. Validate: tests green; a manual `build --out "$TMPDIR/x"` gives the expected tree; ruff clean.
   5. Success: `[ref: PRD/F1-AC1, F1-AC2, F1-AC3, F2-AC1]`
 
-- [ ] **T1.5 Drift check, clock check and refresh** `[activity: testing]`
+- [x] **T1.5 Drift check, clock check and refresh** `[activity: testing]`
 
   1. Prime: `[ref: SDD/ADR-3]` `[ref: SDD/Implementation Examples/drift comparison under the frozen clock]`
   2. Test: `test_demo_documents_match_expected` per key, byte for byte — on a difference fails with the key and `./venv/bin/python scripts/lib/docs_demo.py refresh` (RED: edit one line of an `expected/` file; the picture names join in T2.1); `test_renders_ignore_the_real_clock` — renders under `TZ=UTC` and `TZ=Pacific/Kiritimati` are identical, and no document and no rendered note copied into a built vault holds today's real date or real `YYYY-MM-DD_HHMM_` prefix (RED: make `frozen_clock()` skip one of its four patches, once per patch); both run with sockets patched to raise (F5-AC3).

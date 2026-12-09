@@ -26,10 +26,10 @@ The documentation is organised around the user journey:
 - [Usage](usage.md) — starting a session; what Tomo does and doesn't change; launcher flag and slash command reference
 - Workflows, one page per job:
   - [Process inbox items](workflows/inbox.md) — the two passes, attachment conflicts, re-runs, forcing a phase
-  - [Refresh vault discovery](workflows/explore-vault.md) — `/explore-vault`
+  - [Refresh vault discovery](workflows/explore-vault.md) — `/explore-vault`, what a run asks and writes
   - [How Tomo proposes new MOCs](workflows/moc-propose.md) — `/moc-propose`, cache freshness, exclude tags
   - [Audit your vault](workflows/garden-audit.md) — `/garden-audit`, exclusions
-  - [Author a Hashi hook](workflows/hashi-hooks.md) — `/hashi-hook`
+  - [Author a Hashi hook](workflows/hashi-hooks.md) — `/hashi-hook`, risk tiers, putting a hook in place
   - [Write a note from a template](workflows/note.md) — `/note`, process files, discarding a delivered note
   - [Review a week, month or quarter](workflows/review.md) — `/review`, setup and section mapping, the marks, open reviews
 - [FAQ](faq.md) — short answers to common questions

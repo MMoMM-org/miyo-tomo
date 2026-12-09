@@ -35,6 +35,9 @@ Contents:
 - `lib/eval_verdict.py` — reads the aggregate result of `run-evals.sh`
   and derives the verdict line and exit code; `--compare` diffs two
   results. Python, not shell.
+- `lib/docs_demo.py` — renders the demo documents behind the docs
+  pictures through Tomo's own renderers under a frozen clock (spec 048).
+  No Kado, no instance, no network.
 - `lib/configure-voice.sh` — sourced by install/update for the voice
   wizard.
 - `lib/begin-tomo.sh.template` — launcher template substituted by

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -11,15 +11,21 @@ it has the shape the renderers and the demo week expect (PRD F1-AC1).
 T1.1 covers the checked-in content only. The privacy scanner lives in
 `tests/docs_shots_privacy.py`, a pure function over a directory, so later tasks
 can point it at `expected/` and at a built vault as well.
+
+T1.2 adds the builder's frozen clock and the four documents it renders in
+memory through Tomo's own entry points (PRD F2-AC2/3/4).
 """
 from __future__ import annotations
 
 import dataclasses
 import getpass
 import json
+import os
 import re
 import shutil
+import socket
 import sys
+import time
 from pathlib import Path
 
 import jsonschema
@@ -408,3 +414,231 @@ def test_moc_report_names_only_notes_in_the_vault():
             assert option["moc_stem"] in stems, option["moc_stem"]
     for orphan in report.get("orphan_suggestions") or []:
         assert orphan["stem"] in stems
+
+
+# ---------------------------------------------------------------------------
+# T1.2 — the frozen clock and the four documents (PRD F2-AC2/3/4, SDD ADR-3)
+# ---------------------------------------------------------------------------
+
+LIB_DIR = REPO_ROOT / "scripts" / "lib"
+if str(LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+
+import docs_demo  # noqa: E402
+
+DOCUMENT_KEYS = ["suggestions", "review_week", "garden_audit", "moc_proposal"]
+RUN_STAMP = (2026, 3, 9, 9, 30)
+
+
+def _clock_state() -> dict:
+    """Everything `frozen_clock()` touches, read the way the renderers read it."""
+    from lib import doc_frontmatter
+
+    return {
+        "tz": os.environ.get("TZ"),
+        "tomo_version": os.environ.get("TOMO_VERSION"),
+        "utc_now": doc_frontmatter._utc_now,
+        "reducer_time": docs_demo.load_tomo_script("suggestions-reducer").time,
+        "instruction_datetime": docs_demo.load_tomo_script("instruction-render").datetime,
+        "tzname": time.tzname,
+    }
+
+
+class TestFrozenClock:
+    def test_every_clock_the_renderers_read_gives_the_run_time(self, monkeypatch):
+        from datetime import timezone
+
+        from lib import doc_frontmatter
+
+        monkeypatch.setenv("TOMO_VERSION", "9.9.9")
+        monkeypatch.setenv("TZ", "Asia/Tokyo")
+        time.tzset()
+        with docs_demo.frozen_clock():
+            reducer = docs_demo.load_tomo_script("suggestions-reducer")
+            instruction = docs_demo.load_tomo_script("instruction-render")
+            assert doc_frontmatter._utc_now() == GENERATED
+            assert tuple(reducer.time.localtime()[:5]) == RUN_STAMP
+            assert tuple(reducer.time.gmtime()[:5]) == RUN_STAMP
+            assert reducer.now_iso() == GENERATED
+            assert reducer.time.strftime("%Y-%m-%d_%H%M", reducer.time.localtime()) == "2026-03-09_0930"
+            now = instruction.datetime.now()
+            assert (now.year, now.month, now.day, now.hour, now.minute) == RUN_STAMP
+            aware = instruction.datetime.now(timezone.utc)
+            assert aware.isoformat() == "2026-03-09T09:30:00+00:00"
+            # the host zone must not leak into instruction-render's file-name prefix
+            assert aware.astimezone().strftime("%Y-%m-%d_%H%M") == "2026-03-09_0930"
+            assert "TOMO_VERSION" not in os.environ
+            assert os.environ["TZ"] == "UTC"
+        time.tzset()
+
+    def test_the_stand_in_clock_leaves_every_other_time_call_alone(self):
+        with docs_demo.frozen_clock():
+            reducer = docs_demo.load_tomo_script("suggestions-reducer")
+            instruction = docs_demo.load_tomo_script("instruction-render")
+            assert tuple(reducer.time.gmtime(0)[:3]) == (1970, 1, 1)
+            assert tuple(reducer.time.localtime(86400)[:3]) == (1970, 1, 2)
+            assert reducer.time.monotonic() <= reducer.time.monotonic()
+            assert instruction.datetime(2026, 1, 2).isoformat() == "2026-01-02T00:00:00"
+            assert instruction.datetime.fromisoformat("2026-01-02T03:04:05").hour == 3
+
+    @pytest.mark.parametrize("tz_before", ["Asia/Tokyo", None])
+    @pytest.mark.parametrize("version_before", ["9.9.9", None])
+    @pytest.mark.parametrize("raises", [False, True])
+    def test_everything_is_restored_on_exit(self, monkeypatch, tz_before, version_before, raises):
+        for name, value in (("TZ", tz_before), ("TOMO_VERSION", version_before)):
+            if value is None:
+                monkeypatch.delenv(name, raising=False)
+            else:
+                monkeypatch.setenv(name, value)
+        time.tzset()
+        before = _clock_state()
+        try:
+            with docs_demo.frozen_clock():
+                assert _clock_state() != before
+                if raises:
+                    raise RuntimeError("the body failed")
+        except RuntimeError:
+            assert raises
+        after = _clock_state()
+        monkeypatch.undo()
+        time.tzset()
+        assert after == before
+        assert after["tz"] == tz_before and after["tomo_version"] == version_before
+
+    def test_the_patched_names_are_the_real_ones_again(self):
+        import datetime as real_datetime
+
+        with docs_demo.frozen_clock():
+            pass
+        assert docs_demo.load_tomo_script("suggestions-reducer").time is time
+        assert docs_demo.load_tomo_script("instruction-render").datetime is real_datetime.datetime
+
+    def test_a_script_is_loaded_once_so_the_patch_hits_the_object_callers_use(self):
+        assert docs_demo.load_tomo_script("instruction-render") is docs_demo.load_tomo_script("instruction-render")
+
+
+@pytest.fixture(scope="module")
+def documents() -> dict:
+    return docs_demo.render_documents(DEMO_DIR)
+
+
+def _review_section(text: str, heading: str) -> list[str]:
+    """The list items under one `## ` heading of the review document."""
+    lines = text.splitlines()
+    start = lines.index(f"## {heading}")
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return [line for line in lines[start + 1:end] if line.startswith("- ")]
+
+
+class TestRenderDocuments:
+    def test_the_four_documents_are_rendered(self, documents):
+        assert list(documents) == DOCUMENT_KEYS
+        for key, text in documents.items():
+            assert isinstance(text, str) and text.strip(), key
+
+    def test_each_document_carries_its_fixed_run_id_and_the_run_time(self, documents):
+        for key, text in documents.items():
+            frontmatter = yaml.safe_load(text.split("---\n")[1])
+            assert frontmatter["tomo"]["run_id"] == f"docs-demo-{key}", key
+            stamps = set(re.findall(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ", text))
+            assert stamps == {GENERATED}, key
+
+    def test_the_run_id_is_set_by_the_builder_not_trusted_from_the_input(self, tmp_path):
+        content = tmp_path / "demo"
+        shutil.copytree(DEMO_DIR / "inputs", content / "inputs")
+        for name in ("suggestions-doc", "review-week", "garden-audit-doc", "moc-report"):
+            path = content / "inputs" / f"{name}.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["run_id"] = "from-the-input"
+            path.write_text(json.dumps(data), encoding="utf-8")
+        for key, text in docs_demo.render_documents(content).items():
+            assert "from-the-input" not in text, key
+            assert f"docs-demo-{key}" in text, key
+
+    def test_rendering_twice_gives_the_same_bytes(self, documents):
+        assert docs_demo.render_documents(DEMO_DIR) == documents
+
+    def test_the_clock_is_back_after_rendering(self, documents):
+        from lib import doc_frontmatter
+
+        assert doc_frontmatter._utc_now() != GENERATED
+
+    def test_suggestions_is_the_chain_of_the_renderer_main(self, documents):
+        source = (SCRIPTS_DIR / "suggestions-render.py").read_text(encoding="utf-8")
+        chain = re.findall(r"^    parts\.extend\((render_\w+)\(d\)\)$", source, flags=re.M)
+        assert len(chain) == 9
+        assert list(docs_demo.SUGGESTIONS_CHAIN) == chain
+        module = docs_demo.load_tomo_script("suggestions-render")
+        doc = _input("suggestions-doc.json")
+        parts: list[str] = []
+        with docs_demo.frozen_clock():
+            for name in chain:
+                parts.extend(getattr(module, name)(doc))
+        assert documents["suggestions"] == "\n".join(parts)
+
+    def test_review_week_shows_every_group_and_a_carried_item(self, documents):
+        text = documents["review_week"]
+        for heading in ("Done", "Open", "Recurring themes"):
+            assert len(_review_section(text, heading)) >= 1, heading
+        carried = [line for line in _review_section(text, "Open") if "still open (previous review)" in line]
+        assert len(carried) == 1
+
+    def test_moc_proposal_is_named_after_the_run_time_and_the_top_cluster(self, documents):
+        filename, body = docs_demo.render_moc_proposal(DEMO_DIR)
+        slug = _input("moc-report.json")["topic_clusters"][0]["slug"]
+        assert filename == f"2026-03-09_0930_moc-proposal-{slug}.md"
+        assert body == documents["moc_proposal"]
+        assert "2026-03-09 09:30" in body
+
+    def test_no_socket_is_opened(self, monkeypatch):
+        def refuse(*args, **kwargs):
+            raise AssertionError("the demo build opened a socket")
+
+        monkeypatch.setattr(socket, "socket", refuse)
+        monkeypatch.setattr(socket, "create_connection", refuse)
+        assert list(docs_demo.render_documents(DEMO_DIR)) == DOCUMENT_KEYS
+
+
+ENTRY_POINTS = (
+    [("suggestions-render", name) for name in docs_demo.SUGGESTIONS_CHAIN]
+    + [
+        ("lib.review_doc", "render_document"),
+        ("garden-audit-render", "render_frontmatter"),
+        ("garden-audit-render", "render_report"),
+        ("suggestions-reducer", "render_moc_proposal_doc"),
+    ]
+)
+
+
+@pytest.mark.parametrize("owner,name", ENTRY_POINTS, ids=[f"{o}:{n}" for o, n in ENTRY_POINTS])
+def test_an_entry_point_that_raises_fails_the_build(monkeypatch, owner, name):
+    """No fallback: every document comes from its named entry point or not at all."""
+    if owner.startswith("lib."):
+        import importlib
+
+        module = importlib.import_module(owner)
+    else:
+        module = docs_demo.load_tomo_script(owner)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError(f"{name} is broken")
+
+    monkeypatch.setattr(module, name, broken)
+    with pytest.raises(RuntimeError, match=f"{name} is broken"):
+        docs_demo.render_documents(DEMO_DIR)
+
+
+def test_a_missing_input_fails_the_build(tmp_path):
+    content = tmp_path / "demo"
+    shutil.copytree(DEMO_DIR / "inputs", content / "inputs")
+    (content / "inputs" / "moc-report.json").unlink()
+    with pytest.raises(FileNotFoundError):
+        docs_demo.render_documents(content)
+
+
+def test_the_builder_holds_no_document_markdown():
+    """F2-AC2: the builder writes no document text of its own."""
+    source = (LIB_DIR / "docs_demo.py").read_text(encoding="utf-8")
+    for line_no, line in enumerate(source.splitlines(), 1):
+        for kind, literal in (("heading", "## "), ("checkbox", "- ["), ("callout", "> [")):
+            assert literal not in line, f"{kind} literal on line {line_no}"

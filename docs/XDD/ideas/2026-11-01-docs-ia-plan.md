@@ -1,6 +1,6 @@
 # User Docs: Information Architecture Plan (#41)
 
-> Status: approved, steps 1 to 6 done. Created 2026-11-01.
+> Status: approved, steps 1 to 6 done. Created 2026-11-01. Addendum 2026-12-09 (steps 8 to 10) approved 2026-12-09.
 > Scope: the reader-facing pages in `docs/`. `docs/tomo/`, `docs/XDD/`, `docs/ai/` and `docs/evolution/` are maintainer material and stay where they are.
 
 ## Inventory
@@ -75,3 +75,54 @@ Each step is one PR.
 1. `workflows/` is a subfolder.
 2. `troubleshooting.md` stays one page for now.
 3. English only.
+
+## Addendum 2026-12-09: drift since the plan
+
+Specs 044 to 047 shipped `/note` and `/review` after steps 1 to 6. Their reader text went into `usage.md` and the root `README.md`, not into `workflows/`, so the plan's rule "one page per job" no longer holds. The three owner decisions above stand.
+
+### Inventory today
+
+| Page | Lines | Change since 2026-11-01 |
+|---|---:|---|
+| `README.md` (root) | 232 | `/review` row is one 600-word bullet; it is the only `/review` walkthrough |
+| `docs/usage.md` | 200 | Holds the `/note` walkthrough (§ Write a note from a template, ~44 lines) and § What the marks of a review mean |
+| `docs/setup.md` | 326 | +44 (launcher tab title, backup and restore) |
+| `docs/troubleshooting.md` | 526 | +11; stays one page (decision 2) |
+| `docs/instructions-json.md` | 1556 | Hashi contract; stays where it is (Hashi `src/actions/*.ts` and Tomo `tomo/scripts/lib/render_*.py` cite the path) |
+| `docs/vault-compatibility.md` | 82 | NEW, not in the proposed tree; add it |
+| `docs/workflows/explore-vault.md` | 10 | Stub |
+| `docs/workflows/hashi-hooks.md` | 12 | Stub |
+| `docs/specs/README.md` | 7 | Retired pointer to `docs/XDD/`, not a reader page |
+| `docs/images/` | — | Not created yet (step 7 open) |
+
+### Commands against pages
+
+| Command | Reader page |
+|---|---|
+| `/inbox`, `/moc-propose`, `/garden-audit` | `workflows/` page |
+| `/explore-vault`, `/hashi-hook` | `workflows/` page, stub |
+| `/note` | `usage.md` section, no workflow page |
+| `/review` | Root README bullet + `usage.md` marks section, no walkthrough |
+| `/tomo-setup`, `/tomo-help` | `usage.md` sections; session tools, not jobs, so they stay there |
+
+### Proposed additions to the tree
+
+```text
+docs/
+├── workflows/
+│   ├── note.md               NEW  moved out of usage.md § Write a note from a template
+│   └── review.md             NEW  week/month/quarter, setup and section mapping, marks, discard
+├── vault-compatibility.md    add to the tree (exists)
+└── specs/                    remove (retired pointer)
+```
+
+### Further migration steps
+
+Step 7 (screenshots) stays open and moves to the end, because the pages it illustrates change in steps 8 to 10.
+
+8. `workflows/note.md`: move the `/note` text out of `usage.md`, moving text only. Repoint the one inbound anchor (`README.md:176` → `usage.md#write-a-note-from-a-template`) and leave a one-line pointer in `usage.md` § Common workflows.
+9. `workflows/review.md`: the walkthrough the root README bullet carries today, plus `usage.md` § What the marks of a review mean. Shorten the README bullet to one sentence and a link. Source of truth for behaviour: specs 045 to 047 close-outs and `tomo/dot_claude/commands/review.md`.
+10. Fill the two stubs (`explore-vault.md`, `hashi-hooks.md`) to the `garden-audit.md` shape (what it does, work through the result, exclusions or limits), remove `docs/specs/`, and add both new pages to `docs/README.md`.
+7. Screenshots, unchanged: `docs/images/<page>-<subject>.png`, written alt text, taken by the owner from a running instance and Obsidian. First candidates: the suggestions document (inbox), the review document, the `/note` draft side pane.
+
+Each step stays one PR. Steps 8 and 9 move or reshape existing text; neither adds behaviour claims that the specs do not back.

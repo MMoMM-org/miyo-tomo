@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """docs_demo.py — builds the demo documents behind the documentation pictures (spec 048).
 
 Why this file exists: the pictures in the docs must show what Tomo really writes,
@@ -202,6 +202,7 @@ def _render_garden_audit(content_dir: Path) -> str:
 
 
 def _render_moc_proposal(content_dir: Path) -> tuple[str, str]:
+    """The proposal as (file name, text); the caller must hold frozen_clock()."""
     module = load_tomo_script("suggestions-reducer")
     report = _input(content_dir, "moc-report.json", "moc_proposal")
     # an empty config: the renderer's own default for max_results applies

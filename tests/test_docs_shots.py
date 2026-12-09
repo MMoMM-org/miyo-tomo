@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -450,6 +450,8 @@ class TestFrozenClock:
 
         from lib import doc_frontmatter
 
+        time.tzset()
+        zone_before = time.tzname
         monkeypatch.setenv("TOMO_VERSION", "9.9.9")
         monkeypatch.setenv("TZ", "Asia/Tokyo")
         time.tzset()
@@ -469,7 +471,10 @@ class TestFrozenClock:
             assert aware.astimezone().strftime("%Y-%m-%d_%H%M") == "2026-03-09_0930"
             assert "TOMO_VERSION" not in os.environ
             assert os.environ["TZ"] == "UTC"
+        monkeypatch.undo()
         time.tzset()
+        # the test's own zone must not outlive it: later tests share this process
+        assert time.tzname == zone_before
 
     def test_the_stand_in_clock_leaves_every_other_time_call_alone(self):
         with docs_demo.frozen_clock():

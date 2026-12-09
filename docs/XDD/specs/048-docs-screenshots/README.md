@@ -15,8 +15,8 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.0.1 (2026-12-09): 7 features (F1–F6 Must, F7 Should), 28 criteria; approved by owner; v1.0.1 picture count five → six |
-| solution.md | completed | v1.0 (2026-12-09): 5 ADRs confirmed, 28/28 criteria owned; approved by owner |
-| plan/ | in_progress | v1.0 (2026-12-09): 4 phases, 20 tasks (5 parallel), 28/28 criteria traced in phase-4.md; awaiting owner review |
+| solution.md | completed | v1.1.1 (2026-12-09): 5 ADRs confirmed (ADR-2 amended, ADR-3 changed after validation), 28/28 criteria owned; approved by owner |
+| plan/ | in_progress | v1.1 (2026-12-09): 4 sequential phases, 20 tasks (5 parallel inside phases), 28/28 criteria traced in phase-4.md; approved by owner |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -40,6 +40,11 @@
 | 2026-12-09 | SDD v1.0 approved | Owner |
 | 2026-12-09 | Decomposition tier: Incremental | Classifier recommended Incremental (3 new units: builder, harness, checks; 6 Must features, 28 criteria; no parallel markers). Accepted. |
 | 2026-12-09 | Model tier: frontier | Classifier recommended frontier (novel_pattern=true: builder/harness file contract; high_risks=2; adr_count=5). Accepted; the session suggested hard, owner chose frontier. |
+| 2026-12-09 | Plan v1.0 approved; spec validation run | Two parallel reviewers (document consistency, code alignment): 6 FAIL (all in the drift design and F2-AC5), MEDIUM/LOW findings on staging, privacy note, layout, tests |
+| 2026-12-09 | ADR-3 changed: frozen clock instead of masking | Validation: renderers stamp file-name prefixes, links, `md_peer`, `created:`, JSON `generated`, `tomo_version`; owner chose to freeze the clock (2026-03-09 09:30 UTC) and compare byte for byte |
+| 2026-12-09 | ADR-2 amended: tests and expected documents under tests/ | `scripts/CLAUDE.md` allows only user-invoked scripts in scripts/; owner chose tests/docs_shots/ and tests/fixtures/048-docs-shots/expected/ |
+| 2026-12-09 | SDD v1.1, plan v1.1: all validation findings worked in | Owner: work in all findings. F2-AC5 by item ids; instruction-set staging; PRIVACY.md note (constitution L1); phases sequential; link test; reference corrections. PRD unchanged |
+| 2026-12-09 | SDD v1.1.1, phase-1 v1.1.1: re-check findings worked in | Re-check reviewer: actions carry no item id, so F2-AC5 joins via the staging manifest; parser/renderer inputs pinned (config, cwd, fixed parsed file name); approval tick step specified (ticked document is the suggestions picture); token-render subprocess outside the freeze, so demo templates carry no clock tokens; time stand-in keeps strftime |
 | 2026-12-09 | Terminal shots out of scope | Session output (`/review setup` table, Pass 2 preview) goes into the docs as text blocks; only Obsidian-rendered documents and the Hashi preview are pictures |
 
 ## Context

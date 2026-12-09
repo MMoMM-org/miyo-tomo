@@ -1,7 +1,7 @@
 ---
 title: "Docs screenshots from a demo vault, taken on command"
-status: draft
-version: "1.0"
+status: approved
+version: "1.1"
 ---
 
 # Implementation Plan
@@ -109,13 +109,13 @@ When implementation requires changes from the specification:
 - `docs/XDD/specs/048-docs-screenshots/requirements.md` - Product Requirements (v1.0.1, 28 criteria)
 - `docs/XDD/specs/048-docs-screenshots/solution.md` - Solution Design (v1.0, ADR-1 to ADR-5)
 - `/Volumes/Moon/Coding/MiYo/Hakobi/docs/live-testing.md` and `Hakobi/test/obsidian/*.ts`, `Hakobi/scripts/docs-screenshots.ts` - the harness being ported
-- `tests/fixtures/034-t6-2-instructions-golden/record.py` and `tests/test_pass2_flat_instruction_golden.py` - offline Pass 2 chain and the `<NORMALISED>` golden pattern
+- `tests/fixtures/034-t6-2-instructions-golden/record.py` - the offline Pass 2 chain (parser, then `instruction-render.main()` with `KadoClient` replaced)
 
 **Key Design Decisions**:
 
 - **ADR-1**: Harness in Node, zero dependencies (`.mjs`, Node ≥ 22 built-in `WebSocket`/`fetch`, `node --test`); builder and checks in Python.
-- **ADR-2**: One feature folder `scripts/docs-shots/` (harness, `shots.json`, `demo/`, `expected/`, README), builder `scripts/lib/docs_demo.py`, checks `tests/test_docs_shots.py`.
-- **ADR-3**: Drift compares full documents; only `generated` and `updated_at` become `<NORMALISED>`, proven by a guard test.
+- **ADR-2**: Feature folder `scripts/docs-shots/` (harness, `shots.json`, `demo/`, README), builder `scripts/lib/docs_demo.py`; checks in `tests/` (`test_docs_shots.py`, `docs_shots/*.test.mjs`, `fixtures/048-docs-shots/expected/`).
+- **ADR-3**: The builder runs every renderer under a frozen clock (2026-03-09 09:30 UTC, TZ pinned, `TOMO_VERSION` unset); drift compares byte for byte, no masking.
 - **ADR-4**: Hashi from the latest GitHub release, downloaded per run, no cache; network only in `shoot.mjs`.
 - **ADR-5**: The builder has its own read-only Kado stand-in over the demo notes; it never imports test fixtures.
 
@@ -124,10 +124,10 @@ When implementation requires changes from the specification:
 ```bash
 # Testing
 ./venv/bin/python -m pytest -q tests/test_docs_shots.py      # drift, privacy, registry, node --test wrapper
-node --test scripts/docs-shots/test/                          # harness unit tests
+node --test tests/docs_shots/                                 # harness unit tests
 
 # Quality
-./venv/bin/ruff check scripts/lib/docs_demo.py tests/test_docs_shots.py   # or `ruff` on PATH
+./venv/bin/ruff check scripts/lib/docs_demo.py tests/test_docs_shots.py
 node --check scripts/docs-shots/shoot.mjs scripts/docs-shots/lib/*.mjs
 
 # Builder
@@ -154,7 +154,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 - [ ] [Phase 3: Capture and the Hashi picture](phase-3.md)
 - [ ] [Phase 4: Docs, live run and close-out](phase-4.md)
 
-Dependencies: Phase 1 → Phase 3 (the runner needs `build` and the manifest); Phase 2 → Phase 3; Phases 1 and 2 are independent of each other and may run in parallel. Phase 4 needs Phase 3.
+Dependencies: Phase 1 → Phase 2 → Phase 3 → Phase 4, in sequence (Phase 2 extends Phase 1's drift test and both edit `tests/test_docs_shots.py`; the runner needs `build` and the manifest). Parallel work exists only inside a phase (T2.1–T2.3, T4.1–T4.2).
 
 ---
 

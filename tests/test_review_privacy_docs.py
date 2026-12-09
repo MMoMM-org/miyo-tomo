@@ -57,6 +57,8 @@ PRIVACY = ROOT / "PRIVACY.md"
 SETUP = ROOT / "docs" / "setup.md"
 README = ROOT / "README.md"
 USAGE = ROOT / "docs" / "usage.md"
+REVIEW_PAGE = ROOT / "docs" / "workflows" / "review.md"
+DOCS_INDEX = ROOT / "docs" / "README.md"
 EXAMPLE = ROOT / "tomo" / "config" / "vault-example.yaml"
 PROFILE = ROOT / "tomo" / "profiles" / "miyo.yaml"
 SCHEMA = ROOT / "tomo" / "schemas" / "vault-config-review.schema.json"
@@ -281,18 +283,28 @@ def test_readme_lists_the_three_review_agents() -> None:
 
 
 def test_usage_explains_every_carried_mark() -> None:
-    """The Could Have passage of docs/usage.md names each mark exactly as lib/review_doc writes it."""
-    usage = _section(USAGE.read_text(encoding="utf-8"), r"What the marks of a review mean")
+    """The Could Have passage names each mark exactly as lib/review_doc writes it. It moved from docs/usage.md
+    to docs/workflows/review.md in #41 step 9; the test name stays for the spec close-out node ids."""
+    usage = _section(REVIEW_PAGE.read_text(encoding="utf-8"), r"What the marks of a review mean")
     for lang in ("en", "de"):
         for key in ("carried_done", "carried_still_open", "carried_not_mentioned"):
             mark = review_doc._LABELS[lang][key]
-            assert f"`{mark}`" in usage, f"docs/usage.md does not explain {mark!r}"
+            assert f"`{mark}`" in usage, f"docs/workflows/review.md does not explain {mark!r}"
 
 
 def test_readme_names_review() -> None:
     readme = README.read_text(encoding="utf-8")
     assert re.search(r"^- \*\*`/review`\*\* — ", readme, re.M), "README 'What Tomo Does' needs a /review line"
     assert re.search(r"^\| `/review` \|", readme, re.M), "README command table needs a /review row"
+
+
+def test_review_page_is_linked_from_readme_usage_and_index() -> None:
+    """#41 step 9: the /review walkthrough lives in docs/workflows/review.md and every entry point links it."""
+    assert REVIEW_PAGE.is_file(), "docs/workflows/review.md is missing"
+    assert "](docs/workflows/review.md)" in README.read_text(encoding="utf-8")
+    assert "](workflows/review.md)" in USAGE.read_text(encoding="utf-8")
+    assert "](workflows/review.md)" in DOCS_INDEX.read_text(encoding="utf-8")
+    assert not re.search(r"^#+ What the marks of a review mean", USAGE.read_text(encoding="utf-8"), re.M)
 
 
 # --- vault-example.yaml ------------------------------------------------------------------

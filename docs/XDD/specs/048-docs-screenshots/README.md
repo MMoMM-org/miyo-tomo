@@ -5,9 +5,9 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-09 |
-| **Current Phase** | SDD |
-| **Decomposition tier** | {{DECOMPOSITION_TIER}} |
-| **Model tier** | {{MODEL_TIER}} |
+| **Current Phase** | PLAN |
+| **Decomposition tier** | Incremental |
+| **Model tier** | frontier |
 | **Last Updated** | 2026-12-09 |
 
 ## Documents
@@ -15,8 +15,8 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.0.1 (2026-12-09): 7 features (F1–F6 Must, F7 Should), 28 criteria; approved by owner; v1.0.1 picture count five → six |
-| solution.md | in_progress | v1.0 (2026-12-09): 5 ADRs confirmed, 28/28 criteria owned; awaiting owner review |
-| plan/ | pending | |
+| solution.md | completed | v1.0 (2026-12-09): 5 ADRs confirmed, 28/28 criteria owned; approved by owner |
+| plan/ | in_progress | v1.0 (2026-12-09): 4 phases, 20 tasks (5 parallel), 28/28 criteria traced in phase-4.md; awaiting owner review |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -37,6 +37,9 @@
 | 2026-12-09 | ADR-1 harness in Node, zero dependencies | Owner: near 1:1 Hakobi port, no own WebSocket, no new dependency; precedent scripts/notify-bridge.js |
 | 2026-12-09 | ADR-2 to ADR-5 confirmed | Layout scripts/docs-shots/ + scripts/lib/docs_demo.py; drift normalises only generated/updated_at; Hashi latest release, no cache; own Kado stand-in in the builder |
 | 2026-12-09 | PRD v1.0.1: six pictures, not five | SDD validation: the instruction set yields the note picture and the Hashi preview |
+| 2026-12-09 | SDD v1.0 approved | Owner |
+| 2026-12-09 | Decomposition tier: Incremental | Classifier recommended Incremental (3 new units: builder, harness, checks; 6 Must features, 28 criteria; no parallel markers). Accepted. |
+| 2026-12-09 | Model tier: frontier | Classifier recommended frontier (novel_pattern=true: builder/harness file contract; high_risks=2; adr_count=5). Accepted; the session suggested hard, owner chose frontier. |
 | 2026-12-09 | Terminal shots out of scope | Session output (`/review setup` table, Pass 2 preview) goes into the docs as text blocks; only Obsidian-rendered documents and the Hashi preview are pictures |
 
 ## Context

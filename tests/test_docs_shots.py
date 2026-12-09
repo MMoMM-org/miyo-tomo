@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.2.0
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -14,6 +14,10 @@ can point it at `expected/` and at a built vault as well.
 
 T1.2 adds the builder's frozen clock and the four documents it renders in
 memory through Tomo's own entry points (PRD F2-AC2/3/4).
+
+T1.3 adds the instruction set: the approvals ticked into the suggestions
+document, then Tomo's parser and Pass-2 renderer run in a scratch folder against
+a read-only stand-in for Kado over the demo vault (PRD F2-AC5, SDD ADR-5).
 """
 from __future__ import annotations
 
@@ -25,6 +29,7 @@ import re
 import shutil
 import socket
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -426,7 +431,13 @@ if str(LIB_DIR) not in sys.path:
 
 import docs_demo  # noqa: E402
 
-DOCUMENT_KEYS = ["suggestions", "review_week", "garden_audit", "moc_proposal"]
+DOCUMENT_KEYS = [
+    "suggestions", "instructions_md", "instructions_json",
+    "review_week", "garden_audit", "moc_proposal",
+]
+# The Pass-2 pair is one run: both carry the run id of the instruction set.
+RUN_IDS = {key: f"docs-demo-{key}" for key in DOCUMENT_KEYS}
+RUN_IDS["instructions_md"] = RUN_IDS["instructions_json"] = "docs-demo-instructions"
 RUN_STAMP = (2026, 3, 9, 9, 30)
 
 
@@ -531,6 +542,12 @@ def documents() -> dict:
     return docs_demo.render_documents(DEMO_DIR)
 
 
+@pytest.fixture(scope="module")
+def demo() -> tuple:
+    """(documents, rendered notes by file name) of one build."""
+    return docs_demo.render_demo(DEMO_DIR)
+
+
 def _review_section(text: str, heading: str) -> list[str]:
     """The list items under one `## ` heading of the review document."""
     lines = text.splitlines()
@@ -540,21 +557,23 @@ def _review_section(text: str, heading: str) -> list[str]:
 
 
 class TestRenderDocuments:
-    def test_the_four_documents_are_rendered(self, documents):
+    def test_the_six_documents_are_rendered(self, documents):
         assert list(documents) == DOCUMENT_KEYS
         for key, text in documents.items():
             assert isinstance(text, str) and text.strip(), key
 
     def test_each_document_carries_its_fixed_run_id_and_the_run_time(self, documents):
         for key, text in documents.items():
-            frontmatter = yaml.safe_load(text.split("---\n")[1])
-            assert frontmatter["tomo"]["run_id"] == f"docs-demo-{key}", key
+            if key == "instructions_json":
+                block = json.loads(text)
+            else:
+                block = yaml.safe_load(text.split("---\n")[1])
+            assert block["tomo"]["run_id"] == RUN_IDS[key], key
             stamps = set(re.findall(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ", text))
             assert stamps == {GENERATED}, key
 
     def test_the_run_id_is_set_by_the_builder_not_trusted_from_the_input(self, tmp_path):
-        content = tmp_path / "demo"
-        shutil.copytree(DEMO_DIR / "inputs", content / "inputs")
+        content = _demo_copy(tmp_path)
         for name in ("suggestions-doc", "review-week", "garden-audit-doc", "moc-report"):
             path = content / "inputs" / f"{name}.json"
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -562,7 +581,7 @@ class TestRenderDocuments:
             path.write_text(json.dumps(data), encoding="utf-8")
         for key, text in docs_demo.render_documents(content).items():
             assert "from-the-input" not in text, key
-            assert f"docs-demo-{key}" in text, key
+            assert RUN_IDS[key] in text, key
 
     def test_rendering_twice_gives_the_same_bytes(self, documents):
         assert docs_demo.render_documents(DEMO_DIR) == documents
@@ -583,7 +602,9 @@ class TestRenderDocuments:
         with docs_demo.frozen_clock():
             for name in chain:
                 parts.extend(getattr(module, name)(doc))
-        assert documents["suggestions"] == "\n".join(parts)
+        # the document in the vault is that chain with the demo approvals ticked
+        ticked = docs_demo.tick_approvals("\n".join(parts), doc, _input("approvals.json")["action_ids"])
+        assert documents["suggestions"] == ticked
 
     def test_review_week_shows_every_group_and_a_carried_item(self, documents):
         text = documents["review_week"]
@@ -611,6 +632,7 @@ class TestRenderDocuments:
 ENTRY_POINTS = (
     [("suggestions-render", name) for name in docs_demo.SUGGESTIONS_CHAIN]
     + [
+        ("instruction-render", "main"),
         ("lib.review_doc", "render_document"),
         ("garden-audit-render", "render_frontmatter"),
         ("garden-audit-render", "render_report"),
@@ -638,16 +660,447 @@ def test_an_entry_point_that_raises_fails_the_build(monkeypatch, owner, name):
 
 
 def test_a_missing_input_fails_the_build(tmp_path):
-    content = tmp_path / "demo"
-    shutil.copytree(DEMO_DIR / "inputs", content / "inputs")
+    content = _demo_copy(tmp_path)
     (content / "inputs" / "moc-report.json").unlink()
     with pytest.raises(FileNotFoundError):
         docs_demo.render_documents(content)
 
 
+BUILDER_SOURCES = ("docs_demo.py", "docs_demo_kado.py")
+# F2-AC2: the one piece of document markdown the builder may hold.
+TOGGLE_LINE = '_APPROVE_BOX = re.compile(r"^(- \\[) (\\] Approve)$", re.MULTILINE)'
+
+
 def test_the_builder_holds_no_document_markdown():
-    """F2-AC2: the builder writes no document text of its own."""
-    source = (LIB_DIR / "docs_demo.py").read_text(encoding="utf-8")
-    for line_no, line in enumerate(source.splitlines(), 1):
-        for kind, literal in (("heading", "## "), ("checkbox", "- ["), ("callout", "> [")):
-            assert literal not in line, f"{kind} literal on line {line_no}"
+    """F2-AC2: the builder writes no document text of its own, bar the approval toggle."""
+    toggles = 0
+    for name in BUILDER_SOURCES:
+        source = (LIB_DIR / name).read_text(encoding="utf-8")
+        for line_no, line in enumerate(source.splitlines(), 1):
+            if line == TOGGLE_LINE:
+                toggles += 1
+                continue
+            for kind, literal in (
+                ("heading", "## "), ("checkbox", "- ["), ("escaped checkbox", "- \\["),
+                ("callout", "> ["), ("ticked box", "[x]"),
+            ):
+                assert literal not in line, f"{name}: {kind} literal on line {line_no}"
+    assert toggles == 1
+
+
+def test_the_builder_imports_nothing_from_the_tests():
+    """ADR-5: tooling must not lean on a test fixture."""
+    import ast
+
+    for name in BUILDER_SOURCES:
+        source = (LIB_DIR / name).read_text(encoding="utf-8")
+        assert "fake_kado" not in source and "fixtures" not in source, name
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                modules = [node.module or ""]
+            else:
+                continue
+            for module in modules:
+                assert module.split(".")[0] not in ("tests", "conftest", "fake_kado"), f"{name}: {module}"
+
+
+# ---------------------------------------------------------------------------
+# T1.3 — the instruction set through the Kado stand-in and staging
+# (PRD F2-AC5, SDD ADR-5, SDD "Instruction-set staging")
+# ---------------------------------------------------------------------------
+
+STAMP = "2026-03-09_0930_"
+APPROVED = _input("approvals.json")["action_ids"]
+
+
+def _file_states(*roots: Path) -> dict[str, tuple[int, int]]:
+    """path -> (mtime, size) of every file under the roots, bytecode caches aside."""
+    states = {}
+    for root in roots:
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and "__pycache__" not in path.parts:
+                stat = path.stat()
+                states[str(path)] = (stat.st_mtime_ns, stat.st_size)
+    return states
+
+
+def _demo_copy(tmp_path: Path) -> Path:
+    content = tmp_path / "demo"
+    shutil.copytree(DEMO_DIR, content)
+    return content
+
+
+@pytest.fixture(scope="module")
+def unticked() -> str:
+    module = docs_demo.load_tomo_script("suggestions-render")
+    doc = _input("suggestions-doc.json")
+    parts: list[str] = []
+    with docs_demo.frozen_clock():
+        for name in docs_demo.SUGGESTIONS_CHAIN:
+            parts.extend(getattr(module, name)(doc))
+    return "\n".join(parts)
+
+
+@pytest.fixture(scope="module")
+def staged(tmp_path_factory, documents):
+    """The staging folder of one run, kept so the tests can read what stays in it."""
+    scratch = tmp_path_factory.mktemp("docs-demo-scratch")
+    result = docs_demo.stage_instruction_set(DEMO_DIR, documents["suggestions"], scratch)
+    return scratch, result
+
+
+@pytest.fixture(scope="module")
+def instructions(documents) -> dict:
+    return json.loads(documents["instructions_json"])
+
+
+class TestApprovalTick:
+    def test_exactly_the_approved_boxes_are_ticked(self, documents, unticked):
+        before, after = unticked.splitlines(), documents["suggestions"].splitlines()
+        assert len(before) == len(after)
+        changed = [i for i, (old, new) in enumerate(zip(before, after)) if old != new]
+        assert len(changed) == len(APPROVED)
+        owners = []
+        for i in changed:
+            assert (before[i], after[i]) == ("- [ ] Approve", "- [x] Approve")
+            heading = next(line for line in reversed(before[:i]) if line.startswith("### "))
+            owners.append(heading.split()[1])
+        assert owners == APPROVED
+
+    def test_the_ticked_document_is_otherwise_byte_identical(self, documents, unticked):
+        assert documents["suggestions"] != unticked
+        assert documents["suggestions"].replace("- [x] Approve", "- [ ] Approve") == unticked
+        assert unticked.count("- [x] Approve") == 0
+        assert documents["suggestions"].count("- [x] Approve") == len(APPROVED)
+
+    def test_the_parser_reads_exactly_those_items_as_approved(self, staged):
+        scratch, _ = staged
+        parsed = json.loads((scratch / "stage" / "parsed-suggestions.json").read_text(encoding="utf-8"))
+        assert [item["id"] for item in parsed["confirmed_items"]] == APPROVED
+        skipped = {item["id"] for item in parsed["skipped"]}
+        assert skipped == set(_approve_boxes(_input("suggestions-doc.json"))) - set(APPROVED)
+
+    def test_an_unknown_id_fails_and_is_named(self, unticked):
+        with pytest.raises(docs_demo.DemoBuildError, match="S99"):
+            docs_demo.tick_approvals(unticked, _input("suggestions-doc.json"), ["S02", "S99"])
+
+    def test_a_box_that_is_already_ticked_fails(self, documents):
+        with pytest.raises(docs_demo.DemoBuildError, match="S02"):
+            docs_demo.tick_approvals(documents["suggestions"], _input("suggestions-doc.json"), ["S02"])
+
+
+class TestInstructionSet:
+    def test_the_json_is_a_valid_instruction_set(self, instructions):
+        schema = json.loads((SCHEMAS_DIR / "instructions.schema.json").read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator.check_schema(schema)
+        jsonschema.validate(instructions, schema)
+        assert instructions["action_count"] == len(instructions["actions"]) > 0
+
+    def test_every_approved_item_is_in_the_staging_manifest(self, staged, instructions):
+        scratch, _ = staged
+        manifest = json.loads((scratch / "stage" / "out" / "manifest.json").read_text(encoding="utf-8"))
+        assert [entry["id"] for entry in manifest] == APPROVED
+        # each item is addressed by the identity the suggestions input gives it
+        keys = {section["id"]: section["item_key"] for section in _input("suggestions-doc.json")["sections"]}
+        assert [entry["item_key"] for entry in manifest] == [keys[i] for i in APPROVED]
+        assert not instructions["tomo"].get("dropped_sources")
+        assert not instructions["tomo"].get("withheld_extensions")
+
+    def test_the_staged_run_is_the_documented_run(self, staged, documents):
+        _, result = staged
+        assert result.instructions_md == documents["instructions_md"]
+        assert result.instructions_json == documents["instructions_json"]
+
+    def test_the_file_names_and_links_carry_the_run_time(self, documents, instructions, demo):
+        _, notes = demo
+        assert instructions["md_peer"] == f"{STAMP}instructions"
+        assert len(notes) == len(APPROVED)
+        for name in notes:
+            assert name.startswith(STAMP) and name.endswith(".md"), name
+        moves = [a for a in instructions["actions"] if a["action"] == "move_note"]
+        assert sorted(a["rendered_file"] for a in moves) == sorted(notes)
+        for action in moves:
+            assert action["source"] == INBOX + action["rendered_file"]
+        links = re.findall(r"\*\*Rendered file:\*\* \[\[([^\]]+)\]\]", documents["instructions_md"])
+        assert sorted(f"{link}.md" for link in links) == sorted(notes)
+        # no other stamp of that shape anywhere: the real clock did not leak in
+        for key in ("instructions_md", "instructions_json"):
+            assert set(re.findall(r"20\d\d-\d\d-\d\d_\d{4}_", documents[key])) == {STAMP}, key
+
+    def test_the_rendered_notes_carry_the_source_notes(self, demo):
+        _, notes = demo
+        for name, text in notes.items():
+            frontmatter = yaml.safe_load(text.split("---\n")[1])
+            assert frontmatter["tomo"]["run_id"] == "docs-demo-instructions", name
+            assert frontmatter["tomo"]["updated_at"] == GENERATED, name
+            assert set(re.findall(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ", text)) == {GENERATED}, name
+        bodies = "\n".join(notes.values())
+        for stem in ("Starter notes", "Tomatoes on the balcony"):
+            source = (VAULT_DIR / "100 Inbox" / f"{stem}.md").read_text(encoding="utf-8")
+            assert source.strip().splitlines()[-1] in bodies, stem
+
+    def test_the_set_names_its_parsed_input_and_its_upstream_document(self, instructions):
+        # the base name of the parser output in the staging folder, a fixed name
+        assert instructions["source_suggestions"] == "parsed-suggestions.json"
+        assert instructions["tomo"]["run_id"] == "docs-demo-instructions"
+        assert instructions["tomo"]["sources"] == [{"path": f"{INBOX}{STAMP}suggestions.md"}]
+
+    def test_the_working_directory_does_not_change_the_output(self, tmp_path, monkeypatch, documents, demo):
+        elsewhere = tmp_path / "instance"
+        (elsewhere / "config").mkdir(parents=True)
+        (elsewhere / "config" / "vault-config.yaml").write_text(
+            "profile: lyt\nconcepts:\n  inbox: 'Elsewhere/'\n  atomic_note:\n    path: 'Other/'\n"
+            "templates:\n  base_path: 'Nowhere/'\n  mapping:\n    map_note: 'Other MOC.md'\n",
+            encoding="utf-8",
+        )
+        (elsewhere / "tomo-tmp" / "tag-handler-groups").mkdir(parents=True)
+        # a structured document that sends every item to a note that does not exist
+        poisoned = _input("suggestions-doc.json")
+        for section in poisoned["sections"]:
+            section["item_key"] = "Elsewhere/No such note.md"
+        (elsewhere / "tomo-tmp" / "suggestions-doc.json").write_text(json.dumps(poisoned), encoding="utf-8")
+        (elsewhere / "tomo-tmp" / "shared-ctx.json").write_text('{"daily_notes": {}}', encoding="utf-8")
+        before = _file_states(elsewhere)
+        monkeypatch.chdir(elsewhere)
+        assert docs_demo.render_demo(DEMO_DIR) == (documents, demo[1])
+        assert _file_states(elsewhere) == before
+
+    def test_argv_and_the_kado_client_are_restored(self, documents):
+        from lib import kado_client
+
+        module = docs_demo.load_tomo_script("instruction-render")
+        argv = sys.argv
+        docs_demo.render_documents(DEMO_DIR)
+        assert sys.argv is argv
+        assert module.KadoClient is kado_client.KadoClient
+
+    def test_argv_and_the_kado_client_are_restored_when_the_renderer_raises(self, monkeypatch):
+        from lib import kado_client
+
+        module = docs_demo.load_tomo_script("instruction-render")
+        seen = {}
+
+        def broken():
+            seen["argv"] = list(sys.argv)
+            seen["client"] = module.KadoClient
+            raise RuntimeError("main is broken")
+
+        monkeypatch.setattr(module, "main", broken)
+        argv = sys.argv
+        with pytest.raises(RuntimeError, match="main is broken"):
+            docs_demo.render_documents(DEMO_DIR)
+        assert sys.argv is argv
+        assert module.KadoClient is kado_client.KadoClient
+        # ... and they were in fact replaced while it ran
+        assert seen["argv"][0] == "instruction-render.py" and seen["argv"] != list(argv)
+        assert seen["client"] is not kado_client.KadoClient
+
+    def test_the_parser_and_the_renderer_get_the_pinned_arguments(self, monkeypatch, tmp_path):
+        module = docs_demo.load_tomo_script("instruction-render")
+        seen = {}
+        real_run = docs_demo.subprocess.run
+
+        def run(command, **kwargs):
+            seen["parser"] = (list(command), kwargs.get("cwd"))
+            return real_run(command, **kwargs)
+
+        monkeypatch.setattr(docs_demo.subprocess, "run", run)
+
+        def record():
+            seen["argv"] = list(sys.argv)
+            raise RuntimeError("stop here")
+
+        monkeypatch.setattr(module, "main", record)
+        scratch = tmp_path / "scratch"
+        scratch.mkdir()
+        with pytest.raises(RuntimeError, match="stop here"):
+            docs_demo.stage_instruction_set(DEMO_DIR, "unused", scratch)
+        scratch = scratch.resolve()
+        assert seen["parser"] == ([
+            sys.executable, str(SCRIPTS_DIR / "suggestion-parser.py"),
+            "--file", str(scratch / "stage" / "suggestions.md"),
+            "--suggestions-doc", str(INPUTS_DIR / "suggestions-doc.json"),
+        ], scratch)
+        assert seen["argv"] == [
+            "instruction-render.py",
+            "--suggestions", str(scratch / "stage" / "parsed-suggestions.json"),
+            "--output-dir", str(scratch / "stage" / "out"),
+            "--config", str(INPUTS_DIR / "vault-config.yaml"),
+            "--shared-ctx", str(scratch / "absent-shared-ctx.json"),
+            "--tag-handler-groups-dir", str(scratch / "absent-groups"),
+            "--upstream-type", "suggestions",
+            "--upstream-path", f"{INBOX}{STAMP}suggestions.md",
+            "--run-id", "docs-demo-instructions",
+        ]
+        assert not (scratch / "absent-shared-ctx.json").exists()
+        assert not (scratch / "absent-groups").exists()
+
+    def test_nothing_is_written_outside_the_scratch_directory(self, tmp_path, monkeypatch, documents):
+        temp_root = tmp_path / "temp"
+        temp_root.mkdir()
+        cwd = tmp_path / "cwd"
+        cwd.mkdir()
+        monkeypatch.setattr(tempfile, "tempdir", str(temp_root))
+        monkeypatch.chdir(cwd)
+        module = docs_demo.load_tomo_script("instruction-render")
+        relayed: list[Path] = []
+        real_relay = module.sync_notice_relay_file
+
+        def relay(path, run_id, notices):
+            relayed.append(Path(path))
+            # a notice, so that the relay file really is written this time
+            real_relay(path, run_id, [*notices, "a notice planted by the test"])
+            assert Path(path).is_file()
+
+        monkeypatch.setattr(module, "sync_notice_relay_file", relay)
+        watched = (DEMO_DIR, SCRIPTS_DIR, LIB_DIR, TESTS_DIR / "fixtures" / "034-t6-2-instructions-golden")
+        before = _file_states(*watched)
+        assert docs_demo.render_documents(DEMO_DIR) == documents
+        assert _file_states(*watched) == before
+        assert list(cwd.iterdir()) == []
+        assert len(relayed) == 2
+        for path in relayed:
+            assert path.resolve().is_relative_to(temp_root.resolve()), path
+            assert path.parent.name == "stage"
+        # the scratch directory itself is gone again
+        assert list(temp_root.iterdir()) == []
+
+    def test_the_scratch_directory_is_removed_when_the_build_fails(self, tmp_path, monkeypatch):
+        temp_root = tmp_path / "temp"
+        temp_root.mkdir()
+        monkeypatch.setattr(tempfile, "tempdir", str(temp_root))
+        content = _demo_copy(tmp_path)
+        (content / "vault" / "100 Inbox" / "Starter notes.md").unlink()
+        with pytest.raises(docs_demo.DemoBuildError):
+            docs_demo.render_documents(content)
+        assert list(temp_root.iterdir()) == []
+
+    def test_no_socket_is_opened(self, monkeypatch, documents, demo):
+        def refuse(*args, **kwargs):
+            raise AssertionError("the demo build opened a socket")
+
+        monkeypatch.setattr(socket, "socket", refuse)
+        monkeypatch.setattr(socket, "create_connection", refuse)
+        assert docs_demo.render_demo(DEMO_DIR) == (documents, demo[1])
+
+
+class TestCompleteness:
+    """F2-AC5: an approved item that did not come out of Pass 2 fails the build."""
+
+    @pytest.mark.parametrize("item,stem", [("S02", "Starter notes"), ("S03", "Tomatoes on the balcony")])
+    def test_a_missing_source_note_fails_the_build_and_names_the_item(self, tmp_path, item, stem):
+        content = _demo_copy(tmp_path)
+        docs_demo.render_documents(content)   # the copy itself builds
+        (content / "vault" / "100 Inbox" / f"{stem}.md").unlink()
+        with pytest.raises(docs_demo.DemoBuildError) as failure:
+            docs_demo.render_documents(content)
+        message = str(failure.value)
+        assert item in message and f"100 Inbox/{stem}.md" in message
+        other = ({"S02", "S03"} - {item}).pop()
+        assert other not in message
+
+    def test_a_missing_template_fails_the_build(self, tmp_path):
+        content = _demo_copy(tmp_path)
+        (content / "vault" / "Templates" / "Atomic Note.md").unlink()
+        with pytest.raises(docs_demo.DemoBuildError, match="S02.*S03"):
+            docs_demo.render_documents(content)
+
+    @pytest.mark.parametrize("approved,manifest_ids,named", [
+        (["S02", "S03"], ["S02"], "S03"),
+        (["S02"], ["S02", "S03"], "S03"),
+    ])
+    def test_a_difference_between_approved_and_rendered_ids_is_named(self, approved, manifest_ids, named):
+        manifest = [{"id": i} for i in manifest_ids]
+        with pytest.raises(docs_demo.DemoBuildError, match=named) as failure:
+            docs_demo.check_instruction_set_complete(approved, manifest, {"tomo": {}})
+        assert "S02" not in str(failure.value)
+
+    @pytest.mark.parametrize("key,record,named", [
+        ("dropped_sources", {"id": "S02", "probed_path": "100 Inbox/Gone.md", "reason": "not found"}, "Gone.md"),
+        ("withheld_extensions", {"id": "S03", "target_moc": "Home (MOC)", "reason": "no such MOC"}, "Home \\(MOC\\)"),
+    ])
+    def test_a_dropped_or_withheld_record_fails_even_with_equal_ids(self, key, record, named):
+        manifest = [{"id": "S02"}, {"id": "S03"}]
+        with pytest.raises(docs_demo.DemoBuildError, match=named) as failure:
+            docs_demo.check_instruction_set_complete(["S02", "S03"], manifest, {"tomo": {key: [record]}})
+        assert record["id"] in str(failure.value)
+
+    def test_a_complete_set_passes(self):
+        manifest = [{"id": "S03"}, {"id": "S02"}]
+        docs_demo.check_instruction_set_complete(["S02", "S03"], manifest, {"tomo": {"run_id": "x"}})
+        docs_demo.check_instruction_set_complete(["S02", "S03"], manifest, {"tomo": None})
+
+
+class TestDemoKado:
+    @pytest.fixture()
+    def kado(self):
+        class NotFound(Exception):
+            pass
+
+        return docs_demo.DemoKado(VAULT_DIR, NotFound), NotFound
+
+    def test_a_note_is_read_from_the_demo_vault(self, kado):
+        client, _ = kado
+        note = client.read_note("Notes/Autolyse.md")
+        assert note["content"] == (VAULT_DIR / "Notes" / "Autolyse.md").read_text(encoding="utf-8")
+
+    def test_a_missing_note_raises_the_error_it_was_given(self, kado):
+        client, not_found = kado
+        with pytest.raises(not_found, match="Notes/No such note.md"):
+            client.read_note("Notes/No such note.md")
+        assert client.note_exists("Notes/Autolyse.md") is True
+        assert client.note_exists("Notes/No such note.md") is False
+        assert client.note_exists("Notes") is False
+
+    def test_a_path_cannot_leave_the_vault(self, kado):
+        client, not_found = kado
+        assert client.note_exists("../inputs/approvals.json") is False
+        with pytest.raises(not_found):
+            client.read_note("../inputs/approvals.json")
+        with pytest.raises(not_found):
+            client.list_dir("..")
+
+    def test_a_name_is_found_by_its_exact_stem(self, kado):
+        client, _ = kado
+        assert client.search_by_name("Autolyse") == [{"path": "Notes/Autolyse.md"}]
+        assert client.search_by_name("Autolyse.md") == [{"path": "Notes/Autolyse.md"}]
+        assert client.search_by_name("Auto") == []
+        assert client.resolve_stem_to_path("Home (MOC)") == "Maps/Home (MOC).md"
+        assert client.resolve_stem_to_path("No such note") is None
+
+    def test_a_folder_is_listed_to_the_asked_depth(self, kado):
+        client, not_found = kado
+        direct = client.list_dir("Journal/", depth=1)
+        assert direct == [
+            {"path": "Journal/Daily", "name": "Daily", "type": "folder"},
+            {"path": "Journal/Weekly", "name": "Weekly", "type": "folder"},
+        ]
+        deep = client.list_dir("Journal")
+        assert {"path": "Journal/Weekly/2026-W10.md", "name": "2026-W10.md", "type": "file"} in deep
+        assert len(deep) == 2 + len(DEMO_DAYS) + 2
+        root = {entry["path"] for entry in client.list_dir("/", depth=1)}
+        assert root == {"100 Inbox", "Journal", "Maps", "Notes", "Templates"}
+        with pytest.raises(not_found, match="Path not found"):
+            client.list_dir("No such folder/", depth=1)
+
+    def test_it_has_no_way_to_write_or_to_reach_a_tool(self, kado):
+        client, _ = kado
+        public = sorted(name for name in dir(client) if not name.startswith("_"))
+        assert public == ["list_dir", "note_exists", "read_note", "resolve_stem_to_path", "search_by_name"]
+        assert not hasattr(client, "_call_tool")
+
+    def test_the_destination_folder_is_really_listed(self, monkeypatch, documents):
+        """The stand-in answers the collision check from the vault, not with an empty list."""
+        listed = []
+        real = docs_demo.DemoKado.list_dir
+
+        def spy(self, path="/", **kwargs):
+            entries = real(self, path, **kwargs)
+            listed.append((path, len(entries)))
+            return entries
+
+        monkeypatch.setattr(docs_demo.DemoKado, "list_dir", spy)
+        docs_demo.render_documents(DEMO_DIR)
+        assert listed == [("Notes/", len(list((VAULT_DIR / "Notes").iterdir())))]

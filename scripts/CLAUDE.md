@@ -38,6 +38,9 @@ Contents:
 - `lib/docs_demo.py` — renders the demo documents behind the docs
   pictures through Tomo's own renderers under a frozen clock (spec 048).
   No Kado, no instance, no network.
+- `lib/docs_demo_kado.py` — read-only stand-in for Kado over the demo
+  vault; `docs_demo.py` hands it to the Pass-2 renderer for the
+  instruction set (spec 048).
 - `lib/configure-voice.sh` — sourced by install/update for the voice
   wizard.
 - `lib/begin-tomo.sh.template` — launcher template substituted by

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.2.0
 """docs_demo.py — builds the demo documents behind the documentation pictures (spec 048).
 
 Why this file exists: the pictures in the docs must show what Tomo really writes,
@@ -9,24 +9,39 @@ to Tomo's own render entry points, loaded from the source tree, and runs them
 under a frozen clock so that two builds give the same bytes (SDD ADR-3). Nothing
 here talks to Kado, an instance or the network.
 
-An entry point that raises fails the build: there is no fallback text.
+The instruction set is the one document with a pipeline behind it: the demo
+approvals are ticked into the suggestions document, Tomo's parser reads that
+copy, and Tomo's Pass-2 renderer turns the result into the instruction pair and
+the rendered notes. Both run in a scratch folder that is removed afterwards, and
+the renderer reads the demo vault through a read-only stand-in for Kado
+(`docs_demo_kado.py`, SDD ADR-5).
+
+An entry point that raises fails the build: there is no fallback text. So does
+an approved item that Pass 2 did not render (PRD F2-AC5).
 
 Usage (the build and refresh commands arrive with later tasks):
   ./venv/bin/python scripts/lib/docs_demo.py     # render in memory, print the sizes
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as _datetime
 import importlib
 import importlib.util
+import io
 import json
 import os
+import re
+import subprocess
 import sys
+import tempfile
 import time
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Iterator
+from typing import Iterator, NamedTuple
+
+from docs_demo_kado import DemoKado
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOMO_SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
@@ -35,6 +50,12 @@ DEFAULT_CONTENT_DIR = REPO_ROOT / "scripts" / "docs-shots" / "demo"
 RUN_AT = _datetime.datetime(2026, 3, 9, 9, 30, tzinfo=_datetime.timezone.utc)
 RUN_AT_ISO = RUN_AT.strftime("%Y-%m-%dT%H:%M:%SZ")
 RUN_ID_PREFIX = "docs-demo-"
+FILE_STAMP = RUN_AT.strftime("%Y-%m-%d_%H%M")   # the prefix Tomo gives its inbox documents
+INSTRUCTIONS_RUN_ID = RUN_ID_PREFIX + "instructions"
+
+# The one piece of document markdown in the builder: the Approve box of an
+# action, split around the character the approval step changes (PRD F2-AC2).
+_APPROVE_BOX = re.compile(r"^(- \[) (\] Approve)$", re.MULTILINE)
 
 # The render functions `suggestions-render.py` chains in its main(), in order.
 SUGGESTIONS_CHAIN = (
@@ -50,6 +71,16 @@ SUGGESTIONS_CHAIN = (
 )
 
 _loaded_scripts: dict[str, ModuleType] = {}
+
+
+class DemoBuildError(RuntimeError):
+    """The demo content and what Tomo rendered from it do not fit together."""
+
+
+class StagedInstructions(NamedTuple):
+    instructions_md: str
+    instructions_json: str
+    notes: dict[str, str]   # file name -> text of each rendered note
 
 
 # ---------------------------------------------------------------------------
@@ -169,7 +200,7 @@ def frozen_clock() -> Iterator[None]:
 
 
 # ---------------------------------------------------------------------------
-# The four documents
+# The documents
 # ---------------------------------------------------------------------------
 
 def _input(content_dir: Path, name: str, key: str) -> dict:
@@ -215,15 +246,149 @@ def render_moc_proposal(content_dir: Path) -> tuple[str, str]:
         return _render_moc_proposal(content_dir)
 
 
-def render_documents(content_dir: Path) -> dict[str, str]:
-    """Document key -> text, rendered in memory under the frozen clock."""
+# ---------------------------------------------------------------------------
+# The instruction set: approvals, parser, Pass-2 renderer in a scratch folder
+# ---------------------------------------------------------------------------
+
+def tick_approvals(text: str, doc: dict, action_ids: list[str]) -> str:
+    """`text` with the Approve box of each listed action ticked, nothing else changed.
+
+    An action is found by the markdown the suggestions input holds for it
+    (`rendered_md`), so the builder knows nothing about the document's layout.
+    """
+    blocks = {
+        action.get("suggestion_id") or section["id"]: action["rendered_md"]
+        for section in doc["sections"] for action in section["actions"]
+    }
+    for action_id in action_ids:
+        block = blocks.get(action_id)
+        if block is None or text.count(block) != 1:
+            raise DemoBuildError(f"approval {action_id}: no such action in the suggestions document")
+        ticked, count = _APPROVE_BOX.subn(r"\1x\2", block)
+        if count != 1:
+            raise DemoBuildError(f"approval {action_id}: {count} open Approve boxes, expected 1")
+        text = text.replace(block, ticked)
+    return text
+
+
+def check_instruction_set_complete(approved_ids: list[str], manifest: list[dict], instructions: dict) -> None:
+    """PRD F2-AC5: every approved item was rendered, and nothing was dropped or withheld."""
+    rendered_ids = {entry["id"] for entry in manifest}
+    tomo_block = instructions.get("tomo") or {}
+    problems = []
+    if missing := sorted(set(approved_ids) - rendered_ids):
+        problems.append("approved but not rendered: " + ", ".join(missing))
+    if extra := sorted(rendered_ids - set(approved_ids)):
+        problems.append("rendered but not approved: " + ", ".join(extra))
+    for key, where in (("dropped_sources", "probed_path"), ("withheld_extensions", "target_moc")):
+        for record in tomo_block.get(key) or []:
+            problems.append(f"{key}: {record.get('id')} ({record.get(where)}: {record.get('reason')})")
+    if problems:
+        raise DemoBuildError("the instruction set is incomplete: " + "; ".join(problems))
+
+
+def _parse_ticked_suggestions(content_dir: Path, ticked_path: Path, scratch: Path) -> str:
+    """The parser's JSON for the ticked document; it runs with `scratch` as its working directory."""
+    result = subprocess.run(
+        [sys.executable, str(TOMO_SCRIPTS_DIR / "suggestion-parser.py"),
+         "--file", str(ticked_path),
+         "--suggestions-doc", str(content_dir / "inputs" / "suggestions-doc.json")],
+        cwd=scratch, capture_output=True, text=True, encoding="utf-8",
+    )
+    if result.returncode != 0:
+        raise DemoBuildError(f"suggestion-parser.py exited {result.returncode}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def _run_instruction_render(module: ModuleType, argv: list[str], vault: Path) -> tuple[int, str]:
+    """`instruction-render.main()` with our arguments and Kado stand-in; (exit code, its stderr).
+
+    main() reads `sys.argv` and constructs `KadoClient` by name; both are put back.
+    """
+    kado, log = DemoKado(vault, _tomo_lib("kado_client").KadoNotFoundError), io.StringIO()
+    with ExitStack() as stack:
+        stack.enter_context(_attribute(sys, "argv", argv))
+        stack.enter_context(_attribute(module, "KadoClient", lambda: kado))
+        stack.enter_context(contextlib.redirect_stderr(log))
+        code = module.main()
+    return code, log.getvalue()
+
+
+def stage_instruction_set(content_dir: Path, ticked: str, scratch: Path) -> StagedInstructions:
+    """Pass 2 for the ticked suggestions document, run inside `scratch/stage`.
+
+    Every path the parser and the renderer would otherwise take from the working
+    directory is passed, so an instance folder around the caller changes nothing.
+    The renderer's relay files land in `stage/`, its other files in `stage/out/`.
+    """
+    content_dir, scratch = Path(content_dir).resolve(), Path(scratch).resolve()
+    module = load_tomo_script("instruction-render")
+    inputs = content_dir / "inputs"
+    config = inputs / "vault-config.yaml"
+    stage = scratch / "stage"
+    out = stage / "out"
+    stage.mkdir()
+    ticked_path = stage / "suggestions.md"
+    parsed_path = stage / "parsed-suggestions.json"   # a fixed name: the set records it
+    ticked_path.write_text(ticked, encoding="utf-8")
     with frozen_clock():
-        return {
-            "suggestions": _render_suggestions(content_dir),
+        parsed_path.write_text(_parse_ticked_suggestions(content_dir, ticked_path, scratch), encoding="utf-8")
+        inbox = module.load_config(str(config))["concepts.inbox"]
+        code, log = _run_instruction_render(module, [
+            "instruction-render.py",
+            "--suggestions", str(parsed_path),
+            "--output-dir", str(out),
+            "--config", str(config),
+            "--shared-ctx", str(scratch / "absent-shared-ctx.json"),
+            "--tag-handler-groups-dir", str(scratch / "absent-groups"),
+            "--upstream-type", "suggestions",
+            "--upstream-path", f"{inbox}{FILE_STAMP}_suggestions.md",
+            "--run-id", INSTRUCTIONS_RUN_ID,
+        ], content_dir / "vault")
+    manifest_path, json_path, md_path = (out / n for n in ("manifest.json", "instructions.json", "instructions.md"))
+    if not (code == 0 and manifest_path.is_file() and json_path.is_file() and md_path.is_file()):
+        approved = json.loads(parsed_path.read_text(encoding="utf-8")).get("confirmed_items", [])
+        raise DemoBuildError(
+            f"instruction-render exited {code} for the approved items "
+            f"{', '.join(item['id'] for item in approved)}:\n{log.strip()}"
+        )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    instructions_json = json_path.read_text(encoding="utf-8")
+    approvals = json.loads((inputs / "approvals.json").read_text(encoding="utf-8"))
+    check_instruction_set_complete(approvals["action_ids"], manifest, json.loads(instructions_json))
+    notes = {
+        entry["rendered_file"]: (out / entry["rendered_file"]).read_text(encoding="utf-8")
+        for entry in manifest
+    }
+    return StagedInstructions(md_path.read_text(encoding="utf-8"), instructions_json, notes)
+
+
+def render_demo(content_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """(document key -> text, rendered-note file name -> text), in memory, under the frozen clock."""
+    content_dir = Path(content_dir)
+    approvals = json.loads((content_dir / "inputs" / "approvals.json").read_text(encoding="utf-8"))
+    with frozen_clock():
+        suggestions = tick_approvals(
+            _render_suggestions(content_dir),
+            _input(content_dir, "suggestions-doc.json", "suggestions"),
+            approvals["action_ids"],
+        )
+        with tempfile.TemporaryDirectory(prefix=RUN_ID_PREFIX) as scratch:
+            staged = stage_instruction_set(content_dir, suggestions, Path(scratch))
+        documents = {
+            "suggestions": suggestions,
+            "instructions_md": staged.instructions_md,
+            "instructions_json": staged.instructions_json,
             "review_week": _render_review_week(content_dir),
             "garden_audit": _render_garden_audit(content_dir),
             "moc_proposal": _render_moc_proposal(content_dir)[1],
         }
+    return documents, staged.notes
+
+
+def render_documents(content_dir: Path) -> dict[str, str]:
+    """Document key -> text, rendered in memory under the frozen clock."""
+    return render_demo(content_dir)[0]
 
 
 def main() -> int:

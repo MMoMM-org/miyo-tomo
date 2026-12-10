@@ -8,7 +8,7 @@
 | **Current Phase** | PLAN |
 | **Decomposition tier** | Incremental |
 | **Model tier** | frontier |
-| **Last Updated** | 2026-12-09 |
+| **Last Updated** | 2026-12-10 |
 
 ## Documents
 
@@ -57,6 +57,8 @@
 | 2026-12-10 | T2.4 live smoke passed (owner's go) | withObsidian on an empty temp vault, outside the Bash sandbox: Obsidian 1.15.0, basePath = the temp vault, layoutReady, community plugins on; stopped and the temp root removed in 1.1 s, no process left. Inside the Seatbelt sandbox Electron dies at start with SIGTRAP, so live runs need the sandbox off; the error path still removed the root |
 | 2026-12-10 | Phase 2 drift: spec updated (owner) | SDD v1.1.2 and plan: `node --test` over the sorted `tests/docs_shots/*.test.mjs` files (bare-folder form fails on Node 22.22.1); step 7 and Error Handling say withObsidian removes the root and the harness owns cleanup before it; view/region pairing and the grow formula worded as built; T3.1 gains the pre-Obsidian cleanup window, T3.2 the `.hashi-execution-modal` clip check |
 | 2026-12-10 | Phase 2 complete | T2.1–T2.5 done; 122 node tests, 210 in test_docs_shots.py; suite gate 12,758 passed with only the four baseline failures |
+| 2026-12-10 | T3.1 live run found a reload race; fixed | The first live run failed (`app is not defined`): `enableCommunityPlugins` passed its "plugins on" check on the old page because `isEnabled()` reads the just-set flag, and the scheduled reload hit after the hand-over (diagnosed live: `timeOrigin` changed 75 ms after hand-over). Fix 36e66b3b waits for a stale-page marker to vanish; RED-proven with a `node:vm` fake page. Fix round also closed five review advisories. Live re-run wrote `inbox-suggestions.png`, exit 0. |
+| 2026-12-10 | T3.1 done; picture polish deferred | Owner accepted the picture and chose "polish later": scrollbar visible, 2000 px cap cuts the suggestions note inside S03, the `tomo` object property shows as raw JSON. Folded into T3.2's brief; final pictures are retaken in T4.3. |
 
 ## Context
 

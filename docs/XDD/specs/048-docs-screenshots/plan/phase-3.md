@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: Capture and the Hashi picture"
-status: pending
+status: in_progress
 version: "1.1"
 phase: 3
 ---
@@ -32,7 +32,7 @@ phase: 3
 
 Delivers `shoot.mjs`: one command that builds the demo vault, opens it in a separate Obsidian and writes the registered pictures, including Hashi's preview.
 
-- [ ] **T3.1 The runner for note pictures** `[activity: backend]`
+- [x] **T3.1 The runner for note pictures** `[activity: backend]`
 
   1. Prime: `[ref: SDD/Complex Logic]`, `[ref: SDD/Primary Flow]`, Hakobi `docs-screenshots.ts`
   2. Test: `tests/docs_shots/runner.test.mjs` with fake CDP and a fake builder — the builder runs once into `<root>/Tomo-Demo` and a builder failure stops before Obsidian with its stderr shown (exit 1); for each selected note picture the snippets run in order open → wait → normalise → probe → capture and the PNG is written via tmp + rename; a capture error leaves an existing file byte-identical, prints `✗ <name>: <reason>`, continues, exits 1 (F3-AC5); `--only` captures only the named pictures, and an unknown name exits 2 with the list and creates no temp root (F3-AC4); viewport is 1200 × scale 1, light theme and CLEAN_CSS applied before capture (F3-AC3); with `--keep` stdout holds the absolute `<root>/Tomo-Demo` path and that directory still exists (F7-AC1); the summary line counts written/failed; SIGINT mid-run leaves no `.tmp` file and triggers cleanup (F3-AC6), including a SIGINT and a builder failure between `createTempRoot` and `withObsidian` (the root is gone afterwards; `withObsidian` removes it after a normal run, so `shoot.mjs` does not call `removeSession` again).

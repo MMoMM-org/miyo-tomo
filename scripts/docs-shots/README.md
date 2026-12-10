@@ -29,7 +29,7 @@ One run does this:
 1. It builds the demo vault in a temporary folder: the invented notes from [`demo/`](demo/), plus the documents that Tomo's own renderers make from them.
 2. It starts the second Obsidian on that vault.
 3. It takes each picture and writes it to `docs/images/<name>.png`.
-4. It stops that Obsidian and removes the temporary folder.
+4. It stops that Obsidian and removes the temporary folder (with `--keep`, the vault stays).
 
 A picture is written to a temporary file first and then renamed. A picture that fails keeps its file from the last good run.
 
@@ -55,17 +55,18 @@ The list itself lives in [`shots.json`](shots.json). Every picture uses the ligh
 
 ```text
 ✓ inbox-suggestions → docs/images/inbox-suggestions.png
-✗ review-document: <reason>
+✗ inbox-instructions: <reason>
 vault unchanged
+✓ inbox-hashi-preview → docs/images/inbox-hashi-preview.png
 Hashi <version>
 Demo vault kept: <absolute path>
 <n> written, <m> failed in <s> s
 ```
 
-- One `✓` or `✗` line per picture. A failed picture does not stop the others.
-- `vault unchanged` and `Hashi <version>` appear only when the Hashi picture was selected: the first after its preview closed with the vault as it was, the second when Hashi was installed.
+- One `✓` or `✗` line per picture, in the order of the table above. A failed picture does not stop the others.
+- `vault unchanged` and `Hashi <version>` appear only when the Hashi picture was selected. `vault unchanged` comes just before that picture's own `✓` or `✗` line, when its preview closed with the vault as it was. `Hashi <version>` comes after all pictures, when Hashi was installed.
 - `Demo vault kept: <absolute path>` appears only with `--keep`.
-- The last line counts the pictures and gives the duration.
+- The last line counts the pictures and gives the duration. It is printed only when pictures were taken: if Obsidian fails before any picture, the run prints `Obsidian run failed: <reason>` on stderr and no count, and exits with 1.
 
 | Code | Meaning |
 |---|---|
@@ -75,11 +76,13 @@ Demo vault kept: <absolute path>
 
 ## The network call
 
-The download of Hashi's latest release from GitHub is the only network call of a run. It fetches `main.js`, `manifest.json` and `styles.css` from `github.com/MMoMM-org/miyo-tomo-hashi` into the demo vault, and only when `inbox-hashi-preview` is one of the selected pictures. If the download fails, only that picture fails.
+The download of Hashi's latest release from GitHub is the only network call the command makes. It fetches `main.js`, `manifest.json` and `styles.css` from `github.com/MMoMM-org/miyo-tomo-hashi` into the demo vault, and only when `inbox-hashi-preview` is one of the selected pictures. If the download fails, only that picture fails.
 
 For that picture the command opens Hashi's preview and closes it with Escape. It never presses Execute, and it checks afterwards that the demo vault did not change.
 
-The command also talks to the second Obsidian through a debug port on `127.0.0.1`, which is open only while the run lasts. Both are listed in [`PRIVACY.md`](../../PRIVACY.md) as maintainer tooling.
+The command also talks to the second Obsidian through a debug port on `127.0.0.1`, which is open only while the run lasts. The second Obsidian starts with app updates off, signed in to no account, with no community plugin other than Hashi, and with Hashi's IDE bridge off. Anything else that Obsidian contacts is Obsidian's own traffic, not the command's.
+
+The download and the debug port are listed in [`PRIVACY.md`](../../PRIVACY.md) as maintainer tooling.
 
 ## When the drift test fails
 

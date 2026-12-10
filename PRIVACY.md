@@ -227,7 +227,9 @@ copied into a Tomo instance, and it runs only when a maintainer starts it by
 hand. It works on an invented demo vault and never reads your vault. It has two
 network surfaces of its own:
 
-- It downloads the latest Tomo Hashi release from `github.com` over HTTPS, and
-  only when the maintainer retakes the picture of Hashi's preview.
+- It downloads the latest Tomo Hashi release from GitHub (`github.com` and its
+  release-asset download host) over HTTPS, and only when the maintainer retakes
+  the picture of Hashi's preview.
 - It drives a separate Obsidian through a Chrome DevTools Protocol (CDP) port on
-  loopback (`127.0.0.1`), open only for the length of a run.
+  loopback (`127.0.0.1`), open only for the length of a run. Obsidian's app updates are off for that
+  run.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.10.0
+# version: 0.10.1
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -2124,7 +2124,12 @@ MAINTAINER_PINS = {
         "`./venv/bin/python scripts/lib/docs_demo.py refresh` rewrites the checked-in demo documents in "
         "`tests/fixtures/048-docs-shots/expected/`."
     ),
-    "the one network call": "The download of Hashi's latest release from GitHub is the only network call of a run.",
+    "the one network call": "The download of Hashi's latest release from GitHub is the only network call the command makes.",
+    "the second Obsidian": (
+        "The second Obsidian starts with app updates off, signed in to no account, with no community plugin other "
+        "than Hashi, and with Hashi's IDE bridge off."
+    ),
+    "Obsidian's own traffic": "Anything else that Obsidian contacts is Obsidian's own traffic, not the command's.",
 }
 SCRIPTS_GUIDE_PINS = {
     "docs-shots/": "- `docs-shots/` — retakes the documentation pictures in `docs/images/`",
@@ -2137,13 +2142,14 @@ PRIVACY_PINS = {
     ),
     "not shipped": "It is maintainer tooling and is not shipped to users.",
     "the GitHub download": (
-        "It downloads the latest Tomo Hashi release from `github.com` over HTTPS, and only when the maintainer "
-        "retakes the picture of Hashi's preview."
+        "It downloads the latest Tomo Hashi release from GitHub (`github.com` and its release-asset download host) "
+        "over HTTPS, and only when the maintainer retakes the picture of Hashi's preview."
     ),
     "the loopback CDP port": (
         "It drives a separate Obsidian through a Chrome DevTools Protocol (CDP) port on loopback (`127.0.0.1`), "
         "open only for the length of a run."
     ),
+    "app updates off": "Obsidian's app updates are off for that run.",
     # The statement about the shipped product stays, unchanged.
     "the shipped product": (
         "No other inbound or outbound network surfaces exist. Tomo accepts no inbound traffic and opens no "

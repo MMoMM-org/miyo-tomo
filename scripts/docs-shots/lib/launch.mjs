@@ -1,15 +1,18 @@
-// launch.mjs — starts the separate Obsidian of a docs-shots run and always
-// stops it again. It exists so that the owner's own Obsidian is never
-// involved: the binary is spawned directly with the session's temp profile
-// (`--user-data-dir`), whose registry lists only the demo vault, and a
-// running Obsidian is unaffected (the single-instance lock is per profile).
-// Never `open -a` or obsidian:// URLs: those reach the owner's Obsidian.
-// Everything it reaches (spawn, port, CDP, emergency cleanup) is injectable,
-// so the unit tests never start an Obsidian.
+// launch.mjs — starts the separate Obsidian of a docs-shots run, always
+// stops it again and then removes the session's temp dirs (the whole root,
+// or only the profile with `keep`). It exists so that the owner's own
+// Obsidian is never involved: the binary is spawned directly with the
+// session's temp profile (`--user-data-dir`), whose registry lists only the
+// demo vault, and a running Obsidian is unaffected (the single-instance lock
+// is per profile). Never `open -a` or obsidian:// URLs: those reach the
+// owner's Obsidian.
+// Everything it reaches (spawn, port, CDP, remover, emergency cleanup) is
+// injectable, so the unit tests never start an Obsidian and delete nothing.
 // Ported from Hakobi's test/obsidian/launch.ts.
 
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
 
@@ -35,6 +38,7 @@ const defaultDeps = () => ({
 	freePort,
 	listTargets,
 	connect: async (url) => new CdpClient(await connectWebSocket(url)),
+	removeDir: (dir) => rm(dir, { recursive: true, force: true }),
 	emergency: createEmergencyCleanup(process, (dir) => rmSync(dir, { recursive: true, force: true })),
 });
 
@@ -42,9 +46,11 @@ const defaultDeps = () => ({
  * Starts Obsidian on `session` (profile already written), waits for the demo
  * vault's window, checks vault path and version, turns community plugins on,
  * runs `fn({ session, cdp, port, appVersion, exited })`, then stops Obsidian
- * — also when anything throws. Ctrl-C meanwhile kills Obsidian and removes
- * the session's dirs (the vault stays with `keep`). Removing the dirs after a
- * normal end is the caller's step.
+ * and removes the session's dirs (the whole root; with `keep` only the
+ * profile, so the vault stays) — also when a check or `fn` throws: that error
+ * is passed on, a failing cleanup is then only warned about. After a normal
+ * end a failing removal rejects. Ctrl-C meanwhile kills Obsidian and removes
+ * the same dirs.
  *
  * @param {{ bin?: string, minAppVersion?: string | null, keep?: boolean, timeouts?: Partial<typeof TIMEOUTS>, deps?: object }} [options]
  *   `minAppVersion`: the minimum the selected pictures need; null means none.
@@ -68,7 +74,12 @@ export async function withObsidian(session, fn, options = {}) {
 			cdp?.close();
 			if (child) await stopProcess(child, { quitMs: timeouts.quit, killMs: timeouts.kill });
 		} finally {
-			unregister();
+			// Still registered while the dirs go, so Ctrl-C meanwhile removes them too.
+			try {
+				for (const dir of dirs) await deps.removeDir(dir);
+			} finally {
+				unregister();
+			}
 		}
 	};
 
@@ -97,7 +108,7 @@ export async function withObsidian(session, fn, options = {}) {
 		await enableCommunityPlugins(client, timeouts);
 		result = await fn({ session, cdp: client, port, appVersion, exited });
 	} catch (error) {
-		await close().catch((cleanupError) => console.warn("[docs-shots] stopping Obsidian failed:", cleanupError));
+		await close().catch((cleanupError) => console.warn("[docs-shots] cleaning up after Obsidian failed:", cleanupError));
 		throw error;
 	}
 	await close();

@@ -2,8 +2,9 @@
 // Obsidian, without ever starting one: the spawn arguments (own profile and
 // debug port, never the system launcher), the checks that abort a run (vault
 // chooser, wrong vault, too-old version), turning community plugins on, the
-// SIGTERM-then-SIGKILL stop, and the emergency registration around the run.
-// The child process, the CDP page and the emergency registry are fakes.
+// SIGTERM-then-SIGKILL stop, the removal of the session's temp dirs at the
+// end, and the emergency registration around the run. The child process, the
+// CDP page, the remover and the emergency registry are fakes.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { realpathSync } from "node:fs";
@@ -12,13 +13,15 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { freePort, obsidianArgs, stopProcess, TIMEOUTS, withObsidian } from "../../scripts/docs-shots/lib/launch.mjs";
-import { planSession, ROOT_PREFIX } from "../../scripts/docs-shots/lib/session.mjs";
+import { planSession, removableDirs, ROOT_PREFIX } from "../../scripts/docs-shots/lib/session.mjs";
 
 const BIN = "/fake/Obsidian.app/Contents/MacOS/Obsidian";
 const PORT = 45_123;
 const WORKSPACE = { id: "1", type: "page", title: "Tomo-Demo", url: "app://obsidian.md/index.html", webSocketDebuggerUrl: "ws://127.0.0.1:45123/devtools/page/1" };
 const CHOOSER = { id: "2", type: "page", title: "Obsidian", url: "app://obsidian.md/starter.html", webSocketDebuggerUrl: "ws://127.0.0.1:45123/devtools/page/2" };
-const SHORT = { window: 40, layout: 40, plugins: 40 };
+const SHORT = { window: 40, layout: 40, plugins: 40, quit: 40, kill: 40 };
+/** Fails a mocked-timer test whose promise never settles, instead of hanging the run. */
+const MOCKED_TIMERS = { timeout: 2_000 };
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -39,8 +42,11 @@ function fakeChild({ exitOn = ["SIGTERM"] } = {}) {
 	return child;
 }
 
-/** A session under the real temp dir (nothing is created) plus fakes for everything withObsidian reaches. */
-function setup({ child = fakeChild(), targets = [WORKSPACE], page: pageOverrides = {} } = {}) {
+/**
+ * A session under the real temp dir (nothing is created) plus fakes for
+ * everything withObsidian reaches. `removeError` makes the fake remover fail.
+ */
+function setup({ child = fakeChild(), targets = [WORKSPACE], page: pageOverrides = {}, removeError = null } = {}) {
 	const session = planSession(path.join(realpathSync(tmpdir()), `${ROOT_PREFIX}launch-test`));
 	const page = {
 		layoutReady: true,
@@ -57,6 +63,12 @@ function setup({ child = fakeChild(), targets = [WORKSPACE], page: pageOverrides
 	const spawned = [];
 	const connected = [];
 	const entries = [];
+	const removed = [];
+	const sendSignal = child.kill;
+	child.kill = (signal) => {
+		log.push(`kill:${signal}`);
+		return sendSignal(signal);
+	};
 	const client = {
 		closed: false,
 		async evaluate(expression) {
@@ -72,7 +84,10 @@ function setup({ child = fakeChild(), targets = [WORKSPACE], page: pageOverrides
 			}
 			if (expression.includes("isEnabled")) return page.layoutReady && page.pluginsOn;
 			if (expression.includes("layoutReady")) return page.layoutReady;
-			if (expression.includes("basePath")) return page.basePath;
+			if (expression.includes("basePath")) {
+				if (!page.layoutReady) throw new Error("app.vault is not there before the layout is ready");
+				return page.basePath;
+			}
 			if (expression.includes("userAgent")) return page.userAgent;
 			throw new Error(`unexpected expression: ${expression}`);
 		},
@@ -93,6 +108,11 @@ function setup({ child = fakeChild(), targets = [WORKSPACE], page: pageOverrides
 			connected.push(url);
 			return client;
 		},
+		removeDir: async (dir) => {
+			log.push("remove");
+			removed.push(dir);
+			if (removeError) throw removeError;
+		},
 		emergency: {
 			register(entry) {
 				log.push("register");
@@ -102,7 +122,7 @@ function setup({ child = fakeChild(), targets = [WORKSPACE], page: pageOverrides
 		},
 	};
 	const run = (fn = async () => "done", options = {}) => withObsidian(session, fn, { bin: BIN, timeouts: SHORT, deps, ...options });
-	return { session, page, log, spawned, connected, entries, client, child, run };
+	return { session, page, log, spawned, connected, entries, removed, client, child, run };
 }
 
 describe("spawn arguments", () => {
@@ -180,6 +200,7 @@ describe("withObsidian", () => {
 		});
 	});
 
+	// The fake page throws on `basePath` while the layout is not ready.
 	it("waits for the workspace layout before it reads the vault path", async () => {
 		const { run, page } = setup({ page: { layoutReady: false } });
 		setTimeout(() => {
@@ -320,11 +341,97 @@ describe("community plugins", () => {
 	});
 });
 
+describe("the session's temp dirs", () => {
+	const ABORTS = [
+		{ name: "a vault chooser", options: { targets: [CHOOSER] }, reason: /vault chooser/ },
+		{ name: "a basePath mismatch", options: { page: { basePath: "/Users/owner/Vaults/Private" } }, reason: /not the demo vault/ },
+		{ name: "a too-old Obsidian", options: { page: { userAgent: "Mozilla/5.0 obsidian/1.8.10 Chrome/130" } }, run: { minAppVersion: "1.14.4" }, reason: /1\.8\.10/ },
+	];
+
+	it("are removed after a normal end: exactly the guarded dirs, the whole root", async () => {
+		const { run, session, removed } = setup();
+		let removedInBody = null;
+		await run(async () => {
+			removedInBody = [...removed];
+		});
+		assert.deepEqual(removedInBody, []);
+		assert.deepEqual(removed, removableDirs(session, false));
+		assert.deepEqual(removed, [session.root]);
+	});
+
+	it("with keep only the profile is removed, the vault stays", async () => {
+		const { run, session, removed } = setup();
+		await run(undefined, { keep: true });
+		assert.deepEqual(removed, removableDirs(session, true));
+		assert.deepEqual(removed, [session.profile]);
+	});
+
+	it("are removed when the body throws, and the body's error still arrives", async () => {
+		const { run, session, removed } = setup();
+		const failure = new Error("picture failed");
+		await assert.rejects(
+			run(async () => {
+				throw failure;
+			}),
+			(error) => error === failure,
+		);
+		assert.deepEqual(removed, [session.root]);
+	});
+
+	for (const abort of ABORTS) {
+		it(`are removed when ${abort.name} aborts the run`, async () => {
+			const { run, session, removed } = setup(abort.options);
+			await assert.rejects(run(undefined, abort.run), abort.reason);
+			assert.deepEqual(removed, [session.root]);
+		});
+
+		it(`with keep only the profile is removed when ${abort.name} aborts the run`, async () => {
+			const { run, session, removed } = setup(abort.options);
+			await assert.rejects(run(undefined, { ...abort.run, keep: true }), abort.reason);
+			assert.deepEqual(removed, [session.profile]);
+		});
+	}
+
+	it("are removed after Obsidian stopped and before the emergency cleanup lets go", async () => {
+		const { run, log } = setup();
+		await run();
+		assert.deepEqual(log.slice(-3), ["kill:SIGTERM", "remove", "unregister"]);
+	});
+
+	it("are removed in the same order when the run aborts", async () => {
+		const { run, log } = setup({ page: { basePath: "/elsewhere" } });
+		await assert.rejects(run());
+		assert.deepEqual(log.slice(-3), ["kill:SIGTERM", "remove", "unregister"]);
+	});
+
+	it("a failing removal does not hide the body's error, and the emergency cleanup still lets go", async (t) => {
+		const warn = t.mock.method(console, "warn", () => undefined);
+		const { run, log } = setup({ removeError: new Error("EBUSY") });
+		const failure = new Error("picture failed");
+		await assert.rejects(
+			run(async () => {
+				throw failure;
+			}),
+			(error) => error === failure,
+		);
+		assert.equal(log.at(-1), "unregister");
+		assert.equal(warn.mock.callCount(), 1);
+		assert.match(String(warn.mock.calls[0].arguments[1]), /EBUSY/);
+	});
+
+	it("a failing removal after a normal end is reported, and the emergency cleanup still lets go", async () => {
+		const removeError = new Error("EBUSY");
+		const { run, log } = setup({ removeError });
+		await assert.rejects(run(), (error) => error === removeError);
+		assert.equal(log.at(-1), "unregister");
+	});
+});
+
 describe("emergency cleanup", () => {
-	it("is registered before the spawn and unregistered after the stop", async () => {
+	it("is registered before the spawn and unregistered after the stop and the removal", async () => {
 		const { run, log } = setup();
 		await run(async () => log.push("body"));
-		assert.deepEqual(log, ["register", "spawn", "body", "cdp-close", "unregister"]);
+		assert.deepEqual(log, ["register", "spawn", "body", "cdp-close", "kill:SIGTERM", "remove", "unregister"]);
 	});
 
 	it("owns the whole temp root, or only the profile with keep", async () => {
@@ -344,6 +451,7 @@ describe("emergency cleanup", () => {
 			freePort: unreachable("freePort"),
 			listTargets: unreachable("listTargets"),
 			connect: unreachable("connect"),
+			removeDir: unreachable("removeDir"),
 			emergency: { register: unreachable("register") },
 		};
 		await assert.rejects(withObsidian(foreign, unreachable("body"), { bin: BIN, deps }), /Refusing to delete/);
@@ -363,7 +471,7 @@ describe("emergency cleanup", () => {
 });
 
 describe("stopProcess", () => {
-	it("sends SIGTERM first and SIGKILL only after 10 s", async (t) => {
+	it("sends SIGTERM first and SIGKILL only after 10 s", MOCKED_TIMERS, async (t) => {
 		t.mock.timers.enable({ apis: ["setTimeout"] });
 		const child = fakeChild({ exitOn: ["SIGKILL"] });
 		const stopped = stopProcess(child);
@@ -380,7 +488,7 @@ describe("stopProcess", () => {
 		assert.equal(TIMEOUTS.quit, 10_000);
 	});
 
-	it("sends no SIGKILL when the process exits in time", async (t) => {
+	it("sends no SIGKILL when the process exits in time", MOCKED_TIMERS, async (t) => {
 		t.mock.timers.enable({ apis: ["setTimeout"] });
 		const child = fakeChild({ exitOn: [] });
 		const stopped = stopProcess(child);
@@ -393,7 +501,7 @@ describe("stopProcess", () => {
 		assert.deepEqual(child.signals, ["SIGTERM"]);
 	});
 
-	it("gives up a bounded time after SIGKILL when the process still does not exit", async (t) => {
+	it("gives up a bounded time after SIGKILL when the process still does not exit", MOCKED_TIMERS, async (t) => {
 		t.mock.timers.enable({ apis: ["setTimeout"] });
 		const child = fakeChild({ exitOn: [] });
 		let settled = false;

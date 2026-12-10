@@ -174,7 +174,7 @@ Earlier live runs of Phase 3, as the spec README's Decisions Log records them:
 - **T3.3**: two full runs, 6 of 6 written in 10.9 s and, after the polish fix `179f8cd7` (scrollbars, the empty band below a short note), in 10.5 s, each with `vault unchanged`.
 - **Owner reviews**: the T3.1 picture accepted ("polish later"); at T3.3 the owner chose the scrollbar and empty-band fix; at T4.3 the owner approved all six pictures and their placement.
 
-Not walked live, and resting on the fakes alone: `--only` (F3-AC4), a failing picture (F3-AC5), an interrupt (the signal half of F3-AC6), a failed Hashi download (F4-AC4), `--keep` (F7-AC1).
+Also walked live: `--only` and `--keep` (F3-AC4, F7-AC1) in the single-picture runs of T3.1 and T3.2 (`--only inbox-suggestions --keep`, `--only inbox-hashi-preview --keep`: one picture taken, `Demo vault kept: <path>` printed, the kept vault listed afterwards); a failing picture (F3-AC5) in the first T3.1 run (`✗ inbox-suggestions: … app is not defined`, `0 written, 1 failed`, exit 1, no file written) and the first T3.2 run (`✗ inbox-hashi-preview: Timed out … close on Escape`, exit 1). Not walked live, and resting on the fakes alone: an interrupt (the signal half of F3-AC6) and a failed Hashi download (F4-AC4).
 
 ## 5. KPIs
 
@@ -226,7 +226,7 @@ None blocks the spec. Recorded, not fixed here:
 - **The 2000 px cap cuts long notes.** A picture never grows past a 2000 px viewport, so a document longer than that is cut at the bottom. Recorded at T3.1.
 - **The pins of the README and PRIVACY claims check presence, not truth.** `test_maintainer_page_names_the_essentials` and `test_privacy_names_the_maintainer_tool` fail when a sentence is removed or doubled. They cannot tell whether the command still does what the sentence says.
 - **F4-AC3 is covered by configuration only.** Nothing observes whether Hashi opens a connection in the demo vault.
-- **The live half of five criteria was never walked**: `--only`, a failing picture, an interrupt, a failed Hashi download, `--keep` (§4).
+- **The live half of two criteria was never walked**: an interrupt (F3-AC6) and a failed Hashi download (F4-AC4) (§4).
 - **`tests/test_docs_shots.py` is about 2,350 lines.** A split along its task sections is a candidate.
 - **The link checker exists twice** in that file: `test_maintainer_page_links_resolve` (T4.1) and `link_problems` (T4.2) each parse relative links on their own.
 - **`launch.mjs`: a throwing `cdp.close()` skips `stopProcess`.** In `close()` both stand in one `try`; the `finally` still removes the dirs. Advisory.

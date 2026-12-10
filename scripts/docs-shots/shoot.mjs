@@ -5,6 +5,9 @@
 // run instead of hand-made screenshots: build the demo vault in a temp root,
 // start a separate Obsidian on it, take every registered picture
 // (shots.json), write docs/images/, remove the temp root. macOS only.
+// The one picture of Hashi's preview needs the network: the latest Hashi
+// release is downloaded into the demo vault, and only when that picture is
+// selected; if that fails, only that picture fails.
 // Exit 0: every selected picture written; 1: a picture, the builder or
 // Obsidian failed; 2: wrong arguments or a host that cannot run this.
 // `--keep` leaves the demo vault and prints its path. Until Obsidian runs,
@@ -19,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { takePictures } from "./lib/capture.mjs";
 import { createEmergencyCleanup } from "./lib/emergency.mjs";
+import { installHashi } from "./lib/hashi.mjs";
 import { hostFailure, resolveHost } from "./lib/host.mjs";
 import { withObsidian } from "./lib/launch.mjs";
 import { createTempRoot, removableDirs, writeProfile } from "./lib/session.mjs";
@@ -70,6 +74,7 @@ const defaultDeps = () => ({
 	writeProfile,
 	runBuilder,
 	readFile,
+	fetch: (url, init) => fetch(url, init),
 	withObsidian,
 	removeDir: (dir) => rm(dir, { recursive: true, force: true }),
 	emergency: createEmergencyCleanup(process, (dir) => rmSync(dir, { recursive: true, force: true })),
@@ -93,8 +98,9 @@ async function buildDemoVault(session, signal, deps) {
 /**
  * One run of the command; resolves the exit code. `overrides` replaces what
  * the run reaches (host facts, output, builder, Obsidian, files, clock), so
- * the unit tests start neither Python nor Obsidian. The capture's own deps
- * (`fs`, `pause`, `removeFileSync`, `stepTimeoutMs`, `scenes`) pass through.
+ * the unit tests start neither Python nor Obsidian and reach no network
+ * (`fetch`, `hashiFetchTimeoutMs`). The capture's own deps (`fs`, `pause`,
+ * `removeFileSync`, `stepTimeoutMs`, `scenes`) pass through.
  */
 export async function run(argv, overrides = {}) {
 	const deps = { ...defaultDeps(), ...overrides };
@@ -124,8 +130,13 @@ export async function run(argv, overrides = {}) {
 	const ownDirs = removableDirs(session, false);
 	const release = deps.emergency.register({ kill: () => builder.abort(), dirs: ownDirs });
 	let manifest;
+	// Null: no selected picture needs Hashi. Else the installed `{ version, minAppVersion }`, or `{ error }`: then only the Hashi picture fails.
+	let hashi = null;
 	try {
 		manifest = await buildDemoVault(session, builder.signal, deps);
+		if (shots.some((shot) => shot.view === "hashi-preview")) {
+			hashi = await installHashi(session.vault, { fetch: deps.fetch, timeoutMs: deps.hashiFetchTimeoutMs }).catch((error) => ({ error: `Hashi could not be installed: ${reason(error)}` }));
+		}
 		await deps.writeProfile(session);
 	} catch (error) {
 		try {
@@ -142,11 +153,12 @@ export async function run(argv, overrides = {}) {
 	// Kept here too: Obsidian can still fail (its stop, the removal) after the pictures were taken.
 	let result = null;
 	const pictures = async ({ cdp }) => {
-		result = await takePictures({ cdp, shots, manifest, repoRoot: deps.repoRoot, say: deps.stdout, emergency: deps.emergency, deps: captureDeps });
+		result = await takePictures({ cdp, shots, manifest, repoRoot: deps.repoRoot, say: deps.stdout, emergency: deps.emergency, vault: session.vault, hashi, deps: captureDeps });
 		return result;
 	};
 	// withObsidian registers its own cleanup of the same dirs before its first await, and removes them at its end.
-	const running = deps.withObsidian(session, pictures, { bin: host.bin, minAppVersion: null, keep, deps: { emergency: deps.emergency } });
+	// The running Obsidian must be able to load the downloaded Hashi; without Hashi the demo needs no minimum.
+	const running = deps.withObsidian(session, pictures, { bin: host.bin, minAppVersion: hashi?.minAppVersion ?? null, keep, deps: { emergency: deps.emergency } });
 	release();
 	let obsidianFailed = false;
 	try {
@@ -155,6 +167,7 @@ export async function run(argv, overrides = {}) {
 		obsidianFailed = true;
 		deps.stderr(`Obsidian run failed: ${reason(error)}`);
 	}
+	if (typeof hashi?.version === "string") deps.stdout(`Hashi ${hashi.version}`);
 	if (keep) deps.stdout(`Demo vault kept: ${session.vault}`);
 	if (result === null) return 1;
 	const seconds = ((deps.now() - startedAt) / 1000).toFixed(1);

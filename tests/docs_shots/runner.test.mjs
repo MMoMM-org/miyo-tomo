@@ -4,159 +4,20 @@
 // note picture, the atomic write that leaves a failed picture's file alone,
 // the output lines and exit codes, `--keep`, and what an interrupt removes.
 // Obsidian (withObsidian + the CDP page), the builder and the process are
-// fakes; the files are real ones under the OS temp dir.
+// fakes (fakes.mjs); the files are real ones under the OS temp dir.
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import * as fsp from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 
-import { closeOverlaysSnippet, tmpPathFor } from "../../scripts/docs-shots/lib/capture.mjs";
-import { createEmergencyCleanup } from "../../scripts/docs-shots/lib/emergency.mjs";
-import { createTempRoot, removableDirs, removeSession, ROOT_PREFIX, writeProfile } from "../../scripts/docs-shots/lib/session.mjs";
-import { cleanStateSnippet, lightThemeSnippet, loadShots, noteShownSnippet, openNoteSnippet, probeRegionSnippet } from "../../scripts/docs-shots/lib/shots.mjs";
+import { tmpPathFor } from "../../scripts/docs-shots/lib/capture.mjs";
+import { ROOT_PREFIX } from "../../scripts/docs-shots/lib/session.mjs";
+import { loadShots } from "../../scripts/docs-shots/lib/shots.mjs";
 import { builderCommand, run } from "../../scripts/docs-shots/shoot.mjs";
+import { BIN, DOCUMENTS, existingImage, fakeHashiFetch, fakePage, png, RECT, removeMadeDirs, setup, TMP } from "./fakes.mjs";
 
-const TMP = realpathSync(tmpdir());
-const BIN = "/fake/Obsidian.app/Contents/MacOS/Obsidian";
-const note = (name, document) => ({ name, file: `docs/images/${name}.png`, page: "docs/workflows/x.md", document, view: "note", region: "note-content" });
-const SHOTS = [note("alpha", "doc_a"), note("beta", "doc_b"), note("gamma", "doc_c")];
-const DOCUMENTS = { doc_a: "100 Inbox/a.md", doc_b: "100 Inbox/b.md", doc_c: "100 Inbox/c.md", instructions_md: "100 Inbox/instructions.md" };
-const RECT = { x: 300, y: 40, width: 880, height: 700 };
-const png = (name) => Buffer.from(`PNG of ${name}`);
-
-const madeDirs = [];
-after(() => {
-	for (const dir of madeDirs) rmSync(dir, { recursive: true, force: true });
-});
-
-/**
- * The Obsidian page: answers the harness's snippets and CDP calls and logs
- * them by name. `probes[path]` is the region probe of a note (a list is
- * answered one per probe), `absent` the notes the vault lacks, `neverShown`
- * the notes that never render, `captureError[path]` fails the screenshot.
- */
-function fakePage({ probes = {}, absent = [], neverShown = [], captureError = {} } = {}) {
-	const names = Object.fromEntries(SHOTS.map((shot) => [DOCUMENTS[shot.document], shot.name]));
-	names[DOCUMENTS.instructions_md] = "instructions";
-	const paths = Object.keys(names);
-	const log = [];
-	let current = null;
-	const probeOf = (notePath) => {
-		const probe = probes[notePath] ?? { found: true, rect: RECT, overflow: 0 };
-		return Array.isArray(probe) ? (probe.length > 1 ? probe.shift() : probe[0]) : probe;
-	};
-	return {
-		log,
-		async evaluate(expression) {
-			if (expression === closeOverlaysSnippet()) return log.push("close"), true;
-			if (expression === lightThemeSnippet()) return log.push("light"), true;
-			if (expression === cleanStateSnippet()) return log.push("clean"), true;
-			if (expression === probeRegionSnippet("note-content")) return log.push("probe"), probeOf(current);
-			for (const notePath of paths) {
-				if (expression === openNoteSnippet(notePath)) {
-					log.push(`open:${notePath}`);
-					if (absent.includes(notePath)) return false;
-					current = notePath;
-					return true;
-				}
-				if (expression === noteShownSnippet(notePath)) {
-					if (log.at(-1) !== `shown?:${notePath}`) log.push(`shown?:${notePath}`);
-					return current === notePath && !neverShown.includes(notePath);
-				}
-			}
-			throw new Error(`The fake page does not know this snippet: ${expression.slice(0, 80)}`);
-		},
-		async send(method, params) {
-			if (method === "Emulation.setDeviceMetricsOverride") return log.push(`viewport:${params.width}x${params.height}@${params.deviceScaleFactor}`), {};
-			if (method === "Input.dispatchMouseEvent") return log.push(`mouse:${params.type}:${params.x},${params.y}`), {};
-			if (method === "Emulation.clearDeviceMetricsOverride") return log.push("clear"), {};
-			if (method === "Page.captureScreenshot") {
-				log.push(`capture:${params.format}:${JSON.stringify(params.clip)}`);
-				if (captureError[current]) throw new Error(captureError[current]);
-				return { data: png(names[current]).toString("base64") };
-			}
-			throw new Error(`The fake page does not know ${method}`);
-		},
-	};
-}
-
-/**
- * Everything `run` reaches, faked or pointed at temp dirs. The fake builder
- * writes the vault and its manifest; the fake withObsidian does what the real
- * one promises: registers its emergency entry, runs `fn`, removes the
- * session's dirs (only the profile with `keep`).
- */
-function setup({ page = fakePage(), shots = SHOTS, builder = {}, env = {}, obsidianError = null, overrides = {} } = {}) {
-	const repoRoot = mkdtempSync(path.join(TMP, "tomo-runner-test-repo-"));
-	madeDirs.push(repoRoot);
-	const out = [];
-	const err = [];
-	const calls = { builder: [], withObsidian: [], ownRemoved: [], syncRemoved: [], obsidianKilled: 0, roots: [] };
-	const proc = Object.assign(new EventEmitter(), { pid: 4242, raised: [], kill: (pid, signal) => proc.raised.push([pid, signal]) });
-	const emergency = createEmergencyCleanup(proc, (dir) => {
-		calls.syncRemoved.push(dir);
-		rmSync(dir, { recursive: true, force: true });
-	});
-	const times = [0, 12_340];
-	const deps = {
-		platform: "darwin",
-		nodeVersion: "22.3.0",
-		env: { OBSIDIAN_BIN: BIN, ...env },
-		exists: (file) => file === BIN,
-		repoRoot,
-		stdout: (line) => out.push(line),
-		stderr: (line) => err.push(line),
-		now: () => (times.length > 1 ? times.shift() : times[0]),
-		loadShots: () => shots,
-		createTempRoot: async () => {
-			const session = await createTempRoot();
-			madeDirs.push(session.root);
-			calls.roots.push(session);
-			return session;
-		},
-		writeProfile,
-		runBuilder: async (command) => {
-			calls.builder.push(command);
-			if (builder.during) await builder.during();
-			if (builder.code !== undefined) return { code: builder.code, stderr: builder.stderr ?? "" };
-			const vault = command.args.at(-1);
-			await fsp.mkdir(vault);
-			await fsp.writeFile(path.join(vault, ".docs-demo.json"), builder.manifest ?? JSON.stringify({ version: 1, documents: DOCUMENTS }));
-			return { code: 0, stderr: "" };
-		},
-		withObsidian: async (session, fn, options) => {
-			calls.withObsidian.push({ session, options, profileWritten: existsSync(session.registry) });
-			const unregister = options.deps.emergency.register({ kill: () => calls.obsidianKilled++, dirs: removableDirs(session, options.keep) });
-			try {
-				if (obsidianError) throw new Error(obsidianError);
-				return await fn({ session, cdp: page, port: 45_123, appVersion: "1.14.4", exited: new Promise(() => {}) });
-			} finally {
-				await removeSession(session, { keep: options.keep });
-				unregister();
-			}
-		},
-		removeDir: async (dir) => {
-			calls.ownRemoved.push(dir);
-			await fsp.rm(dir, { recursive: true, force: true });
-		},
-		emergency,
-		pause: async () => {},
-		...overrides,
-	};
-	const image = (name) => path.join(repoRoot, "docs", "images", `${name}.png`);
-	const imageFiles = () => (existsSync(path.dirname(image("x"))) ? readdirSync(path.dirname(image("x"))).sort() : []);
-	return { deps, out, err, calls, proc, emergency, page, repoRoot, image, imageFiles, root: () => calls.roots[0]?.root };
-}
-
-/** Puts a picture from an earlier run in place. */
-function existingImage(t, name, bytes = "the picture of an earlier run") {
-	mkdirSync(path.dirname(t.image(name)), { recursive: true });
-	writeFileSync(t.image(name), bytes);
-	return bytes;
-}
+after(removeMadeDirs);
 
 describe("builderCommand", () => {
 	it("is the venv Python of the repo on docs_demo.py build --out <vault>", () => {
@@ -445,12 +306,13 @@ describe("run: the pictures", () => {
 		assert.equal(readFileSync(t.image("alpha"), "utf8"), before);
 	});
 
-	it("fails the Hashi preview with its reason and takes the note pictures of the registry", async () => {
+	it("fails only the Hashi preview of the registry when its download fails, and takes every note picture", async () => {
 		const registry = loadShots();
 		const documents = Object.fromEntries(registry.map((shot) => [shot.document, DOCUMENTS.doc_a]));
-		const t = setup({ shots: registry, builder: { manifest: JSON.stringify({ version: 1, documents }) } });
+		const fetch = fakeHashiFetch({ status: { "main.js": 404 } });
+		const t = setup({ shots: registry, builder: { manifest: JSON.stringify({ version: 1, documents }) }, overrides: { fetch } });
 		assert.equal(await run([], t.deps), 1);
-		assert.deepEqual(t.out.filter((line) => line.startsWith("✗")), ['✗ inbox-hashi-preview: No capture for the view "hashi-preview" yet']);
+		assert.deepEqual(t.out.filter((line) => line.startsWith("✗")), ["✗ inbox-hashi-preview: Hashi could not be installed: main.js: HTTP 404"]);
 		assert.equal(t.out.filter((line) => line.startsWith("✓")).length, registry.length - 1);
 		assert.equal(t.out.at(-1), `${registry.length - 1} written, 1 failed in 12.3 s`);
 		assert.equal(existsSync(t.image("inbox-hashi-preview")), false);

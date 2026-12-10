@@ -10,6 +10,7 @@ import { rmSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { changedPaths, commandRegisteredSnippet, ESCAPE_KEY_EVENTS, HASHI_COMMAND, previewClosedSnippet, previewShownSnippet, runCommandSnippet, snapshotVault } from "./hashi.mjs";
 import { tryEvaluate } from "./launch.mjs";
 import { cleanStateSnippet, grownHeight, lightThemeSnippet, noteShownSnippet, openNoteSnippet, probeRegionSnippet } from "./shots.mjs";
 import { waitFor } from "./wait.mjs";
@@ -74,8 +75,37 @@ async function noteScene(shot, { cdp, manifest, stepTimeoutMs }) {
 	await waitFor(() => tryEvaluate(cdp, noteShownSnippet(notePath)), { timeoutMs: stepTimeoutMs, what: `${notePath} in reading view` });
 }
 
-/** Per view: what brings the picture's subject on screen. A view without an entry fails its pictures. */
-export const SCENES = { note: noteScene };
+/**
+ * `view: hashi-preview`: opens the picture's instruction set and runs Hashi's
+ * execute command, which shows the preview first. What leaves the scene again
+ * is registered before anything opens: Escape (never the Execute button),
+ * then the check that no file outside `.obsidian/` changed since before the
+ * instruction set was opened.
+ */
+async function hashiPreviewScene(shot, context) {
+	const { cdp, stepTimeoutMs, vault, hashi, say, onLeave } = context;
+	if (typeof hashi?.version !== "string") throw new Error(hashi?.error ?? "Hashi is not installed in the demo vault");
+	await waitFor(() => tryEvaluate(cdp, commandRegisteredSnippet()), { timeoutMs: stepTimeoutMs, what: `the command ${HASHI_COMMAND} (Hashi did not load)` });
+	const before = await snapshotVault(vault);
+	onLeave(async () => {
+		for (const event of ESCAPE_KEY_EVENTS) await cdp.send("Input.dispatchKeyEvent", event, stepTimeoutMs);
+		await waitFor(() => tryEvaluate(cdp, previewClosedSnippet()), { timeoutMs: stepTimeoutMs, what: "the Hashi preview to close on Escape" });
+		const changed = changedPaths(before, await snapshotVault(vault));
+		if (changed.length > 0) throw new Error(`The Hashi preview changed the demo vault: ${changed.join(", ")}`);
+		say("vault unchanged");
+	});
+	await noteScene(shot, context);
+	if (!(await cdp.evaluate(runCommandSnippet(), stepTimeoutMs))) throw new Error(`Obsidian has no command ${HASHI_COMMAND}`);
+	await waitFor(() => tryEvaluate(cdp, previewShownSnippet()), { timeoutMs: stepTimeoutMs, what: "the Hashi preview (.hashi-execution-modal)" });
+}
+
+/**
+ * Per view: what brings the picture's subject on screen. A view without an
+ * entry fails its pictures. A scene that must be left again (a dialog to
+ * close) hands that step to `context.onLeave`; it runs after the capture and
+ * before the file is written, or after a failure, and may fail the picture.
+ */
+export const SCENES = { note: noteScene, "hashi-preview": hashiPreviewScene };
 
 async function takePicture(shot, context) {
 	const { cdp, repoRoot, pause, stepTimeoutMs, scenes } = context;
@@ -86,10 +116,16 @@ async function takePicture(shot, context) {
 		return found;
 	};
 	const scene = scenes[shot.view];
+	let leave = null;
+	const left = async () => {
+		const step = leave;
+		leave = null;
+		if (step !== null) await step();
+	};
 	try {
 		if (scene === undefined) throw new Error(`No capture for the view "${shot.view}" yet`);
 		await cdp.evaluate(closeOverlaysSnippet(), stepTimeoutMs);
-		await scene(shot, context);
+		await scene(shot, { ...context, onLeave: (step) => (leave = step) });
 
 		await resize(VIEWPORT.height);
 		await cdp.evaluate(lightThemeSnippet(), stepTimeoutMs);
@@ -107,7 +143,16 @@ async function takePicture(shot, context) {
 		}
 
 		const shotData = await cdp.send("Page.captureScreenshot", { format: "png", clip: { ...region.rect, scale: VIEWPORT.scale } }, stepTimeoutMs);
+		await left();
 		await writeAtomic(path.join(repoRoot, shot.file), Buffer.from(shotData.data, "base64"), context);
+	} catch (error) {
+		// Still leave the scene; what that finds (a changed vault) is reported next to the first failure.
+		const leaving = await left().then(
+			() => null,
+			(leaveError) => leaveError,
+		);
+		if (leaving !== null) throw new Error(`${reason(error)}; ${reason(leaving)}`);
+		throw error;
 	} finally {
 		await cdp.send("Emulation.clearDeviceMetricsOverride", undefined, stepTimeoutMs).catch(() => undefined);
 	}
@@ -120,12 +165,13 @@ async function takePicture(shot, context) {
  * file as it was and does not stop the others.
  *
  * @param {{ cdp: object, shots: object[], manifest: { documents: Record<string, string> }, repoRoot: string,
- *   say: (line: string) => void, emergency: object, deps?: object }} options
+ *   say: (line: string) => void, emergency: object, vault?: string, hashi?: { version?: string, error?: string } | null, deps?: object }} options
+ *   `vault`: the demo vault's folder; `hashi`: the installed Hashi (`version`) or why it is missing (`error`). Only the Hashi picture needs them.
  *   `deps`: `fs`, `pause`, `removeFileSync`, `stepTimeoutMs`, `scenes`; for tests and for more views. One left undefined keeps its default.
  */
-export async function takePictures({ cdp, shots, manifest, repoRoot, say, emergency, deps = {} }) {
+export async function takePictures({ cdp, shots, manifest, repoRoot, say, emergency, vault, hashi = null, deps = {} }) {
 	const { fs = realFs, pause = realPause, removeFileSync = realRemoveFileSync, stepTimeoutMs = STEP_TIMEOUT_MS, scenes = SCENES } = deps;
-	const context = { fs, pause, removeFileSync, stepTimeoutMs, scenes, cdp, manifest, repoRoot, emergency };
+	const context = { fs, pause, removeFileSync, stepTimeoutMs, scenes, cdp, manifest, repoRoot, emergency, vault, hashi, say };
 	const written = [];
 	const failed = [];
 	for (const shot of shots) {

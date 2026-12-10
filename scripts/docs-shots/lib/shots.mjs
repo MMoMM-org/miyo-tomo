@@ -93,8 +93,8 @@ export function lightThemeSnippet() {
 	})()`;
 }
 
-/** Hides caret, tooltips, notices and the status bar. */
-export const CLEAN_CSS = "*, *::before, *::after { caret-color: transparent !important; } .tooltip, .notice-container, .notice, .status-bar { display: none !important; }";
+/** Hides caret, tooltips, notices, the status bar and scrollbars. */
+export const CLEAN_CSS = "*, *::before, *::after { caret-color: transparent !important; } .tooltip, .notice-container, .notice, .status-bar, ::-webkit-scrollbar { display: none !important; }";
 if (/["\\\n]/.test(CLEAN_CSS)) throw new Error("CLEAN_CSS must not need escaping");
 const MARK = "data-tomo-docs-shot";
 
@@ -128,15 +128,19 @@ export function noteShownSnippet(vaultPath) {
 	})()`;
 }
 
-/** Per region: the element a picture is clipped to. */
+/**
+ * Per region: the element a picture is clipped to. `modal` is Hashi's modal:
+ * the element Hashi marks with `hashi-execution-modal` (its modal's content
+ * element), so no other dialog can be taken for it.
+ */
 const REGION_ELEMENT = {
 	"note-content": `app.workspace.getMostRecentLeaf()?.view?.containerEl?.querySelector(".view-content")`,
-	modal: `[...document.querySelectorAll(".modal-container .modal")].pop()`,
+	modal: `[...document.querySelectorAll(".modal-container .hashi-execution-modal")].pop()`,
 };
 /** Per region: the element inside it that scrolls. */
 const REGION_SCROLLER = {
 	"note-content": `el.querySelector(".markdown-preview-view")`,
-	modal: `el.querySelector(".modal-content")`,
+	modal: `el.querySelector(".hashi-execution-modal-body")`,
 };
 export const REGIONS = Object.keys(REGION_ELEMENT);
 

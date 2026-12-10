@@ -197,6 +197,10 @@ describe("snippets", () => {
 		assert.ok(cleanStateSnippet().includes(`"${CLEAN_CSS}"`));
 		assert.ok(cleanStateSnippet().includes(".blur()"));
 	});
+
+	it("hide scrollbars", () => {
+		assert.match(CLEAN_CSS, /[,}] ?::-webkit-scrollbar(,[^{}]*)? \{ display: none !important; \}/);
+	});
 });
 
 describe("grownHeight", () => {

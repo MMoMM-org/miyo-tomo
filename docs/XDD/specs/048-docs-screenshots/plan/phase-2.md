@@ -65,7 +65,7 @@ Delivers the tested building blocks to launch a separate Obsidian on a temp vaul
   4. Validate: unit tests green. A live smoke (`withObsidian` opening an empty temp vault and closing) runs only on the owner's go, on the Mac.
   5. Success: `[ref: PRD/F3-AC2]`; `[ref: SDD/Primary Flow steps 5, 7]`
 
-- [ ] **T2.5 pytest runs the harness tests** `[activity: testing]`
+- [x] **T2.5 pytest runs the harness tests** `[activity: testing]`
 
   1. Prime: `[ref: SDD/Integration Points]` (node --test wrapper, skip when node absent)
   2. Test: `test_harness_unit_tests` — runs `node --test tests/docs_shots/`, fails with its output on a non-zero exit, is skipped (not failed) when `node` is missing (RED: a deliberately failing `.test.mjs` in a temp copy makes it fail).

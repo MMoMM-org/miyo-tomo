@@ -5,7 +5,7 @@
 // that looking at the preview changed nothing in the vault. It exists so that
 // the only network access of a docs-shots run, and the only plugin that could
 // write to the vault, sit in one small file. The preview is only ever closed
-// with Escape; nothing here can press its Execute button.
+// with Escape keys; nothing here can press its Execute button.
 
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -29,12 +29,16 @@ const DOTTED_NUMBER = /^\d+(\.\d+)*$/;
 
 const reason = (error) => (error instanceof Error ? error.message : String(error));
 
-async function download(asset, fetch, timeoutMs) {
+const INTERRUPTED = "the run was interrupted";
+
+async function download(asset, fetch, timeoutMs, signal) {
+	const timeout = AbortSignal.timeout(timeoutMs);
 	try {
-		const response = await fetch(HASHI_RELEASE_URL + asset, { redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
+		const response = await fetch(HASHI_RELEASE_URL + asset, { redirect: "follow", signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
 		if (!response.ok) throw new Error(`HTTP ${response.status}`);
 		return Buffer.from(await response.arrayBuffer());
 	} catch (error) {
+		if (signal?.aborted) throw new Error(`${asset}: ${INTERRUPTED}`);
 		throw new Error(`${asset}: ${error?.name === "TimeoutError" ? `no answer within ${timeoutMs} ms` : reason(error)}`);
 	}
 }
@@ -62,19 +66,28 @@ function readManifest(bytes) {
  * `.obsidian/community-plugins.json`. Resolves `{ version, minAppVersion }`
  * from the downloaded manifest.json. Throws naming the asset when a download
  * fails or takes longer than `timeoutMs`, or the manifest is unusable; the
- * vault is written to only after all three assets arrived.
+ * vault is written to only after all three assets arrived. Once `signal`
+ * aborts (the run was interrupted, its temp root is being removed) the
+ * downloads stop and nothing more is written: it throws instead.
  *
  * @param {string} vault
- * @param {{ fetch?: typeof fetch, timeoutMs?: number }} [options]
+ * @param {{ fetch?: typeof fetch, timeoutMs?: number, signal?: AbortSignal }} [options]
  */
-export async function installHashi(vault, { fetch = globalThis.fetch, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
-	const files = await Promise.all(HASHI_ASSETS.map((asset) => download(asset, fetch, timeoutMs)));
+export async function installHashi(vault, { fetch = globalThis.fetch, timeoutMs = FETCH_TIMEOUT_MS, signal } = {}) {
+	const files = await Promise.all(HASHI_ASSETS.map((asset) => download(asset, fetch, timeoutMs, signal)));
 	const installed = readManifest(files[HASHI_ASSETS.indexOf("manifest.json")]);
 	const pluginDir = path.join(vault, OBSIDIAN_DIR, "plugins", HASHI_ID);
-	await mkdir(pluginDir, { recursive: true });
-	for (const [index, asset] of HASHI_ASSETS.entries()) await writeFile(path.join(pluginDir, asset), files[index]);
-	await writeFile(path.join(pluginDir, "data.json"), `${JSON.stringify(HASHI_DATA, null, 2)}\n`, "utf8");
-	await writeFile(path.join(vault, OBSIDIAN_DIR, "community-plugins.json"), `${JSON.stringify([HASHI_ID])}\n`, "utf8");
+	const writes = [
+		() => mkdir(pluginDir, { recursive: true }),
+		...HASHI_ASSETS.map((asset, index) => () => writeFile(path.join(pluginDir, asset), files[index])),
+		() => writeFile(path.join(pluginDir, "data.json"), `${JSON.stringify(HASHI_DATA, null, 2)}\n`, "utf8"),
+		() => writeFile(path.join(vault, OBSIDIAN_DIR, "community-plugins.json"), `${JSON.stringify([HASHI_ID])}\n`, "utf8"),
+	];
+	for (const write of writes) {
+		// An interrupt removes the temp root; a write after it would bring the root back.
+		if (signal?.aborted) throw new Error(`not installed: ${INTERRUPTED}`);
+		await write();
+	}
 	return installed;
 }
 
@@ -123,9 +136,17 @@ export function previewShownSnippet() {
 	return `!!document.querySelector("${PREVIEW} .hashi-execution-modal-body")`;
 }
 
-/** True once no Hashi modal is left. */
-export function previewClosedSnippet() {
-	return `!document.querySelector("${PREVIEW}")`;
+/**
+ * Where Hashi's modal stands: `"closed"` (no Hashi modal left), `"summary"`
+ * (its "Run complete" view, known by the stats line only that view has) or
+ * `"open"` (anything else: the preview, or the modal still blank).
+ */
+export function previewStateSnippet() {
+	return `(() => {
+		const modal = [...document.querySelectorAll("${PREVIEW}")].pop();
+		if (!modal) return "closed";
+		return modal.querySelector(".hashi-execution-modal-stats") ? "summary" : "open";
+	})()`;
 }
 
 /** The Escape key, down and up, as CDP `Input.dispatchKeyEvent` parameters. */

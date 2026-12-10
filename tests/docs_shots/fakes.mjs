@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { closeOverlaysSnippet } from "../../scripts/docs-shots/lib/capture.mjs";
 import { createEmergencyCleanup } from "../../scripts/docs-shots/lib/emergency.mjs";
-import { commandRegisteredSnippet, HASHI_ASSETS, HASHI_ID, HASHI_RELEASE_URL, previewClosedSnippet, previewShownSnippet, runCommandSnippet } from "../../scripts/docs-shots/lib/hashi.mjs";
+import { commandRegisteredSnippet, HASHI_ASSETS, HASHI_ID, HASHI_RELEASE_URL, previewShownSnippet, previewStateSnippet, runCommandSnippet } from "../../scripts/docs-shots/lib/hashi.mjs";
 import { createTempRoot, removableDirs, removeSession, writeProfile } from "../../scripts/docs-shots/lib/session.mjs";
 import { cleanStateSnippet, lightThemeSnippet, noteShownSnippet, openNoteSnippet, probeRegionSnippet } from "../../scripts/docs-shots/lib/shots.mjs";
 
@@ -24,7 +24,7 @@ export const HASHI_SHOT = { name: "hashi", file: "docs/images/hashi.png", page: 
 export const DOCUMENTS = { doc_a: "100 Inbox/a.md", doc_b: "100 Inbox/b.md", doc_c: "100 Inbox/c.md", instructions_md: "100 Inbox/instructions.md" };
 export const RECT = { x: 300, y: 40, width: 880, height: 700 };
 export const MODAL_RECT = { x: 350, y: 220, width: 500, height: 360 };
-export const HASHI_MANIFEST = { id: HASHI_ID, name: "MiYo Tomo Hashi", version: "0.33.4", minAppVersion: "1.14.4" };
+const HASHI_MANIFEST = { id: HASHI_ID, name: "MiYo Tomo Hashi", version: "0.33.4", minAppVersion: "1.14.4" };
 export const png = (name) => Buffer.from(`PNG of ${name}`);
 
 const madeDirs = [];
@@ -41,11 +41,12 @@ export function removeMadeDirs() {
  * the notes that never render, `captureError[path]` fails the screenshot
  * (`captureError.modal` the one of the Hashi preview).
  * `hashi`: `registered` (the command exists), `preview` (the command brings
- * the preview up), `escapeCloses`, `probe` (the modal region's probe) and the
- * hooks `onOpen(path)`, `onCommand()`, `onEscape()`.
+ * the preview up), `escapeCloses` (Escape cancels the preview into the
+ * summary), `summaryCloses` (Escape closes the summary), `probe` (the modal
+ * region's probe) and the hooks `onOpen(path)`, `onCommand()`, `onEscape()`.
  */
 export function fakePage({ probes = {}, absent = [], neverShown = [], captureError = {}, hashi = {} } = {}) {
-	const { registered = true, preview = true, escapeCloses = true, probe: modalProbe = { found: true, rect: MODAL_RECT, overflow: 0 } } = hashi;
+	const { registered = true, preview = true, escapeCloses = true, summaryCloses = true, probe: modalProbe = { found: true, rect: MODAL_RECT, overflow: 0 } } = hashi;
 	const names = Object.fromEntries(SHOTS.map((shot) => [DOCUMENTS[shot.document], shot.name]));
 	names[DOCUMENTS.instructions_md] = "instructions";
 	const paths = Object.keys(names);
@@ -53,7 +54,8 @@ export function fakePage({ probes = {}, absent = [], neverShown = [], captureErr
 	const evaluated = [];
 	const keys = [];
 	let current = null;
-	let modalOpen = false;
+	// Hashi's modal as ExecutionModal.handleEsc drives it: Escape cancels the preview into the summary, Escape there closes it.
+	let modal = "closed";
 	const once = (entry) => {
 		if (log.at(-1) !== entry) log.push(entry);
 	};
@@ -71,16 +73,16 @@ export function fakePage({ probes = {}, absent = [], neverShown = [], captureErr
 			if (expression === lightThemeSnippet()) return log.push("light"), true;
 			if (expression === cleanStateSnippet()) return log.push("clean"), true;
 			if (expression === probeRegionSnippet("note-content")) return log.push("probe"), probeOf(current);
-			if (expression === probeRegionSnippet("modal")) return log.push("probe:modal"), modalOpen ? modalProbe : { found: false, rect: { x: 0, y: 0, width: 0, height: 0 }, overflow: 0 };
+			if (expression === probeRegionSnippet("modal")) return log.push("probe:modal"), modal !== "closed" ? modalProbe : { found: false, rect: { x: 0, y: 0, width: 0, height: 0 }, overflow: 0 };
 			if (expression === commandRegisteredSnippet()) return once("command?"), registered;
 			if (expression === runCommandSnippet()) {
 				log.push("run-command");
 				hashi.onCommand?.();
-				modalOpen = preview;
+				modal = preview ? "preview" : "closed";
 				return true;
 			}
-			if (expression === previewShownSnippet()) return once("preview?"), modalOpen;
-			if (expression === previewClosedSnippet()) return once("closed?"), !modalOpen;
+			if (expression === previewShownSnippet()) return once("preview?"), modal === "preview";
+			if (expression === previewStateSnippet()) return once("state?"), modal === "preview" ? "open" : modal;
 			for (const notePath of paths) {
 				if (expression === openNoteSnippet(notePath)) {
 					log.push(`open:${notePath}`);
@@ -105,15 +107,16 @@ export function fakePage({ probes = {}, absent = [], neverShown = [], captureErr
 				log.push(`key:${params.type}:${params.key}`);
 				if (params.type === "keyDown" && params.key === "Escape") {
 					hashi.onEscape?.();
-					if (escapeCloses) modalOpen = false;
+					if (modal === "preview" && escapeCloses) modal = "summary";
+					else if (modal === "summary" && summaryCloses) modal = "closed";
 				}
 				return {};
 			}
 			if (method === "Page.captureScreenshot") {
 				log.push(`capture:${params.format}:${JSON.stringify(params.clip)}`);
-				const failure = modalOpen ? captureError.modal : captureError[current];
+				const failure = modal !== "closed" ? captureError.modal : captureError[current];
 				if (failure) throw new Error(failure);
-				return { data: png(modalOpen ? "the hashi preview" : names[current]).toString("base64") };
+				return { data: png(modal !== "closed" ? "the hashi preview" : names[current]).toString("base64") };
 			}
 			throw new Error(`The fake page does not know ${method}`);
 		},

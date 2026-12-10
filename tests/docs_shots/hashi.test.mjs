@@ -2,7 +2,7 @@
 // Obsidian or the network: the install of the latest Hashi release into the
 // demo vault (lib/hashi.mjs), that a failing install or load costs only the
 // Hashi picture, the steps of the preview picture (clipped to Hashi's own
-// modal element, closed with Escape, never executed), and the check that the
+// modal element, closed with Escape keys alone, never executed), and the check that the
 // preview left the vault as it was. The download and the page are fakes
 // (fakes.mjs); the vault is a real folder under the OS temp dir.
 import assert from "node:assert/strict";
@@ -20,8 +20,8 @@ import {
 	HASHI_ID,
 	HASHI_RELEASE_URL,
 	installHashi,
-	previewClosedSnippet,
 	previewShownSnippet,
+	previewStateSnippet,
 	runCommandSnippet,
 	snapshotVault,
 } from "../../scripts/docs-shots/lib/hashi.mjs";
@@ -122,6 +122,34 @@ describe("installHashi", () => {
 		assert.equal(existsSync(path.join(vault, ".obsidian")), false);
 	});
 
+	it("gives up at once, naming the asset, when the run's signal aborts during a download, and installs nothing", async () => {
+		const vault = tempVault();
+		const run = new AbortController();
+		const fetch = fakeHashiFetch({ hang: ["main.js"] });
+		const installing = installHashi(vault, { fetch, signal: run.signal });
+		setImmediate(() => run.abort());
+		await assert.rejects(installing, { message: "main.js: the run was interrupted" });
+		assert.deepEqual(fetch.calls.map((call) => call.init.signal.aborted), [true, true, true]);
+		assert.equal(existsSync(path.join(vault, ".obsidian")), false);
+	});
+
+	it("writes nothing into the vault when the run's signal aborted after the assets arrived", async () => {
+		const vault = tempVault();
+		const run = new AbortController();
+		const download = fakeHashiFetch();
+		const fetch = async (url, init) => {
+			const response = await download(url, init);
+			if (download.calls.length === HASHI_ASSETS.length) run.abort();
+			return response;
+		};
+		await assert.rejects(installHashi(vault, { fetch, signal: run.signal }), { message: "not installed: the run was interrupted" });
+		assert.equal(existsSync(path.join(vault, ".obsidian")), false);
+	});
+
+	it("still times an asset out when the run's signal is given", async () => {
+		await assert.rejects(installHashi(tempVault(), { fetch: fakeHashiFetch({ hang: ["manifest.json"] }), timeoutMs: 20, signal: new AbortController().signal }), { message: "manifest.json: no answer within 20 ms" });
+	});
+
 	it("refuses a manifest.json that is no JSON or belongs to another plugin", async () => {
 		const notJson = fakeHashiFetch();
 		const broken = async (url, init) => (url.endsWith("manifest.json") ? { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode("<html>").buffer } : notJson(url, init));
@@ -183,7 +211,7 @@ describe("the modal region", () => {
 
 describe("the Hashi snippets", () => {
 	it("are valid JS expressions", () => {
-		for (const snippet of [commandRegisteredSnippet(), runCommandSnippet(), previewShownSnippet(), previewClosedSnippet()]) assert.doesNotThrow(() => new Function(`return (${snippet});`), snippet);
+		for (const snippet of [commandRegisteredSnippet(), runCommandSnippet(), previewShownSnippet(), previewStateSnippet()]) assert.doesNotThrow(() => new Function(`return (${snippet});`), snippet);
 	});
 
 	it("look the command up and run it by its id", () => {
@@ -191,10 +219,23 @@ describe("the Hashi snippets", () => {
 		assert.ok(runCommandSnippet().includes('app.commands.executeCommandById("miyo-tomo-hashi:execute-instructions-document")'));
 	});
 
-	it("wait for the rendered preview inside .hashi-execution-modal, and for that element to go", () => {
+	it("wait for the rendered preview inside .hashi-execution-modal", () => {
 		assert.ok(previewShownSnippet().includes('".modal-container .hashi-execution-modal .hashi-execution-modal-body"'));
-		assert.ok(previewClosedSnippet().includes('".modal-container .hashi-execution-modal"'));
-		assert.ok(previewClosedSnippet().trim().startsWith("!"));
+	});
+
+	// Hashi keeps the class on the modal through every view; only its summary has the stats line (summaryView.ts:59-60).
+	it("tell Hashi's summary (its stats line) from the preview and from no Hashi modal", () => {
+		const stateIn = (modals) => {
+			const asked = [];
+			const document = { querySelectorAll: (selector) => (asked.push(selector), modals) };
+			return [new Function("document", `return (${previewStateSnippet()});`)(document), asked];
+		};
+		const modal = (children) => ({ querySelector: (selector) => (children.includes(selector) ? {} : null) });
+		assert.deepEqual(stateIn([]), ["closed", [".modal-container .hashi-execution-modal"]]);
+		assert.equal(stateIn([modal([".hashi-execution-modal-body"])])[0], "open");
+		assert.equal(stateIn([modal([])])[0], "open");
+		assert.equal(stateIn([modal([".hashi-execution-modal-stats"])])[0], "summary");
+		assert.equal(stateIn([modal([".hashi-execution-modal-stats"]), modal([".hashi-execution-modal-body"])])[0], "open");
 	});
 });
 
@@ -279,6 +320,43 @@ describe("run: the Hashi install", () => {
 		assert.equal(t.page.log.includes(`open:${INSTRUCTIONS}`), false);
 	});
 
+	it("stops the downloads and writes nothing more on an interrupt during the download", async () => {
+		const download = fakeHashiFetch({ hang: ["styles.css"] });
+		const t = setup({
+			shots: ALL,
+			overrides: {
+				fetch: async (url, init) => {
+					if (url.endsWith("styles.css")) setImmediate(() => t.proc.emit("SIGINT", "SIGINT"));
+					return download(url, init);
+				},
+			},
+		});
+		assert.equal(await run(["--only", "hashi"], t.deps), 1);
+		assert.deepEqual(download.calls.map((call) => call.init.signal.aborted), [true, true, true]);
+		assert.deepEqual(t.err, ["styles.css: the run was interrupted"]);
+		assert.equal(existsSync(t.root()), false);
+		assert.deepEqual(t.calls.withObsidian, []);
+		assert.deepEqual(t.out, []);
+	});
+
+	it("does not bring the removed root back when the interrupt comes after the last asset arrived", async () => {
+		const download = fakeHashiFetch();
+		const t = setup({
+			shots: ALL,
+			overrides: {
+				fetch: async (url, init) => {
+					const response = await download(url, init);
+					if (download.calls.length === HASHI_ASSETS.length) t.proc.emit("SIGINT", "SIGINT");
+					return response;
+				},
+			},
+		});
+		assert.equal(await run(["--only", "hashi"], t.deps), 1);
+		assert.deepEqual(t.err, ["not installed: the run was interrupted"]);
+		assert.equal(existsSync(t.root()), false);
+		assert.deepEqual(t.calls.withObsidian, []);
+	});
+
 	it("removes the whole root on an interrupt during the download", async () => {
 		const seen = {};
 		const download = fakeHashiFetch();
@@ -303,7 +381,7 @@ describe("run: the Hashi install", () => {
 describe("run: the Hashi preview picture", () => {
 	const hashiRun = (page, overrides = {}) => setup({ shots: ALL, page, overrides: { fetch: fakeHashiFetch(), ...overrides } });
 
-	it("takes it as command registered → open the instructions → run the command → wait for the preview → normalise → probe → capture → Escape → closed", async () => {
+	it("takes it as command registered → open the instructions → run the command → wait for the preview → normalise → probe → capture → Escape (summary) → Escape (closed)", async () => {
 		const t = hashiRun(fakePage());
 		assert.equal(await run(["--only", "hashi"], t.deps), 0);
 		assert.deepEqual(t.page.log, [
@@ -321,7 +399,10 @@ describe("run: the Hashi preview picture", () => {
 			`capture:png:${JSON.stringify({ ...MODAL_RECT, scale: 1 })}`,
 			"key:keyDown:Escape",
 			"key:keyUp:Escape",
-			"closed?",
+			"state?",
+			"key:keyDown:Escape",
+			"key:keyUp:Escape",
+			"state?",
 			"clear",
 		]);
 		assert.deepEqual(readFileSync(t.image("hashi")), png("the hashi preview"));
@@ -376,7 +457,33 @@ describe("run: the Hashi preview picture", () => {
 			const rest = snippet.replaceAll("executeCommandById", "").replaceAll(HASHI_COMMAND, "");
 			assert.doesNotMatch(rest, /execute|proceed|mod-cta|apply/i, snippet);
 		}
+		// Escape on the preview cancels it into the summary, Escape there closes it: two presses, never a third.
+		assert.deepEqual(t.page.keys.map((key) => `${key.type}:${key.key}`), ["keyDown:Escape", "keyUp:Escape", "keyDown:Escape", "keyUp:Escape"]);
+		assert.deepEqual([...new Set(t.page.log.filter((entry) => /^(key|mouse):/.test(entry)))], ["mouse:mouseMoved:1,1", "key:keyDown:Escape", "key:keyUp:Escape"]);
+	});
+
+	it("presses Escape once when that alone leaves no Hashi modal", async () => {
+		const t = hashiRun(fakePage({ hashi: { preview: false } }), { stepTimeoutMs: 30 });
+		assert.equal(await run(["--only", "hashi"], t.deps), 1);
 		assert.deepEqual(t.page.keys.map((key) => `${key.type}:${key.key}`), ["keyDown:Escape", "keyUp:Escape"]);
+	});
+
+	it("fails the picture after two Escapes when Hashi's summary does not close, and writes no file", async () => {
+		const t = hashiRun(fakePage({ hashi: { summaryCloses: false } }), { stepTimeoutMs: 30 });
+		assert.equal(await run(["--only", "hashi"], t.deps), 1);
+		assert.equal(t.out[0], "✗ hashi: Timed out after 30 ms waiting for the Hashi preview to close on Escape");
+		assert.deepEqual(t.page.keys.map((key) => `${key.type}:${key.key}`), ["keyDown:Escape", "keyUp:Escape", "keyDown:Escape", "keyUp:Escape"]);
+		assert.deepEqual(t.imageFiles(), []);
+	});
+
+	it("still compares the vault when the preview does not close, and reports a change next to that", async () => {
+		for (const stuck of [{ escapeCloses: false }, { summaryCloses: false }]) {
+			const t = hashiRun(fakePage({ hashi: { ...stuck, onCommand: () => touch(path.join(t.vault(), DOCUMENTS.doc_a)) } }), { stepTimeoutMs: 30 });
+			assert.equal(await run(["--only", "hashi"], t.deps), 1);
+			assert.equal(t.out[0], "✗ hashi: Timed out after 30 ms waiting for the Hashi preview to close on Escape; The Hashi preview changed the demo vault: 100 Inbox/a.md");
+			assert.equal(t.out.includes("vault unchanged"), false);
+			assert.deepEqual(t.imageFiles(), []);
+		}
 	});
 
 	it("fails the picture when the preview does not come up, and still presses Escape", async () => {
@@ -397,7 +504,10 @@ describe("run: the Hashi preview picture", () => {
 			`capture:png:${JSON.stringify({ ...MODAL_RECT, scale: 1 })}`,
 			"key:keyDown:Escape",
 			"key:keyUp:Escape",
-			"closed?",
+			"state?",
+			"key:keyDown:Escape",
+			"key:keyUp:Escape",
+			"state?",
 			"clear",
 		]);
 		assert.deepEqual(readFileSync(t.image("gamma")), png("gamma"));

@@ -10,7 +10,7 @@ import { rmSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { changedPaths, commandRegisteredSnippet, ESCAPE_KEY_EVENTS, HASHI_COMMAND, previewClosedSnippet, previewShownSnippet, runCommandSnippet, snapshotVault } from "./hashi.mjs";
+import { changedPaths, commandRegisteredSnippet, ESCAPE_KEY_EVENTS, HASHI_COMMAND, previewShownSnippet, previewStateSnippet, runCommandSnippet, snapshotVault } from "./hashi.mjs";
 import { tryEvaluate } from "./launch.mjs";
 import { cleanStateSnippet, grownHeight, lightThemeSnippet, noteShownSnippet, openNoteSnippet, probeRegionSnippet } from "./shots.mjs";
 import { waitFor } from "./wait.mjs";
@@ -76,11 +76,36 @@ async function noteScene(shot, { cdp, manifest, stepTimeoutMs }) {
 }
 
 /**
+ * Closes Hashi's modal with Escape keys alone, two at most: Escape on the
+ * preview cancels it into Hashi's summary (every action skipped, nothing
+ * written), Escape on the summary closes the modal. Nothing is clicked.
+ */
+async function closePreview({ cdp, stepTimeoutMs }) {
+	const pressEscape = async () => {
+		for (const event of ESCAPE_KEY_EVENTS) await cdp.send("Input.dispatchKeyEvent", event, stepTimeoutMs);
+	};
+	const stateWhen = (wanted) =>
+		waitFor(
+			async () => {
+				const state = await tryEvaluate(cdp, previewStateSnippet());
+				return wanted(state) ? state : null;
+			},
+			{ timeoutMs: stepTimeoutMs, what: "the Hashi preview to close on Escape" },
+		);
+	await pressEscape();
+	const state = await stateWhen((now) => now === "summary" || now === "closed");
+	if (state === "closed") return;
+	await pressEscape();
+	await stateWhen((now) => now === "closed");
+}
+
+/**
  * `view: hashi-preview`: opens the picture's instruction set and runs Hashi's
  * execute command, which shows the preview first. What leaves the scene again
  * is registered before anything opens: Escape (never the Execute button),
  * then the check that no file outside `.obsidian/` changed since before the
- * instruction set was opened.
+ * instruction set was opened. The check runs also when the preview would not
+ * close, and a changed vault is then reported next to that.
  */
 async function hashiPreviewScene(shot, context) {
 	const { cdp, stepTimeoutMs, vault, hashi, say, onLeave } = context;
@@ -88,10 +113,11 @@ async function hashiPreviewScene(shot, context) {
 	await waitFor(() => tryEvaluate(cdp, commandRegisteredSnippet()), { timeoutMs: stepTimeoutMs, what: `the command ${HASHI_COMMAND} (Hashi did not load)` });
 	const before = await snapshotVault(vault);
 	onLeave(async () => {
-		for (const event of ESCAPE_KEY_EVENTS) await cdp.send("Input.dispatchKeyEvent", event, stepTimeoutMs);
-		await waitFor(() => tryEvaluate(cdp, previewClosedSnippet()), { timeoutMs: stepTimeoutMs, what: "the Hashi preview to close on Escape" });
+		const problems = [];
+		await closePreview(context).catch((error) => problems.push(reason(error)));
 		const changed = changedPaths(before, await snapshotVault(vault));
-		if (changed.length > 0) throw new Error(`The Hashi preview changed the demo vault: ${changed.join(", ")}`);
+		if (changed.length > 0) problems.push(`The Hashi preview changed the demo vault: ${changed.join(", ")}`);
+		if (problems.length > 0) throw new Error(problems.join("; "));
 		say("vault unchanged");
 	});
 	await noteScene(shot, context);

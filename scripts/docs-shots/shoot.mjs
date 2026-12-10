@@ -135,7 +135,11 @@ export async function run(argv, overrides = {}) {
 	try {
 		manifest = await buildDemoVault(session, builder.signal, deps);
 		if (shots.some((shot) => shot.view === "hashi-preview")) {
-			hashi = await installHashi(session.vault, { fetch: deps.fetch, timeoutMs: deps.hashiFetchTimeoutMs }).catch((error) => ({ error: `Hashi could not be installed: ${reason(error)}` }));
+			hashi = await installHashi(session.vault, { fetch: deps.fetch, timeoutMs: deps.hashiFetchTimeoutMs, signal: builder.signal }).catch((error) => {
+				// Interrupted: the root is gone already, so the run ends here instead of going on without Hashi.
+				if (builder.signal.aborted) throw error;
+				return { error: `Hashi could not be installed: ${reason(error)}` };
+			});
 		}
 		await deps.writeProfile(session);
 	} catch (error) {

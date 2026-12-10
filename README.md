@@ -35,7 +35,7 @@ Tomo uses a **2-pass proposal model**. You always stay in control.
 
 1. You trigger `/inbox` — Tomo reads inbox via Kado, classifies each file, matches to MOCs
 2. Tomo writes a **suggestions document** with alternatives and confidence scores
-3. You review in Obsidian — edit fields, pick alternatives, tick `[x] Accept` / `[ ] Skip` / `[ ] Delete source` per item
+3. You review in Obsidian — edit fields, pick alternatives, tick the `Approve` checkbox on each suggestion you want, and `Keep source files` where the original notes should stay
 4. You tick the top-level `[x] Approved` checkbox when the whole document looks right
 
 ### Pass 2 — Instructions

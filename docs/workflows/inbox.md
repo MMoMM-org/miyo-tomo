@@ -9,9 +9,9 @@ This is the day-to-day loop. When new items have landed in your inbox folder (vo
 `/inbox` runs the **2-pass workflow**:
 
 1. **Pass 1 — Suggestions.** Analysts read each captured item and propose what should happen to it: classification, tags, MOC links, target folder. The result is a markdown suggestions document at `<inbox>/<YYYY-MM-DD_HHMM>_suggestions.md`. Nothing is moved or rewritten in the vault yet.
-2. **You review and approve.** Open the suggestions doc. Each action has a tri-state checkbox (Approve / Skip / Delete source); flip the boxes you want, then check the top-level `[x] Approved` header when ready.
+2. **You review and approve.** Open the suggestions doc. Each suggestion has an `Approve` checkbox and a `Keep source files` checkbox (tick it to leave the original notes in place); flip the boxes you want, then check the top-level `[x] Approved` header when ready.
 
-    ![The suggestions document in Obsidian: the Approved box at the top, a summary of three items, then suggestions S01 and S02, each with its source, proposed name, template, location, MOC link, new tags and an Approve checkbox.](../images/inbox-suggestions.png)
+    ![The suggestions document in Obsidian: the Approved box at the top, a summary of three items, then suggestions S01 and S02, each with its source, proposed name, template, location, MOC link, new tags, an Approve checkbox and a Keep source files checkbox.](../images/inbox-suggestions.png)
 
 3. **Pass 2 — Instructions.** Tomo expands the approved suggestions into a concrete instruction set with file-level actions (write_file, link, tag, archive). It runs automatically when `/inbox` next sees an approved suggestions doc — or force it with `/inbox --pass2`.
 

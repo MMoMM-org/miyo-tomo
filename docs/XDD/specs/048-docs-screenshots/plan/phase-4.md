@@ -40,7 +40,7 @@ Delivers the pictures in the docs, the maintainer page and privacy note, a measu
   4. Validate: tests green; links resolve.
   5. Success: `[ref: PRD/F6-AC3]`; `[ref: SDD/CON-3]`
 
-- [ ] **T4.2 Pictures in the docs pages** `[activity: documentation]` `[parallel: true]`
+- [x] **T4.2 Pictures in the docs pages** `[activity: documentation]` `[parallel: true]`
 
   1. Prime: `docs/workflows/{inbox,review,garden-audit,moc-propose}.md`; registry `[ref: PRD/F6-AC1, F6-AC2]`
   2. Test: pytest `test_pictures_are_embedded_with_alt_text` — each registry `file` is linked from its `page` exactly once; every image link to `docs/images/` has alt text of ≥ 5 words that is not the file name (RED: an empty alt text in a temp copy); `test_picture_pages_links_resolve` — every relative link and image in the four pages resolves to a file (RED: a misspelled image path).
@@ -48,7 +48,7 @@ Delivers the pictures in the docs, the maintainer page and privacy note, a measu
   4. Validate: tests green; the owner confirms each picture sits next to its explaining text (F6-AC1 placement).
   5. Success: `[ref: PRD/F6-AC1, F6-AC2]`
 
-- [ ] **T4.3 Live retake with the owner** `[activity: validate]`
+- [x] **T4.3 Live retake with the owner** `[activity: validate]`
 
   1. Prime: `[ref: PRD/Success Metrics]`; `[ref: SDD/Quality Requirements]`
   2. Test: before the run, touch a marker file and list files under the owner's Obsidian profile newer than it during a 2-minute baseline with the harness not running. The owner then runs `node scripts/docs-shots/shoot.mjs` on the Mac with their own Obsidian open. Record: the per-picture lines, the Hashi version, "vault unchanged", the wall-clock duration (KPI ≤ 5 min, measured, not gated); `find <profile> -newer <marker>` after the run shows nothing beyond the baseline's set (F3-AC2 live); `$TMPDIR` holds no `tomo-docs-shots-*` root afterwards (F3-AC6 live); a run in the container prints the host message and exits 2 (F3-AC7 live).

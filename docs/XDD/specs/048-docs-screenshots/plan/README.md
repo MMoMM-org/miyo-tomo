@@ -151,7 +151,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 
 - [x] [Phase 1: Demo content and builder](phase-1.md)
 - [x] [Phase 2: Harness core](phase-2.md)
-- [ ] [Phase 3: Capture and the Hashi picture](phase-3.md)
+- [x] [Phase 3: Capture and the Hashi picture](phase-3.md)
 - [ ] [Phase 4: Docs, live run and close-out](phase-4.md)
 
 Dependencies: Phase 1 → Phase 2 → Phase 3 → Phase 4, in sequence (Phase 2 extends Phase 1's drift test and both edit `tests/test_docs_shots.py`; the runner needs `build` and the manifest). Parallel work exists only inside a phase (T2.1–T2.3, T4.1–T4.2).

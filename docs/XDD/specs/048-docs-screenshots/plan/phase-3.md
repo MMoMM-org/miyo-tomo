@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: Capture and the Hashi picture"
-status: in_progress
+status: completed
 version: "1.1.1"
 phase: 3
 ---
@@ -48,6 +48,6 @@ Delivers `shoot.mjs`: one command that builds the demo vault, opens it in a sepa
   4. Validate: unit tests green; owner-gated live run `--only inbox-hashi-preview --keep`: picture written, Hashi version printed, "vault unchanged" printed.
   5. Success: `[ref: PRD/F4-AC1, F4-AC2, F4-AC3, F4-AC4]`
 
-- [ ] **T3.3 Phase Validation** `[activity: validate]`
+- [x] **T3.3 Phase Validation** `[activity: validate]`
 
   - All unit tests (`node --test "tests/docs_shots/*.test.mjs"`, pytest) green; `node --check` clean. Owner-gated full live run on the Mac writes all six pictures; the owner reviews them. Verify against SDD Runtime View and PRD F3, F4, F7.

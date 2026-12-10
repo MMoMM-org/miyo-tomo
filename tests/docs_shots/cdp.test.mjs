@@ -94,19 +94,23 @@ describe("CdpClient", () => {
 		let settled = false;
 		const assertion = assert.rejects(call, { message: "A.slow timed out after 1000 ms" }).finally(() => void (settled = true));
 		mock.timers.tick(999);
-		await Promise.resolve();
-		await Promise.resolve();
+		// A macrotask turn, not a few microtask hops: assert.rejects needs more
+		// hops than that to settle, and only setTimeout is mocked.
+		await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(settled, false);
 		mock.timers.tick(1);
 		await assertion;
 	});
 
-	it("rejects when the transport cannot send", async () => {
+	it("rejects when the transport cannot send and clears the call's timeout", async () => {
+		const timers = timerSpies();
 		const t = fakeTransport();
 		t.send = () => {
 			throw new Error("socket gone");
 		};
 		await assert.rejects(new CdpClient(t).send("A.unsent"), { message: "A.unsent: send failed: socket gone" });
+		assert.equal(timers.armed().length, 1);
+		assert.deepEqual(timers.cleared(), timers.armed());
 	});
 
 	it("rejects pending calls on close() and refuses new ones", async () => {

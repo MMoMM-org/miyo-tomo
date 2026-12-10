@@ -50,6 +50,7 @@
 | 2026-12-09 | T1.2 unblocked by owner: one more fix round | Owner chose another round on fable for the finally fix, with a failure-path proof |
 | 2026-12-09 | SDD staging: three upstream arguments added | T1.1 dry run: without --upstream-type/--upstream-path/--run-id the instructions' tomo block is null, so F2-AC5 cannot read dropped_sources |
 | 2026-12-09 | SDD staging matches T1.3 code | approvals.json holds suggestion ids (one Approve box each, gate box stays open); parser gets --suggestions-doc as record.py does; source_suggestions is the base name parsed-suggestions.json |
+| 2026-12-10 | Phase 1 complete; spec text aligned to code | Drift check: no code gap; SDD Directory Map, expected/ file names, lint command, plan wording and scripts/CLAUDE.md updated (owner: Spec anpassen). Suite gate: 4 baseline failures only; test_note_instructions.py deliver-failure test is a pre-existing wall-clock flake ('503' inside the HHMMSS stamp 175038), passes on rerun |
 | 2026-12-09 | Terminal shots out of scope | Session output (`/review setup` table, Pass 2 preview) goes into the docs as text blocks; only Obsidian-rendered documents and the Hashi preview are pictures |
 
 ## Context

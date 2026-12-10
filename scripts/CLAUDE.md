@@ -40,7 +40,8 @@ Contents:
   No Kado, no instance, no network. `build --out <dir>` writes the
   throwaway demo vault (documents, rendered notes, CSS snippet,
   `.docs-demo.json`); it refuses any folder that is not under the system
-  temp directory, or that exists and is not empty.
+  temp directory, or that exists and is not empty. `refresh` rewrites
+  the checked-in documents in `tests/fixtures/048-docs-shots/expected/`.
 - `lib/docs_demo_clock.py` — the frozen clock of `docs_demo.py`: the fixed
   run time and the patches that make every renderer read it (spec 048).
 - `lib/docs_demo_kado.py` — read-only stand-in for Kado over the demo

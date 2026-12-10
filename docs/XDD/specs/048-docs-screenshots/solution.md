@@ -297,7 +297,7 @@ Install: none (the venv already holds PyYAML; Node ≥ 22 and Obsidian are host 
 Dev:     node scripts/docs-shots/shoot.mjs --keep        # macOS host
 Test:    ./venv/bin/python -m pytest -q tests/test_docs_shots.py   (pyproject.toml [tool.pytest.ini_options])
 Harness tests: node --test tests/docs_shots/
-Lint:    ./venv/bin/ruff check scripts/lib/docs_demo*.py tests/test_docs_shots.py   (owner habit: ruff at phase gates)
+Lint:    ./venv/bin/ruff check scripts/lib/docs_demo*.py tests/test_docs_shots.py tests/docs_shots_*.py   (owner habit: ruff at phase gates)
 Refresh: ./venv/bin/python scripts/lib/docs_demo.py refresh
 ```
 
@@ -346,7 +346,8 @@ graph LR
 ├── scripts/
 │   ├── CLAUDE.md                     # MODIFY: contents list names docs-shots/ and lib/docs_demo.py
 │   ├── lib/
-│   │   ├── docs_demo.py              # NEW: demo builder (build, refresh) + frozen clock
+│   │   ├── docs_demo.py              # NEW: demo builder (build, refresh)
+│   │   ├── docs_demo_clock.py        # NEW: the frozen clock (split out for file size)
 │   │   └── docs_demo_kado.py         # NEW: read-only Kado stand-in (split out for file size)
 │   └── docs-shots/
 │       ├── README.md                 # NEW: maintainer page (F6-AC3)
@@ -366,6 +367,8 @@ graph LR
 │           └── inputs/               # NEW: suggestions-doc.json, approvals.json, vault-config.yaml, review groups, garden-audit doc, MOC report
 ├── tests/
 │   ├── test_docs_shots.py            # NEW: drift, privacy, registry, embedding + links, maintainer page, node --test wrapper
+│   ├── docs_shots_privacy.py         # NEW: privacy scanner helper
+│   ├── docs_shots_links.py           # NEW: wikilink and action-target resolver helper
 │   ├── test_048_close_out_gaps.py    # NEW (only if the close-out finds a gap)
 │   ├── docs_shots/
 │   │   └── *.test.mjs                # NEW: node --test (cdp fake transport, session, host, shots, launch, runner, hashi)
@@ -399,7 +402,7 @@ graph LR
 
 No database. Files only:
 
-- `tests/fixtures/048-docs-shots/expected/` — one file per document key (below), byte for byte as rendered under the frozen clock (ADR-3), written only by `docs_demo.py refresh`.
+- `tests/fixtures/048-docs-shots/expected/` — one file per document key (below), named `<key>.md`, for the JSON key `instructions_json.json` (`docs_demo.expected_name()`), byte for byte as rendered under the frozen clock (ADR-3), written only by `docs_demo.py refresh`.
 - `docs/images/<page>-<subject>.png` — written only by the harness.
 
 #### Internal API Changes
@@ -492,7 +495,7 @@ External_Service_Integration:
 
 ```text
 render_documents() runs every renderer inside frozen_clock()
-test_demo_documents_match_expected:   rendered[key] == expected/<key>   (bytes, no masking)
+test_demo_documents_match_expected:   rendered[key] == expected/<key>.md   (bytes, no masking)
 test_renders_ignore_the_real_clock:   render under TZ=UTC and under TZ=Pacific/Kiritimati (UTC+14, a different
                                       calendar date most of the day) -> identical; no document contains today's
                                       real date (YYYY-MM-DD) or the real YYYY-MM-DD_HHMM_ prefix
@@ -693,7 +696,7 @@ The UI is the CLI output and the pictures.
 - [ ] F7-AC1: WHERE `--keep` is given, THE SYSTEM SHALL keep the vault, print its absolute path, and remove only the profile
 
 **Checks (PRD F5)**
-- [ ] F5-AC1: WHEN a document from `render_documents` differs from `expected/<key>`, THE SYSTEM SHALL fail with the key, the registry pictures with that `document`, and the command `./venv/bin/python scripts/lib/docs_demo.py refresh`
+- [ ] F5-AC1: WHEN a document from `render_documents` differs from its `expected/` file (`<key>.md`, `instructions_json.json`), THE SYSTEM SHALL fail with the key, the registry pictures with that `document`, and the command `./venv/bin/python scripts/lib/docs_demo.py refresh`
 - [ ] F5-AC2: THE SYSTEM SHALL render every document under the frozen clock, so the output is identical under any real date and time zone, proven by rendering under two time zones on different calendar dates and by finding no real current date in any document
 - [ ] F5-AC3: WHILE running in pytest, THE SYSTEM SHALL need no Obsidian, Kado or network; the `node --test tests/docs_shots/` wrapper is skipped when `node` is absent
 - [ ] F5-AC4: THE SYSTEM SHALL fail IF a registry entry names an unknown document key, a page that does not exist, or a file outside `docs/images/`, or IF a PNG in `docs/images/` has no registry entry

@@ -630,7 +630,7 @@ No change to Tomo's deployment: nothing is installed into instances, the contain
 The UI is the CLI output and the pictures.
 
 - One line per picture: `✓ inbox-suggestions → docs/images/inbox-suggestions.png` or `✗ inbox-hashi-preview: <reason>`; then `Hashi <version>` when it was installed; then `<n> written, <m> failed in <s> s`.
-- With `--keep`, the last output line is `Demo vault kept: <absolute path>`.
+- With `--keep`, `Demo vault kept: <absolute path>` comes right before the summary line (after `Hashi <version>`).
 - Pictures: light theme, viewport 1200 px wide at 1x, no caret, tooltips, notices, status bar or scrollbars; the picture is its region: the note pane (856 px wide in the live run) or Hashi's modal content.
 - Alt text in the docs says what is visible, e.g. "The suggestions document in Obsidian: the Approved box at the top, then two inbox items, each with its proposed actions and their checkboxes."
 

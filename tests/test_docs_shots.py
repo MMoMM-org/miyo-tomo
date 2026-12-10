@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.8.0
+# version: 0.9.0
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -37,6 +37,10 @@ taken from the changed document (PRD F5-AC4, F5-AC1).
 T2.5 runs the capture harness's own tests (`tests/docs_shots/*.test.mjs`, Node's
 built-in runner) as one pytest test, skipped where `node` is missing, so the
 harness logic is checked wherever this suite runs (PRD F5-AC3).
+
+T4.1 pins the maintainer page `scripts/docs-shots/README.md`, the contents
+entries in `scripts/CLAUDE.md` and the note in `PRIVACY.md` that names the two
+network surfaces of this maintainer tool as not shipped (PRD F6-AC3, SDD CON-3).
 """
 from __future__ import annotations
 
@@ -2096,3 +2100,117 @@ class TestHarnessWrapper:
         monkeypatch.setattr(shutil, "which", lambda name: None)
         with pytest.raises(pytest.skip.Exception, match=NODE_MISSING):
             test_harness_unit_tests()
+
+
+# ---------------------------------------------------------------------------
+# T4.1 — the maintainer page and the privacy note (PRD F6-AC3, SDD CON-3)
+# ---------------------------------------------------------------------------
+
+MAINTAINER_PAGE = HARNESS_DIR / "README.md"
+SCRIPTS_GUIDE = REPO_ROOT / "scripts" / "CLAUDE.md"
+PRIVACY_PAGE = REPO_ROOT / "PRIVACY.md"
+
+# One sentence per thing a maintainer looks for. Each must be on the page exactly once.
+MAINTAINER_PINS = {
+    "the command": "Run `node scripts/docs-shots/shoot.mjs` from the repo root to retake every picture.",
+    "the prerequisites": "The command runs on macOS only, with Obsidian installed and Node 22 or newer.",
+    "--only": "`--only <name>[,<name>…]` takes only the named pictures and leaves the others as they are.",
+    "--keep": "`--keep` leaves the demo vault on disk and prints its path.",
+    "refresh": (
+        "`./venv/bin/python scripts/lib/docs_demo.py refresh` rewrites the checked-in demo documents in "
+        "`tests/fixtures/048-docs-shots/expected/`."
+    ),
+    "the one network call": "The download of Hashi's latest release from GitHub is the only network call of a run.",
+}
+SCRIPTS_GUIDE_PINS = {
+    "docs-shots/": "- `docs-shots/` — retakes the documentation pictures in `docs/images/`",
+    "lib/docs_demo.py": "- `lib/docs_demo.py` — renders the demo documents behind the docs pictures",
+}
+PRIVACY_PINS = {
+    "the docs-screenshot tool": (
+        "The repository also holds a docs-screenshot tool (`scripts/docs-shots/`) that retakes the pictures in "
+        "the documentation."
+    ),
+    "not shipped": "It is maintainer tooling and is not shipped to users.",
+    "the GitHub download": (
+        "It downloads the latest Tomo Hashi release from `github.com` over HTTPS, and only when the maintainer "
+        "retakes the picture of Hashi's preview."
+    ),
+    "the loopback CDP port": (
+        "It drives a separate Obsidian through a Chrome DevTools Protocol (CDP) port on loopback (`127.0.0.1`), "
+        "open only for the length of a run."
+    ),
+    # The statement about the shipped product stays, unchanged.
+    "the shipped product": (
+        "No other inbound or outbound network surfaces exist. Tomo accepts no inbound traffic and opens no "
+        "listening ports."
+    ),
+}
+
+
+def _one_line(text: str) -> str:
+    """`text` with every run of whitespace as one space, so a pin holds however the page wraps its lines."""
+    return " ".join(text.split())
+
+
+def pin_problems(page: str, text: str, pins: dict[str, str]) -> list[str]:
+    """Every pin that is not in `text` exactly once, named with the page and how often it was found."""
+    flat = _one_line(text)
+    counts = {what: flat.count(_one_line(sentence)) for what, sentence in pins.items()}
+    return [f"{page}: {what} is pinned once, found {count} times" for what, count in counts.items() if count != 1]
+
+
+def without(text: str, sentence: str) -> str:
+    """`text` as one line with `sentence` taken out: the page a pin must fail on."""
+    flat, pin = _one_line(text), _one_line(sentence)
+    assert pin in flat, f"cannot remove what is not there: {sentence}"
+    return flat.replace(pin, "")
+
+
+def test_maintainer_page_names_the_essentials():
+    """F6-AC3: one page names the command, its prerequisites, some pictures only, the kept vault,
+    the refresh of the checked-in documents and the one network call; scripts/CLAUDE.md lists the tool."""
+    assert MAINTAINER_PAGE.is_file(), "scripts/docs-shots/README.md is missing"
+    page = MAINTAINER_PAGE.read_text(encoding="utf-8")
+    assert pin_problems("scripts/docs-shots/README.md", page, MAINTAINER_PINS) == []
+    assert REFRESH_COMMAND in MAINTAINER_PINS["refresh"]
+    guide = SCRIPTS_GUIDE.read_text(encoding="utf-8")
+    assert pin_problems("scripts/CLAUDE.md", guide, SCRIPTS_GUIDE_PINS) == []
+
+
+def test_maintainer_page_names_every_registered_picture():
+    """`--only` takes registry names, so the page lists each of them with its docs page."""
+    rows = re.findall(r"^\| `([a-z0-9-]+)` \| `(docs/[^`]+)` \|", MAINTAINER_PAGE.read_text(encoding="utf-8"), re.MULTILINE)
+    assert rows == [(shot["name"], shot["page"]) for shot in load_shots()]
+
+
+def test_maintainer_page_links_resolve():
+    """Every relative link of the page points at a file or folder of the repository."""
+    targets = re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", MAINTAINER_PAGE.read_text(encoding="utf-8"))
+    local = [target for target in targets if "://" not in target]
+    assert local, "the page links to nothing"
+    assert [target for target in local if not (MAINTAINER_PAGE.parent / target).exists()] == []
+
+
+def test_privacy_names_the_maintainer_tool():
+    """SDD CON-3: PRIVACY.md names the tool and both of its surfaces as maintainer tooling that is not
+    shipped, and still says what it said about the shipped product."""
+    assert pin_problems("PRIVACY.md", PRIVACY_PAGE.read_text(encoding="utf-8"), PRIVACY_PINS) == []
+
+
+PINNED_PAGES = [
+    (MAINTAINER_PAGE, MAINTAINER_PINS), (SCRIPTS_GUIDE, SCRIPTS_GUIDE_PINS), (PRIVACY_PAGE, PRIVACY_PINS),
+]
+
+
+@pytest.mark.parametrize(
+    "path, pins, what",
+    [(path, pins, what) for path, pins in PINNED_PAGES for what in pins],
+    ids=[f"{path.name}:{what}" for path, pins in PINNED_PAGES for what in pins],
+)
+def test_a_page_without_a_pinned_sentence_fails_its_pin(path, pins, what):
+    """Each pin alone: the page with that one sentence removed, or written twice, names that pin and no other."""
+    text = path.read_text(encoding="utf-8")
+    expected = f"{path.name}: {what} is pinned once, found {{}} times"
+    assert pin_problems(path.name, without(text, pins[what]), pins) == [expected.format(0)]
+    assert pin_problems(path.name, text + "\n\n" + pins[what], pins) == [expected.format(2)]

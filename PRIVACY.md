@@ -217,3 +217,17 @@ not transmitted anywhere else.
 
 No other inbound or outbound network surfaces exist. Tomo accepts no inbound
 traffic and opens no listening ports.
+
+### Maintainer tooling (not shipped)
+
+The table above covers Tomo as you install and run it. The repository also holds
+a docs-screenshot tool (`scripts/docs-shots/`) that retakes the pictures in the
+documentation. It is maintainer tooling and is not shipped to users. It is not
+copied into a Tomo instance, and it runs only when a maintainer starts it by
+hand. It works on an invented demo vault and never reads your vault. It has two
+network surfaces of its own:
+
+- It downloads the latest Tomo Hashi release from `github.com` over HTTPS, and
+  only when the maintainer retakes the picture of Hashi's preview.
+- It drives a separate Obsidian through a Chrome DevTools Protocol (CDP) port on
+  loopback (`127.0.0.1`), open only for the length of a run.

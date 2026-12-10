@@ -2,7 +2,7 @@
 
 ## Nature of this directory
 
-**Only user-invoked scripts live here** (shell, plus the one Python helper the eval runner calls). Runtime code, tests, and
+**Only user-invoked scripts live here** (shell, plus the one Python helper the eval runner calls and the docs-pictures tool in Node and Python). Runtime code, tests, and
 install-time helpers were split out on 2026-04-22 after a test cascade
 (`test-phase1.sh` → `install-tomo.sh` at default path → `rm -rf`) wiped
 real installations. The new layout contains the blast radius: anything
@@ -35,6 +35,13 @@ Contents:
 - `lib/eval_verdict.py` — reads the aggregate result of `run-evals.sh`
   and derives the verdict line and exit code; `--compare` diffs two
   results. Python, not shell.
+- `docs-shots/` — retakes the documentation pictures in `docs/images/`
+  from a throwaway demo vault in a separate Obsidian (spec 048):
+  `node scripts/docs-shots/shoot.mjs [--only <name>[,<name>…]] [--keep]`.
+  Node, not shell; macOS host only. Holds the command, its modules
+  (`lib/*.mjs`), the picture registry `shots.json` and the demo input
+  `demo/`. Its one network call is the Hashi release download for the
+  Hashi preview picture. How to run it: `docs-shots/README.md`.
 - `lib/docs_demo.py` — renders the demo documents behind the docs
   pictures through Tomo's own renderers under a frozen clock (spec 048).
   No Kado, no instance, no network. `build --out <dir>` writes the

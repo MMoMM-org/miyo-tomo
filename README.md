@@ -123,6 +123,7 @@ miyo-tomo/
 │   ├── backup-tomo.sh     # Archive instance config + cache to a tarball
 │   ├── restore-tomo.sh    # Re-hydrate an instance from a backup tarball
 │   ├── begin-tomo.sh.template # Launcher template rendered into each instance
+│   ├── docs-shots/        # Maintainer tool: retakes the pictures in docs/images/ ([scripts/docs-shots/README.md](scripts/docs-shots/README.md))
 │   ├── vault-scan.py      # Vault structure scanner (/explore-vault step 1)
 │   ├── topic-extract.py   # Topic keyword extraction
 │   ├── moc-tree-builder.py # MOC discovery + hierarchy

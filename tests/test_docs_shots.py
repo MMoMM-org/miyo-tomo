@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.0
+# version: 0.7.0
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -28,6 +28,11 @@ T1.5 adds the drift check against `tests/fixtures/048-docs-shots/expected/`
 (one file per document key, `<key>.md`, the JSON half as `instructions_json.json`),
 the proof that no render follows the real clock or the host time zone, and
 `refresh`, the only writer of `expected/` (PRD F5-AC1/2/3, SDD ADR-3).
+
+T2.1 adds the picture registry `scripts/docs-shots/shots.json`, read here and by
+the Node harness: every picture names a document key and a docs page, every PNG
+under `docs/images/` is registered, and the drift failure names the pictures
+taken from the changed document (PRD F5-AC4, F5-AC1).
 """
 from __future__ import annotations
 
@@ -1522,13 +1527,72 @@ def test_the_socket_guard_bites(no_sockets):
         socket.create_connection(("127.0.0.1", 9))
 
 
-def drift_problem(key: str, rendered: str, expected_dir: Path) -> str | None:
-    """None when `rendered` is `expected/<key>` byte for byte, else the F5-AC1 message.
-    The pictures taken from the document join the message with the registry (T2.1)."""
+SHOTS_FILE = REPO_ROOT / "scripts" / "docs-shots" / "shots.json"
+IMAGES_DIR = REPO_ROOT / "docs" / "images"
+SHOT_FIELDS = ("document", "file", "name", "page", "region", "view")
+# A view and the one region it is captured in.
+VIEW_REGIONS = {"note": "note-content", "hashi-preview": "modal"}
+
+
+def load_shots() -> list[dict]:
+    """The pictures of the registry, in its order."""
+    return json.loads(SHOTS_FILE.read_text(encoding="utf-8"))["shots"]
+
+
+def registry_problems(shots: list[dict], root: Path) -> list[str]:
+    """What is wrong with the registry entries, checked against the repository at `root` (F5-AC4)."""
+    if not shots:
+        return ["the registry holds no pictures"]
+    problems, names, files = [], set(), set()
+    for shot in shots:
+        name = shot.get("name", "?")
+        if tuple(sorted(shot)) != SHOT_FIELDS:
+            problems.append(f"{name}: fields are not exactly {', '.join(SHOT_FIELDS)}")
+            continue
+        if name in names:
+            problems.append(f"{name}: the name is registered twice")
+        names.add(name)
+        if shot["document"] not in DOCUMENT_KEYS:
+            problems.append(f"{name}: document {shot['document']!r} is not a document key")
+        if not (root / shot["page"]).is_file():
+            problems.append(f"{name}: page {shot['page']} does not exist")
+        file = Path(shot["file"])
+        if file.parent.as_posix() != "docs/images" or file.suffix != ".png":
+            problems.append(f"{name}: file {shot['file']} is not a PNG directly under docs/images/")
+        elif shot["file"] in files:
+            problems.append(f"{name}: file {shot['file']} is registered twice")
+        files.add(shot["file"])
+        view, region = shot["view"], shot["region"]
+        if view not in VIEW_REGIONS:
+            problems.append(f"{name}: view {view!r} is not one of {', '.join(VIEW_REGIONS)}")
+        elif region not in VIEW_REGIONS.values():
+            problems.append(f"{name}: region {region!r} is not one of {', '.join(VIEW_REGIONS.values())}")
+        elif region != VIEW_REGIONS[view]:
+            problems.append(f"{name}: view {view!r} goes with region {VIEW_REGIONS[view]!r}, not {region!r}")
+    return problems
+
+
+def unregistered_pictures(images_dir: Path, shots: list[dict], root: Path) -> list[str]:
+    """Every PNG under `images_dir` that no registry entry names, as a path from `root`.
+    A folder that is not there holds no pictures."""
+    registered = {shot["file"] for shot in shots}
+    found = (p.relative_to(root).as_posix() for p in images_dir.rglob("*") if p.is_file() and p.suffix.lower() == ".png")
+    return sorted(path for path in found if path not in registered)
+
+
+def pictures_of(key: str, shots: list[dict]) -> str:
+    """The names of the pictures taken from document `key`, for a message."""
+    return ", ".join(shot["name"] for shot in shots if shot["document"] == key) or "none"
+
+
+def drift_problem(key: str, rendered: str, expected_dir: Path, shots: list[dict] | None = None) -> str | None:
+    """None when `rendered` is `expected/<key>` byte for byte, else the F5-AC1 message:
+    the document key, the registry pictures taken from it and the refresh command."""
     name = EXPECTED_NAMES[key]
     path = expected_dir / name
+    pictures = f"pictures taken from it: {pictures_of(key, load_shots() if shots is None else shots)}"
     if not path.is_file():
-        return f"{key}: expected/{name} is missing; write it with `{REFRESH_COMMAND}`"
+        return f"{key}: expected/{name} is missing; {pictures}; write it with `{REFRESH_COMMAND}`"
     expected, actual = path.read_bytes(), rendered.encode("utf-8")
     if expected == actual:
         return None
@@ -1536,7 +1600,7 @@ def drift_problem(key: str, rendered: str, expected_dir: Path) -> str | None:
     line = next((n for n, (old, new) in enumerate(pairs, 1) if old != new), None)
     where = f"first at line {line}" if line else "in length or line endings only"
     return (
-        f"{key}: the rendered document differs from expected/{name} ({where}); "
+        f"{key}: the rendered document differs from expected/{name} ({where}); {pictures}; "
         f"if the change is meant, run `{REFRESH_COMMAND}`"
     )
 
@@ -1561,6 +1625,16 @@ def test_expected_documents_have_no_personal_data():
 
 
 class TestDriftMessage:
+    # Written out, not read from the registry: the message must name these.
+    PICTURES = {
+        "suggestions": "inbox-suggestions",
+        "instructions_md": "inbox-instructions, inbox-hashi-preview",
+        "instructions_json": "none",
+        "review_week": "review-document",
+        "garden_audit": "garden-audit-report",
+        "moc_proposal": "moc-propose-proposal",
+    }
+
     @pytest.mark.parametrize("key", DOCUMENT_KEYS)
     def test_one_edited_line_fails_with_the_key_and_the_refresh_command(self, key, refresh_target, documents):
         docs_demo.refresh()
@@ -1571,9 +1645,30 @@ class TestDriftMessage:
         problems = {k: drift_problem(k, documents[k], refresh_target) for k in DOCUMENT_KEYS}
         assert problems.pop(key) == (
             f"{key}: the rendered document differs from expected/{EXPECTED_NAMES[key]} (first at line 3); "
+            f"pictures taken from it: {self.PICTURES[key]}; "
             f"if the change is meant, run `./venv/bin/python scripts/lib/docs_demo.py refresh`"
         )
         assert set(problems.values()) == {None}
+
+    def test_an_edit_to_the_review_names_the_review_picture(self, refresh_target, documents):
+        docs_demo.refresh()
+        path = refresh_target / EXPECTED_NAMES["review_week"]
+        path.write_text(path.read_text(encoding="utf-8").replace("Review", "Rückblick", 1), encoding="utf-8")
+        problem = drift_problem("review_week", documents["review_week"], refresh_target)
+        assert problem and "pictures taken from it: review-document;" in problem
+
+    def test_a_missing_expected_file_names_the_pictures_too(self, refresh_target, documents):
+        docs_demo.refresh()
+        (refresh_target / EXPECTED_NAMES["instructions_md"]).unlink()
+        problem = drift_problem("instructions_md", documents["instructions_md"], refresh_target)
+        assert problem and "pictures taken from it: inbox-instructions, inbox-hashi-preview;" in problem
+
+    def test_the_pictures_come_from_the_registry_given(self, refresh_target, documents):
+        docs_demo.refresh()
+        (refresh_target / EXPECTED_NAMES["garden_audit"]).unlink()
+        shots = [{"name": "other", "document": "garden_audit"}, {"name": "unrelated", "document": "suggestions"}]
+        problem = drift_problem("garden_audit", documents["garden_audit"], refresh_target, shots)
+        assert problem and "pictures taken from it: other;" in problem
 
     def test_a_single_changed_byte_at_the_end_fails(self, refresh_target, documents):
         docs_demo.refresh()
@@ -1759,3 +1854,104 @@ def test_a_frozen_clock_without_one_of_its_patches_fails_the_clock_check(
     assert skipped in calls
     for pattern in reported:
         assert [p for p in problems if re.search(pattern, p)], f"no problem matches {pattern}: {problems}"
+
+
+# ---------------------------------------------------------------------------
+# T2.1 — the picture registry (PRD F5-AC4, registry part of F3-AC4)
+# ---------------------------------------------------------------------------
+
+A_SHOT = {
+    "name": "a", "file": "docs/images/a.png", "page": "docs/workflows/inbox.md",
+    "document": "suggestions", "view": "note", "region": "note-content",
+}
+
+
+def _png(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n")
+    return path
+
+
+def test_registry_is_complete():
+    """F5-AC4: every picture names its document and its docs page, and no PNG in docs/images/ is unregistered."""
+    shots = load_shots()
+    assert [shot["name"] for shot in shots] == [
+        "inbox-suggestions", "inbox-instructions", "inbox-hashi-preview",
+        "review-document", "garden-audit-report", "moc-propose-proposal",
+    ]
+    assert registry_problems(shots, REPO_ROOT) == []
+    assert unregistered_pictures(IMAGES_DIR, shots, REPO_ROOT) == []
+    # The JSON half of the instruction set is the only document without a picture.
+    assert set(DOCUMENT_KEYS) - {shot["document"] for shot in shots} == {"instructions_json"}
+    preview = [shot for shot in shots if shot["view"] == "hashi-preview"]
+    assert [(shot["name"], shot["document"], shot["region"]) for shot in preview] == [
+        ("inbox-hashi-preview", "instructions_md", "modal"),
+    ]
+
+
+def test_the_registry_file_is_version_1_with_nothing_but_the_pictures():
+    registry = json.loads(SHOTS_FILE.read_text(encoding="utf-8"))
+    assert set(registry) == {"version", "shots"} and registry["version"] == 1
+    assert load_shots() == registry["shots"]
+
+
+class TestRegistryProblems:
+    def test_a_well_formed_entry_has_none(self):
+        assert registry_problems([A_SHOT], REPO_ROOT) == []
+
+    @pytest.mark.parametrize("change, problem", [
+        ({"document": "review_month"}, "a: document 'review_month' is not a document key"),
+        ({"page": "docs/workflows/absent.md"}, "a: page docs/workflows/absent.md does not exist"),
+        ({"page": "docs/workflows"}, "a: page docs/workflows does not exist"),
+        ({"file": "docs/a.png"}, "a: file docs/a.png is not a PNG directly under docs/images/"),
+        ({"file": "docs/images/../a.png"}, "a: file docs/images/../a.png is not a PNG directly under docs/images/"),
+        ({"file": "docs/images/sub/a.png"}, "a: file docs/images/sub/a.png is not a PNG directly under docs/images/"),
+        ({"file": "docs/images/a.jpg"}, "a: file docs/images/a.jpg is not a PNG directly under docs/images/"),
+        ({"view": "editor"}, "a: view 'editor' is not one of note, hashi-preview"),
+        ({"region": "window"}, "a: region 'window' is not one of note-content, modal"),
+        ({"view": "hashi-preview"}, "a: view 'hashi-preview' goes with region 'modal', not 'note-content'"),
+        ({"region": "modal"}, "a: view 'note' goes with region 'note-content', not 'modal'"),
+        ({"extra": 1}, "a: fields are not exactly document, file, name, page, region, view"),
+    ])
+    def test_one_broken_field_is_named(self, change, problem):
+        assert registry_problems([{**A_SHOT, **change}], REPO_ROOT) == [problem]
+
+    def test_a_missing_field_is_named_and_nothing_else_is_checked(self):
+        shot = {k: v for k, v in A_SHOT.items() if k != "page"}
+        assert registry_problems([shot], REPO_ROOT) == ["a: fields are not exactly document, file, name, page, region, view"]
+
+    def test_a_repeated_name_and_a_repeated_file_are_named(self):
+        other = {**A_SHOT, "name": "b"}
+        assert registry_problems([A_SHOT, dict(A_SHOT)], REPO_ROOT) == [
+            "a: the name is registered twice", "a: file docs/images/a.png is registered twice",
+        ]
+        assert registry_problems([A_SHOT, other], REPO_ROOT) == ["b: file docs/images/a.png is registered twice"]
+
+    def test_an_empty_registry_is_a_problem(self):
+        assert registry_problems([], REPO_ROOT) == ["the registry holds no pictures"]
+
+
+class TestUnregisteredPictures:
+    def test_an_absent_folder_has_none(self, tmp_path):
+        assert unregistered_pictures(tmp_path / "docs" / "images", [A_SHOT], tmp_path) == []
+
+    def test_registered_pictures_and_other_files_pass(self, tmp_path):
+        images = tmp_path / "docs" / "images"
+        _png(images / "a.png")
+        (images / "notes.txt").write_text("not a picture\n", encoding="utf-8")
+        assert unregistered_pictures(images, [A_SHOT], tmp_path) == []
+
+    def test_an_unregistered_png_in_a_copy_is_named(self, tmp_path):
+        """The RED case of F5-AC4: a copy of the real state plus one PNG nobody registered."""
+        shots = load_shots()
+        images = tmp_path / "docs" / "images"
+        if IMAGES_DIR.is_dir():
+            shutil.copytree(IMAGES_DIR, images)
+        for shot in shots:
+            _png(tmp_path / shot["file"])
+        assert unregistered_pictures(images, shots, tmp_path) == []
+        _png(images / "stray.png")
+        _png(images / "old" / "Upper.PNG")
+        assert unregistered_pictures(images, shots, tmp_path) == [
+            "docs/images/old/Upper.PNG", "docs/images/stray.png",
+        ]

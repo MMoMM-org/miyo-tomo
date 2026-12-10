@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "shots": [
+    { "name": "inbox-suggestions", "file": "docs/images/inbox-suggestions.png", "page": "docs/workflows/inbox.md", "document": "suggestions", "view": "note", "region": "note-content" },
+    { "name": "inbox-instructions", "file": "docs/images/inbox-instructions.png", "page": "docs/workflows/inbox.md", "document": "instructions_md", "view": "note", "region": "note-content" },
+    { "name": "inbox-hashi-preview", "file": "docs/images/inbox-hashi-preview.png", "page": "docs/workflows/inbox.md", "document": "instructions_md", "view": "hashi-preview", "region": "modal" },
+    { "name": "review-document", "file": "docs/images/review-document.png", "page": "docs/workflows/review.md", "document": "review_week", "view": "note", "region": "note-content" },
+    { "name": "garden-audit-report", "file": "docs/images/garden-audit-report.png", "page": "docs/workflows/garden-audit.md", "document": "garden_audit", "view": "note", "region": "note-content" },
+    { "name": "moc-propose-proposal", "file": "docs/images/moc-propose-proposal.png", "page": "docs/workflows/moc-propose.md", "document": "moc_proposal", "view": "note", "region": "note-content" }
+  ]
+}

@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: Harness core"
-status: pending
+status: in_progress
 version: "1.1"
 phase: 2
 ---
@@ -33,7 +33,7 @@ phase: 2
 
 Delivers the tested building blocks to launch a separate Obsidian on a temp vault, talk CDP to it and clean up, plus the picture registry, all verifiable without Obsidian.
 
-- [ ] **T2.1 Picture registry and its checks** `[activity: testing]` `[parallel: true]`
+- [x] **T2.1 Picture registry and its checks** `[activity: testing]` `[parallel: true]`
 
   1. Prime: `[ref: SDD/Picture registry]`; Hakobi `docShots.ts` (parseShotArgs 37-50, `textLiteral` 53, CLEAN_CSS 136, `lightThemeSnippet` 204-211, `grownHeight` 214)
   2. Test: `tests/docs_shots/shots.test.mjs` — `--only` accepts registered names and throws an unknown-name error listing all names; `textLiteral` rejects non-whitelisted characters; every snippet string parses (`new Function`); `grownHeight` caps at 2000. pytest `test_registry_is_complete` — every entry's `document` is a Document key, `page` exists, `file` is under `docs/images/`, names unique; every PNG in `docs/images/` is registered (RED: an unregistered PNG in a temp copy). Extend T1.5's drift failure to name the registry pictures for the key (RED: the same `expected/` edit now names `review-document`).
@@ -49,7 +49,7 @@ Delivers the tested building blocks to launch a separate Obsidian on a temp vaul
   4. Validate: tests green; `node --check` clean.
   5. Success: CDP layer for `[ref: PRD/F3-AC1]`
 
-- [ ] **T2.3 Session plan, guard, emergency cleanup and host checks** `[activity: backend]` `[parallel: true]`
+- [x] **T2.3 Session plan, guard, emergency cleanup and host checks** `[activity: backend]` `[parallel: true]`
 
   1. Prime: Hakobi `session.ts` (sessionFiles 49-56, profileRegistry 86-88, `keep` 121, `assertRemovable` 130-136), `emergency.ts` 30-87, `config.ts`, `version.ts`, their tests
   2. Test: `tests/docs_shots/session.test.mjs` — every planned path is under one `$TMPDIR/tomo-docs-shots-*` root and none under `~/Library/Application Support/obsidian` (F3-AC2 plan); `obsidian.json` lists only the demo vault with `open: true` and updates disabled; `assertRemovable` refuses anything that is not such a root directly under the real tmpdir; `--keep` removes only `profile/` (F7-AC1); emergency handler with a fake process kills it, removes the root, re-raises. `tests/docs_shots/host.test.mjs` — non-macOS, missing binary and Node < 22 each give exit code 2 and the missing item, with no file written (F3-AC7); the version check uses the given minimum (Hashi's `minAppVersion` when supplied, none otherwise), tested with 1.14.4 against 1.13.9 / 1.14.4 / 1.15.0.

@@ -102,8 +102,14 @@ export function lightThemeSnippet() {
  * that selector, and `body ::-webkit-scrollbar` for native ones;
  * `scrollbar-width: none` takes them away where the pseudo-elements do not apply.
  */
-export const CLEAN_CSS =
-	"*, *::before, *::after { caret-color: transparent !important; scrollbar-width: none !important; } .tooltip, .notice-container, .notice, .status-bar { display: none !important; } body ::-webkit-scrollbar, body:not(.native-scrollbars) ::-webkit-scrollbar, body ::-webkit-scrollbar-thumb, body:not(.native-scrollbars) ::-webkit-scrollbar-thumb, body ::-webkit-scrollbar-track, body:not(.native-scrollbars) ::-webkit-scrollbar-track, body ::-webkit-scrollbar-corner, body:not(.native-scrollbars) ::-webkit-scrollbar-corner { display: none !important; width: 0 !important; height: 0 !important; background: transparent !important; border: 0 !important; }";
+const SCROLLBAR_SCOPES = ["body", "body:not(.native-scrollbars)"];
+const SCROLLBAR_PARTS = ["", "-thumb", "-track", "-corner"];
+const SCROLLBAR_SELECTORS = SCROLLBAR_PARTS.flatMap((part) => SCROLLBAR_SCOPES.map((scope) => `${scope} ::-webkit-scrollbar${part}`)).join(", ");
+export const CLEAN_CSS = [
+	"*, *::before, *::after { caret-color: transparent !important; scrollbar-width: none !important; }",
+	".tooltip, .notice-container, .notice, .status-bar { display: none !important; }",
+	`${SCROLLBAR_SELECTORS} { display: none !important; width: 0 !important; height: 0 !important; background: transparent !important; border: 0 !important; }`,
+].join(" ");
 if (/["\\\n]/.test(CLEAN_CSS)) throw new Error("CLEAN_CSS must not need escaping");
 const MARK = "data-tomo-docs-shot";
 
@@ -196,7 +202,12 @@ export function probeRegionSnippet(region) {
 	})()`;
 }
 
-/** Viewport height that shows `overflow` more content than `base` plus some slack, capped at `cap`. */
+/**
+ * Viewport height that shows `overflow` more content than `base`, capped at
+ * `cap`. The overflow of a note already holds one CONTENT_MARGIN (the space
+ * below the last line); the CONTENT_MARGIN added here is slack on top of it,
+ * so that rounding cannot cut the clip at the window's edge.
+ */
 export function grownHeight(base, overflow, cap = MAX_VIEWPORT_HEIGHT) {
 	return Math.min(cap, base + (overflow > 0 ? overflow + CONTENT_MARGIN : 0));
 }

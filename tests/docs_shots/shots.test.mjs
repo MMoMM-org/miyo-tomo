@@ -230,10 +230,13 @@ const box = (y, height, x = 300, width = 700) => ({ x, y, width, height, top: y,
  * `.markdown-preview-sizer`, which ends in `past` px of scroll-past-end
  * padding below `content` px of blocks. Blocks below `renderedTo` px are not
  * in the DOM (the reading view renders only what is near the window).
+ * `scrolled` px of the note are scrolled out above the region. `sizer: false`
+ * leaves the sizer out, `scroller: false` the `.markdown-preview-view`, so
+ * that the region itself scrolls and holds the sizer.
  */
-function notePage({ viewport, content, past = 450, renderedTo = Infinity }) {
+function notePage({ viewport, content, past = 450, renderedTo = Infinity, scrolled = 0, sizer: hasSizer = true, scroller: hasScroller = true }) {
 	const regionRect = box(80, viewport - 80);
-	const top = 80 + 32;
+	const top = 80 + 32 - scrolled;
 	const blocks = [];
 	for (let y = 0; y < Math.min(content, renderedTo); y += 100) blocks.push({ getBoundingClientRect: () => box(top + y, Math.min(100, content - y)) });
 	const pusher = { getBoundingClientRect: () => box(top, 0) };
@@ -243,9 +246,9 @@ function notePage({ viewport, content, past = 450, renderedTo = Infinity }) {
 		clientHeight: regionRect.height,
 		scrollHeight: Math.max(regionRect.height, 32 + content + past + 32),
 		getBoundingClientRect: () => regionRect,
-		querySelector: (selector) => (selector === ".markdown-preview-sizer" ? sizer : null),
+		querySelector: (selector) => (selector === ".markdown-preview-sizer" && hasSizer ? sizer : null),
 	};
-	const region = { getBoundingClientRect: () => regionRect, querySelector: (selector) => (selector === ".markdown-preview-view" ? scroller : null) };
+	const region = hasScroller ? { getBoundingClientRect: () => regionRect, querySelector: (selector) => (selector === ".markdown-preview-view" ? scroller : null) } : scroller;
 	const view = { containerEl: { querySelector: (selector) => (selector === ".view-content" ? region : null) } };
 	return {
 		app: { workspace: { getMostRecentLeaf: () => ({ view }) } },
@@ -278,6 +281,34 @@ describe("probeRegionSnippet on a note", () => {
 		assert.equal(first.rect.height, 820);
 		assert.equal(grownHeight(900, first.overflow), MAX_VIEWPORT_HEIGHT);
 		assert.deepEqual(probe("note-content", notePage({ viewport: MAX_VIEWPORT_HEIGHT, content: 3000, renderedTo: 2600 })).rect, { x: 300, y: 80, width: 700, height: 1920 });
+	});
+
+	it("ends the picture below the last rendered block, not below the laid-out end, when little of a long document is rendered", () => {
+		// Three blocks are rendered and end at y 412, above the region's bottom (900); the sizer's box says the content ends at y 3112.
+		const page = notePage({ viewport: 900, content: 3000, renderedTo: 300 });
+		const region = page.app.workspace.getMostRecentLeaf().view.containerEl.querySelector(".view-content").getBoundingClientRect();
+		const renderedEnd = region.y + 32 + 300;
+		assert.ok(renderedEnd + CONTENT_MARGIN < region.bottom);
+		const result = probe("note-content", page);
+		assert.equal(result.rect.height, renderedEnd + CONTENT_MARGIN - result.rect.y);
+		assert.equal(result.rect.height, 356);
+		assert.equal(result.overflow, 3112 + CONTENT_MARGIN - region.bottom);
+		assert.ok(result.overflow > 0);
+	});
+
+	it("never clips to less than one pixel when every rendered block lies above the region", () => {
+		// Scrolled 600 px down, the 400 px of content end at y -88, above the region's top (80).
+		assert.deepEqual(probe("note-content", notePage({ viewport: 900, content: 400, scrolled: 600 })), { found: true, rect: { x: 300, y: 80, width: 700, height: 1 }, overflow: 0 });
+	});
+
+	it("takes the region whole and reports what its scroller hides when the note has no sizer", () => {
+		// scrollHeight 32 + 1000 + 450 + 32 = 1514 against a clientHeight of 820.
+		assert.deepEqual(probe("note-content", notePage({ viewport: 900, content: 1000, sizer: false })), { found: true, rect: { x: 300, y: 80, width: 700, height: 820 }, overflow: 694 });
+	});
+
+	it("measures the region itself when it holds no separate scroller", () => {
+		assert.deepEqual(probe("note-content", notePage({ viewport: 900, content: 400, scroller: false })), { found: true, rect: { x: 300, y: 80, width: 700, height: 456 }, overflow: 0 });
+		assert.deepEqual(probe("note-content", notePage({ viewport: 900, content: 1000, scroller: false, sizer: false })), { found: true, rect: { x: 300, y: 80, width: 700, height: 820 }, overflow: 694 });
 	});
 
 	it("keeps the whole region while no block has rendered", () => {

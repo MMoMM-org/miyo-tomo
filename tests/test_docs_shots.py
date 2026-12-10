@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.7.0
+# version: 0.8.0
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -33,6 +33,10 @@ T2.1 adds the picture registry `scripts/docs-shots/shots.json`, read here and by
 the Node harness: every picture names a document key and a docs page, every PNG
 under `docs/images/` is registered, and the drift failure names the pictures
 taken from the changed document (PRD F5-AC4, F5-AC1).
+
+T2.5 runs the capture harness's own tests (`tests/docs_shots/*.test.mjs`, Node's
+built-in runner) as one pytest test, skipped where `node` is missing, so the
+harness logic is checked wherever this suite runs (PRD F5-AC3).
 """
 from __future__ import annotations
 
@@ -43,7 +47,9 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -1446,8 +1452,6 @@ class TestCli:
 
     def test_the_command_the_harness_runs(self, temp_root):
         """SDD "Integration Points": a child process, exit 0 and the manifest file."""
-        import subprocess
-
         out = temp_root / "Tomo-Demo"
         done = subprocess.run(
             [sys.executable, str(LIB_DIR / "docs_demo.py"), "build", "--out", str(out)],
@@ -1457,8 +1461,6 @@ class TestCli:
         assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["documents"] == DOCUMENT_PATHS
 
     def test_the_command_refuses_an_out_in_the_repo_with_exit_1(self):
-        import subprocess
-
         out = UNSAFE_OUTS["repo"]
         done = subprocess.run(
             [sys.executable, str(LIB_DIR / "docs_demo.py"), "build", "--out", str(out)],
@@ -1955,3 +1957,142 @@ class TestUnregisteredPictures:
         assert unregistered_pictures(images, shots, tmp_path) == [
             "docs/images/old/Upper.PNG", "docs/images/stray.png",
         ]
+
+
+# ---------------------------------------------------------------------------
+# T2.5 — pytest runs the capture harness's own tests (PRD F5-AC3)
+# ---------------------------------------------------------------------------
+
+HARNESS_DIR = REPO_ROOT / "scripts" / "docs-shots"
+HARNESS_TESTS_DIR = TESTS_DIR / "docs_shots"
+HARNESS_TIMEOUT = 120
+HARNESS_OUTPUT_TAIL = 80
+NODE_MISSING = "node is not installed, so the capture harness tests cannot run here"
+
+
+def run_harness_tests(tests_dir: Path, node: str | None, timeout: float = HARNESS_TIMEOUT) -> tuple[str, str]:
+    """Run the `*.test.mjs` files of one folder under `node --test`.
+
+    Returns ("passed" | "failed" | "skipped", detail). The files are named one by
+    one: Node 22 takes a bare folder argument for a module to run and reports a
+    failure with no test run. No file at all is a failure, because a run that
+    tests nothing must not read as a pass. The spec reporter is asked for by name
+    because it repeats the failing tests at the end, where the tail is cut.
+    """
+    if node is None:
+        return "skipped", NODE_MISSING
+    files = sorted(tests_dir.glob("*.test.mjs"))
+    if not files:
+        return "failed", f"no *.test.mjs file in {tests_dir}"
+    command = [node, "--test", "--test-reporter=spec", *(str(file) for file in files)]
+    # Its own process group: `node --test` starts one process per file, and a
+    # timeout has to end those as well.
+    process = subprocess.Popen(
+        command, cwd=tests_dir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace", start_new_session=True,
+    )
+    try:
+        output, _ = process.communicate(timeout=timeout)
+        problem = f"exit code {process.returncode}"
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        output, _ = process.communicate()
+        problem = f"no result within {timeout} s"
+    else:
+        if process.returncode == 0:
+            return "passed", f"{len(files)} test file{'s' if len(files) > 1 else ''}"
+    tail = "\n".join(output.splitlines()[-HARNESS_OUTPUT_TAIL:])
+    return "failed", f"node --test over {tests_dir}: {problem}\n{tail}"
+
+
+def test_harness_unit_tests():
+    """PRD F5-AC3: the harness logic is checked with no Obsidian, no Kado and no network."""
+    status, detail = run_harness_tests(HARNESS_TESTS_DIR, shutil.which("node"))
+    if status == "skipped":
+        pytest.skip(detail)
+    if status == "failed":
+        pytest.fail(detail, pytrace=False)
+
+
+PASSING_HARNESS_TEST = 'import { test } from "node:test";\ntest("holds", () => {});\n'
+FAILING_HARNESS_TEST = (
+    'import assert from "node:assert/strict";\nimport { test } from "node:test";\n'
+    'test("planted failure", () => { assert.equal(1, 2, "docs-shots-planted-red"); });\n'
+)
+
+
+def _harness_copy(tmp_path: Path) -> Path:
+    """The real harness tests and the modules they import, at the same relative places."""
+    tests = tmp_path / "tests" / "docs_shots"
+    shutil.copytree(HARNESS_TESTS_DIR, tests)
+    shutil.copytree(HARNESS_DIR, tmp_path / "scripts" / "docs-shots")
+    return tests
+
+
+@pytest.fixture
+def node() -> str:
+    found = shutil.which("node")
+    if found is None:
+        pytest.skip(NODE_MISSING)
+    return found
+
+
+class TestHarnessTestRunner:
+    def test_a_missing_node_is_a_skip_and_runs_nothing(self, tmp_path, monkeypatch):
+        (tmp_path / "a.test.mjs").write_text(FAILING_HARNESS_TEST, encoding="utf-8")
+        monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("a process was started"))
+        assert run_harness_tests(tmp_path, None) == ("skipped", NODE_MISSING)
+
+    def test_a_folder_without_test_files_fails(self, tmp_path, node):
+        (tmp_path / "helper.mjs").write_text("export const a = 1;\n", encoding="utf-8")
+        status, detail = run_harness_tests(tmp_path, node)
+        assert status == "failed"
+        assert detail == f"no *.test.mjs file in {tmp_path}"
+
+    def test_an_absent_folder_fails(self, tmp_path, node):
+        assert run_harness_tests(tmp_path / "gone", node)[0] == "failed"
+
+    def test_passing_files_pass(self, tmp_path, node):
+        (tmp_path / "a.test.mjs").write_text(PASSING_HARNESS_TEST, encoding="utf-8")
+        assert run_harness_tests(tmp_path, node) == ("passed", "1 test file")
+
+    def test_one_failing_file_fails_with_nodes_output(self, tmp_path, node):
+        (tmp_path / "a.test.mjs").write_text(PASSING_HARNESS_TEST, encoding="utf-8")
+        (tmp_path / "b.test.mjs").write_text(FAILING_HARNESS_TEST, encoding="utf-8")
+        status, detail = run_harness_tests(tmp_path, node)
+        assert status == "failed"
+        assert "exit code 1" in detail
+        assert "planted failure" in detail and "docs-shots-planted-red" in detail
+
+    def test_a_run_past_the_timeout_fails(self, tmp_path, node):
+        (tmp_path / "a.test.mjs").write_text(
+            'import { test } from "node:test";\ntest("hangs", () => new Promise((r) => setTimeout(r, 60000)));\n',
+            encoding="utf-8",
+        )
+        status, detail = run_harness_tests(tmp_path, node, timeout=1)
+        assert status == "failed"
+        assert "no result within 1 s" in detail
+
+    def test_the_real_tests_pass_in_a_copy_and_fail_with_a_planted_failure(self, tmp_path, node):
+        """The RED case of T2.5: a copy of the real harness tests plus one test that fails."""
+        tests = _harness_copy(tmp_path)
+        count = len(list(HARNESS_TESTS_DIR.glob("*.test.mjs")))
+        assert run_harness_tests(tests, node) == ("passed", f"{count} test files")
+        (tests / "zz_planted.test.mjs").write_text(FAILING_HARNESS_TEST, encoding="utf-8")
+        status, detail = run_harness_tests(tests, node)
+        assert status == "failed"
+        assert "docs-shots-planted-red" in detail
+
+
+class TestHarnessWrapper:
+    def test_it_fails_with_nodes_output_on_a_failing_copy(self, tmp_path, node, monkeypatch):
+        tests = _harness_copy(tmp_path)
+        (tests / "zz_planted.test.mjs").write_text(FAILING_HARNESS_TEST, encoding="utf-8")
+        monkeypatch.setitem(globals(), "HARNESS_TESTS_DIR", tests)
+        with pytest.raises(pytest.fail.Exception, match="docs-shots-planted-red"):
+            test_harness_unit_tests()
+
+    def test_it_is_skipped_not_failed_without_node(self, monkeypatch):
+        monkeypatch.setattr(shutil, "which", lambda name: None)
+        with pytest.raises(pytest.skip.Exception, match=NODE_MISSING):
+            test_harness_unit_tests()

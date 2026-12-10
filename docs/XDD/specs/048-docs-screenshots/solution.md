@@ -1,7 +1,7 @@
 ---
 title: "Docs screenshots from a demo vault, taken on command"
 status: approved
-version: "1.1.2"
+version: "1.1.3"
 date: "2026-12-09"
 ---
 
@@ -10,6 +10,8 @@ date: "2026-12-09"
 > v1.1 (2026-12-09): spec validation findings. ADR-3 now freezes the clock instead of normalising stamps (owner decision); harness tests and expected documents move under `tests/` (owner decision, ADR-2 amended); instruction set rendered through a staging folder; F2-AC5 compares item ids; PRIVACY.md documents the maintainer tooling; reference corrections.
 >
 > v1.1.1 (2026-12-09): re-check findings. F2-AC5 joins through the staging manifest ids; the parser and renderer inputs are pinned (config, cwd, file names); the approval ticking step is specified; token-render runs in a subprocess outside the freeze, so demo templates carry no clock tokens; the `time` stand-in keeps `strftime`.
+>
+> v1.1.3: aligned to the Phase 3 code. Hashi preview closed with at most two Escape keys; vault check (mtime, size, added or removed files) runs before the PNG is written; `modal` region is `.hashi-execution-modal`; interrupt during the Hashi download; note picture clip and its 2000 px cap; `withObsidian` waits for the reloaded page; viewport width; scrollbars hidden; `Demo vault kept:` line; Hashi manifest checks; `capture.mjs` in the directory map.
 
 ## Validation Checklist
 
@@ -127,7 +129,7 @@ CON-5 **Perf runs are not gates** (owner standard): the 5-minute KPI is measured
 
 - file: /Volumes/Moon/Coding/MiYo/Hakobi/test/obsidian/launch.ts
   relevance: CRITICAL
-  why: "withObsidian(): spawn with --user-data-dir/--remote-debugging-port, layoutReady, basePath check, plugin trust, stop"
+  why: "withObsidian(): spawn with --user-data-dir/--remote-debugging-port, layoutReady, basePath check, plugin trust (after the reload it waits until the reloaded page, without the stale-page marker, is laid out: the old page already reports plugins on because isEnabled() reads the flag just set), stop"
 
 - file: /Volumes/Moon/Coding/MiYo/Hakobi/test/obsidian/session.ts
   relevance: CRITICAL
@@ -202,7 +204,7 @@ CON-5 **Perf runs are not gates** (owner standard): the 5-minute KPI is measured
 - service: Tomo Hashi plugin (miyo-tomo-hashi)
   doc: /Volumes/Moon/Coding/MiYo/Hashi/src/commands/registerCommands.ts
   relevance: HIGH
-  why: "Command miyo-tomo-hashi:execute-instructions-document (lines 142-198); modal .hashi-execution-modal; DEFAULT_SETTINGS (src/types/index.ts:160-183)"
+  why: "Command miyo-tomo-hashi:execute-instructions-document (lines 142-198); modal content element `.hashi-execution-modal`, scroller `.hashi-execution-modal-body`; DEFAULT_SETTINGS (src/types/index.ts:160-183)"
 ```
 
 ### Implementation Boundaries
@@ -356,12 +358,13 @@ graph LR
 │       ├── lib/
 │       │   ├── cdp.mjs               # NEW: CDP client (port of Hakobi cdp.ts)
 │       │   ├── launch.mjs            # NEW: withObsidian (port of launch.ts)
+│       │   ├── capture.mjs           # NEW: per-picture scenes, region clip, atomic PNG write
 │       │   ├── session.mjs           # NEW: temp root + profile, deletion guard (port of session.ts)
 │       │   ├── emergency.mjs         # NEW: signal cleanup (port of emergency.ts)
 │       │   ├── wait.mjs              # NEW: polling (port of wait.ts)
 │       │   ├── host.mjs              # NEW: macOS + Obsidian + Node checks, version (config.ts, version.ts)
 │       │   ├── shots.mjs             # NEW: registry load, --only/--keep, literal whitelists, region and normalise snippets
-│       │   └── hashi.mjs             # NEW: release download, settings seed, preview snippet
+│       │   └── hashi.mjs             # NEW: release download, settings seed, preview snippets, vault snapshot
 │       └── demo/
 │           ├── vault/                # NEW: invented notes, dailies of the demo week, templates, MOC (no attachments)
 │           └── inputs/               # NEW: suggestions-doc.json, approvals.json, vault-config.yaml, review groups, garden-audit doc, MOC report
@@ -460,7 +463,7 @@ Demo week: 2026-W10 (Mon 2026-03-02 to Sun 2026-03-08); run time 2026-03-09 09:3
     { "name": "moc-propose-proposal", "file": "docs/images/moc-propose-proposal.png", "page": "docs/workflows/moc-propose.md",  "document": "moc_proposal",    "view": "note",          "region": "note-content" } ] }
 ```
 
-Note: the registry holds six pictures although the PRD counts five documents: the instruction set yields two pictures (the note and Hashi's preview of it). Each view has one region: `note` → `note-content`, `hashi-preview` → `modal`; the registry check enforces the pair.
+Note: the registry holds six pictures although the PRD counts five documents: the instruction set yields two pictures (the note and Hashi's preview of it). Each view has one region: `note` → `note-content`, `hashi-preview` → `modal`; the registry check enforces the pair. Region `modal` is the element carrying `.hashi-execution-modal` (Hashi's modal content element) with `.hashi-execution-modal-body` as its scroller.
 
 **Build manifest (`<vault>/.docs-demo.json`):** `{ "version": 1, "documents": { "<key>": "<vault-relative path>" } }`.
 
@@ -508,8 +511,8 @@ Traced: today the review renders `  updated_at: '<now>Z'` from `_utc_now()`, the
 ```text
 1. openNote(path):   app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath(path), {state: {mode: "preview"}})
 2. wait until the active leaf's view.file.path == path and the reading view has rendered (.markdown-preview-view has children)
-3. normalise:        light theme, CLEAN_CSS (caret, tooltips, notices, status bar hidden), blur, mouse to (1,1)
-4. probe region:     rect of the active leaf's .view-content; grow viewport height by the hidden overflow plus 24 px, max 2000 px
+3. normalise:        light theme, CLEAN_CSS (caret, tooltips, notices, status bar, scrollbars hidden), blur, mouse to (1,1)
+4. probe region:     rect of the active leaf's .view-content, cut 24 px below the last rendered block of the reading view's .markdown-preview-sizer; grow viewport height by what the region lacks (laid-out content end plus 24 px), max 2000 px; content taller than the cap is cut there (the picture shows the top of the document), without warning or failure
 5. capture:          Page.captureScreenshot {format: png, clip: rect, scale 1}; write <file>.tmp, rename to <file>
 ```
 
@@ -541,7 +544,7 @@ sequenceDiagram
     Shoot->>GitHub: fetch Hashi assets (if needed)
     GitHub-->>Shoot: main.js, manifest.json, styles.css
     Shoot->>Obs: spawn --user-data-dir --remote-debugging-port
-    Shoot->>Obs: CDP: layoutReady, basePath, trust plugins
+    Shoot->>Obs: CDP: layoutReady, basePath, trust plugins (reload, then reloaded page laid out)
     loop each selected picture
         Shoot->>Obs: open document / run Hashi command
         Shoot->>Obs: normalise, probe region
@@ -558,9 +561,10 @@ sequenceDiagram
 - **Unknown `--only` name:** stop before anything; list registered names; exit 2.
 - **Builder fails:** stop before Obsidian; show its stderr; remove temp root; exit 1.
 - **Hashi download, install or load fails** (an asset fetch fails or exceeds 30 s, or the command `miyo-tomo-hashi:execute-instructions-document` is not registered within the 20 s step timeout): mark the Hashi picture failed with the reason; take every other picture (F4-AC4).
+- **Hashi manifest unusable** (`id` not `miyo-tomo-hashi`, `version` empty, `minAppVersion` not dotted-numeric): the Hashi picture fails with the reason; nothing is written to the vault; the other pictures are taken.
 - **Obsidian too old / vault chooser shown / basePath mismatch:** stop all pictures with the found and needed state; clean up; exit 1. "Too old" means below the `minAppVersion` of the downloaded Hashi `manifest.json` when the Hashi picture is selected (1.14.4 at writing); without it the demo needs no minimum.
 - **One picture times out or its region is missing:** that picture failed with the reason; its file untouched; continue (F3-AC5).
-- **SIGINT/SIGTERM/uncaught error:** emergency cleanup kills Obsidian and removes the temp root (profile always; vault unless `--keep`), then re-raises (F3-AC6). The cleanup covers the root from its creation: the harness registers it before the builder runs, `withObsidian` registers its own for the Obsidian lifetime.
+- **SIGINT/SIGTERM/uncaught error:** emergency cleanup kills Obsidian and removes the temp root (profile always; vault unless `--keep`), then re-raises the signal, so the process ends with exit 1 only if it survives the re-raise (F3-AC6). An interrupt during the Hashi download stops the downloads and writes nothing more (`installHashi` takes the run's `AbortSignal`); the harness then cleans up. The cleanup covers the root from its creation: the harness registers it before the builder runs, `withObsidian` registers its own for the Obsidian lifetime.
 
 ### Complex Logic
 
@@ -574,15 +578,19 @@ FOR shot IN selected (registry order):
     close dialogs and notices
     IF shot.view == "note": open manifest[shot.document] in reading view; wait rendered
     IF shot.view == "hashi-preview":
-       snapshot = mtimes of every file outside .obsidian/
+       snapshot = mtime and size of every file outside .obsidian/
        open manifest[shot.document]; executeCommandById("miyo-tomo-hashi:execute-instructions-document")
-       wait for .hashi-execution-modal
+       wait for the rendered action list (.hashi-execution-modal .hashi-execution-modal-body)
     normalise view; rect = probe(shot.region); grow viewport if needed
-    png = captureScreenshot(clip=rect); write tmp; rename to shot.file
+    png = captureScreenshot(clip=rect)
+    IF shot.view == "hashi-preview": close the modal with at most two Escape keys, no clicks (the first cancels the
+       preview into Hashi's summary with every action skipped, the second closes it; Execute is never clicked);
+       compare mtime and size of every file outside .obsidian/ with the snapshot; fail with the changed, added or
+       removed paths, else print "vault unchanged"
+    write tmp; rename to shot.file
     result written
-  CATCH e: result failed e.message      # file untouched
-  FINALLY: clear viewport override; close the Hashi modal with Escape (never Execute);
-           for the Hashi picture compare mtimes with snapshot, print "vault unchanged" or fail with the changed paths
+  CATCH e: close the modal and compare as above (also when the picture failed); result failed e.message   # file untouched
+  FINALLY: clear viewport override
 EXIT 1 if any failed else 0
 ```
 
@@ -622,7 +630,8 @@ No change to Tomo's deployment: nothing is installed into instances, the contain
 The UI is the CLI output and the pictures.
 
 - One line per picture: `✓ inbox-suggestions → docs/images/inbox-suggestions.png` or `✗ inbox-hashi-preview: <reason>`; then `Hashi <version>` when it was installed; then `<n> written, <m> failed in <s> s`.
-- Pictures: light theme, 1200 px wide, 1x, no caret, tooltips, notices or status bar; the region is the note's content pane or the Hashi modal.
+- With `--keep`, the last output line is `Demo vault kept: <absolute path>`.
+- Pictures: light theme, viewport 1200 px wide at 1x, no caret, tooltips, notices, status bar or scrollbars; the picture is its region: the note pane (856 px wide in the live run) or Hashi's modal content.
 - Alt text in the docs says what is visible, e.g. "The suggestions document in Obsidian: the Approved box at the top, then two inbox items, each with its proposed actions and their checkboxes."
 
 ### System-Wide Patterns
@@ -684,13 +693,13 @@ The UI is the CLI output and the pictures.
 **Capture (PRD F3, F4, F7)**
 - [ ] F3-AC1: WHEN `shoot.mjs` runs on a valid host, THE SYSTEM SHALL write every registered picture to its `file`
 - [ ] F3-AC2: THE SYSTEM SHALL start Obsidian only as `<bin> --user-data-dir=<temp>/profile --remote-debugging-port=<port>` with an `obsidian.json` that lists only the demo vault, and SHALL stop if the opened vault's `basePath` is not the demo vault
-- [ ] F3-AC3: WHEN capturing, THE SYSTEM SHALL apply the light theme, width 1200 at scale 1, and hide caret, tooltips, notices and status bar
+- [ ] F3-AC3: WHEN capturing, THE SYSTEM SHALL apply the light theme, viewport width 1200 at scale 1, and hide caret, tooltips, notices, status bar and scrollbars
 - [ ] F3-AC4: WHERE `--only` is given, THE SYSTEM SHALL capture only those pictures and leave other files untouched; an unknown name exits 2, lists the registered names and creates nothing
 - [ ] F3-AC5: IF a picture fails, THEN THE SYSTEM SHALL print its name and reason, leave its file untouched, continue, and exit 1
 - [ ] F3-AC6: WHEN the command ends, fails or receives SIGINT/SIGTERM, THE SYSTEM SHALL stop Obsidian and remove the temp root (the vault kept only with `--keep`)
 - [ ] F3-AC7: IF the host is not macOS, Obsidian is missing or Node < 22, THEN THE SYSTEM SHALL exit 2 with the missing item named, before writing any file
 - [ ] F4-AC1: WHERE a selected picture has `view: hashi-preview`, THE SYSTEM SHALL install the three release assets into `.obsidian/plugins/miyo-tomo-hashi/`, enable the plugin, and print the version from `manifest.json`
-- [ ] F4-AC2: WHEN taking the Hashi picture, THE SYSTEM SHALL run `miyo-tomo-hashi:execute-instructions-document`, capture `.hashi-execution-modal`, close it with Escape (never Execute), and fail the picture IF any file outside `.obsidian/` changed its mtime between a snapshot before the command and the check after Escape
+- [ ] F4-AC2: WHEN taking the Hashi picture, THE SYSTEM SHALL run `miyo-tomo-hashi:execute-instructions-document`, capture `.hashi-execution-modal`, close it with at most two Escape keys and no clicks (never Execute), and fail the picture, leaving its file untouched, IF any file outside `.obsidian/` changed its mtime or size, or was added or removed, between a snapshot before the command and the check that runs after the capture and before the PNG is written (and also when the picture failed)
 - [ ] F4-AC3: THE SYSTEM SHALL seed Hashi's `data.json` with `chosenInstanceName: null`, `ideBridgeEnabled: false` and `executionMode: "confirm"`, so Hashi has no instance to reach and runs nothing unconfirmed (coverage by configuration; recorded as such in the close-out)
 - [ ] F4-AC4: IF a Hashi asset cannot be fetched within 30 s or its command is not registered within 20 s, THEN THE SYSTEM SHALL fail only the Hashi picture
 - [ ] F7-AC1: WHERE `--keep` is given, THE SYSTEM SHALL keep the vault, print its absolute path, and remove only the profile

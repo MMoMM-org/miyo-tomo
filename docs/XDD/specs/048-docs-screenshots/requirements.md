@@ -1,13 +1,15 @@
 ---
 title: "Docs screenshots from a demo vault, taken on command"
 status: approved
-version: "1.0.1"
+version: "1.0.2"
 date: "2026-12-09"
 ---
 
 # Product Requirements Document
 
 > v1.0.1 (2026-12-09): picture count corrected from five to six (the instruction set yields the note picture and the Hashi preview), found in SDD validation. No criterion changed in substance.
+>
+> v1.0.2: F3-AC3 names a fixed viewport width, because the picture is its region and is narrower than the viewport.
 
 ## Validation Checklist
 
@@ -161,7 +163,7 @@ Without a fix, step 7 of the docs plan (`docs/XDD/ideas/2026-11-01-docs-ia-plan.
 - **Acceptance Criteria:**
   - [ ] F3-AC1: Given a macOS host with Obsidian installed, When the owner runs the command, Then it builds the demo vault and documents and writes every registered picture to `docs/images/<page>-<subject>.png`
   - [ ] F3-AC2: Given the owner's Obsidian is running with their own vaults, When the command runs, Then a separate Obsidian with its own temporary profile opens only the demo vault; the owner's profile, vault list, settings and vaults are not read or written, and their running Obsidian keeps running
-  - [ ] F3-AC3: Given any picture, When it is taken, Then it uses the light theme, one fixed width, and shows no text cursor, tooltip, notice or status bar
+  - [ ] F3-AC3: Given any picture, When it is taken, Then it uses the light theme, a fixed viewport width, and shows no text cursor, tooltip, notice or status bar
   - [ ] F3-AC4: Given the command names some pictures, When it runs, Then only those pictures are taken and the other image files stay unchanged
   - [ ] F3-AC5: Given one picture fails, When the command runs, Then that picture is named with its reason, its existing image file stays unchanged, the remaining pictures are taken, and the command ends with a failure status
   - [ ] F3-AC6: Given the command is interrupted or fails, When it stops, Then the separate Obsidian is closed and its temporary profile and vault are removed
@@ -303,7 +305,7 @@ Tomo has no telemetry (MiYo constitution); all tracking is local output.
 
 ### Competitive Analysis
 
-- **Hakobi `npm run docs:screenshots`** (`Hakobi/docs/live-testing.md`, ported from obsidian-manabi): a separate Obsidian with its own profile on a throwaway vault, pictures taken over the Chrome DevTools Protocol, light theme, 1200 px, cursor and notices hidden, failed pictures leave the old image. The pattern works in the MiYo setup today; its Hakobi-specific part is only the picture registry and the vault data.
+- **Hakobi `npm run docs:screenshots`** (`Hakobi/docs/live-testing.md`, ported from obsidian-manabi): a separate Obsidian with its own profile on a throwaway vault, pictures taken over the Chrome DevTools Protocol, light theme, a fixed viewport width (1200 px), cursor and notices hidden, failed pictures leave the old image. The pattern works in the MiYo setup today; its Hakobi-specific part is only the picture registry and the vault data.
 - **obsidian-manabi:** installs community plugins from their GitHub repositories into its throwaway vaults (owner, 2026-12-09).
 
 ### User Research

@@ -1,7 +1,7 @@
 ---
 title: "Phase 3: Capture and the Hashi picture"
 status: in_progress
-version: "1.1"
+version: "1.1.1"
 phase: 3
 ---
 
@@ -21,7 +21,7 @@ phase: 3
 
 **Key Decisions**:
 - A failed picture never touches its file (tmp + rename); others continue; exit 1.
-- The Hashi modal is closed with Escape; Execute is never clicked; notes outside `.obsidian/` must keep their mtimes.
+- The Hashi preview is closed with at most two Escape keys and no clicks (the first cancels it into Hashi's summary with every action skipped, the second closes it); Execute is never clicked; files outside `.obsidian/` must keep their mtime and size and no file may be added or removed.
 - Network only for the Hashi assets, only when a selected picture needs them.
 
 **Dependencies**: Phase 1 (`build`, manifest) and Phase 2 (all modules). T3.1 → T3.2 → T3.3.
@@ -43,7 +43,7 @@ Delivers `shoot.mjs`: one command that builds the demo vault, opens it in a sepa
 - [x] **T3.2 Hashi install and preview picture** `[activity: integration]`
 
   1. Prime: `[ref: SDD/ADR-4]`; `previewView.ts` 37-132; `DEFAULT_SETTINGS` (types/index.ts 160-183)
-  2. Test: `tests/docs_shots/hashi.test.mjs` with a fake `fetch` and fake CDP — the three assets land in `.obsidian/plugins/miyo-tomo-hashi/`, the plugin is listed in `community-plugins.json`, `data.json` holds `chosenInstanceName: null`, `ideBridgeEnabled: false`, `executionMode: "confirm"` (F4-AC3), the printed version comes from the downloaded `manifest.json` (F4-AC1); a fetch that fails or exceeds 30 s, and a command that never registers within 20 s, each fail only `inbox-hashi-preview` while the other pictures still run (F4-AC4); the preview sequence is mtime snapshot → open `instructions_md` → `executeCommandById("miyo-tomo-hashi:execute-instructions-document")` → wait `.hashi-execution-modal` → capture (the `modal` region must clip to the `.hashi-execution-modal` element; check the class's element against `previewView.ts` and pin it in this test) → Escape → mtime compare, no snippet clicks Execute, and a changed note fails the picture with its path (F4-AC2); fetch is never called when no selected picture needs Hashi.
+  2. Test: `tests/docs_shots/hashi.test.mjs` with a fake `fetch` and fake CDP — the three assets land in `.obsidian/plugins/miyo-tomo-hashi/`, the plugin is listed in `community-plugins.json`, `data.json` holds `chosenInstanceName: null`, `ideBridgeEnabled: false`, `executionMode: "confirm"` (F4-AC3), the printed version comes from the downloaded `manifest.json` (F4-AC1); a fetch that fails or exceeds 30 s, and a command that never registers within 20 s, each fail only `inbox-hashi-preview` while the other pictures still run (F4-AC4); the preview sequence is mtime snapshot → open `instructions_md` → `executeCommandById("miyo-tomo-hashi:execute-instructions-document")` → wait `.hashi-execution-modal` → capture (the `modal` region must clip to the `.hashi-execution-modal` element; check the class's element against `previewView.ts` and pin it in this test) → at most two Escape keys → compare mtime, size, added or removed files, no snippet clicks Execute, and a changed note fails the picture with its path (F4-AC2); fetch is never called when no selected picture needs Hashi.
   3. Implement: `scripts/docs-shots/lib/hashi.mjs`; wire into `shoot.mjs`.
   4. Validate: unit tests green; owner-gated live run `--only inbox-hashi-preview --keep`: picture written, Hashi version printed, "vault unchanged" printed.
   5. Success: `[ref: PRD/F4-AC1, F4-AC2, F4-AC3, F4-AC4]`

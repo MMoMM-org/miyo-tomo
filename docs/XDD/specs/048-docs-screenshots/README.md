@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-09 |
-| **Current Phase** | PLAN |
+| **Current Phase** | Implemented |
 | **Decomposition tier** | Incremental |
 | **Model tier** | frontier |
 | **Last Updated** | 2026-12-10 |
@@ -14,9 +14,9 @@
 
 | Document | Status | Notes |
 |----------|--------|-------|
-| requirements.md | completed | v1.0.1 (2026-12-09): 7 features (F1–F6 Must, F7 Should), 28 criteria; approved by owner; v1.0.1 picture count five → six |
-| solution.md | completed | v1.1.1 (2026-12-09): 5 ADRs confirmed (ADR-2 amended, ADR-3 changed after validation), 28/28 criteria owned; approved by owner |
-| plan/ | in_progress | v1.1 (2026-12-09): 4 sequential phases, 20 tasks (5 parallel inside phases), 28/28 criteria traced in phase-4.md; approved by owner |
+| requirements.md | completed | v1.0.2 (2026-12-10): 7 features (F1–F6 Must, F7 Should), 28 criteria; approved by owner; v1.0.1 picture count five → six; v1.0.2 F3-AC3 fixed viewport width |
+| solution.md | completed | v1.1.3 (2026-12-10): 5 ADRs confirmed (ADR-2 amended, ADR-3 changed after validation), 28/28 criteria owned; approved by owner; aligned to the code at the Phase 2 and Phase 3 drift checks |
+| plan/ | completed | v1.1 (2026-12-09): 4 sequential phases, 20 tasks (5 parallel inside phases), 28/28 criteria traced in phase-4.md; approved by owner; all phases completed 2026-12-10 |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -70,6 +70,8 @@
 | 2026-12-10 | T4.3 live retake passed; T4.2 placement approved | Baseline 12:41:07–12:43:07Z: 2 files changed in the owner's Obsidian profile (WebStorage/QuotaManager, -journal). Run with the owner's Obsidian open: 6 written, 0 failed, vault unchanged, Hashi 0.33.4, 10.8 s (wall clock 11 s; KPI ≤ 5 min, measured once); 0 profile files changed during the run; 0 `tomo-docs-shots-*` roots left; in the `miyo-tomo` container (Node 22.23.4) the command printed the host message and exited 2. Owner approved all six pictures and their placement; pictures committed. Evidence lines in the close-out. |
 | 2026-12-10 | Tri-state doc text fixed in this PR | Owner: fix `docs/workflows/inbox.md:12` and `README.md:38` (retired Approve / Skip / Delete source wording) here, with the suggestions alt text naming the Keep source files checkbox. |
 | 2026-12-10 | Live single-picture runs recorded | T3.1 and T3.2 were walked live with `--only <name> --keep` (one picture taken, `Demo vault kept: <path>` printed); their first runs failed a picture live (`✗ inbox-suggestions: … app is not defined`, `0 written, 1 failed`, exit 1; `✗ inbox-hashi-preview: Timed out … close on Escape`, exit 1). Recorded for the close-out trace of F3-AC4, F3-AC5, F7-AC1. |
+| 2026-12-10 | Phase 4 complete | T4.1–T4.5 done: maintainer page + PRIVACY note, six pictures embedded and committed (owner approved pictures and placement), live retake 10.8 s with 0 profile files changed, close-out 28/28 traced (15 tests alone, 11 with a live part, 1 configuration, 1 owner review; 3 gaps closed in `tests/test_048_close_out_gaps.py`). Suite gate 12,823 passed with only the four baseline failures; 223 node tests; ruff clean. A transient 20 vs 18 skips: all skips are environment opt-ins, none in docs-shots. |
+| 2026-12-10 | Implementation complete | Branch `feature/41-docs-screenshots` (PR pending): `scripts/docs-shots/` harness + `scripts/lib/docs_demo*.py` builder, six pictures in `docs/images/`, docs pages, maintainer page, PRIVACY note; close-out `close-out.md`. No version bumps of managed runtime files. |
 
 ## Context
 

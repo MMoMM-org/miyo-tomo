@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: Docs, live run and close-out"
-status: in_progress
+status: completed
 version: "1.1"
 phase: 4
 ---
@@ -56,7 +56,7 @@ Delivers the pictures in the docs, the maintainer page and privacy note, a measu
   4. Validate: the owner approves each picture by eye.
   5. Success: `[ref: PRD/F3-AC1, F3-AC2, F3-AC6, F3-AC7]` live; KPI recorded
 
-- [ ] **T4.4 Close-out** `[activity: validate]`
+- [x] **T4.4 Close-out** `[activity: validate]`
 
   1. Prime: `docs/XDD/specs/047-review-chunked-read/close-out.md` (format)
   2. Test: every one of the 28 criteria traced to node ids executed in ONE pytest invocation (plus `node --test` via its wrapper), or to the T4.3 live evidence; F4-AC3 recorded as covered by configuration and F6-AC1 placement by owner review; any criterion no test can fail is closed by a RED-proven test in `tests/test_048_close_out_gaps.py`.
@@ -90,6 +90,6 @@ Delivers the pictures in the docs, the maintainer page and privacy note, a measu
 | F6-AC3 | T4.1 |
 | F7-AC1 | T2.3 (removal), T3.1 (path printed) |
 
-- [ ] **T4.5 Phase Validation** `[activity: validate]`
+- [x] **T4.5 Phase Validation** `[activity: validate]`
 
   - Whole suite in one invocation; `node --test "tests/docs_shots/*.test.mjs"`; ruff. Verify every PRD criterion against the trace table and the close-out.

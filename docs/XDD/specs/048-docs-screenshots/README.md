@@ -53,6 +53,7 @@
 | 2026-12-10 | Phase 1 complete; spec text aligned to code | Drift check: no code gap; SDD Directory Map, expected/ file names, lint command, plan wording and scripts/CLAUDE.md updated (owner: Spec anpassen). Suite gate: 4 baseline failures only; test_note_instructions.py deliver-failure test is a pre-existing wall-clock flake ('503' inside the HHMMSS stamp 175038), passes on rerun |
 | 2026-12-09 | Terminal shots out of scope | Session output (`/review setup` table, Pass 2 preview) goes into the docs as text blocks; only Obsidian-rendered documents and the Hashi preview are pictures |
 | 2026-12-10 | T2.2 BLOCKED at the highest reachable rung (fable) | Two code-review FAILs in a row on fable: d4b99e5f (no test fails when clearTimeout is removed), a9ae0fcc (the timeout test's not-settled-at-999-ms check is hollow: two microtask hops, an early-firing timer survives). Run halted per the model ladder; owner decides |
+| 2026-12-10 | T2.2 unblocked by owner: one more fix round | Owner chose another round on fable: setImmediate in the timeout test and the send-failure clearTimeout check, each with a RED proof |
 
 ## Context
 

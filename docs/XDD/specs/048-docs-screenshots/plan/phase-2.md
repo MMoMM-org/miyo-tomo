@@ -41,7 +41,7 @@ Delivers the tested building blocks to launch a separate Obsidian on a temp vaul
   4. Validate: both test sets green; `node --check` clean.
   5. Success: `[ref: PRD/F5-AC4]`; picture naming in `[ref: PRD/F5-AC1]`; registry part of `[ref: PRD/F3-AC4]`
 
-- [ ] **T2.2 CDP client and polling** `[activity: backend]` `[parallel: true]`
+- [x] **T2.2 CDP client and polling** `[activity: backend]` `[parallel: true]`
 
   1. Prime: Hakobi `cdp.ts` (send/timeout 37-95, listTargets 106-123, pickWorkspaceTarget 126-136, connectWebSocket 139-169), `wait.ts`, `cdp.test.ts`
   2. Test: `tests/docs_shots/cdp.test.mjs` with a fake transport — replies matched by id, error replies reject, a call times out, close rejects pending calls, target picking skips `starter`/devtools; `waitFor` resolves and times out.

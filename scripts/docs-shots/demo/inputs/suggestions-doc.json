@@ -1,0 +1,125 @@
+{
+  "schema_version": "1",
+  "generated": "2026-03-09T09:30:00Z",
+  "run_id": "docs-demo-suggestions",
+  "profile": "miyo",
+  "conventions": {
+    "parent_marker": "up::",
+    "peer_marker": "related::",
+    "moc_suffix": " (MOC)"
+  },
+  "doc_variant": "primary",
+  "source_items": 3,
+  "sections": [
+    {
+      "id": "S01",
+      "stem": "Glue test",
+      "item_key": "100 Inbox/Glue test.md",
+      "actions": [
+        {
+          "kind": "create_atomic_note",
+          "rendered_md": "**Source:** [[Glue test]]\n**Suggested name:** Wheat paste or PVA for endpapers\n**Summary:** Wheat paste dries flat and can be repositioned; PVA grabs at once and stays flexible.\n**Template:** [[Atomic Note]]    ← change if you want a different template\n**Location:** [[Notes/]]    ← change if you want a different folder\n\n**Link to MOC:**\n- [ ] [[Maps/Home (MOC)]]\n\n**New tags to add:** topic/bookbinding\n\n**Why:** atomic-worthiness 62%.\n\n**Decision (atomic note):**\n- [ ] Approve\n- [ ] Keep source files\n      (don't delete the original(s) after the note is created — you may still need them)",
+          "suggestion_id": "S01",
+          "candidate_mocs": [
+            {
+              "path": "Maps/Home (MOC).md",
+              "anchor": null,
+              "pre_check": false,
+              "score": 0.34
+            }
+          ],
+          "item": {
+            "title": "Wheat paste or PVA for endpapers",
+            "summary": "Wheat paste dries flat and can be repositioned; PVA grabs at once and stays flexible.",
+            "template": "Atomic Note.md",
+            "location": "Notes/",
+            "tags": [
+              "topic/bookbinding"
+            ],
+            "audio_peer": null,
+            "attachments": [],
+            "worthiness": 0.62,
+            "suppressed": false,
+            "force_atomic": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "stem": "Starter notes",
+      "item_key": "100 Inbox/Starter notes.md",
+      "actions": [
+        {
+          "kind": "create_atomic_note",
+          "rendered_md": "**Source:** [[Starter notes]]\n**Suggested name:** Feeding ratio for a rye starter\n**Summary:** A fixed 1:2:2 feeding ratio makes the starter's peak predictable.\n**Template:** [[Atomic Note]]    ← change if you want a different template\n**Location:** [[Notes/]]    ← change if you want a different folder\n\n**Link to MOC:**\n- [x] [[Maps/Sourdough (MOC)]]\n\n**New tags to add:** topic/sourdough\n\n**Why:** best MOC match Maps/Sourdough (MOC).md (86%); atomic-worthiness 85%.\n\n**Decision (atomic note):**\n- [ ] Approve\n- [ ] Keep source files\n      (don't delete the original(s) after the note is created — you may still need them)",
+          "suggestion_id": "S02",
+          "candidate_mocs": [
+            {
+              "path": "Maps/Sourdough (MOC).md",
+              "anchor": null,
+              "pre_check": true,
+              "score": 0.86
+            }
+          ],
+          "item": {
+            "title": "Feeding ratio for a rye starter",
+            "summary": "A fixed 1:2:2 feeding ratio makes the starter's peak predictable.",
+            "template": "Atomic Note.md",
+            "location": "Notes/",
+            "tags": [
+              "topic/sourdough"
+            ],
+            "audio_peer": null,
+            "attachments": [],
+            "worthiness": 0.85,
+            "suppressed": false,
+            "force_atomic": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "stem": "Tomatoes on the balcony",
+      "item_key": "100 Inbox/Tomatoes on the balcony.md",
+      "actions": [
+        {
+          "kind": "create_atomic_note",
+          "rendered_md": "**Source:** [[Tomatoes on the balcony]]\n**Suggested name:** Pinching out tomato side shoots\n**Summary:** Side shoots on cordon tomatoes come off weekly while they are still small.\n**Template:** [[Atomic Note]]    ← change if you want a different template\n**Location:** [[Notes/]]    ← change if you want a different folder\n\n**Link to MOC:**\n- [x] [[Maps/Balcony Garden (MOC)]]\n\n**New tags to add:** topic/balcony-garden\n\n**Why:** best MOC match Maps/Balcony Garden (MOC).md (81%); atomic-worthiness 80%.\n\n**Decision (atomic note):**\n- [ ] Approve\n- [ ] Keep source files\n      (don't delete the original(s) after the note is created — you may still need them)",
+          "suggestion_id": "S03",
+          "candidate_mocs": [
+            {
+              "path": "Maps/Balcony Garden (MOC).md",
+              "anchor": null,
+              "pre_check": true,
+              "score": 0.81
+            }
+          ],
+          "item": {
+            "title": "Pinching out tomato side shoots",
+            "summary": "Side shoots on cordon tomatoes come off weekly while they are still small.",
+            "template": "Atomic Note.md",
+            "location": "Notes/",
+            "tags": [
+              "topic/balcony-garden"
+            ],
+            "audio_peer": null,
+            "attachments": [],
+            "worthiness": 0.8,
+            "suppressed": false,
+            "force_atomic": false
+          }
+        }
+      ]
+    }
+  ],
+  "daily_notes_updates": [],
+  "rendered_daily_updates_md": "",
+  "decision_precedence_note": "Daily-note decisions (trackers, log entries, log links) live in the Daily Notes Updates block above. Per-item Suggestion sections only cover the atomic-note decision. Use **Force Atomic Note** on a log entry to create a standalone note even when the item was only proposed for the daily log.",
+  "attachments_preamble": "",
+  "proposed_mocs": [],
+  "needs_attention": [],
+  "folder_listing_calls": 0,
+  "distinct_destination_folders": 0
+}

@@ -51,3 +51,7 @@ Related: the `up_value`-never-normalised contract in `tomo/scripts/lib/render_ac
 
 <!-- 2026-11-01 -->
 - **Before deleting a Markdown section, `rg "<heading>" tests/`.** Tests split README sections by heading string. → A removed section fails collection with `IndexError`, not an assert, often in a module you did not expect.
+
+<!-- 2026-12-10 -->
+- **Hashi's preview needs two Escapes to close.** The first cancels the run into the summary view, which keeps the `.hashi-execution-modal` class. → A "modal gone" wait after one Escape times out.
+- **After setting `enable-plugin-<appId>` and reloading Obsidian, wait for a fresh page.** `app.plugins.isEnabled()` reads the flag on the old page. → The reload lands under your next CDP step (`app is not defined`).

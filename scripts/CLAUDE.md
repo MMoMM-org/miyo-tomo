@@ -2,7 +2,7 @@
 
 ## Nature of this directory
 
-**Only user-invoked scripts live here** (shell, plus the one Python helper the eval runner calls). Runtime code, tests, and
+**Only user-invoked scripts live here** (shell, plus the one Python helper the eval runner calls and the docs-pictures tool in Node and Python). Runtime code, tests, and
 install-time helpers were split out on 2026-04-22 after a test cascade
 (`test-phase1.sh` → `install-tomo.sh` at default path → `rm -rf`) wiped
 real installations. The new layout contains the blast radius: anything
@@ -35,6 +35,25 @@ Contents:
 - `lib/eval_verdict.py` — reads the aggregate result of `run-evals.sh`
   and derives the verdict line and exit code; `--compare` diffs two
   results. Python, not shell.
+- `docs-shots/` — retakes the documentation pictures in `docs/images/`
+  from a throwaway demo vault in a separate Obsidian (spec 048):
+  `node scripts/docs-shots/shoot.mjs [--only <name>[,<name>…]] [--keep]`.
+  Node, not shell; macOS host only. Holds the command, its modules
+  (`lib/*.mjs`), the picture registry `shots.json` and the demo input
+  `demo/`. Its one network call is the Hashi release download for the
+  Hashi preview picture. How to run it: `docs-shots/README.md`.
+- `lib/docs_demo.py` — renders the demo documents behind the docs
+  pictures through Tomo's own renderers under a frozen clock (spec 048).
+  No Kado, no instance, no network. `build --out <dir>` writes the
+  throwaway demo vault (documents, rendered notes, CSS snippet,
+  `.docs-demo.json`); it refuses any folder that is not under the system
+  temp directory, or that exists and is not empty. `refresh` rewrites
+  the checked-in documents in `tests/fixtures/048-docs-shots/expected/`.
+- `lib/docs_demo_clock.py` — the frozen clock of `docs_demo.py`: the fixed
+  run time and the patches that make every renderer read it (spec 048).
+- `lib/docs_demo_kado.py` — read-only stand-in for Kado over the demo
+  vault; `docs_demo.py` hands it to the Pass-2 renderer for the
+  instruction set (spec 048).
 - `lib/configure-voice.sh` — sourced by install/update for the voice
   wizard.
 - `lib/begin-tomo.sh.template` — launcher template substituted by

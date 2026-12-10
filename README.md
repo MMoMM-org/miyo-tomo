@@ -35,7 +35,7 @@ Tomo uses a **2-pass proposal model**. You always stay in control.
 
 1. You trigger `/inbox` — Tomo reads inbox via Kado, classifies each file, matches to MOCs
 2. Tomo writes a **suggestions document** with alternatives and confidence scores
-3. You review in Obsidian — edit fields, pick alternatives, tick `[x] Accept` / `[ ] Skip` / `[ ] Delete source` per item
+3. You review in Obsidian — edit fields, pick alternatives, tick the `Approve` checkbox on each suggestion you want, and `Keep source files` where the original notes should stay
 4. You tick the top-level `[x] Approved` checkbox when the whole document looks right
 
 ### Pass 2 — Instructions
@@ -123,6 +123,7 @@ miyo-tomo/
 │   ├── backup-tomo.sh     # Archive instance config + cache to a tarball
 │   ├── restore-tomo.sh    # Re-hydrate an instance from a backup tarball
 │   ├── begin-tomo.sh.template # Launcher template rendered into each instance
+│   ├── docs-shots/        # Maintainer tool: retakes the pictures in docs/images/
 │   ├── vault-scan.py      # Vault structure scanner (/explore-vault step 1)
 │   ├── topic-extract.py   # Topic keyword extraction
 │   ├── moc-tree-builder.py # MOC discovery + hierarchy
@@ -150,6 +151,8 @@ miyo-tomo/
 ├── tomo-home/             # (gitignored) dev instance only: Docker /home/coder mount
 └── begin-tomo.sh          # (gitignored) dev instance only: launcher
 ```
+
+Maintainers retake the documentation pictures with [scripts/docs-shots/README.md](scripts/docs-shots/README.md).
 
 ## Agents
 

@@ -1,0 +1,40 @@
+{
+  "run_id": "docs-demo-garden_audit",
+  "generated": "2026-03-09T09:30:00Z",
+  "profile": "miyo",
+  "skipped_checks": [],
+  "skipped_checks_reason": "",
+  "reappeared_exclusions": [],
+  "findings": [
+    {
+      "id": "F01",
+      "check": "unparented",
+      "tier": "structure",
+      "fixable": true,
+      "target": {"path": "Notes/Window herbs.md", "stem": "Window herbs"},
+      "detail": {
+        "candidate_mocs": [
+          {"target_moc": "Balcony Garden (MOC)", "score": 0.78}
+        ]
+      },
+      "decision": {"selected": false, "action": "link_to_moc"}
+    },
+    {
+      "id": "F02",
+      "check": "orphan",
+      "tier": "structure",
+      "fixable": true,
+      "target": {"path": "Notes/Wheat paste.md", "stem": "Wheat paste"},
+      "detail": {"candidate_mocs": []},
+      "decision": {"selected": false, "action": "link_to_moc"}
+    },
+    {
+      "id": "F03",
+      "check": "stale_moc",
+      "tier": "advisory",
+      "fixable": false,
+      "target": {"path": "Maps/Reading List (MOC).md", "stem": "Reading List (MOC)"},
+      "detail": {"mtime": "2025-08-17"}
+    }
+  ]
+}

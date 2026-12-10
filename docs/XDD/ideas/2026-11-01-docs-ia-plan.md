@@ -1,6 +1,6 @@
 # User Docs: Information Architecture Plan (#41)
 
-> Status: approved, steps 1 to 6 done. Created 2026-11-01. Addendum 2026-12-09 (steps 8 to 10) approved 2026-12-09; steps 8 to 10 done, step 7 (screenshots) open.
+> Status: approved, steps 1 to 6 done. Created 2026-11-01. Addendum 2026-12-09 (steps 8 to 10) approved 2026-12-09; steps 8 to 10 done. Step 7 (screenshots) done 2026-12-10 through spec 048 ([close-out](../specs/048-docs-screenshots/close-out.md)), amended: see § Further migration steps.
 > Scope: the reader-facing pages in `docs/`. `docs/tomo/`, `docs/XDD/`, `docs/ai/` and `docs/evolution/` are maintainer material and stay where they are.
 
 ## Inventory
@@ -123,6 +123,6 @@ Step 7 (screenshots) stays open and moves to the end, because the pages it illus
 8. `workflows/note.md`: move the `/note` text out of `usage.md`, moving text only. Repoint the one inbound anchor (`README.md:176` → `usage.md#write-a-note-from-a-template`) and leave a one-line pointer in `usage.md` § Common workflows.
 9. `workflows/review.md`: the walkthrough the root README bullet carries today, plus `usage.md` § What the marks of a review mean. Shorten the README bullet to one sentence and a link. Source of truth for behaviour: specs 045 to 047 close-outs and `tomo/dot_claude/commands/review.md`.
 10. Fill the two stubs (`explore-vault.md`, `hashi-hooks.md`) to the `garden-audit.md` shape (what it does, work through the result, exclusions or limits), remove `docs/specs/`, and add both new pages to `docs/README.md`.
-7. Screenshots, unchanged: `docs/images/<page>-<subject>.png`, written alt text, taken by the owner from a running instance and Obsidian. First candidates: the suggestions document (inbox), the review document, the `/note` draft side pane.
+7. ✅ Screenshots (done 2026-12-10, spec 048): `docs/images/<page>-<subject>.png`, written alt text. Amended while it was built: the pictures do not come from a running instance. One command, `node scripts/docs-shots/shoot.mjs`, builds a demo vault of invented content through Tomo's own renderers and takes every registered picture in a separate Obsidian (maintainer page: [`scripts/docs-shots/README.md`](../../../scripts/docs-shots/README.md)). This batch holds six pictures: the suggestions document, the instruction set and Tomo Hashi's preview (`workflows/inbox.md`), the weekly review document (`workflows/review.md`), the garden-audit report (`workflows/garden-audit.md`) and the MOC proposal (`workflows/moc-propose.md`). The `/note` draft side pane is not in this batch: it is a terminal picture, and session output goes into the docs as text.
 
 Each step stays one PR. Steps 8 and 9 move or reshape existing text; neither adds behaviour claims that the specs do not back.

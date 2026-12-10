@@ -65,6 +65,8 @@ The review document lands in your inbox. At the top, a callout names the previou
 - for a month, **Only in the weekly reviews** and **Not in the weekly reviews**; for a quarter, the same against its monthly reviews
 - with a mapping, one group per mapped section
 
+![A weekly review document in Obsidian: a callout naming the target note and the previous review, the Approved box, then ticked items with links to their days under Done, Open, Recurring themes, Vault growth and Habits.](../images/review-document.png)
+
 Every item links to the days it comes from. A recurring theme needs at least two different days. Every item starts ticked:
 
 - untick or delete an item to leave it out

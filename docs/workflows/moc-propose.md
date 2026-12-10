@@ -16,6 +16,8 @@ So: **re-run `/explore-vault` after you've added or reorganised notes or MOCs** 
 
 `/moc-propose` writes a document with `_moc-proposal` in its name to your inbox. Each proposed MOC is its own section.
 
+![A MOC proposal in Obsidian: a how-to callout, then the section for a proposed Bookbinding MOC with its Accept checkbox, title, location and template, the proposed parent, three ticked children and the reason for the proposal.](../images/moc-propose-proposal.png)
+
 1. Tick `Accept` on each section you want. A section you leave unticked counts as rejected.
 2. If a section extends an existing MOC, also tick the entries under **Missing members** that you want linked. With none ticked, that section is skipped.
 3. Run `/inbox`. Pass 2 turns the accepted sections into an instruction set.

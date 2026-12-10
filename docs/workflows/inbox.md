@@ -9,11 +9,20 @@ This is the day-to-day loop. When new items have landed in your inbox folder (vo
 `/inbox` runs the **2-pass workflow**:
 
 1. **Pass 1 — Suggestions.** Analysts read each captured item and propose what should happen to it: classification, tags, MOC links, target folder. The result is a markdown suggestions document at `<inbox>/<YYYY-MM-DD_HHMM>_suggestions.md`. Nothing is moved or rewritten in the vault yet.
-2. **You review and approve.** Open the suggestions doc. Each action has a tri-state checkbox (Approve / Skip / Delete source); flip the boxes you want, then check the top-level `[x] Approved` header when ready.
+2. **You review and approve.** Open the suggestions doc. Each suggestion has an `Approve` checkbox and a `Keep source files` checkbox (tick it to leave the original notes in place); flip the boxes you want, then check the top-level `[x] Approved` header when ready.
+
+    ![The suggestions document in Obsidian: the Approved box at the top, a summary of three items, then suggestions S01 and S02, each with its source, proposed name, template, location, MOC link, new tags, an Approve checkbox and a Keep source files checkbox.](../images/inbox-suggestions.png)
+
 3. **Pass 2 — Instructions.** Tomo expands the approved suggestions into a concrete instruction set with file-level actions (write_file, link, tag, archive). It runs automatically when `/inbox` next sees an approved suggestions doc — or force it with `/inbox --pass2`.
+
+    ![The instruction set in Obsidian: under New Files, MOC Links and Source Deletions, numbered actions I01 to I06, each with an Applied checkbox and the paths, link target or line it needs.](../images/inbox-instructions.png)
+
 4. **Apply the actions.** Tomo doesn't write outside the inbox; this step is yours. Two paths:
     - **Manually**: open the instruction set in Obsidian, perform each action yourself (write note, add link, set tag), tick `[x] Applied` per action.
     - **Via Tomo Hashi**: run the instruction-set executor in [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi) on the file. Choose preview mode — `Preview on` (approve each action), `Preview off` (visible apply), or `No confirmation` (background).
+
+    ![Tomo Hashi's preview of the same instruction set: one file with seven actions, each row a checkbox, the action number, its kind (move_note, link_to_moc, delete_source, skip) and its target, above the Execute and Cancel buttons.](../images/inbox-hashi-preview.png)
+
 5. **Clean up when you're ready — nothing does it for you.** An applied instruction set and the suggestions doc it came from **stay in your inbox**, and so do abandoned ones you never approved. There is no automatic removal, and nothing re-processes them in the meantime: re-running `/inbox` reports `idle` with the reason *"All approved items already covered by existing instructions"*.
 
     **One thing to know if you do delete them: delete the pair, not just one half.** The leftover instruction set is what records that the work is done. Remove it while leaving its approved suggestions doc behind, and the next `/inbox` run sees an approved doc nothing covers — and builds the instruction set again. Deleting both, or neither, is always safe.

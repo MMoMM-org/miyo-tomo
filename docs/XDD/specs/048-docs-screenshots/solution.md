@@ -1,7 +1,7 @@
 ---
 title: "Docs screenshots from a demo vault, taken on command"
 status: approved
-version: "1.1.1"
+version: "1.1.2"
 date: "2026-12-09"
 ---
 
@@ -296,7 +296,7 @@ data:
 Install: none (the venv already holds PyYAML; Node ≥ 22 and Obsidian are host prerequisites)
 Dev:     node scripts/docs-shots/shoot.mjs --keep        # macOS host
 Test:    ./venv/bin/python -m pytest -q tests/test_docs_shots.py   (pyproject.toml [tool.pytest.ini_options])
-Harness tests: node --test tests/docs_shots/
+Harness tests: node --test "tests/docs_shots/*.test.mjs"   # the bare-folder form fails on Node 22
 Lint:    ./venv/bin/ruff check scripts/lib/docs_demo*.py tests/test_docs_shots.py tests/docs_shots_*.py   (owner habit: ruff at phase gates)
 Refresh: ./venv/bin/python scripts/lib/docs_demo.py refresh
 ```
@@ -356,11 +356,11 @@ graph LR
 │       ├── lib/
 │       │   ├── cdp.mjs               # NEW: CDP client (port of Hakobi cdp.ts)
 │       │   ├── launch.mjs            # NEW: withObsidian (port of launch.ts)
-│       │   ├── session.mjs           # NEW: temp root plan + deletion guard (port of session.ts)
+│       │   ├── session.mjs           # NEW: temp root + profile, deletion guard (port of session.ts)
 │       │   ├── emergency.mjs         # NEW: signal cleanup (port of emergency.ts)
 │       │   ├── wait.mjs              # NEW: polling (port of wait.ts)
 │       │   ├── host.mjs              # NEW: macOS + Obsidian + Node checks, version (config.ts, version.ts)
-│       │   ├── shots.mjs             # NEW: registry load, --only, region and normalise snippets
+│       │   ├── shots.mjs             # NEW: registry load, --only/--keep, literal whitelists, region and normalise snippets
 │       │   └── hashi.mjs             # NEW: release download, settings seed, preview snippet
 │       └── demo/
 │           ├── vault/                # NEW: invented notes, dailies of the demo week, templates, MOC (no attachments)
@@ -460,7 +460,7 @@ Demo week: 2026-W10 (Mon 2026-03-02 to Sun 2026-03-08); run time 2026-03-09 09:3
     { "name": "moc-propose-proposal", "file": "docs/images/moc-propose-proposal.png", "page": "docs/workflows/moc-propose.md",  "document": "moc_proposal",    "view": "note",          "region": "note-content" } ] }
 ```
 
-Note: the registry holds six pictures although the PRD counts five documents: the instruction set yields two pictures (the note and Hashi's preview of it).
+Note: the registry holds six pictures although the PRD counts five documents: the instruction set yields two pictures (the note and Hashi's preview of it). Each view has one region: `note` → `note-content`, `hashi-preview` → `modal`; the registry check enforces the pair.
 
 **Build manifest (`<vault>/.docs-demo.json`):** `{ "version": 1, "documents": { "<key>": "<vault-relative path>" } }`.
 
@@ -474,7 +474,7 @@ Note: the registry holds six pictures although the PRD counts five documents: th
 
 - from: Checks
   to: Capture harness tests
-  protocol: child process node --test tests/docs_shots/
+  protocol: child process node --test over the sorted tests/docs_shots/*.test.mjs files (the bare-folder form fails on Node 22)
   data_flow: "exit code; skipped (not failed) when node is missing"
 ```
 
@@ -509,7 +509,7 @@ Traced: today the review renders `  updated_at: '<now>Z'` from `_utc_now()`, the
 1. openNote(path):   app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath(path), {state: {mode: "preview"}})
 2. wait until the active leaf's view.file.path == path and the reading view has rendered (.markdown-preview-view has children)
 3. normalise:        light theme, CLEAN_CSS (caret, tooltips, notices, status bar hidden), blur, mouse to (1,1)
-4. probe region:     rect of the active leaf's .view-content; grow viewport height to its scroll height, max 2000 px
+4. probe region:     rect of the active leaf's .view-content; grow viewport height by the hidden overflow plus 24 px, max 2000 px
 5. capture:          Page.captureScreenshot {format: png, clip: rect, scale 1}; write <file>.tmp, rename to <file>
 ```
 
@@ -525,7 +525,7 @@ Traced: today the review renders `  updated_at: '<now>Z'` from `_utc_now()`, the
 4. If any selected picture has `view: hashi-preview`, the harness downloads Hashi into the vault's plugin folder and enables it.
 5. Harness writes the temp profile (`obsidian.json` listing only the demo vault, updates off) and starts Obsidian.
 6. Per picture: open, normalise, capture, write; one result line each.
-7. Harness stops Obsidian, removes the temp root (or keeps the vault with `--keep`), prints the summary, exits 0 or 1.
+7. `withObsidian` stops Obsidian and removes the temp root through the deletion guard (only `profile/` with `--keep`); the harness prints the summary, exits 0 or 1. Before `withObsidian` starts (builder, Hashi download) the harness itself owns the root's cleanup.
 
 ```mermaid
 sequenceDiagram
@@ -560,7 +560,7 @@ sequenceDiagram
 - **Hashi download, install or load fails** (an asset fetch fails or exceeds 30 s, or the command `miyo-tomo-hashi:execute-instructions-document` is not registered within the 20 s step timeout): mark the Hashi picture failed with the reason; take every other picture (F4-AC4).
 - **Obsidian too old / vault chooser shown / basePath mismatch:** stop all pictures with the found and needed state; clean up; exit 1. "Too old" means below the `minAppVersion` of the downloaded Hashi `manifest.json` when the Hashi picture is selected (1.14.4 at writing); without it the demo needs no minimum.
 - **One picture times out or its region is missing:** that picture failed with the reason; its file untouched; continue (F3-AC5).
-- **SIGINT/SIGTERM/uncaught error:** emergency cleanup kills Obsidian and removes the temp root (profile always; vault unless `--keep`), then re-raises (F3-AC6).
+- **SIGINT/SIGTERM/uncaught error:** emergency cleanup kills Obsidian and removes the temp root (profile always; vault unless `--keep`), then re-raises (F3-AC6). The cleanup covers the root from its creation: the harness registers it before the builder runs, `withObsidian` registers its own for the Obsidian lifetime.
 
 ### Complex Logic
 
@@ -698,7 +698,7 @@ The UI is the CLI output and the pictures.
 **Checks (PRD F5)**
 - [ ] F5-AC1: WHEN a document from `render_documents` differs from its `expected/` file (`<key>.md`, `instructions_json.json`), THE SYSTEM SHALL fail with the key, the registry pictures with that `document`, and the command `./venv/bin/python scripts/lib/docs_demo.py refresh`
 - [ ] F5-AC2: THE SYSTEM SHALL render every document under the frozen clock, so the output is identical under any real date and time zone, proven by rendering under two time zones on different calendar dates and by finding no real current date in any document
-- [ ] F5-AC3: WHILE running in pytest, THE SYSTEM SHALL need no Obsidian, Kado or network; the `node --test tests/docs_shots/` wrapper is skipped when `node` is absent
+- [ ] F5-AC3: WHILE running in pytest, THE SYSTEM SHALL need no Obsidian, Kado or network; the `node --test` wrapper over the sorted `tests/docs_shots/*.test.mjs` files is skipped when `node` is absent
 - [ ] F5-AC4: THE SYSTEM SHALL fail IF a registry entry names an unknown document key, a page that does not exist, or a file outside `docs/images/`, or IF a PNG in `docs/images/` has no registry entry
 
 **Docs (PRD F6)**

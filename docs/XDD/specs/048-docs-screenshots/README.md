@@ -54,6 +54,9 @@
 | 2026-12-09 | Terminal shots out of scope | Session output (`/review setup` table, Pass 2 preview) goes into the docs as text blocks; only Obsidian-rendered documents and the Hashi preview are pictures |
 | 2026-12-10 | T2.2 BLOCKED at the highest reachable rung (fable) | Two code-review FAILs in a row on fable: d4b99e5f (no test fails when clearTimeout is removed), a9ae0fcc (the timeout test's not-settled-at-999-ms check is hollow: two microtask hops, an early-firing timer survives). Run halted per the model ladder; owner decides |
 | 2026-12-10 | T2.2 unblocked by owner: one more fix round | Owner chose another round on fable: setImmediate in the timeout test and the send-failure clearTimeout check, each with a RED proof |
+| 2026-12-10 | T2.4 live smoke passed (owner's go) | withObsidian on an empty temp vault, outside the Bash sandbox: Obsidian 1.15.0, basePath = the temp vault, layoutReady, community plugins on; stopped and the temp root removed in 1.1 s, no process left. Inside the Seatbelt sandbox Electron dies at start with SIGTRAP, so live runs need the sandbox off; the error path still removed the root |
+| 2026-12-10 | Phase 2 drift: spec updated (owner) | SDD v1.1.2 and plan: `node --test` over the sorted `tests/docs_shots/*.test.mjs` files (bare-folder form fails on Node 22.22.1); step 7 and Error Handling say withObsidian removes the root and the harness owns cleanup before it; view/region pairing and the grow formula worded as built; T3.1 gains the pre-Obsidian cleanup window, T3.2 the `.hashi-execution-modal` clip check |
+| 2026-12-10 | Phase 2 complete | T2.1–T2.5 done; 122 node tests, 210 in test_docs_shots.py; suite gate 12,758 passed with only the four baseline failures |
 
 ## Context
 

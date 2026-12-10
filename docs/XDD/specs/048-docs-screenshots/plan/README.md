@@ -124,7 +124,7 @@ When implementation requires changes from the specification:
 ```bash
 # Testing
 ./venv/bin/python -m pytest -q tests/test_docs_shots.py      # drift, privacy, registry, node --test wrapper
-node --test tests/docs_shots/                                 # harness unit tests
+node --test "tests/docs_shots/*.test.mjs"                      # harness unit tests (the bare-folder form fails on Node 22)
 
 # Quality
 ./venv/bin/ruff check scripts/lib/docs_demo.py tests/test_docs_shots.py
@@ -150,7 +150,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 > **Tracking Principle**: Track logical units that produce verifiable outcomes. The TDD cycle is the method, not separate tracked items.
 
 - [x] [Phase 1: Demo content and builder](phase-1.md)
-- [ ] [Phase 2: Harness core](phase-2.md)
+- [x] [Phase 2: Harness core](phase-2.md)
 - [ ] [Phase 3: Capture and the Hashi picture](phase-3.md)
 - [ ] [Phase 4: Docs, live run and close-out](phase-4.md)
 

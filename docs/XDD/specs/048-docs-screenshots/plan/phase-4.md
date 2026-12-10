@@ -61,7 +61,7 @@ Delivers the pictures in the docs, the maintainer page and privacy note, a measu
   1. Prime: `docs/XDD/specs/047-review-chunked-read/close-out.md` (format)
   2. Test: every one of the 28 criteria traced to node ids executed in ONE pytest invocation (plus `node --test` via its wrapper), or to the T4.3 live evidence; F4-AC3 recorded as covered by configuration and F6-AC1 placement by owner review; any criterion no test can fail is closed by a RED-proven test in `tests/test_048_close_out_gaps.py`.
   3. Implement: `docs/XDD/specs/048-docs-screenshots/close-out.md`; step 7 in `docs/XDD/ideas/2026-11-01-docs-ia-plan.md` ticked and amended (pictures come from the demo vault by command, not from a running instance; the `/note` draft side pane not in this batch); Critical Documentation entry in `docs/ai/memory/memory.md`; README/docs updated per the standards.
-  4. Validate: whole pytest suite (one invocation) and `node --test tests/docs_shots/` green apart from the known unrelated failures, named.
+  4. Validate: whole pytest suite (one invocation) and `node --test "tests/docs_shots/*.test.mjs"` green apart from the known unrelated failures, named.
   5. Success: all 28 criteria traced; spec ready to finalize
 
 ### Criteria traceability
@@ -92,4 +92,4 @@ Delivers the pictures in the docs, the maintainer page and privacy note, a measu
 
 - [ ] **T4.5 Phase Validation** `[activity: validate]`
 
-  - Whole suite in one invocation; `node --test tests/docs_shots/`; ruff. Verify every PRD criterion against the trace table and the close-out.
+  - Whole suite in one invocation; `node --test "tests/docs_shots/*.test.mjs"`; ruff. Verify every PRD criterion against the trace table and the close-out.

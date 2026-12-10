@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: Harness core"
-status: in_progress
+status: completed
 version: "1.1"
 phase: 2
 ---
@@ -68,11 +68,11 @@ Delivers the tested building blocks to launch a separate Obsidian on a temp vaul
 - [x] **T2.5 pytest runs the harness tests** `[activity: testing]`
 
   1. Prime: `[ref: SDD/Integration Points]` (node --test wrapper, skip when node absent)
-  2. Test: `test_harness_unit_tests` — runs `node --test tests/docs_shots/`, fails with its output on a non-zero exit, is skipped (not failed) when `node` is missing (RED: a deliberately failing `.test.mjs` in a temp copy makes it fail).
+  2. Test: `test_harness_unit_tests` — runs `node --test` over the sorted `tests/docs_shots/*.test.mjs` files (the bare-folder form fails on Node 22.22.1), fails with its output on a non-zero exit, is skipped (not failed) when `node` is missing (RED: a deliberately failing `.test.mjs` in a temp copy makes it fail).
   3. Implement: the wrapper in `tests/test_docs_shots.py`.
   4. Validate: green in the host venv; green or skipped in the container.
   5. Success: `[ref: PRD/F5-AC3]`
 
-- [ ] **T2.6 Phase Validation** `[activity: validate]`
+- [x] **T2.6 Phase Validation** `[activity: validate]`
 
-  - `node --test tests/docs_shots/` and `tests/test_docs_shots.py` green; `node --check` on all `.mjs`; ruff clean. Verify against SDD Directory Map and PRD F3-AC2/AC6/AC7, F5-AC1/AC3/AC4, F7-AC1.
+  - `node --test "tests/docs_shots/*.test.mjs"` and `tests/test_docs_shots.py` green; `node --check` on all `.mjs`; ruff clean. Verify against SDD Directory Map and PRD F3-AC2/AC6/AC7, F5-AC1/AC3/AC4, F7-AC1.

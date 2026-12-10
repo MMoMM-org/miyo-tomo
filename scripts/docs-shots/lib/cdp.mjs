@@ -102,7 +102,13 @@ export class CdpClient {
  * @returns {Promise<CdpTarget[]>}
  */
 export async function listTargets(port, timeoutMs = 2_000) {
-	const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(timeoutMs) });
+	let response;
+	try {
+		response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(timeoutMs) });
+	} catch (error) {
+		if (error?.name === "TimeoutError") throw new Error(`/json/list timed out after ${timeoutMs} ms`);
+		throw error;
+	}
 	if (response.status !== 200) throw new Error(`/json/list answered HTTP ${response.status}`);
 	return response.json();
 }

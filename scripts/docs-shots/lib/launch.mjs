@@ -115,19 +115,25 @@ export async function withObsidian(session, fn, options = {}) {
 	return result;
 }
 
+/** Set on the page that is about to reload; the page that comes back does not have it. */
+const STALE_PAGE = "__docsShotsStalePage";
+const RELOADED_LAYOUT_READY = `window.${STALE_PAGE} !== true && (${LAYOUT_READY})`;
+
 /**
  * Turns community plugins on for the demo vault. A fresh profile starts in
  * restricted mode (and may show the trust prompt): set Obsidian's per-vault
  * flag and reload, so the vault starts like a trusted one. If the flag name
- * differs in this version, fall back to the plugin API.
+ * differs in this version, fall back to the plugin API on the reloaded page.
+ * `isEnabled()` reads the flag, so it answers true on the old page already:
+ * the reload is over only when the page without the stale mark is laid out.
+ * Returning earlier hands the caller a page that reloads under it.
  */
 async function enableCommunityPlugins(cdp, timeouts) {
 	const pluginsOn = () => tryEvaluate(cdp, PLUGINS_ON);
 	if (await pluginsOn()) return;
-	await cdp.evaluate(`localStorage.setItem("enable-plugin-" + app.appId, "true"); setTimeout(() => location.reload(), 50); true`);
-	const what = "the workspace to come back with community plugins on after the reload";
-	if (await waitFor(pluginsOn, { timeoutMs: timeouts.layout, what }).catch(() => false)) return;
-	await waitFor(() => tryEvaluate(cdp, LAYOUT_READY), { timeoutMs: timeouts.layout, what: "workspace layout ready" });
+	await cdp.evaluate(`window.${STALE_PAGE} = true; localStorage.setItem("enable-plugin-" + app.appId, "true"); setTimeout(() => location.reload(), 50); true`);
+	await waitFor(() => tryEvaluate(cdp, RELOADED_LAYOUT_READY), { timeoutMs: timeouts.layout, what: "the workspace to come back after the reload" });
+	if (await pluginsOn()) return;
 	await cdp.evaluate(`app.plugins.setEnable(true)`);
 	await waitFor(pluginsOn, { timeoutMs: timeouts.plugins, what: "community plugins to turn on" });
 }

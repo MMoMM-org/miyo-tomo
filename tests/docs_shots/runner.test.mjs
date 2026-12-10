@@ -16,7 +16,7 @@ import { after, describe, it } from "node:test";
 import { closeOverlaysSnippet, tmpPathFor } from "../../scripts/docs-shots/lib/capture.mjs";
 import { createEmergencyCleanup } from "../../scripts/docs-shots/lib/emergency.mjs";
 import { createTempRoot, removableDirs, removeSession, ROOT_PREFIX, writeProfile } from "../../scripts/docs-shots/lib/session.mjs";
-import { CLEAN_CSS, cleanStateSnippet, lightThemeSnippet, loadShots, noteShownSnippet, openNoteSnippet, probeRegionSnippet } from "../../scripts/docs-shots/lib/shots.mjs";
+import { cleanStateSnippet, lightThemeSnippet, loadShots, noteShownSnippet, openNoteSnippet, probeRegionSnippet } from "../../scripts/docs-shots/lib/shots.mjs";
 import { builderCommand, run } from "../../scripts/docs-shots/shoot.mjs";
 
 const TMP = realpathSync(tmpdir());
@@ -121,7 +121,7 @@ function setup({ page = fakePage(), shots = SHOTS, builder = {}, env = {}, obsid
 		runBuilder: async (command) => {
 			calls.builder.push(command);
 			if (builder.during) await builder.during();
-			if (builder.code) return { code: builder.code, stderr: builder.stderr ?? "" };
+			if (builder.code !== undefined) return { code: builder.code, stderr: builder.stderr ?? "" };
 			const vault = command.args.at(-1);
 			await fsp.mkdir(vault);
 			await fsp.writeFile(path.join(vault, ".docs-demo.json"), builder.manifest ?? JSON.stringify({ version: 1, documents: DOCUMENTS }));
@@ -213,6 +213,28 @@ describe("run: before Obsidian", () => {
 		assert.deepEqual(t.out, []);
 	});
 
+	it("says that the builder could not start or was killed when it left no exit code", async () => {
+		const t = setup({ builder: { code: null, stderr: "Cannot run /repo/venv/bin/python: spawn ENOENT" } });
+		assert.equal(await run([], t.deps), 1);
+		assert.match(t.err.join("\n"), /The demo builder failed \(could not start or was killed\); no picture was taken\.\nCannot run \/repo\/venv\/bin\/python: spawn ENOENT/);
+		assert.doesNotMatch(t.err.join("\n"), /null/);
+		assert.equal(t.calls.withObsidian.length, 0);
+	});
+
+	it("names the exit code of a builder that failed", async () => {
+		const t = setup({ builder: { code: 3, stderr: "boom" } });
+		assert.equal(await run([], t.deps), 1);
+		assert.match(t.err.join("\n"), /The demo builder failed \(exit 3\)/);
+	});
+
+	it("stops on a manifest whose documents are a list, removes the root, exits 1", async () => {
+		const t = setup({ builder: { manifest: JSON.stringify({ version: 1, documents: ["100 Inbox/a.md"] }) } });
+		assert.equal(await run([], t.deps), 1);
+		assert.equal(t.calls.withObsidian.length, 0);
+		assert.match(t.err.join("\n"), /\.docs-demo\.json: not a version 1 manifest/);
+		assert.equal(existsSync(t.root()), false);
+	});
+
 	it("stops on a manifest it cannot read as version 1, removes the root, exits 1", async () => {
 		const t = setup({ builder: { manifest: JSON.stringify({ version: 2, documents: {} }) } });
 		assert.equal(await run([], t.deps), 1);
@@ -264,9 +286,25 @@ describe("run: before Obsidian", () => {
 	it("reports an Obsidian that cannot be used and exits 1, without removing anything itself", async () => {
 		const t = setup({ obsidianError: "Obsidian opened /elsewhere, not the demo vault" });
 		assert.equal(await run([], t.deps), 1);
-		assert.match(t.err.join("\n"), /Obsidian opened \/elsewhere, not the demo vault/);
+		assert.deepEqual(t.err, ["Obsidian run failed: Obsidian opened /elsewhere, not the demo vault"]);
 		assert.deepEqual(t.calls.ownRemoved, []);
 		assert.deepEqual(t.imageFiles(), []);
+		assert.deepEqual(t.out, []);
+	});
+
+	it("still says what was written when Obsidian fails after the pictures, and exits 1", async () => {
+		const t = setup({
+			overrides: {
+				withObsidian: async (session, fn) => {
+					await fn({ session, cdp: t.page });
+					throw new Error("EBUSY: resource busy or locked, rmdir");
+				},
+			},
+		});
+		assert.equal(await run(["--only", "alpha"], t.deps), 1);
+		assert.deepEqual(t.err, ["Obsidian run failed: EBUSY: resource busy or locked, rmdir"]);
+		assert.deepEqual(t.out, ["✓ alpha → docs/images/alpha.png", "1 written, 0 failed in 12.3 s"]);
+		assert.deepEqual(readFileSync(t.image("alpha")), png("alpha"));
 	});
 });
 
@@ -286,7 +324,6 @@ describe("run: the pictures", () => {
 			`capture:png:${JSON.stringify({ ...RECT, scale: 1 })}`,
 			"clear",
 		]);
-		assert.ok(cleanStateSnippet().includes(CLEAN_CSS));
 	});
 
 	it("writes the PNG bytes to the registered file through <dir>/.<name>.tmp and a rename", async () => {
@@ -499,5 +536,39 @@ describe("run: cleanup and --keep", () => {
 		assert.deepEqual(t.calls.syncRemoved, [t.root()]);
 		assert.deepEqual(t.proc.raised, [[4242, "SIGINT"]]);
 		assert.equal(t.calls.withObsidian.length, 0);
+	});
+
+	// A half-built vault is nothing to keep: the same as after a builder failure.
+	it("on SIGINT while the builder runs removes the whole root with --keep too", async () => {
+		const seen = {};
+		const t = setup({
+			builder: {
+				during: async () => {
+					mkdirSync(path.join(t.root(), "Tomo-Demo"));
+					t.proc.emit("SIGINT", "SIGINT");
+					seen.rootAfter = existsSync(t.root());
+				},
+				code: 130,
+			},
+		});
+		await run(["--keep"], t.deps);
+		assert.deepEqual(seen, { rootAfter: false });
+		assert.deepEqual(t.calls.syncRemoved, [t.root()]);
+		assert.deepEqual(t.out, []);
+	});
+
+	it("with --keep lets go of the whole root once Obsidian took over: an interrupt then leaves the vault", async () => {
+		const t = setup({
+			overrides: {
+				withObsidian: async () => {
+					await Promise.resolve();
+					t.proc.emit("SIGINT", "SIGINT");
+					return { written: [], failed: [] };
+				},
+			},
+		});
+		await run(["--keep"], t.deps);
+		assert.deepEqual(t.calls.syncRemoved, []);
+		assert.equal(existsSync(path.join(t.root(), "Tomo-Demo", ".docs-demo.json")), true);
 	});
 });

@@ -4,13 +4,17 @@
 // chooser, wrong vault, too-old version), turning community plugins on, the
 // SIGTERM-then-SIGKILL stop, the removal of the session's temp dirs at the
 // end, and the emergency registration around the run. The child process, the
-// CDP page, the remover and the emergency registry are fakes.
+// CDP page, the remover and the emergency registry are fakes. The fake page
+// really evaluates the harness's expressions (node:vm) against a small `app`,
+// and it reloads the way Obsidian does: a moment after it was asked to, with
+// no `app` while it is away.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { runInNewContext } from "node:vm";
 
 import { freePort, obsidianArgs, stopProcess, TIMEOUTS, withObsidian } from "../../scripts/docs-shots/lib/launch.mjs";
 import { planSession, removableDirs, ROOT_PREFIX } from "../../scripts/docs-shots/lib/session.mjs";
@@ -20,6 +24,9 @@ const PORT = 45_123;
 const WORKSPACE = { id: "1", type: "page", title: "Tomo-Demo", url: "app://obsidian.md/index.html", webSocketDebuggerUrl: "ws://127.0.0.1:45123/devtools/page/1" };
 const CHOOSER = { id: "2", type: "page", title: "Obsidian", url: "app://obsidian.md/starter.html", webSocketDebuggerUrl: "ws://127.0.0.1:45123/devtools/page/2" };
 const SHORT = { window: 40, layout: 40, plugins: 40, quit: 40, kill: 40 };
+/** Long enough for the fake page's reload (its own delay plus `reloadMs`) and the next poll after it. */
+const ACROSS_RELOAD = { timeouts: { ...SHORT, layout: 2_000 } };
+const APP_ID = "0123456789abcdef";
 /** Fails a mocked-timer test whose promise never settles, instead of hanging the run. */
 const MOCKED_TIMERS = { timeout: 2_000 };
 
@@ -53,11 +60,63 @@ function setup({ child = fakeChild(), targets = [WORKSPACE], page: pageOverrides
 		pluginsOn: true,
 		flagWorks: true,
 		setEnableWorks: true,
+		reloads: true,
+		reloadMs: 20,
 		basePath: session.vault,
 		userAgent: "Mozilla/5.0 (Macintosh) obsidian/1.14.4 Chrome/142.0.0.0 Electron/39.0.0 Safari/537.36",
 		flagWrites: 0,
 		setEnableCalls: 0,
+		/** Counts the page loads: 0 is the page Obsidian started with. */
+		generation: 0,
+		reloading: false,
+		window: {},
+		events: [],
 		...pageOverrides,
+	};
+	const reload = () => {
+		if (!page.reloads) return;
+		page.events.push("reload");
+		page.generation++;
+		page.window = {};
+		page.reloading = true;
+		setTimeout(() => {
+			page.reloading = false;
+			page.events.push("back");
+		}, page.reloadMs);
+	};
+	/** What an expression sees: no `app` while the page reloads, no `app.vault` before the layout is ready. */
+	const globals = () => {
+		const browser = {
+			window: page.window,
+			performance: { timeOrigin: 1_000 + page.generation },
+			navigator: { userAgent: page.userAgent },
+			location: { reload },
+			setTimeout,
+			localStorage: {
+				// Obsidian reads this flag in `isEnabled()`, so the page that is about to reload answers true already.
+				setItem(key, value) {
+					if (key !== `enable-plugin-${APP_ID}` || value !== "true") return;
+					page.flagWrites++;
+					page.events.push("flag");
+					if (page.flagWorks) page.pluginsOn = true;
+				},
+			},
+		};
+		if (page.reloading) return browser;
+		const app = {
+			appId: APP_ID,
+			workspace: { layoutReady: page.layoutReady },
+			vault: page.layoutReady ? { adapter: { basePath: page.basePath } } : undefined,
+			plugins: {
+				isEnabled: () => page.pluginsOn,
+				setEnable(on) {
+					page.setEnableCalls++;
+					page.events.push(`setEnable@${page.generation}`);
+					if (on === true && page.setEnableWorks) page.pluginsOn = true;
+				},
+			},
+		};
+		return { ...browser, app };
 	};
 	const log = [];
 	const spawned = [];
@@ -72,24 +131,7 @@ function setup({ child = fakeChild(), targets = [WORKSPACE], page: pageOverrides
 	const client = {
 		closed: false,
 		async evaluate(expression) {
-			if (expression.includes("enable-plugin-")) {
-				page.flagWrites++;
-				if (page.flagWorks) page.pluginsOn = true;
-				return true;
-			}
-			if (expression.includes("setEnable")) {
-				page.setEnableCalls++;
-				if (page.setEnableWorks) page.pluginsOn = true;
-				return null;
-			}
-			if (expression.includes("isEnabled")) return page.layoutReady && page.pluginsOn;
-			if (expression.includes("layoutReady")) return page.layoutReady;
-			if (expression.includes("basePath")) {
-				if (!page.layoutReady) throw new Error("app.vault is not there before the layout is ready");
-				return page.basePath;
-			}
-			if (expression.includes("userAgent")) return page.userAgent;
-			throw new Error(`unexpected expression: ${expression}`);
+			return runInNewContext(expression, globals());
 		},
 		close() {
 			client.closed = true;
@@ -200,7 +242,7 @@ describe("withObsidian", () => {
 		});
 	});
 
-	// The fake page throws on `basePath` while the layout is not ready.
+	// The fake page has no `app.vault` while the layout is not ready.
 	it("waits for the workspace layout before it reads the vault path", async () => {
 		const { run, page } = setup({ page: { layoutReady: false } });
 		setTimeout(() => {
@@ -314,17 +356,49 @@ describe("community plugins", () => {
 
 	it("are turned on through the vault's trust flag before the body runs", async () => {
 		const { run, page } = setup({ page: { pluginsOn: false } });
-		const onInBody = await run(async () => page.pluginsOn);
+		const onInBody = await run(async () => page.pluginsOn, ACROSS_RELOAD);
 		assert.equal(onInBody, true);
 		assert.equal(page.flagWrites, 1);
 		assert.equal(page.setEnableCalls, 0);
 	});
 
-	it("fall back to the plugin API when the trust flag does nothing", async () => {
+	// Live, `isEnabled()` answered true on the old page and the reload came 75 ms after the hand-over.
+	it("hand over the reloaded page: the body runs only after the reload, and its first evaluate finds `app`", async () => {
+		const { run, page } = setup({ page: { pluginsOn: false } });
+		const seen = await run(async ({ cdp }) => {
+			page.events.push("body");
+			return { generation: page.generation, reloading: page.reloading, app: await cdp.evaluate(`typeof app !== "undefined"`) };
+		}, ACROSS_RELOAD);
+		assert.deepEqual(page.events, ["flag", "reload", "back", "body"]);
+		assert.deepEqual(seen, { generation: 1, reloading: false, app: true });
+	});
+
+	it("wait for the reloaded page's layout too", async () => {
+		const { run, page } = setup({ page: { pluginsOn: false, reloadMs: 300 } });
+		const seen = await run(async () => ({ generation: page.generation, reloading: page.reloading }), ACROSS_RELOAD);
+		assert.deepEqual(seen, { generation: 1, reloading: false });
+	});
+
+	it("abort the run when the page never reloads, although the old page reports them on", async () => {
+		const { run, page, child } = setup({ page: { pluginsOn: false, reloads: false } });
+		let called = false;
+		await assert.rejects(
+			run(async () => {
+				called = true;
+			}),
+			/after the reload/,
+		);
+		assert.equal(page.pluginsOn, true);
+		assert.equal(called, false);
+		assert.deepEqual(child.signals, ["SIGTERM"]);
+	});
+
+	it("fall back to the plugin API when the trust flag does nothing, on the reloaded page", async () => {
 		const { run, page } = setup({ page: { pluginsOn: false, flagWorks: false } });
-		const onInBody = await run(async () => page.pluginsOn);
+		const onInBody = await run(async () => page.pluginsOn, ACROSS_RELOAD);
 		assert.equal(onInBody, true);
 		assert.equal(page.setEnableCalls, 1);
+		assert.deepEqual(page.events, ["flag", "reload", "back", "setEnable@1"]);
 	});
 
 	it("abort the run when they cannot be turned on", async () => {
@@ -333,7 +407,7 @@ describe("community plugins", () => {
 		await assert.rejects(
 			run(async () => {
 				called = true;
-			}),
+			}, ACROSS_RELOAD),
 			/community plugins/,
 		);
 		assert.equal(called, false);

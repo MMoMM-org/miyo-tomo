@@ -42,13 +42,9 @@ export function tmpPathFor(target) {
 	return path.join(path.dirname(target), `.${path.basename(target)}.tmp`);
 }
 
-const defaultDeps = () => ({
-	fs: { mkdir, writeFile, rename, rm },
-	pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-	removeFileSync: (file) => rmSync(file, { force: true }),
-	stepTimeoutMs: STEP_TIMEOUT_MS,
-	scenes: SCENES,
-});
+const realFs = { mkdir, writeFile, rename, rm };
+const realPause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const realRemoveFileSync = (file) => rmSync(file, { force: true });
 
 /**
  * Writes `data` to `target` through {@link tmpPathFor} and a rename. While the
@@ -125,10 +121,11 @@ async function takePicture(shot, context) {
  *
  * @param {{ cdp: object, shots: object[], manifest: { documents: Record<string, string> }, repoRoot: string,
  *   say: (line: string) => void, emergency: object, deps?: object }} options
- *   `deps`: `fs`, `pause`, `removeFileSync`, `stepTimeoutMs`, `scenes`; for tests and for more views.
+ *   `deps`: `fs`, `pause`, `removeFileSync`, `stepTimeoutMs`, `scenes`; for tests and for more views. One left undefined keeps its default.
  */
 export async function takePictures({ cdp, shots, manifest, repoRoot, say, emergency, deps = {} }) {
-	const context = { ...defaultDeps(), ...deps, cdp, manifest, repoRoot, emergency };
+	const { fs = realFs, pause = realPause, removeFileSync = realRemoveFileSync, stepTimeoutMs = STEP_TIMEOUT_MS, scenes = SCENES } = deps;
+	const context = { fs, pause, removeFileSync, stepTimeoutMs, scenes, cdp, manifest, repoRoot, emergency };
 	const written = [];
 	const failed = [];
 	for (const shot of shots) {

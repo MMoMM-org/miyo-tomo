@@ -8,7 +8,8 @@
 // Exit 0: every selected picture written; 1: a picture, the builder or
 // Obsidian failed; 2: wrong arguments or a host that cannot run this.
 // `--keep` leaves the demo vault and prints its path. Until Obsidian runs,
-// this file owns the temp root's removal; after that `withObsidian` does.
+// this file owns the temp root's removal (the whole root, also with `--keep`:
+// a half-built vault is nothing to keep); after that `withObsidian` does.
 
 import { spawn } from "node:child_process";
 import { existsSync, realpathSync, rmSync } from "node:fs";
@@ -77,10 +78,14 @@ const defaultDeps = () => ({
 /** Builds the demo vault into `session.vault` and returns its manifest; throws with the builder's stderr. */
 async function buildDemoVault(session, signal, deps) {
 	const built = await deps.runBuilder({ ...builderCommand(deps.env, session.vault, deps.repoRoot), signal });
-	if (built.code !== 0) throw new Error(`The demo builder failed (exit ${built.code}); no picture was taken.\n${built.stderr.trim()}`);
+	if (built.code !== 0) {
+		const how = built.code === null ? "could not start or was killed" : `exit ${built.code}`;
+		throw new Error(`The demo builder failed (${how}); no picture was taken.\n${built.stderr.trim()}`);
+	}
 	const file = path.join(session.vault, MANIFEST);
 	const manifest = JSON.parse(await deps.readFile(file, "utf8"));
-	const usable = manifest?.version === 1 && typeof manifest.documents === "object" && manifest.documents !== null;
+	const documents = manifest?.documents;
+	const usable = manifest?.version === 1 && typeof documents === "object" && documents !== null && !Array.isArray(documents);
 	if (!usable) throw new Error(`${file}: not a version 1 manifest with "documents"`);
 	return manifest;
 }
@@ -115,15 +120,16 @@ export async function run(argv, overrides = {}) {
 	const startedAt = deps.now();
 	const session = await deps.createTempRoot();
 	const builder = new AbortController();
-	const release = deps.emergency.register({ kill: () => builder.abort(), dirs: removableDirs(session, keep) });
+	// No usable vault before the hand-over, so `--keep` has nothing to keep: the whole root goes, on an interrupt and on a failure.
+	const ownDirs = removableDirs(session, false);
+	const release = deps.emergency.register({ kill: () => builder.abort(), dirs: ownDirs });
 	let manifest;
 	try {
 		manifest = await buildDemoVault(session, builder.signal, deps);
 		await deps.writeProfile(session);
 	} catch (error) {
-		// No usable vault yet, so `--keep` has nothing to keep: the whole root goes.
 		try {
-			for (const dir of removableDirs(session, false)) await deps.removeDir(dir);
+			for (const dir of ownDirs) await deps.removeDir(dir);
 		} finally {
 			release();
 		}
@@ -132,22 +138,28 @@ export async function run(argv, overrides = {}) {
 	}
 
 	const { fs, pause, removeFileSync, stepTimeoutMs, scenes } = deps;
-	const captureDeps = Object.fromEntries(Object.entries({ fs, pause, removeFileSync, stepTimeoutMs, scenes }).filter(([, value]) => value !== undefined));
-	const pictures = ({ cdp }) => takePictures({ cdp, shots, manifest, repoRoot: deps.repoRoot, say: deps.stdout, emergency: deps.emergency, deps: captureDeps });
+	const captureDeps = { fs, pause, removeFileSync, stepTimeoutMs, scenes };
+	// Kept here too: Obsidian can still fail (its stop, the removal) after the pictures were taken.
+	let result = null;
+	const pictures = async ({ cdp }) => {
+		result = await takePictures({ cdp, shots, manifest, repoRoot: deps.repoRoot, say: deps.stdout, emergency: deps.emergency, deps: captureDeps });
+		return result;
+	};
 	// withObsidian registers its own cleanup of the same dirs before its first await, and removes them at its end.
 	const running = deps.withObsidian(session, pictures, { bin: host.bin, minAppVersion: null, keep, deps: { emergency: deps.emergency } });
 	release();
-	let result = null;
+	let obsidianFailed = false;
 	try {
-		result = await running;
+		await running;
 	} catch (error) {
-		deps.stderr(`No picture was taken: ${reason(error)}`);
+		obsidianFailed = true;
+		deps.stderr(`Obsidian run failed: ${reason(error)}`);
 	}
 	if (keep) deps.stdout(`Demo vault kept: ${session.vault}`);
 	if (result === null) return 1;
 	const seconds = ((deps.now() - startedAt) / 1000).toFixed(1);
 	deps.stdout(`${result.written.length} written, ${result.failed.length} failed in ${seconds} s`);
-	return result.failed.length > 0 ? 1 : 0;
+	return obsidianFailed || result.failed.length > 0 ? 1 : 0;
 }
 
 const invokedDirectly = process.argv[1] !== undefined && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;

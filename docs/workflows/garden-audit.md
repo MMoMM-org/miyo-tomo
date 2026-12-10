@@ -35,6 +35,8 @@ Advisory findings are for reading. They have no fix to tick.
 5. Tick `Approved` at the top of the report, then run `/inbox`.
 6. `/inbox` turns the ticked fixes into an instruction set. Apply it like any other, see [Process inbox items](inbox.md).
 
+![A garden-audit report in Obsidian: the Approved box, a summary of three findings, then an unparented note and an orphan note under Structure, each with Apply and Suggest targets checkboxes, and a stale MOC under Advisory.](../images/garden-audit-report.png)
+
 Nothing happens until `Approved` is ticked. Approving also pauses the report's advisory findings, 30 days by default. They come back if they are still unresolved.
 
 ## Exclude parts of your vault

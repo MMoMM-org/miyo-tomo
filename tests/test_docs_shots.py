@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.9.0
+# version: 0.10.0
 """test_docs_shots.py — checks for the docs screenshots demo (spec 048).
 
 Why this file exists: the documentation pictures are taken from a throwaway
@@ -41,6 +41,10 @@ harness logic is checked wherever this suite runs (PRD F5-AC3).
 T4.1 pins the maintainer page `scripts/docs-shots/README.md`, the contents
 entries in `scripts/CLAUDE.md` and the note in `PRIVACY.md` that names the two
 network surfaces of this maintainer tool as not shipped (PRD F6-AC3, SDD CON-3).
+
+T4.2 checks the six pictures in the four docs pages: each is embedded once on the
+page the registry names, with an alt text that says what it shows, and every
+relative link of those pages resolves (PRD F6-AC1, F6-AC2).
 """
 from __future__ import annotations
 
@@ -2214,3 +2218,124 @@ def test_a_page_without_a_pinned_sentence_fails_its_pin(path, pins, what):
     expected = f"{path.name}: {what} is pinned once, found {{}} times"
     assert pin_problems(path.name, without(text, pins[what]), pins) == [expected.format(0)]
     assert pin_problems(path.name, text + "\n\n" + pins[what], pins) == [expected.format(2)]
+
+
+# ---------------------------------------------------------------------------
+# T4.2 — the pictures in the docs pages (PRD F6-AC1, F6-AC2)
+# ---------------------------------------------------------------------------
+
+PICTURE_PAGES = [
+    "docs/workflows/garden-audit.md", "docs/workflows/inbox.md",
+    "docs/workflows/moc-propose.md", "docs/workflows/review.md",
+]
+MIN_ALT_WORDS = 5
+AN_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)[^)]*\)")
+A_LINK_TARGET = re.compile(r"\]\(([^)\s]+)[^)]*\)")
+
+
+def _target_in_repo(page: str, target: str) -> str:
+    """The repo-relative path a link `target` written on `page` points at, without its anchor."""
+    return os.path.normpath(os.path.join(os.path.dirname(page), target.split("#", 1)[0]))
+
+
+def picture_problems(page: str, text: str, shots: list[dict]) -> list[str]:
+    """What is wrong with the pictures of `page`: a registered picture that is not embedded exactly once,
+    and every embedded picture from `docs/images/` whose alt text is too short or only its file name."""
+    images = [(alt, _target_in_repo(page, target)) for alt, target in AN_IMAGE.findall(text)]
+    problems = []
+    for shot in shots:
+        count = sum(1 for _, file in images if file == shot["file"])
+        if shot["page"] == page and count != 1:
+            problems.append(f"{page}: {shot['file']} is embedded once, found {count} times")
+    for alt, file in images:
+        if not file.startswith("docs/images/"):
+            continue
+        name = Path(file)
+        words = alt.split()
+        if len(words) < MIN_ALT_WORDS:
+            problems.append(f"{page}: the alt text of {file} has {len(words)} words, needs {MIN_ALT_WORDS}")
+        elif name.name in alt or name.stem in alt:
+            problems.append(f"{page}: the alt text of {file} holds its file name")
+    return problems
+
+
+def link_problems(page: str, text: str, root: Path) -> list[str]:
+    """Every relative link or image of `page` whose file is not under `root`. Anchors are not checked."""
+    targets = [target for target in A_LINK_TARGET.findall(text) if "://" not in target and not target.startswith(("#", "mailto:"))]
+    missing = [target for target in targets if not (root / _target_in_repo(page, target)).exists()]
+    return [f"{page}: {target} does not resolve to a file" for target in missing]
+
+
+def _page(page: str) -> str:
+    return (REPO_ROOT / page).read_text(encoding="utf-8")
+
+
+def _embed_of(page: str, shot: dict) -> tuple[str, str, str]:
+    """The one embed of `shot` on its page as written, its alt text and its target."""
+    found = [
+        (match.group(0), match.group(1), match.group(2))
+        for match in AN_IMAGE.finditer(_page(page))
+        if _target_in_repo(page, match.group(2)) == shot["file"]
+    ]
+    assert len(found) == 1, f"{page} embeds {shot['file']} {len(found)} times"
+    return found[0]
+
+
+def test_the_registry_names_the_four_picture_pages():
+    assert sorted({shot["page"] for shot in load_shots()}) == PICTURE_PAGES
+
+
+def test_pictures_are_embedded_with_alt_text():
+    """F6-AC1/AC2: each registered picture is embedded exactly once on its page, and every picture
+    from docs/images/ on those pages has an alt text of five words or more that is not its file name."""
+    shots = load_shots()
+    assert [problem for page in PICTURE_PAGES for problem in picture_problems(page, _page(page), shots)] == []
+
+
+def test_picture_pages_links_resolve():
+    """Every relative link and image of the four pages points at a file or folder of the repository."""
+    assert [problem for page in PICTURE_PAGES for problem in link_problems(page, _page(page), REPO_ROOT)] == []
+
+
+@pytest.mark.parametrize("shot", load_shots(), ids=[shot["name"] for shot in load_shots()])
+class TestAPictureEmbeddedWrongly:
+    """Each rule alone, on the page as it is with one embed changed in memory."""
+
+    def test_an_empty_alt_text_fails(self, shot):
+        page, (embed, _, target) = shot["page"], _embed_of(shot["page"], shot)
+        text = _page(page).replace(embed, f"![]({target})")
+        assert picture_problems(page, text, load_shots()) == [
+            f"{page}: the alt text of {shot['file']} has 0 words, needs {MIN_ALT_WORDS}"
+        ]
+
+    def test_a_four_word_alt_text_fails(self, shot):
+        page, (embed, alt, target) = shot["page"], _embed_of(shot["page"], shot)
+        text = _page(page).replace(embed, f"![{' '.join(alt.split()[:4])}]({target})")
+        assert picture_problems(page, text, load_shots()) == [
+            f"{page}: the alt text of {shot['file']} has 4 words, needs {MIN_ALT_WORDS}"
+        ]
+
+    @pytest.mark.parametrize("part", ["name", "stem"])
+    def test_an_alt_text_with_the_file_name_fails(self, shot, part):
+        page, (embed, alt, target) = shot["page"], _embed_of(shot["page"], shot)
+        text = _page(page).replace(embed, f"![{alt} {getattr(Path(shot['file']), part)}]({target})")
+        assert picture_problems(page, text, load_shots()) == [f"{page}: the alt text of {shot['file']} holds its file name"]
+
+    def test_a_misspelled_path_fails_both_checks(self, shot):
+        page, (embed, alt, target) = shot["page"], _embed_of(shot["page"], shot)
+        wrong = target.replace(".png", "s.png")
+        text = _page(page).replace(embed, f"![{alt}]({wrong})")
+        assert link_problems(page, text, REPO_ROOT) == [f"{page}: {wrong} does not resolve to a file"]
+        assert f"{page}: {shot['file']} is embedded once, found 0 times" in picture_problems(page, text, load_shots())
+
+    def test_a_picture_embedded_twice_fails(self, shot):
+        page, (embed, _, _) = shot["page"], _embed_of(shot["page"], shot)
+        assert picture_problems(page, _page(page) + "\n\n" + embed, load_shots()) == [
+            f"{page}: {shot['file']} is embedded once, found 2 times"
+        ]
+
+
+def test_a_broken_page_link_fails_the_link_check():
+    page = "docs/workflows/garden-audit.md"
+    text = _page(page).replace("](inbox.md)", "](inbocks.md#apply)")
+    assert link_problems(page, text, REPO_ROOT) == [f"{page}: inbocks.md#apply does not resolve to a file"]

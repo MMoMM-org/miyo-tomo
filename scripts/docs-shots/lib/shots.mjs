@@ -13,6 +13,8 @@ export const REGISTRY_PATH = fileURLToPath(new URL("../shots.json", import.meta.
 export const SHOT_USAGE = "Usage: node scripts/docs-shots/shoot.mjs [--only <name>[,<name>…]] [--keep]";
 /** The tallest viewport a picture may grow to, in px. */
 export const MAX_VIEWPORT_HEIGHT = 2000;
+/** The white a picture keeps below the last line of its content, in px. */
+export const CONTENT_MARGIN = 24;
 
 const SHOT_FIELDS = ["name", "file", "page", "document", "view", "region"];
 const VIEWS = ["note", "hashi-preview"];
@@ -93,8 +95,15 @@ export function lightThemeSnippet() {
 	})()`;
 }
 
-/** Hides caret, tooltips, notices, the status bar and scrollbars. */
-export const CLEAN_CSS = "*, *::before, *::after { caret-color: transparent !important; } .tooltip, .notice-container, .notice, .status-bar, ::-webkit-scrollbar { display: none !important; }";
+/**
+ * Hides caret, tooltips, notices, the status bar and scrollbars. Obsidian
+ * draws its own scrollbars with `body:not(.native-scrollbars)
+ * ::-webkit-scrollbar` rules (and `-thumb`), so the scrollbar rules repeat
+ * that selector, and `body ::-webkit-scrollbar` for native ones;
+ * `scrollbar-width: none` takes them away where the pseudo-elements do not apply.
+ */
+export const CLEAN_CSS =
+	"*, *::before, *::after { caret-color: transparent !important; scrollbar-width: none !important; } .tooltip, .notice-container, .notice, .status-bar { display: none !important; } body ::-webkit-scrollbar, body:not(.native-scrollbars) ::-webkit-scrollbar, body ::-webkit-scrollbar-thumb, body:not(.native-scrollbars) ::-webkit-scrollbar-thumb, body ::-webkit-scrollbar-track, body:not(.native-scrollbars) ::-webkit-scrollbar-track, body ::-webkit-scrollbar-corner, body:not(.native-scrollbars) ::-webkit-scrollbar-corner { display: none !important; width: 0 !important; height: 0 !important; background: transparent !important; border: 0 !important; }";
 if (/["\\\n]/.test(CLEAN_CSS)) throw new Error("CLEAN_CSS must not need escaping");
 const MARK = "data-tomo-docs-shot";
 
@@ -142,11 +151,29 @@ const REGION_SCROLLER = {
 	"note-content": `el.querySelector(".markdown-preview-view")`,
 	modal: `el.querySelector(".hashi-execution-modal-body")`,
 };
+/**
+ * Per region: the element inside the scroller whose children are the content,
+ * or `null` for a region that is taken whole. The reading view's sizer holds
+ * one child per rendered block and ends in a scroll-past-end padding.
+ */
+const REGION_CONTENT = {
+	"note-content": `scroller.querySelector(".markdown-preview-sizer")`,
+	modal: `null`,
+};
 export const REGIONS = Object.keys(REGION_ELEMENT);
 
 /**
- * The region's place in the page: `{ found, rect, overflow }`. `overflow` is
- * the content height its scroller hides; the run grows the viewport by it.
+ * The region's place in the page: `{ found, rect, overflow }`. `rect` is what
+ * the picture is clipped to, `overflow` the height the run grows the viewport by.
+ *
+ * A region that is taken whole: `rect` is the region, `overflow` what its
+ * scroller hides. A region with a content element: `rect` ends CONTENT_MARGIN
+ * below the last rendered block (never below the region), and `overflow` is
+ * what the region lacks to show the content with that margin. The content's
+ * end is then whichever lies further down: the last rendered block, or the
+ * content element's box without its bottom padding, which also counts blocks
+ * not rendered yet.
+ * While no block has rendered, the region is taken whole.
  */
 export function probeRegionSnippet(region) {
 	if (!REGIONS.includes(region)) throw new Error(`Unknown region "${region}"`);
@@ -155,15 +182,21 @@ export function probeRegionSnippet(region) {
 		if (!el) return { found: false, rect: { x: 0, y: 0, width: 0, height: 0 }, overflow: 0 };
 		const scroller = ${REGION_SCROLLER[region]} || el;
 		const b = el.getBoundingClientRect();
-		return {
-			found: true,
-			rect: { x: Math.floor(b.x), y: Math.floor(b.y), width: Math.ceil(b.width), height: Math.ceil(b.height) },
-			overflow: Math.max(0, scroller.scrollHeight - scroller.clientHeight),
-		};
+		const rect = { x: Math.floor(b.x), y: Math.floor(b.y), width: Math.ceil(b.width), height: Math.ceil(b.height) };
+		let overflow = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+		const content = ${REGION_CONTENT[region]};
+		const blocks = content ? [...content.children].map((child) => child.getBoundingClientRect()).filter((box) => box.height > 0) : [];
+		if (blocks.length > 0) {
+			const rendered = Math.max(...blocks.map((box) => box.bottom));
+			const laidOut = content.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(content).paddingBottom) || 0);
+			overflow = Math.max(0, Math.ceil(Math.max(rendered, laidOut) + ${CONTENT_MARGIN} - (b.y + b.height)));
+			rect.height = Math.max(1, Math.min(rect.height, Math.ceil(rendered + ${CONTENT_MARGIN}) - rect.y));
+		}
+		return { found: true, rect, overflow };
 	})()`;
 }
 
-/** Viewport height that shows `overflow` more content than `base`, capped at `cap`. */
+/** Viewport height that shows `overflow` more content than `base` plus some slack, capped at `cap`. */
 export function grownHeight(base, overflow, cap = MAX_VIEWPORT_HEIGHT) {
-	return Math.min(cap, base + (overflow > 0 ? overflow + 24 : 0));
+	return Math.min(cap, base + (overflow > 0 ? overflow + CONTENT_MARGIN : 0));
 }

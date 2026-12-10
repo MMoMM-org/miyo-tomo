@@ -7,10 +7,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { runInNewContext } from "node:vm";
 
 import {
 	CLEAN_CSS,
 	cleanStateSnippet,
+	CONTENT_MARGIN,
 	grownHeight,
 	lightThemeSnippet,
 	loadShots,
@@ -198,8 +200,107 @@ describe("snippets", () => {
 		assert.ok(cleanStateSnippet().includes(".blur()"));
 	});
 
-	it("hide scrollbars", () => {
-		assert.match(CLEAN_CSS, /[,}] ?::-webkit-scrollbar(,[^{}]*)? \{ display: none !important; \}/);
+	it("hide scrollbars with rules that win against Obsidian's own scrollbar styles", () => {
+		const rules = [...CLEAN_CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ selectors: selectors.split(",").map((selector) => selector.trim()), body }));
+		const bodyFor = (selector) => rules.filter((rule) => rule.selectors.includes(selector)).map((rule) => rule.body).join(" ");
+		// Obsidian styles them as `body:not(.native-scrollbars) ::-webkit-scrollbar` (and -thumb); native ones are covered by `body ::-webkit-scrollbar`.
+		for (const part of ["", "-thumb", "-track", "-corner"]) {
+			for (const scope of ["body", "body:not(.native-scrollbars)"]) {
+				const declarations = bodyFor(`${scope} ::-webkit-scrollbar${part}`);
+				for (const declaration of ["display: none !important;", "width: 0 !important;", "height: 0 !important;", "background: transparent !important;"]) {
+					assert.ok(declarations.includes(declaration), `${scope} ::-webkit-scrollbar${part} { ${declaration} }`);
+				}
+			}
+		}
+		assert.ok(bodyFor("*").includes("scrollbar-width: none !important;"), "* { scrollbar-width: none }");
+	});
+});
+
+/** Runs a probe snippet against a fake page; the result as plain data. */
+function probe(region, globals) {
+	return JSON.parse(JSON.stringify(runInNewContext(probeRegionSnippet(region), globals)));
+}
+
+const box = (y, height, x = 300, width = 700) => ({ x, y, width, height, top: y, bottom: y + height, left: x, right: x + width });
+
+/**
+ * A note in Obsidian's reading view, scrolled to the top, in a window
+ * `viewport` px high: `.view-content` (from y 80 to the window's bottom) >
+ * `.markdown-preview-view` (the scroller, 32 px padding) >
+ * `.markdown-preview-sizer`, which ends in `past` px of scroll-past-end
+ * padding below `content` px of blocks. Blocks below `renderedTo` px are not
+ * in the DOM (the reading view renders only what is near the window).
+ */
+function notePage({ viewport, content, past = 450, renderedTo = Infinity }) {
+	const regionRect = box(80, viewport - 80);
+	const top = 80 + 32;
+	const blocks = [];
+	for (let y = 0; y < Math.min(content, renderedTo); y += 100) blocks.push({ getBoundingClientRect: () => box(top + y, Math.min(100, content - y)) });
+	const pusher = { getBoundingClientRect: () => box(top, 0) };
+	const footer = { getBoundingClientRect: () => box(top + content, 0) };
+	const sizer = { children: [pusher, ...blocks, footer], getBoundingClientRect: () => box(top, content + past) };
+	const scroller = {
+		clientHeight: regionRect.height,
+		scrollHeight: Math.max(regionRect.height, 32 + content + past + 32),
+		getBoundingClientRect: () => regionRect,
+		querySelector: (selector) => (selector === ".markdown-preview-sizer" ? sizer : null),
+	};
+	const region = { getBoundingClientRect: () => regionRect, querySelector: (selector) => (selector === ".markdown-preview-view" ? scroller : null) };
+	const view = { containerEl: { querySelector: (selector) => (selector === ".view-content" ? region : null) } };
+	return {
+		app: { workspace: { getMostRecentLeaf: () => ({ view }) } },
+		getComputedStyle: (element) => ({ paddingBottom: element === sizer ? `${past}px` : "32px" }),
+	};
+}
+
+describe("probeRegionSnippet on a note", () => {
+	it("ends the picture a margin below the last line of a short document, and asks for no growth", () => {
+		assert.equal(CONTENT_MARGIN, 24);
+		// 400 px of content end at y 512; the scroller's scrollHeight (914) exceeds its clientHeight (820) by the scroll-past-end padding alone.
+		assert.deepEqual(probe("note-content", notePage({ viewport: 900, content: 400 })), { found: true, rect: { x: 300, y: 80, width: 700, height: 456 }, overflow: 0 });
+	});
+
+	it("does not depend on how much scroll-past-end padding the reading view adds", () => {
+		for (const past of [0, 200, 450, 900]) assert.equal(probe("note-content", notePage({ viewport: 900, content: 400, past })).rect.height, 456, `past ${past}`);
+	});
+
+	it("asks for the growth that shows a medium document, then ends the picture below its last line", () => {
+		// 1000 px of content end at y 1112, 212 px below the window.
+		const first = probe("note-content", notePage({ viewport: 900, content: 1000 }));
+		assert.deepEqual(first, { found: true, rect: { x: 300, y: 80, width: 700, height: 820 }, overflow: 236 });
+		const viewport = grownHeight(900, first.overflow);
+		assert.equal(viewport, 1160);
+		assert.deepEqual(probe("note-content", notePage({ viewport, content: 1000 })), { found: true, rect: { x: 300, y: 80, width: 700, height: 1056 }, overflow: 0 });
+	});
+
+	it("still grows a long document to the cap and fills the region, also when only its first blocks are rendered", () => {
+		const first = probe("note-content", notePage({ viewport: 900, content: 3000, renderedTo: 1500 }));
+		assert.equal(first.rect.height, 820);
+		assert.equal(grownHeight(900, first.overflow), MAX_VIEWPORT_HEIGHT);
+		assert.deepEqual(probe("note-content", notePage({ viewport: MAX_VIEWPORT_HEIGHT, content: 3000, renderedTo: 2600 })).rect, { x: 300, y: 80, width: 700, height: 1920 });
+	});
+
+	it("keeps the whole region while no block has rendered", () => {
+		assert.deepEqual(probe("note-content", notePage({ viewport: 900, content: 0 })), { found: true, rect: { x: 300, y: 80, width: 700, height: 820 }, overflow: 0 });
+	});
+});
+
+describe("probeRegionSnippet on Hashi's modal", () => {
+	/** The modal with a body that hides `hidden` px; any look at the note's content or at computed styles throws. */
+	function modalPage(hidden) {
+		const body = { clientHeight: 500, scrollHeight: 500 + hidden };
+		const modal = { getBoundingClientRect: () => box(150.4, 600.2, 250.6, 700.5), querySelector: (selector) => (selector === ".hashi-execution-modal-body" ? body : assert.fail(selector)) };
+		return { document: { querySelectorAll: (selector) => (selector === ".modal-container .hashi-execution-modal" ? [{}, modal] : []) } };
+	}
+
+	it("clips to the whole modal and reports what its body hides, as before", () => {
+		assert.deepEqual(probe("modal", modalPage(0)), { found: true, rect: { x: 250, y: 150, width: 701, height: 601 }, overflow: 0 });
+		assert.deepEqual(probe("modal", modalPage(300)), { found: true, rect: { x: 250, y: 150, width: 701, height: 601 }, overflow: 300 });
+	});
+
+	it("never measures the note's content", () => {
+		assert.ok(probeRegionSnippet("note-content").includes(".markdown-preview-sizer"));
+		assert.ok(!probeRegionSnippet("modal").includes(".markdown-preview-sizer"));
 	});
 });
 

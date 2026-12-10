@@ -57,7 +57,7 @@ Delivers the tested building blocks to launch a separate Obsidian on a temp vaul
   4. Validate: tests green; `node --check` clean.
   5. Success: `[ref: PRD/F3-AC2 (plan), F3-AC6 (cleanup logic), F3-AC7, F7-AC1 (removal part)]`
 
-- [ ] **T2.4 Launch and stop Obsidian** `[activity: backend]`
+- [x] **T2.4 Launch and stop Obsidian** `[activity: backend]`
 
   1. Prime: Hakobi `launch.ts` (withObsidian 62-132, spawn args 95, basePath check 110-111, plugin trust 150-160, close 81-90, stopProcess 213-219)
   2. Test: `tests/docs_shots/launch.test.mjs` — spawn arguments are exactly `--user-data-dir=<root>/profile` and `--remote-debugging-port=<port>` and never `open`/`obsidian://` (assert on the argument builder); a basePath mismatch and a vault-chooser state both abort with a reason (fake CDP).

@@ -1,0 +1,145 @@
+// capture.mjs — takes the selected pictures in the running demo Obsidian, one
+// after the other: bring the picture's view up, normalise the window (fixed
+// viewport, light theme, no caret/tooltips/notices), clip to the region and
+// write the PNG. It exists so that one picture failing costs only that
+// picture: its file is written through a temp file and a rename, so a failed
+// or interrupted capture leaves the picture of the last good run in place.
+// Ported from Hakobi's scripts/docs-screenshots.ts.
+
+import { rmSync } from "node:fs";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { tryEvaluate } from "./launch.mjs";
+import { cleanStateSnippet, grownHeight, lightThemeSnippet, noteShownSnippet, openNoteSnippet, probeRegionSnippet } from "./shots.mjs";
+import { waitFor } from "./wait.mjs";
+
+/** Every picture is this wide at scale 1; the height grows per picture (see `grownHeight`). */
+export const VIEWPORT = { width: 1200, height: 900, scale: 1 };
+/** The longest one step of a picture may take. */
+export const STEP_TIMEOUT_MS = 20_000;
+/** Settle time after a theme change or a resize, and after the mouse moved away. */
+const SETTLE_MS = 600;
+const MOUSE_SETTLE_MS = 200;
+
+const reason = (error) => (error instanceof Error ? error.message : String(error));
+
+/** Closes open dialogs and removes notices left by the picture before. */
+export function closeOverlaysSnippet() {
+	return `(() => {
+		for (let i = 0; i < 10; i++) {
+			const button = [...document.querySelectorAll(".modal-container .modal-close-button")].pop();
+			if (!button) break;
+			button.click();
+		}
+		document.querySelectorAll(".notice").forEach((notice) => notice.remove());
+		return true;
+	})()`;
+}
+
+/** The temp file a picture is written to before the rename: `<dir>/.<name>.tmp`. */
+export function tmpPathFor(target) {
+	return path.join(path.dirname(target), `.${path.basename(target)}.tmp`);
+}
+
+const defaultDeps = () => ({
+	fs: { mkdir, writeFile, rename, rm },
+	pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+	removeFileSync: (file) => rmSync(file, { force: true }),
+	stepTimeoutMs: STEP_TIMEOUT_MS,
+	scenes: SCENES,
+});
+
+/**
+ * Writes `data` to `target` through {@link tmpPathFor} and a rename. While the
+ * temp file may exist it is registered with `emergency` (as the entry's
+ * synchronous `kill` step, with no dirs), so Ctrl-C removes it as well.
+ */
+async function writeAtomic(target, data, { fs, emergency, removeFileSync }) {
+	const temp = tmpPathFor(target);
+	const unregister = emergency.register({ kill: () => removeFileSync(temp), dirs: [] });
+	try {
+		await fs.mkdir(path.dirname(target), { recursive: true });
+		await fs.writeFile(temp, data);
+		await fs.rename(temp, target);
+	} catch (error) {
+		await fs.rm(temp, { force: true });
+		throw error;
+	} finally {
+		unregister();
+	}
+}
+
+/** `view: note`: opens the picture's document in reading view and waits until it has rendered. */
+async function noteScene(shot, { cdp, manifest, stepTimeoutMs }) {
+	const notePath = manifest.documents[shot.document];
+	if (typeof notePath !== "string") throw new Error(`The demo vault's manifest has no "${shot.document}" document`);
+	if (!(await cdp.evaluate(openNoteSnippet(notePath), stepTimeoutMs))) throw new Error(`No note at ${notePath} in the demo vault`);
+	await waitFor(() => tryEvaluate(cdp, noteShownSnippet(notePath)), { timeoutMs: stepTimeoutMs, what: `${notePath} in reading view` });
+}
+
+/** Per view: what brings the picture's subject on screen. A view without an entry fails its pictures. */
+export const SCENES = { note: noteScene };
+
+async function takePicture(shot, context) {
+	const { cdp, repoRoot, pause, stepTimeoutMs, scenes } = context;
+	const resize = (height) => cdp.send("Emulation.setDeviceMetricsOverride", { width: VIEWPORT.width, height, deviceScaleFactor: VIEWPORT.scale, mobile: false }, stepTimeoutMs);
+	const probe = async () => {
+		const found = await cdp.evaluate(probeRegionSnippet(shot.region), stepTimeoutMs);
+		if (!found?.found) throw new Error(`Region "${shot.region}" not found`);
+		return found;
+	};
+	const scene = scenes[shot.view];
+	try {
+		if (scene === undefined) throw new Error(`No capture for the view "${shot.view}" yet`);
+		await cdp.evaluate(closeOverlaysSnippet(), stepTimeoutMs);
+		await scene(shot, context);
+
+		await resize(VIEWPORT.height);
+		await cdp.evaluate(lightThemeSnippet(), stepTimeoutMs);
+		await cdp.evaluate(cleanStateSnippet(), stepTimeoutMs);
+		await pause(SETTLE_MS);
+		await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }, stepTimeoutMs);
+		await pause(MOUSE_SETTLE_MS);
+
+		let region = await probe();
+		const height = grownHeight(VIEWPORT.height, region.overflow);
+		if (height !== VIEWPORT.height) {
+			await resize(height);
+			await pause(SETTLE_MS);
+			region = await probe();
+		}
+
+		const shotData = await cdp.send("Page.captureScreenshot", { format: "png", clip: { ...region.rect, scale: VIEWPORT.scale } }, stepTimeoutMs);
+		await writeAtomic(path.join(repoRoot, shot.file), Buffer.from(shotData.data, "base64"), context);
+	} finally {
+		await cdp.send("Emulation.clearDeviceMetricsOverride", undefined, stepTimeoutMs).catch(() => undefined);
+	}
+}
+
+/**
+ * Takes `shots` in order on the page behind `cdp`; `manifest` is the demo
+ * vault's `.docs-demo.json`. Says one line per picture through `say` and
+ * returns the names `{ written, failed }`. A picture that fails keeps its
+ * file as it was and does not stop the others.
+ *
+ * @param {{ cdp: object, shots: object[], manifest: { documents: Record<string, string> }, repoRoot: string,
+ *   say: (line: string) => void, emergency: object, deps?: object }} options
+ *   `deps`: `fs`, `pause`, `removeFileSync`, `stepTimeoutMs`, `scenes`; for tests and for more views.
+ */
+export async function takePictures({ cdp, shots, manifest, repoRoot, say, emergency, deps = {} }) {
+	const context = { ...defaultDeps(), ...deps, cdp, manifest, repoRoot, emergency };
+	const written = [];
+	const failed = [];
+	for (const shot of shots) {
+		try {
+			await takePicture(shot, context);
+			written.push(shot.name);
+			say(`✓ ${shot.name} → ${shot.file}`);
+		} catch (error) {
+			failed.push(shot.name);
+			say(`✗ ${shot.name}: ${reason(error)}`);
+		}
+	}
+	return { written, failed };
+}

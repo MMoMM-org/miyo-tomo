@@ -65,6 +65,8 @@
 | 2026-12-10 | 2000 px cap: cut, recorded | Owner: content taller than 2000 px is cut there (the picture shows the top), no warning, no failure. Suggestions 1921 px and instructions 1794 px fit today. |
 | 2026-12-10 | Phase 3 drift: spec updated | Owner chose "Update spec": SDD v1.1.3, PRD v1.0.2 (F3-AC3 = fixed viewport width), plan phase-3 v1.1.1 (0804a5d1). No code change needed; no PRD criterion missing. |
 | 2026-12-10 | Phase 3 complete | T3.1–T3.3 done; 223 node tests, 210 in test_docs_shots.py; suite gate 12,759 passed with only the four baseline failures. Pictures in docs/images/ stay uncommitted until Phase 4 embeds them (T4.3 retakes them). |
+| 2026-12-10 | T4.1 done | Maintainer page `scripts/docs-shots/README.md`, `scripts/CLAUDE.md` entry, PRIVACY.md "Maintainer tooling (not shipped)" (24b31ad3). One spec-review fix round (95a9446a): the network sentence is scoped to the command (the second Obsidian runs with app updates off, no account, only Hashi, IDE bridge off; other traffic is Obsidian's own), output example in the real order. SDD output-order line fixed (d56181b4). |
+| 2026-12-10 | T4.2 embedded, placement pending owner | Six pictures embedded with alt texts true to the pictures (d7662935); reviews PASS. Placement (F6-AC1) is confirmed by the owner at T4.3. Found doc drift outside the task: `docs/workflows/inbox.md:12` and `README.md:38` still describe the retired tri-state checkbox. |
 
 ## Context
 

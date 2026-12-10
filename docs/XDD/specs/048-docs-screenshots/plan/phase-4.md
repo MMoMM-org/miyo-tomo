@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: Docs, live run and close-out"
-status: pending
+status: in_progress
 version: "1.1"
 phase: 4
 ---
@@ -32,7 +32,7 @@ phase: 4
 
 Delivers the pictures in the docs, the maintainer page and privacy note, a measured live retake, and the close-out of issue #41 step 7.
 
-- [ ] **T4.1 Maintainer page and privacy note** `[activity: documentation]` `[parallel: true]`
+- [x] **T4.1 Maintainer page and privacy note** `[activity: documentation]` `[parallel: true]`
 
   1. Prime: `evals/README.md` (shape of a maintainer page), `scripts/CLAUDE.md` contents list, `PRIVACY.md` around line 218 `[ref: SDD/ADR-2]` `[ref: SDD/CON-3]` `[ref: PRD/F6-AC3]`
   2. Test: pytest `test_maintainer_page_names_the_essentials` — `scripts/docs-shots/README.md` names the command, macOS + Obsidian + Node ≥ 22, `--only`, `--keep`, `refresh`, and the Hashi download as the one network call (sentence pins, each matching exactly once); `scripts/CLAUDE.md` lists `docs-shots/` and `lib/docs_demo.py`; `test_privacy_names_the_maintainer_tool` — `PRIVACY.md` names the docs-screenshot tool, the GitHub download and the loopback CDP port as maintainer tooling not shipped to users.

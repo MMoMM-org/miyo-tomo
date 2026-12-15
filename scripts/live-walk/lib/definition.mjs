@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // definition.mjs — loads a walk file (scripts/live-walk/walks/<name>.json) and
 // validates it statically, so that a walk which could only fail, or could
 // write outside the inbox, is refused before a container, a vault copy or a
@@ -29,8 +29,9 @@
 //   create   {path, content}          path under "100 Inbox/"
 //   replace  {path, find, with}       path under "100 Inbox/"; `find` is
 //            literal text, not a regex
-// A path is refused when it is absolute, holds a backslash or a ".." segment,
-// or does not lie strictly below the "100 Inbox" folder.
+// A path is refused when it is absolute, holds a backslash or a control
+// character, has a "..", "." or empty segment, or does not lie strictly below
+// the "100 Inbox" folder.
 //
 // Regexes (expect, answer.option, expect_end_of_pass, end) are compiled as JS
 // RegExp without flags; one that does not compile refuses the walk.
@@ -39,13 +40,15 @@ import { readFileSync } from "node:fs";
 
 export const INBOX_FOLDER = "100 Inbox";
 export const LIMIT_NAMES = Object.freeze(["max_turns", "max_cost_usd", "turn_timeout_s"]);
-export const STEP_KINDS = Object.freeze(["send", "answer", "expect_end_of_pass", "vault"]);
 
 const TOP_LEVEL_FIELDS = new Set(["name", "period", "seed", "steps", "end", "limits"]);
 const STEP_FIELDS = new Set(["send", "expect", "answer", "expect_end_of_pass", "vault"]);
 const VAULT_ACTIONS = new Set(["tick", "replace", "create"]);
 const SEED_KINDS = new Set(["dailies"]);
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const CONTROL_CHARACTER = /[\u0000-\u001f]/;
+/** Date.UTC maps years 0-99 onto 1900-1999; no walk reviews a year before 1000. */
+const MIN_YEAR = 1000;
 
 /** A walk definition that cannot be run; `reason` is the stable code. */
 export class WalkError extends Error {
@@ -89,7 +92,7 @@ export function validateWalk(raw) {
 	const seed = validateSeed(raw.seed, periodRange);
 	const steps = validateSteps(raw.steps);
 	if (!isNonEmptyString(raw.end)) throw new WalkError("missing_end", "a walk needs the line that marks a finished run", "end");
-	compileRegex(raw.end, "end");
+	assertRegexCompiles(raw.end, "end");
 	const limits = validateLimits(raw.limits);
 	return Object.freeze({ name: raw.name, period: raw.period, periodRange, seed, steps, end: raw.end, limits });
 }
@@ -119,6 +122,7 @@ function isoWeeksInYear(year) {
 function parsePeriod(period) {
 	const invalid = () => new WalkError("invalid_period", `"${period}" is not a period (YYYY-Www, YYYY-MM or YYYY-Qn)`, "period");
 	if (typeof period !== "string") throw invalid();
+	if (Number(period.slice(0, 4)) < MIN_YEAR) throw invalid();
 	let match = /^(\d{4})-W(\d{2})$/.exec(period);
 	if (match) {
 		const year = Number(match[1]);
@@ -179,7 +183,7 @@ function validateSeed(seed, periodRange) {
 
 // ---- steps -----------------------------------------------------------------
 
-function compileRegex(source, field) {
+function assertRegexCompiles(source, field) {
 	if (!isNonEmptyString(source)) throw new WalkError("invalid_regex", "a pattern must be a non-empty string", field);
 	try {
 		new RegExp(source);
@@ -214,9 +218,9 @@ function validateStep(step, field) {
 	if (kind === "send") {
 		if (!isNonEmptyString(step.send)) throw new WalkError("invalid_step", "send needs non-empty text", `${field}.send`);
 	} else if (kind === "expect_end_of_pass") {
-		compileRegex(step.expect_end_of_pass, `${field}.expect_end_of_pass`);
+		assertRegexCompiles(step.expect_end_of_pass, `${field}.expect_end_of_pass`);
 	} else if (kind === "answer") {
-		compileRegex(step.expect, `${field}.expect`);
+		assertRegexCompiles(step.expect, `${field}.expect`);
 		validateAnswer(step.answer, `${field}.answer`);
 	} else {
 		validateVault(step.vault, `${field}.vault`);
@@ -233,7 +237,7 @@ function validateAnswer(answer, field) {
 	const hasFree = "free" in answer;
 	if (hasOption && hasFree) throw new WalkError("answer_option_and_free", "an answer is either option or free, not both", field);
 	if (!hasOption && !hasFree) throw new WalkError("answer_empty", "an answer needs option or free", field);
-	if (hasOption) compileRegex(answer.option, `${field}.option`);
+	if (hasOption) assertRegexCompiles(answer.option, `${field}.option`);
 	else if (!isNonEmptyString(answer.free)) throw new WalkError("answer_empty", "a free answer needs non-empty text", `${field}.free`);
 }
 
@@ -241,13 +245,14 @@ function validateAnswer(answer, field) {
 
 function isInboxPath(target) {
 	if (!isNonEmptyString(target)) return false;
-	if (target.startsWith("/") || target.includes("\\")) return false;
+	if (target.includes("\\") || CONTROL_CHARACTER.test(target)) return false;
+	// An absolute path starts with an empty segment, refused below.
 	const segments = target.split("/");
 	if (segments.some((segment) => segment === ".." || segment === "." || segment === "")) return false;
 	return segments.length > 1 && segments[0] === INBOX_FOLDER;
 }
 
-function requireFields(action, allowed, field) {
+function rejectUnknownFields(action, allowed, field) {
 	for (const key of Object.keys(action)) {
 		if (!allowed.includes(key)) throw new WalkError("invalid_vault_action", `unknown field "${key}"`, `${field}.${key}`);
 	}
@@ -266,7 +271,7 @@ function validateVault(vault, field) {
 		validateTick(action, actionField);
 		return;
 	}
-	requireFields(action, name === "create" ? ["path", "content"] : ["path", "find", "with"], actionField);
+	rejectUnknownFields(action, name === "create" ? ["path", "content"] : ["path", "find", "with"], actionField);
 	if (!isInboxPath(action.path)) {
 		throw new WalkError("vault_path_outside_inbox", `"${action.path}" does not lie under "${INBOX_FOLDER}/"`, `${actionField}.path`);
 	}
@@ -278,7 +283,7 @@ function validateVault(vault, field) {
 }
 
 function validateTick(tick, field) {
-	requireFields(tick, ["path_from", "approve", "sections", "items"], field);
+	rejectUnknownFields(tick, ["path_from", "approve", "sections", "items"], field);
 	if (tick.path_from !== "doc_path") throw new WalkError("invalid_vault_action", 'path_from must be "doc_path"', `${field}.path_from`);
 	if ("approve" in tick && typeof tick.approve !== "boolean") throw new WalkError("invalid_vault_action", "approve must be true or false", `${field}.approve`);
 	const sections = tick.sections;

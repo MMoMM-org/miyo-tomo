@@ -56,6 +56,14 @@ function assertRefused(walk, reason) {
 	);
 }
 
+/** The range a walk with this period (and no seeds) resolves to. */
+function periodRangeOf(period) {
+	return loadWalk(writeWalk(mutated((w) => {
+		w.period = period;
+		w.seed = [];
+	}))).periodRange;
+}
+
 function mutated(change) {
 	const walk = validWalk();
 	change(walk);
@@ -98,22 +106,23 @@ describe("loadWalk: a valid walk", () => {
 	});
 
 	it("resolves ISO weeks by the week-1-contains-January-4 rule", () => {
-		const range = (period) => loadWalk(writeWalk(mutated((w) => {
-			w.period = period;
-			w.seed = [];
-		}))).periodRange;
-		assert.deepEqual(range("2026-W01"), { kind: "week", from: "2025-12-29", to: "2026-01-04" });
-		assert.deepEqual(range("2020-W53"), { kind: "week", from: "2020-12-28", to: "2021-01-03" });
-		assert.deepEqual(range("2021-W01"), { kind: "week", from: "2021-01-04", to: "2021-01-10" });
+		assert.deepEqual(periodRangeOf("2026-W01"), { kind: "week", from: "2025-12-29", to: "2026-01-04" });
+		assert.deepEqual(periodRangeOf("2020-W53"), { kind: "week", from: "2020-12-28", to: "2021-01-03" });
+		assert.deepEqual(periodRangeOf("2021-W01"), { kind: "week", from: "2021-01-04", to: "2021-01-10" });
+	});
+
+	it("accepts a nested inbox path with a space on create and replace", () => {
+		const walk = loadWalk(writeWalk(mutated((w) => {
+			w.steps[3].vault.create.path = "100 Inbox/sub/a b.md";
+			w.steps[4].vault.replace.path = "100 Inbox/sub/a b.md";
+		})));
+		assert.equal(walk.steps[3].vault.create.path, "100 Inbox/sub/a b.md");
+		assert.equal(walk.steps[4].vault.replace.path, "100 Inbox/sub/a b.md");
 	});
 
 	it("resolves a month and a quarter period", () => {
-		const range = (period) => loadWalk(writeWalk(mutated((w) => {
-			w.period = period;
-			w.seed = [];
-		}))).periodRange;
-		assert.deepEqual(range("2028-02"), { kind: "month", from: "2028-02-01", to: "2028-02-29" });
-		assert.deepEqual(range("2026-Q3"), { kind: "quarter", from: "2026-07-01", to: "2026-09-30" });
+		assert.deepEqual(periodRangeOf("2028-02"), { kind: "month", from: "2028-02-01", to: "2028-02-29" });
+		assert.deepEqual(periodRangeOf("2026-Q3"), { kind: "quarter", from: "2026-07-01", to: "2026-09-30" });
 	});
 });
 
@@ -179,6 +188,73 @@ describe("loadWalk: refusals, each with a named reason", () => {
 	it("refuses a folder whose name only starts like the inbox", () => assertRefused(mutated((w) => (w.steps[3].vault.create.path = "100 Inbox Old/extra.md")), "vault_path_outside_inbox"));
 
 	it("refuses an unknown vault action", () => assertRefused(mutated((w) => (w.steps[3].vault = { delete: { path: "100 Inbox/x.md" } })), "unknown_vault_action"));
+
+	// Index 3 is the create step, index 4 the replace step of validWalk().
+	for (const [action, index] of [["create", 3], ["replace", 4]]) {
+		for (const [label, badPath] of [
+			["a '.' segment", "100 Inbox/./x.md"],
+			["an empty segment", "100 Inbox//x.md"],
+			["a trailing slash", "100 Inbox/"],
+			["a backslash", "100 Inbox\\x.md"],
+			["a backslash inside an inbox segment", "100 Inbox/sub\\..\\..\\200 Notes\\x.md"],
+			["a '..' that comes back into the inbox", "100 Inbox/../100 Inbox/x.md"],
+			["a Cyrillic lookalike of the inbox", "100 Іnbox/x.md"],
+			["a control character", "100 Inbox/x\u0000.md"],
+			["a newline", "100 Inbox/x\n.md"],
+		]) {
+			it(`refuses a vault ${action} path with ${label}`, () => assertRefused(mutated((w) => (w.steps[index].vault[action].path = badPath)), "vault_path_outside_inbox"));
+		}
+	}
+
+	it("refuses a send with empty text", () => assertRefused(mutated((w) => (w.steps[0].send = "")), "invalid_step"));
+
+	it("refuses an unknown answer field", () => assertRefused(mutated((w) => (w.steps[6].answer.label = "Deliver")), "invalid_step"));
+
+	it("refuses an empty free answer", () => assertRefused(mutated((w) => (w.steps[7].answer.free = "")), "answer_empty"));
+
+	it("refuses an answer that is not an object", () => assertRefused(mutated((w) => (w.steps[6].answer = "Deliver")), "answer_empty"));
+
+	for (const [label, change] of [
+		["an unknown create field", (w) => (w.steps[3].vault.create.mode = "append")],
+		["an action that is not an object", (w) => (w.steps[3].vault.create = "100 Inbox/x.md")],
+		["create content that is not text", (w) => (w.steps[3].vault.create.content = 42)],
+		["an empty replace find", (w) => (w.steps[4].vault.replace.find = "")],
+		["a replace with that is not text", (w) => (w.steps[4].vault.replace.with = null)],
+		["a tick path_from other than doc_path", (w) => (w.steps[2].vault.tick.path_from = "last_note")],
+		["a tick approve that is not a boolean", (w) => (w.steps[2].vault.tick.approve = "yes")],
+		["tick sections that are neither the keyword nor a list", (w) => (w.steps[2].vault.tick.sections = "all")],
+		["an empty tick sections list", (w) => (w.steps[2].vault.tick.sections = [])],
+	]) {
+		it(`refuses ${label}`, () => assertRefused(mutated(change), "invalid_vault_action"));
+	}
+
+	it("refuses an unknown limit", () => assertRefused(mutated((w) => (w.limits.max_tokens = 10)), "unknown_field"));
+
+	it("refuses a max_turns that is not a whole number", () => assertRefused(mutated((w) => (w.limits.max_turns = 8.5)), "invalid_limit"));
+
+	it("refuses a seed whose from lies after its to", () => assertRefused(mutated((w) => {
+		w.seed[0].from = "2026-09-05";
+		w.seed[0].to = "2026-09-02";
+	}), "invalid_seed"));
+
+	it("refuses an unknown seed field", () => assertRefused(mutated((w) => (w.seed[0].count = 3)), "invalid_seed"));
+
+	it("refuses a seed entry that is not an object", () => assertRefused(mutated((w) => (w.seed = ["2026-09-01"])), "invalid_seed"));
+
+	it("refuses a seed outside a month period", () => assertRefused(mutated((w) => {
+		w.period = "2026-09";
+		w.seed = [{ kind: "dailies", from: "2026-08-31", to: "2026-09-02" }];
+	}), "seed_outside_period"));
+
+	it("refuses a seed outside a quarter period", () => assertRefused(mutated((w) => {
+		w.period = "2026-Q3";
+		w.seed = [{ kind: "dailies", from: "2026-09-29", to: "2026-10-01" }];
+	}), "seed_outside_period"));
+
+	it("refuses a year before 1000", () => assertRefused(mutated((w) => {
+		w.period = "0999-W10";
+		w.seed = [];
+	}), "invalid_period"));
 
 	it("refuses tick.items of 0", () => assertRefused(mutated((w) => (w.steps[2].vault.tick.items = 0)), "tick_items_below_one"));
 

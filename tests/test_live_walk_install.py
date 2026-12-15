@@ -442,3 +442,120 @@ def test_existing_home_is_refused(run_root, sandbox_env):
     assert code == 2
     assert "exists" in out["error"]
     assert not (run_root / "instance-root").exists()
+
+
+# ── cleanup on every failure (review 0701a999..62da392f) ──────────────────────
+
+def _scratch_homes() -> set:
+    return set(tmp_base().glob("tomo-install-home-*"))
+
+
+def _no_login_left(root: Path) -> None:
+    assert not (root / "home" / ".claude" / ".credentials.json").exists()
+    assert not (root / "home" / ".claude.json").exists()
+
+
+def _install_in_process(run_root, login="fallback", max_duration_s=2 * HOUR_S):
+    runid = run_root.name[len("tomo-live-walk-"):]
+    return inst.install(str(run_root), f"live-walk-{runid}", str(run_root / "vault"), PORT,
+                        str(run_root / "key"), str(REVIEW_FIXTURE), login, max_duration_s)
+
+
+@pytest.fixture
+def in_process_env(sandbox_env, monkeypatch):
+    env, home, _, _ = sandbox_env(expires_in_s=10 * HOUR_S)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    return home
+
+
+def test_fallback_guard_failure_leaves_no_login(run_root, in_process_env, monkeypatch):
+    real_args = inst._installer_args
+
+    def wrong_port(*args, **kwargs):
+        argv = real_args(*args, **kwargs)
+        argv[argv.index("--kado-port") + 1] = "23026"
+        return argv
+
+    monkeypatch.setattr(inst, "_installer_args", wrong_port)
+    with pytest.raises(Refusal, match="F8-AC4"):
+        _install_in_process(run_root)
+    _no_login_left(run_root)
+
+
+def test_fallback_review_copy_failure_leaves_no_login(run_root, in_process_env, monkeypatch):
+    def broken(*_args):
+        raise Refusal("forced review copy failure")
+
+    monkeypatch.setattr(inst, "_copy_review_setup", broken)
+    with pytest.raises(Refusal, match="forced review copy failure"):
+        _install_in_process(run_root)
+    _no_login_left(run_root)
+
+
+def _fake_installer(tmp_path, monkeypatch, body: str) -> Path:
+    """Replace install-tomo.sh by a script that copies a login into the home, then runs `body`."""
+    pid_file = tmp_path / "installer.pid"
+    script = tmp_path / "fake-install.sh"
+    script.write_text(
+        "#!/bin/bash\n"
+        'mkdir -p "$1/.claude"\n'
+        'cp "$HOME/.claude/.credentials.json" "$1/.claude/.credentials.json"\n'
+        'cp "$HOME/.claude.json" "$1/.claude.json"\n'
+        f"echo $$ > '{pid_file}'\n" + body + "\n", encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(inst, "_installer_args", lambda paths, *_a, **_k: ["bash", str(script), str(paths.home)])
+    return pid_file
+
+
+def test_installer_failing_after_copying_the_login_leaves_none(run_root, in_process_env, monkeypatch, tmp_path):
+    _fake_installer(tmp_path, monkeypatch, "exit 3")
+    before = _scratch_homes()
+    with pytest.raises(Refusal, match="exited 3"):
+        _install_in_process(run_root)
+    _no_login_left(run_root)
+    assert _scratch_homes() == before
+
+
+def test_installer_timeout_kills_it_and_leaves_no_login(run_root, in_process_env, monkeypatch, tmp_path):
+    pid_file = _fake_installer(tmp_path, monkeypatch, "exec sleep 60")
+    monkeypatch.setattr(inst, "INSTALL_TIMEOUT_S", 2)
+    started = time.monotonic()
+    with pytest.raises(Refusal, match="did not finish"):
+        _install_in_process(run_root)
+    # The 60 s sleep was killed, not waited out (a functional bound, not a timing measurement).
+    assert time.monotonic() - started < 30
+    _no_login_left(run_root)
+    pid = int(pid_file.read_text())
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+
+
+def test_token_install_removes_its_scratch_home_on_success_and_failure(run_root, in_process_env, monkeypatch, tmp_path):
+    before = _scratch_homes()
+    _install_in_process(run_root, login="token", max_duration_s=None)
+    assert _scratch_homes() == before
+    shutil.rmtree(run_root / "home")
+    shutil.rmtree(run_root / "instance-root")
+    (run_root / "registry.json").unlink()
+    _fake_installer(tmp_path, monkeypatch, "exit 4")
+    with pytest.raises(Refusal, match="exited 4"):
+        _install_in_process(run_root, login="token", max_duration_s=None)
+    assert _scratch_homes() == before
+
+
+@pytest.mark.parametrize("login", ["token", "fallback"])
+def test_owner_git_and_claude_env_do_not_reach_the_installer(run_root, sandbox_env, tmp_path, login):
+    env, _, _, _ = sandbox_env(expires_in_s=10 * HOUR_S)
+    sentinel = tmp_path / "sentinel-gitconfig"
+    sentinel.write_text("[user]\n\tname = Sentinel Leak Name\n\temail = sentinel-leak@example.invalid\n")
+    xdg = tmp_path / "sentinel-xdg"
+    (xdg / "git").mkdir(parents=True)
+    (xdg / "git" / "config").write_text(sentinel.read_text())
+    env.update(GIT_CONFIG_GLOBAL=str(sentinel), XDG_CONFIG_HOME=str(xdg),
+               CLAUDE_CONFIG_DIR=str(tmp_path / "sentinel-claude"), ANTHROPIC_API_KEY="sentinel-api-key")
+    code, out, proc = run_install(env, run_root, login=login, max_duration_s=2 * HOUR_S)
+    assert code == 0, (out, proc.stderr[-3000:])
+    text = tree_text(run_root)
+    assert "Sentinel Leak" not in text and "sentinel-leak@" not in text and "sentinel-api-key" not in text
+    assert "Sentinel Leak" not in proc.stderr

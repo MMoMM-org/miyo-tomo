@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """live_walk_install.py — `live_walk.py install`: the walk's own, unregistered Tomo instance (spec 049 T2.3, PRD F2-AC3, F3-AC2, F3-AC3, F8-AC4).
 
 Why this file exists: a live walk must run Tomo against its own vault copy and
@@ -37,7 +37,10 @@ What it does, in this order:
      `TOMO_REGISTRY_FILE=<root>/registry.json`. The key is NOT passed on the
      command line (the installer only takes it as an argument, visible to every
      process); with `--login token` the installer runs with an empty scratch
-     HOME, so it finds no Claude login to copy. Its output goes to stderr;
+     HOME, so it finds no Claude login to copy. Its environment is only
+     `INSTALLER_ENV` (+ `LC_*`) from ours, so the owner's git, XDG, Claude
+     or Anthropic settings never reach it. It runs in its own process group,
+     killed whole after `INSTALL_TIMEOUT_S`. Its output goes to stderr;
   3. writes `Bearer <key>` into the instance's `.mcp.json` (mode 0600);
   4. guard F8-AC4: the `.mcp.json` servers are exactly `kado`, at
      `http://host.docker.internal:<port>/mcp`; anything else is refused;
@@ -53,8 +56,10 @@ What it does, in this order:
      its `claudeAiOauth.expiresAt` (milliseconds since the epoch) must lie more
      than `--max-duration-s` seconds ahead. Otherwise the copy is removed and
      the command is refused with the reason (never a credential value).
-A refusal after step 2 leaves the partial install in the run root for the
-runner's teardown, but never a copied credentials file.
+Any failure from step 2 on removes `<root>/home/.claude/.credentials.json`
+and `<root>/home/.claude.json` before the refusal, in both login modes, and
+the scratch HOME is always removed; the rest of the partial install stays in
+the run root for the runner's teardown.
 """
 from __future__ import annotations
 
@@ -64,6 +69,7 @@ import itertools
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -88,7 +94,9 @@ CLAUDE_JSON = Path(".claude.json")
 OWNER_REGISTRY = Path("~/.tomo/instances.json")
 INSTALL_TIMEOUT_S = 300
 FILE_MODE = 0o600
-SCRUBBED_ENV = ("BASH_ENV", "ENV")
+# What install-tomo.sh and its tools (bash, git, jq, python3, mktemp) need from our environment.
+INSTALLER_ENV = ("PATH", "HOME", "TMPDIR", "LANG")
+INSTALLER_ENV_PREFIXES = ("LC_",)
 PROFILES_DIR = REPO_ROOT / "tomo" / "profiles"
 DEFAULT_PROFILE = "miyo"
 # The vault-config key paths the /review setup is read from (tomo/scripts), with their readers.
@@ -227,23 +235,43 @@ def _installer_args(paths: Paths, port: int, profile: str = DEFAULT_PROFILE) -> 
             "--profile", profile]
 
 
-def _run_installer(paths: Paths, port: int, login: str, profile: str) -> None:
-    env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
+def _installer_env(paths: Paths, home: Optional[str]) -> dict:
+    env = {k: v for k, v in os.environ.items() if k in INSTALLER_ENV or k.startswith(INSTALLER_ENV_PREFIXES)}
     env["TOMO_REGISTRY_FILE"] = str(paths.registry)
-    scratch_home: Optional[str] = None
-    if login == "token":
-        scratch_home = tempfile.mkdtemp(prefix="tomo-install-home-", dir=str(tmp_base()))
-        env["HOME"] = scratch_home
+    if home is not None:
+        env["HOME"] = home
+    return env
+
+
+def _kill_group(proc: subprocess.Popen) -> None:
     try:
-        proc = subprocess.run(_installer_args(paths, port, profile), env=env, stdin=subprocess.DEVNULL,
-                              capture_output=True, text=True, timeout=INSTALL_TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        raise Refusal(f"install-tomo.sh did not finish within {INSTALL_TIMEOUT_S} s") from None
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    proc.communicate()
+
+
+def _run_installer(paths: Paths, port: int, login: str, profile: str) -> None:
+    scratch_home: Optional[str] = None
+    try:
+        if login == "token":
+            scratch_home = tempfile.mkdtemp(prefix="tomo-install-home-", dir=str(tmp_base()))
+        proc = subprocess.Popen(_installer_args(paths, port, profile), env=_installer_env(paths, scratch_home),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, start_new_session=True)
+        try:
+            out, err = proc.communicate(timeout=INSTALL_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            _kill_group(proc)
+            raise Refusal(f"install-tomo.sh did not finish within {INSTALL_TIMEOUT_S} s") from None
+        except BaseException:
+            _kill_group(proc)
+            raise
     finally:
         if scratch_home:
             shutil.rmtree(scratch_home, ignore_errors=True)
-    sys.stderr.write(proc.stdout)
-    sys.stderr.write(proc.stderr)
+    sys.stderr.write(out)
+    sys.stderr.write(err)
     if proc.returncode != 0:
         raise Refusal(f"install-tomo.sh exited {proc.returncode}; its output is on stderr")
 
@@ -310,6 +338,12 @@ def _remove_credentials(home: Path) -> None:
     (home / CREDENTIALS).unlink(missing_ok=True)
 
 
+def _remove_login(home: Path) -> None:
+    """Both files the installer may have copied the owner's login into."""
+    _remove_credentials(home)
+    (home / CLAUDE_JSON).unlink(missing_ok=True)
+
+
 def _token_login(home: Path) -> None:
     _remove_credentials(home)
     _write_private(home / CLAUDE_JSON, json.dumps(ONBOARDING) + "\n")
@@ -324,10 +358,8 @@ def _fallback_login(home: Path, max_duration_s: int) -> None:
         expires_ms = json.loads(copied.read_text(encoding="utf-8"))["claudeAiOauth"]["expiresAt"]
         remaining_s = int(float(expires_ms) / 1000 - time.time())
     except (OSError, ValueError, KeyError, TypeError):
-        _remove_credentials(home)
         raise Refusal("fallback login: the copied credentials have no readable claudeAiOauth.expiresAt") from None
     if remaining_s <= max_duration_s:
-        _remove_credentials(home)
         raise Refusal(f"fallback login: the copied Claude login expires in {max(remaining_s, 0)} s, "
                       f"not after the walk's maximum duration of {max_duration_s} s")
 
@@ -342,8 +374,8 @@ def install(root: str, name: str, vault: str, port: int, key_file: str, review_f
     paths = _check_paths(root, name, vault, key_file)
     key = _read_key(key_file)
     source, profile = _review_source(review_from)
-    _run_installer(paths, port, login, profile)
     try:
+        _run_installer(paths, port, login, profile)
         _set_key(paths.mcp, key)
         check_mcp_kado(paths.mcp, port)
         _copy_review_setup(paths.vault_config, source)
@@ -352,8 +384,7 @@ def install(root: str, name: str, vault: str, port: int, key_file: str, review_f
         else:
             _fallback_login(paths.home, max_duration_s)
     except BaseException:
-        if login == "token":
-            _remove_credentials(paths.home)
+        _remove_login(paths.home)
         raise
     return {"ok": True, "name": name, "instance_path": str(paths.instance), "home": str(paths.home),
             "config_file": str(paths.config_file), "port": port, "login": login}

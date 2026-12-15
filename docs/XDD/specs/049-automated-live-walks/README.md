@@ -5,9 +5,9 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-15 |
-| **Current Phase** | SDD |
-| **Decomposition tier** | {{DECOMPOSITION_TIER}} |
-| **Model tier** | {{MODEL_TIER}} |
+| **Current Phase** | PLAN |
+| **Decomposition tier** | Incremental |
+| **Model tier** | hard |
 | **Last Updated** | 2026-12-15 |
 
 ## Documents
@@ -15,8 +15,8 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | 10 Must, 1 Should, 1 Could; 55 criteria |
-| solution.md | in_progress | 4 ADRs confirmed; 9 components; awaiting owner review |
-| plan/ | pending | |
+| solution.md | completed | 4 ADRs confirmed; 9 components; all 55 criteria mapped |
+| plan/ | in_progress | Incremental tier; 4 phases, 19 tasks; awaiting owner review |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -35,6 +35,9 @@
 | 2026-12-15 | The constitution's L2 "metadata only" rule does not govern live-walk results (dev harness with invented test data, like the eval traces); results stay local and gitignored, and only the verdict line and path are quoted in PRs and close-outs | Owner's choice |
 | 2026-12-15 | First walk period 2026-W36; a heavier seeded walk is parked | Owner's choice. W36 has 6 real dailies, no weekly note and no review, and needs no seeds |
 | 2026-12-15 | PRD approved; continue to SDD | 10 Must features, 55 criteria. Real runs that unlock the token are started by the owner, because the assistant may not call the 1Password CLI |
+| 2026-12-15 | SDD approved; ADR-1 (Node + one Python helper), ADR-2 (own docker args + parity test), ADR-3 (shared Python grader evaluator), ADR-4 (golden and token ref under ~/.tomo/live-walk, results in tomo-tmp/live-walks) confirmed | Owner confirmed each ADR |
+| 2026-12-15 | Decomposition tier: Incremental | Classifier recommended Incremental (change_type=feature; 10 Must features; 55 criteria; 9 new components; no parallel markers). Accepted. |
+| 2026-12-15 | Model tier: hard | Classifier recommended hard (adr_count=4 (>= 3); high_risks=2; novel_pattern=false). Accepted. |
 
 ## Context
 

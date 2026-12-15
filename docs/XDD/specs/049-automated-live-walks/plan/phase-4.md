@@ -105,7 +105,7 @@ This phase delivers the first real walk, the documentation, and the live proof t
 
 - [ ] **T4.4 Final validation and close-out** `[activity: validate]`
 
-  - Run the full suite (`./venv/bin/python -m pytest tests/`), `node --test tests/live_walk/ tests/docs_shots/` and ruff.
+  - Run the full suite (`./venv/bin/python -m pytest tests/`), `node --test tests/live_walk/*.test.mjs tests/docs_shots/*.test.mjs` and ruff.
   - Trace every PRD criterion in the table below to the node ids that ran in one pytest invocation, following the close-out practice of specs 041 to 048.
   - Write `docs/XDD/specs/049-automated-live-walks/close-out.md`, quoting the three verdict lines and the results path only.
   - Add the close-out to the Critical Documentation list in `docs/ai/memory/memory.md`.

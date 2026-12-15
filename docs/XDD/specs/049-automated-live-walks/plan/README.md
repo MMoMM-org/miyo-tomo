@@ -85,8 +85,8 @@ When implementation requires changes from the specification:
 # Testing
 ./venv/bin/python -m pytest tests/                       # full suite (includes the node harness tests via pytest)
 ./venv/bin/python -m pytest tests/test_live_walk.py      # live-walk Python helper + node tests
-node --test tests/live_walk/                              # live-walk node tests directly
-node --test tests/docs_shots/                             # docs-shots harness tests (must stay green)
+node --test tests/live_walk/*.test.mjs                              # live-walk node tests directly
+node --test tests/docs_shots/*.test.mjs                             # docs-shots harness tests (must stay green)
 
 # Quality
 ./venv/bin/ruff check scripts/lib/live_walk.py scripts/lib/grader_eval.py tests/
@@ -104,7 +104,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 
 > **Tracking Principle**: Track logical units that produce verifiable outcomes. The TDD cycle is the method, not separate tracked items.
 
-- [ ] [Phase 1: Shared foundations](phase-1.md)
+- [x] [Phase 1: Shared foundations](phase-1.md)
 - [ ] [Phase 2: Python helper](phase-2.md)
 - [ ] [Phase 3: Node orchestrator](phase-3.md)
 - [ ] [Phase 4: First walk, docs and live validation](phase-4.md)

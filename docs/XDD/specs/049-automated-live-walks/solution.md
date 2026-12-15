@@ -231,7 +231,7 @@ data:
 ```bash
 # Tests (the harness unit tests run in the normal suite)
 Unit/All: ./venv/bin/python -m pytest tests/
-Node harness: node --test tests/live_walk/   # also run from pytest, as tests/test_docs_shots.py does
+Node harness: node --test tests/live_walk/*.test.mjs   # also run from pytest, as tests/test_docs_shots.py does
 Lint: ./venv/bin/ruff check scripts/lib/live_walk.py scripts/lib/grader_eval.py tests/
 
 # The command (owner, host terminal, unsandboxed)
@@ -783,7 +783,7 @@ Each PRD criterion maps to exactly one owning component (the responsibility matr
 | F8-AC3 | `walk.mjs` precondition | `git check-ignore` fails, so exit 2 |
 | F8-AC4 | `environment.mjs` guard | `.mcp.json` port ≠ run port, so ABORTED before turn 1 |
 | F9-AC1 to AC3 | `walks/review-weekly-cold.json` + graders | The walk file and its five graders plus the canary; cost lines without a grader |
-| F10-AC1, AC2 | `tests/live_walk/`, `tests/test_live_walk.py` | Fakes only; each guard and secret check has a removal test that goes red |
+| F10-AC1, AC2 | `tests/live_walk/*.test.mjs`, `tests/test_live_walk.py` | Fakes only; each guard and secret check has a removal test that goes red |
 | F12-AC1 | `walk.mjs` | `--runs N`: fresh environments and a summary line |
 
 ## Risks and Technical Debt

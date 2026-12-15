@@ -147,5 +147,5 @@ This phase delivers the runnable command: preparing the environment, the turn lo
 
 - [ ] **T3.7 Phase validation** `[activity: validate]`
 
-  - Run `node --test tests/live_walk/ tests/docs_shots/` and `./venv/bin/python -m pytest tests/`, and confirm that ruff is clean.
+  - Run `node --test tests/live_walk/*.test.mjs tests/docs_shots/*.test.mjs` and `./venv/bin/python -m pytest tests/`, and confirm that ruff is clean.
   - A dry run with test deps plays the spike traces end to end. The result: a report with the verdict line, the costs 0.1275 / 0.2141 / 0.3415 and no secret hit.

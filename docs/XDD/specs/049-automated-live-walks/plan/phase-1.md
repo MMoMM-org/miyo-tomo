@@ -1,6 +1,6 @@
 ---
 title: "Phase 1: Shared foundations"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 1
 ---
@@ -30,7 +30,7 @@ phase: 1
 
 This phase builds the three pieces both sides of the harness rest on: the shared grader evaluator, the generalised deletion guard and the walk-definition validator.
 
-- [ ] **T1.1 Shared grader evaluator** `[activity: backend-api]` `[parallel: true]`
+- [x] **T1.1 Shared grader evaluator** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** read `tests/grader_patterns.py` and its four importers (`test_043_grader_patterns.py`, `test_note_eval_case.py`, `test_eval_review_no_stage_read.py`, `test_eval_conductor_cases.py`). Read `tests/eval_kit.py` for `EVALS` and `REPO`. `[ref: SDD/ADR-3]` `[ref: SDD/Interface Specifications/Application Data Models; Grader file]`
   2. **Test:** write these tests first:
@@ -53,7 +53,7 @@ This phase builds the three pieces both sides of the harness rest on: the shared
      - Turn scoping works `[ref: PRD/F6-AC2]`.
      - The canary works `[ref: PRD/F6-AC3]`.
 
-- [ ] **T1.2 Parametrised deletion guard** `[activity: backend-api]` `[parallel: true]`
+- [x] **T1.2 Parametrised deletion guard** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** read `scripts/docs-shots/lib/session.mjs` (`ROOT_PREFIX`, `VAULT`, `assertRemovable`, `removableDirs`, `realTmpBase`), `launch.mjs:58-140` and `emergency.mjs`. Read the docs-shots tests in `tests/docs_shots/session.test.mjs`. `[ref: SDD/Runtime View/Complex Logic]` `[ref: SDD/Implementation Boundaries; Can Modify]`
   2. **Test:**
@@ -66,13 +66,13 @@ This phase builds the three pieces both sides of the harness rest on: the shared
      - Export `realTmpBase`.
      - `withObsidian` takes the session options through.
   4. **Validate:**
-     - `node --test tests/docs_shots/` and the new guard tests are green.
+     - `node --test tests/docs_shots/*.test.mjs` and the new guard tests are green.
      - `tests/test_docs_shots.py::test_harness_unit_tests` is green.
   5. **Success:**
      - Every RED proof of the removal guard fails when the guard is removed `[ref: PRD/F8-AC1]` `[ref: PRD/F10-AC2]`.
      - docs-shots is unchanged `[ref: SDD/Implementation Boundaries; Must Preserve]`.
 
-- [ ] **T1.3 Walk definition loader** `[activity: domain-modeling]` `[parallel: true]`
+- [x] **T1.3 Walk definition loader** `[activity: domain-modeling]` `[parallel: true]`
 
   1. **Prime:** `[ref: SDD/Interface Specifications/Application Data Models; Walk definition]` `[ref: PRD/Feature 4; Detailed Feature Specifications]`
   2. **Test:** `tests/live_walk/definition.test.mjs`:
@@ -93,7 +93,7 @@ This phase builds the three pieces both sides of the harness rest on: the shared
      - Definitions state period, seeds, steps, end and limits `[ref: PRD/F4-AC1]`.
      - Invalid definitions are refused before anything starts `[ref: PRD/F4-AC8]`.
 
-- [ ] **T1.4 Phase validation** `[activity: validate]`
+- [x] **T1.4 Phase validation** `[activity: validate]`
 
-  - Run `node --test tests/docs_shots/ tests/live_walk/` and `./venv/bin/python -m pytest tests/`, and confirm that ruff is clean.
+  - Run `node --test tests/docs_shots/*.test.mjs tests/live_walk/*.test.mjs` and `./venv/bin/python -m pytest tests/`, and confirm that ruff is clean.
   - Confirm that no file under `tomo/` changed and that `begin-tomo.sh.template` is unchanged.

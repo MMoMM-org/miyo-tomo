@@ -75,7 +75,16 @@ Contents:
   `<run root>/vault` and `<run root>/key` (0600), where the run root is an
   existing `tomo-live-walk-*` folder directly under the real `$TMPDIR`;
   it refuses ports 23026, 23027 and 23030.
-  Tests use only `tests/fixtures/049-live-walks/vault/` and temp folders.
+  `install` runs `install-tomo.sh` with every path pinned and writes only
+  under the run root: a new `<run root>/home`, `<run root>/registry.json`
+  (its own `TOMO_REGISTRY_FILE`) and `<run root>/instance-root/<name>`,
+  plus a scratch HOME in `$TMPDIR` it removes again; it only reads the
+  `--review-block-from` config and the owner's registry, and refuses a
+  name that registry already holds.
+  `probe` and `vault-action` write only below `100 Inbox/` of the run's
+  Kado on `--port`; an owner port gets one MCP `tools/list` and nothing
+  else.
+  Tests use only `tests/fixtures/049-live-walks/` and temp folders.
 - `lib/configure-voice.sh` — sourced by install/update for the voice
   wizard.
 - `lib/begin-tomo.sh.template` — launcher template substituted by

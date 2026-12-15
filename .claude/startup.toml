@@ -1,0 +1,7 @@
+# The Custom Startup — repo configuration for miyo-tomo.
+# Overrides ~/.claude/startup.toml for this repository.
+
+[tcs]
+docs_base = "docs/XDD"
+# GitHub Project (v2) board that /pickup reads: owner/number.
+project = "MMoMM-org/3"

@@ -1,13 +1,46 @@
 # Synthetic stand-in for tomo-instance/config/vault-config.yaml (spec 049 T2.3).
-# `live_walk.py install --review-block-from` reads only the review: block below;
-# every other key here must NOT reach the walk's instance.
+# `live_walk.py install --review-block-from` copies only the keys the /review
+# setup reads (live_walk_install.REVIEW_SETUP_KEYS); every key marked
+# "decoy" must NOT reach the walk's instance.
 # version: 0.2.0
 schema_version: 1
 
-profile: "fixture-profile-must-not-be-copied"
+profile: "miyo"
 
 concepts:
-  inbox: "Fixture Inbox Must Not Be Copied/"
+  inbox: "Placeholder Inbox/"
+  project: "Decoy Project Must Not Be Copied/"
+  calendar:
+    base_path: "Placeholder Calendar/"
+    granularities:
+      daily:     { enabled: true, path: "Placeholder Calendar/Days/" }
+      weekly:    { enabled: true, path: "Placeholder Calendar/Weeks/" }
+      monthly:   { enabled: true, path: "Placeholder Calendar/Months/" }
+      quarterly: { enabled: false, path: "" }
+
+naming:
+  calendar_patterns:
+    daily: "YYYY-MM-DD"
+    weekly: "GGGG-[W]WW"
+    monthly: "YYYY-MM"
+
+templates:
+  base_path: "Placeholder Templates/"
+  mapping:
+    daily: "Placeholder Daily.md"
+    weekly: "Placeholder Weekly.md"
+    monthly: "Placeholder Monthly.md"
+  note_include: ["Decoy Include Must Not Be Copied.md"]
+
+trackers:
+  daily_note_trackers:
+    yesterday_fields:
+      - name: PlaceholderSleep
+        type: integer
+        syntax: inline_field
+
+tags:
+  decoy: "Decoy Tags Must Not Be Copied"
 
 review:
   language: "en"
@@ -25,4 +58,11 @@ review:
       anchor: "Placeholder Anchor"
       placement: "before"
     own_sections: ["Placeholder Anchor"]
+    template_variant: null
+  monthly:
+    heading: "Tomo Review"
+    place:
+      anchor: "Placeholder Anchor"
+      placement: "inside"
+    own_sections: []
     template_variant: null

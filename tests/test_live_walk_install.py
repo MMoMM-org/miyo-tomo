@@ -36,8 +36,10 @@ LIB = REPO / "scripts" / "lib"
 CLI = LIB / "live_walk.py"
 REVIEW_FIXTURE = REPO / "tests" / "fixtures" / "049-live-walks" / "install" / "vault-config.yaml"
 sys.path.insert(0, str(LIB))
+sys.path.insert(0, str(REPO / "tomo" / "scripts"))
 
 import live_walk_install as inst  # noqa: E402
+from lib import review_config as rc  # noqa: E402
 from live_walk_common import Refusal, tmp_base  # noqa: E402
 
 PORT = 41235
@@ -170,13 +172,25 @@ def test_token_install_is_isolated_unregistered_and_credential_free(run_root, sa
     # The key never travels on stdout or in the installer's output.
     assert KEY not in proc.stdout and KEY not in proc.stderr
 
-    # F2-AC3: the review block of the fixture, and nothing else of the fixture.
+    # F2-AC3: the test vault's review setup, read by the real /review reader, and no other key of the source.
     config_path = instance_root / "instance" / "config" / "vault-config.yaml"
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     fixture = yaml.safe_load(REVIEW_FIXTURE.read_text(encoding="utf-8"))
+    profile = rc.load_profile(instance_root / "instance" / "profiles", config)
+    assert profile, "the instance's profile did not load"
+    week = rc.review_setup(config, profile, "week")
+    month = rc.review_setup(config, profile, "month")
+    assert week is not None and month is not None
+    assert rc.review_setup(config, profile, "quarter") is None
+    assert (week.folder, week.format, week.inbox, week.template, week.template_base, week.calendar_base) == (
+        "Placeholder Calendar/Weeks/", "GGGG-[W]WW", "Placeholder Inbox/", "Placeholder Weekly.md",
+        "Placeholder Templates/", "Placeholder Calendar/")
+    assert (month.folder, month.placement) == ("Placeholder Calendar/Months/", "inside")
+    assert week.tracker_types == {"PlaceholderSleep": "integer"}
     assert config["review"] == fixture["review"]
+    assert config["naming"]["calendar_patterns"]["daily"] == "YYYY-MM-DD"
     assert config["profile"] == "miyo"
-    assert "Fixture" not in json.dumps(config)
+    assert "Decoy" not in json.dumps(config)
     assert "# version: 0.2.0" in config_path.read_text(encoding="utf-8")
 
     # F3-AC2: no copy of the owner's Claude credentials anywhere in the run root.
@@ -370,6 +384,55 @@ def test_review_source_without_a_review_block_is_refused(run_root, sandbox_env, 
     assert proc.returncode == 2
     assert "review" in json.loads(proc.stdout)["error"]
     assert not (run_root / "instance-root").exists()
+
+
+def _install_with_profile(run_root, env, tmp_path, profile):
+    source = tmp_path / "vault-config.yaml"
+    data = yaml.safe_load(REVIEW_FIXTURE.read_text(encoding="utf-8"))
+    data["profile"] = profile
+    source.write_text(yaml.safe_dump(data), encoding="utf-8")
+    runid = run_root.name[len("tomo-live-walk-"):]
+    args = [sys.executable, str(CLI), "install", "--root", str(run_root), "--name", f"live-walk-{runid}",
+            "--vault", str(run_root / "vault"), "--port", str(PORT), "--key-file", str(run_root / "key"),
+            "--review-block-from", str(source), "--login", "token"]
+    return subprocess.run(args, capture_output=True, text=True, timeout=300, env=env)
+
+
+def test_the_instance_takes_the_source_profile(run_root, sandbox_env, tmp_path):
+    env, _, _, _ = sandbox_env()
+    proc = _install_with_profile(run_root, env, tmp_path, "lyt")
+    assert proc.returncode == 0, proc.stdout + proc.stderr[-2000:]
+    instance = Path(json.loads(proc.stdout)["instance_path"])
+    config = yaml.safe_load((instance / "config" / "vault-config.yaml").read_text(encoding="utf-8"))
+    assert config["profile"] == "lyt"
+
+
+def test_review_source_with_an_unknown_profile_is_refused(run_root, sandbox_env, tmp_path):
+    env, _, _, _ = sandbox_env()
+    proc = _install_with_profile(run_root, env, tmp_path, "no-such-profile")
+    assert proc.returncode == 2
+    assert "profile" in json.loads(proc.stdout)["error"]
+    assert not (run_root / "instance-root").exists()
+
+
+def test_merge_replaces_each_setup_key_whole_and_keeps_the_rest():
+    installed = {"schema_version": 1, "profile": "miyo",
+                 "concepts": {"inbox": "100 Inbox/", "project": "P/",
+                              "calendar": {"base_path": "Calendar/",
+                                           "granularities": {"daily": {"enabled": True, "path": "Calendar/Days/"}}}}}
+    source = {"profile": "miyo", "concepts": {"calendar": {"granularities": {"weekly": {"enabled": True, "path": "W/"}}}},
+              "naming": {"calendar_patterns": {"weekly": "GGGG-[W]WW"}}, "review": {"language": "de"},
+              "tags": {"decoy": True}}
+    merged = inst.merge_review_setup(installed, source)
+    # concepts.calendar is replaced whole (no daily left over from the installer's profile defaults) ...
+    assert merged["concepts"]["calendar"] == {"granularities": {"weekly": {"enabled": True, "path": "W/"}}}
+    # ... a setup key the source does not have keeps the installer's value, other keys stay as installed.
+    assert merged["concepts"]["inbox"] == "100 Inbox/"
+    assert merged["concepts"]["project"] == "P/"
+    assert merged["naming"] == {"calendar_patterns": {"weekly": "GGGG-[W]WW"}}
+    assert merged["review"] == {"language": "de"}
+    assert "tags" not in merged and "templates" not in merged
+    assert installed["concepts"]["calendar"]["granularities"] == {"daily": {"enabled": True, "path": "Calendar/Days/"}}
 
 
 def test_existing_home_is_refused(run_root, sandbox_env):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """live_walk_install.py — `live_walk.py install`: the walk's own, unregistered Tomo instance (spec 049 T2.3, PRD F2-AC3, F3-AC2, F3-AC3, F8-AC4).
 
 Why this file exists: a live walk must run Tomo against its own vault copy and
@@ -26,12 +26,14 @@ What it does, in this order:
      registry (`$TOMO_REGISTRY_FILE`, else `~/.tomo/instances.json`, only read)
      already holds; an existing `<root>/home`, `<root>/registry.json` or
      `<root>/instance-root/<name>`; a `--review-block-from` file without a
-     `review:` mapping; `--login fallback` without a positive `--max-duration-s`;
+     `review:` mapping, or naming a profile `tomo/profiles/` does not hold;
+     `--login fallback` without a positive `--max-duration-s`;
   2. runs `scripts/install-tomo.sh --non-interactive` with
      `--instance-location <root>/instance-root`, `--instance-name <name>`,
      `--home-dir <root>/home`,
      `--config-file <root>/instance-root/<name>/tomo-install.json`,
-     `--kado-host host.docker.internal`, `--kado-port <port>` and
+     `--kado-host host.docker.internal`, `--kado-port <port>`,
+     `--profile <the source's profile, default miyo>` and
      `TOMO_REGISTRY_FILE=<root>/registry.json`. The key is NOT passed on the
      command line (the installer only takes it as an argument, visible to every
      process); with `--login token` the installer runs with an empty scratch
@@ -39,8 +41,12 @@ What it does, in this order:
   3. writes `Bearer <key>` into the instance's `.mcp.json` (mode 0600);
   4. guard F8-AC4: the `.mcp.json` servers are exactly `kado`, at
      `http://host.docker.internal:<port>/mcp`; anything else is refused;
-  5. appends the source's `review:` block to the instance's
-     `config/vault-config.yaml` (refused if that file already has one);
+  5. copies the review setup into the instance's `config/vault-config.yaml`:
+     each key path of `REVIEW_SETUP_KEYS` the source has replaces the
+     installer's value at that path whole (the installer only wrote profile
+     defaults there); a path the source lacks keeps the installer's value;
+     no other key of the source is copied. The file is rewritten through a
+     YAML library, keeping its leading comment lines (the version header);
   6. `--login token`: removes `<root>/home/.claude/.credentials.json` and makes
      `<root>/home/.claude.json` exactly `{"hasCompletedOnboarding": true}`.
      `--login fallback`: the installer copied the owner's login into the home;
@@ -53,6 +59,8 @@ runner's teardown, but never a copied credentials file.
 from __future__ import annotations
 
 import argparse
+import copy
+import itertools
 import json
 import os
 import shutil
@@ -61,7 +69,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional, Sequence, Tuple
 from urllib.parse import urlsplit
 
 import yaml
@@ -81,7 +89,20 @@ OWNER_REGISTRY = Path("~/.tomo/instances.json")
 INSTALL_TIMEOUT_S = 300
 FILE_MODE = 0o600
 SCRUBBED_ENV = ("BASH_ENV", "ENV")
-REVIEW_HEADER = "# review: the test vault's review setup, copied by live_walk.py install\n"
+PROFILES_DIR = REPO_ROOT / "tomo" / "profiles"
+DEFAULT_PROFILE = "miyo"
+# The vault-config key paths the /review setup is read from (tomo/scripts), with their readers.
+REVIEW_SETUP_KEYS = (
+    ("review",),                  # review_config.review_setup, review_match, review_period
+    ("naming", "calendar_patterns"),  # review_config.setup_present/review_setup (weekly..quarterly),
+                                  # review_day.day_settings + review_period (daily)
+    ("concepts", "calendar"),     # review_config.folder_for (granularities), calendar_base (base_path)
+    ("concepts", "inbox"),        # review_config.inbox_folder: where every review write lands
+    ("templates", "mapping"),     # review_config.review_setup, review_match, review_setup_rows
+    ("templates", "base_path"),   # review_config.review_setup (template_base), review_match
+    ("trackers",),                # review_config.tracker_types, review_day.yesterday_field_names
+)
+# `profile` is read too (review_config.load_profile); it reaches the instance as --profile.
 
 
 class Paths:
@@ -154,7 +175,8 @@ def _read_key(key_file: str) -> str:
     return key
 
 
-def _review_block(source: str) -> dict:
+def _review_source(source: str) -> Tuple[dict, str]:
+    """The source config and its profile name, or a refusal."""
     try:
         data = yaml.safe_load(Path(source).read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as error:
@@ -162,10 +184,38 @@ def _review_block(source: str) -> dict:
     block = data.get("review") if isinstance(data, dict) else None
     if not isinstance(block, dict) or not block:
         raise Refusal(f"--review-block-from {source} has no review: block")
-    return block
+    profile = data.get("profile") or DEFAULT_PROFILE
+    if not isinstance(profile, str) or "/" in profile or not (PROFILES_DIR / f"{profile}.yaml").is_file():
+        raise Refusal(f"--review-block-from {source} names profile {profile!r}, which tomo/profiles/ does not hold")
+    return data, profile
 
 
-def _installer_args(paths: Paths, port: int) -> List[str]:
+def _get(mapping: Any, path: Sequence[str]) -> Tuple[bool, Any]:
+    for key in path:
+        if not isinstance(mapping, dict) or key not in mapping:
+            return False, None
+        mapping = mapping[key]
+    return True, mapping
+
+
+def merge_review_setup(installed: dict, source: dict) -> dict:
+    """`installed` with each REVIEW_SETUP_KEYS path the source has replaced whole by the source's value."""
+    merged = copy.deepcopy(installed)
+    for path in REVIEW_SETUP_KEYS:
+        found, value = _get(source, path)
+        if not found:
+            continue
+        parent = merged
+        for key in path[:-1]:
+            child = parent.setdefault(key, {})
+            if not isinstance(child, dict):
+                raise Refusal(f"the installed vault-config has a non-mapping {'.'.join(path[:-1])}")
+            parent = child
+        parent[path[-1]] = copy.deepcopy(value)
+    return merged
+
+
+def _installer_args(paths: Paths, port: int, profile: str = DEFAULT_PROFILE) -> List[str]:
     return ["bash", str(INSTALLER), "--non-interactive",
             "--vault", str(paths.vault),
             "--instance-location", str(paths.instance_location),
@@ -173,10 +223,11 @@ def _installer_args(paths: Paths, port: int) -> List[str]:
             "--home-dir", str(paths.home),
             "--config-file", str(paths.config_file),
             "--kado-host", KADO_HOST,
-            "--kado-port", str(port)]
+            "--kado-port", str(port),
+            "--profile", profile]
 
 
-def _run_installer(paths: Paths, port: int, login: str) -> None:
+def _run_installer(paths: Paths, port: int, login: str, profile: str) -> None:
     env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
     env["TOMO_REGISTRY_FILE"] = str(paths.registry)
     scratch_home: Optional[str] = None
@@ -184,7 +235,7 @@ def _run_installer(paths: Paths, port: int, login: str) -> None:
         scratch_home = tempfile.mkdtemp(prefix="tomo-install-home-", dir=str(tmp_base()))
         env["HOME"] = scratch_home
     try:
-        proc = subprocess.run(_installer_args(paths, port), env=env, stdin=subprocess.DEVNULL,
+        proc = subprocess.run(_installer_args(paths, port, profile), env=env, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=INSTALL_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         raise Refusal(f"install-tomo.sh did not finish within {INSTALL_TIMEOUT_S} s") from None
@@ -242,18 +293,16 @@ def check_mcp_kado(mcp: Path, port: int) -> None:
         raise Refusal(f"guard F8-AC4: {mcp} points at port {found_port}, not the run's port {port}")
 
 
-def _add_review(config: Path, block: dict) -> None:
+def _copy_review_setup(config: Path, source: dict) -> None:
     text = config.read_text(encoding="utf-8")
-    data = yaml.safe_load(text)
-    if not isinstance(data, dict):
+    installed = yaml.safe_load(text)
+    if not isinstance(installed, dict):
         raise Refusal(f"{config} written by the installer is not a YAML mapping")
-    if "review" in data:
-        raise Refusal(f"{config} written by the installer already has a review: block")
-    addition = REVIEW_HEADER + yaml.safe_dump({"review": block}, sort_keys=False, allow_unicode=True,
-                                             default_flow_style=False)
-    new_text = text + ("" if text.endswith("\n") else "\n") + "\n" + addition
-    if yaml.safe_load(new_text).get("review") != block:
-        raise Refusal(f"the review: block did not survive the copy into {config}")
+    merged = merge_review_setup(installed, source)
+    header = "".join(itertools.takewhile(lambda line: line.startswith("#"), text.splitlines(keepends=True)))
+    new_text = header + yaml.safe_dump(merged, sort_keys=False, allow_unicode=True, default_flow_style=False)
+    if yaml.safe_load(new_text) != merged:
+        raise Refusal(f"the review setup did not survive the copy into {config}")
     _write_private(config, new_text)
 
 
@@ -292,12 +341,12 @@ def install(root: str, name: str, vault: str, port: int, key_file: str, review_f
     port = _check_port(port)
     paths = _check_paths(root, name, vault, key_file)
     key = _read_key(key_file)
-    block = _review_block(review_from)
-    _run_installer(paths, port, login)
+    source, profile = _review_source(review_from)
+    _run_installer(paths, port, login, profile)
     try:
         _set_key(paths.mcp, key)
         check_mcp_kado(paths.mcp, port)
-        _add_review(paths.vault_config, block)
+        _copy_review_setup(paths.vault_config, source)
         if login == "token":
             _token_login(paths.home)
         else:
@@ -325,7 +374,7 @@ def register(subparsers) -> None:
     parser.add_argument("--vault", required=True, help="<root>/vault")
     parser.add_argument("--port", required=True, type=int, help="the run's Kado port")
     parser.add_argument("--key-file", required=True, help="the file holding the run's Kado key (below the root)")
-    parser.add_argument("--review-block-from", required=True, help="vault-config.yaml whose review: block is copied (only read)")
+    parser.add_argument("--review-block-from", required=True, help="vault-config.yaml whose review setup (REVIEW_SETUP_KEYS, profile) is copied (only read)")
     parser.add_argument("--login", required=True, choices=LOGINS, help="token: no Claude credentials in the home; "
                         "fallback: the owner's copied login, if it outlives --max-duration-s")
     parser.add_argument("--max-duration-s", type=int, default=None,

@@ -69,6 +69,10 @@ Contents:
   outside the repo (default `~/.tomo/live-walk/golden`) and its
   `<dest>.json` manifest; it only reads the test vault and refuses a
   destination inside the repo, overlapping the source, or not empty.
+  `prepare-vault` only reads the golden folder and writes only a new
+  `<run root>/vault` and `<run root>/key` (0600), where the run root is an
+  existing `tomo-live-walk-*` folder directly under the real `$TMPDIR`;
+  it refuses ports 23026, 23027 and 23030.
   Tests use only `tests/fixtures/049-live-walks/vault/` and temp folders.
 - `lib/configure-voice.sh` — sourced by install/update for the voice
   wizard.

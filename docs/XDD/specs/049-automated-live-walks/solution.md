@@ -155,7 +155,8 @@ version: "1.0"
   - The behaviour of `tests/grader_patterns.py` for its four importing test files. It becomes a re-export.
   - `install-tomo.sh` unchanged.
 - **Can Modify:**
-  - `scripts/docs-shots/lib/session.mjs`, to make the root prefix and vault name parameters.
+  - `scripts/docs-shots/lib/session.mjs`, to make the removal guard's options parameters: root prefix, vault name, removable children and `resolveLinks` (realpath comparison), each validated, with the docs-shots defaults.
+  - `scripts/docs-shots/lib/launch.mjs`, so `withObsidian` passes the session options to the guard before it registers anything with the emergency cleanup.
   - `tests/grader_patterns.py`, which shrinks to a shim.
   - `.gitignore`, only if `tomo-tmp/` were not already ignored. It is, so no change.
   - `scripts/CLAUDE.md`, to list the new contents.
@@ -316,7 +317,7 @@ tests/
 ├── grader_patterns.py                   MODIFY: re-export from scripts/lib/grader_eval.py
 ├── live_walk/                           NEW: *.test.mjs (node --test) + fakes.mjs + trace fixtures
 ├── test_live_walk.py                    NEW: Python helper tests + runs the node tests
-└── fixtures/049-live-walks/             NEW: recorded spike traces (turn-1/2), fixture vault, fixture data.json files
+└── fixtures/049-live-walks/             NEW: redacted spike traces (turn-1/2, note text replaced by markers; see its README), fixture vault, fixture data.json files
 ```
 
 Outside the repo, at run time:
@@ -416,7 +417,23 @@ The formats are defined under Application Data Models.
 
 Seed entry: `{"kind": "dailies", "from": "2026-09-01", "to": "2026-09-06"}`. Dates must lie inside `period`.
 
-**Grader file**: the eval format (`type`, `target`, `match`, `pattern` / `tool` / `input_match` / `min` / `max` / `before` / `after`), plus an optional `turn: <n>`. `target: last_message` means the CLI's last assistant text event, the same as the plugin eval.
+`period` is an ISO week `YYYY-Www`, a month `YYYY-MM` or a quarter `YYYY-Qn`.
+
+`create` and `replace` fields:
+
+- `create`: `{path, content}`.
+- `replace`: `{path, find, with}`. `find` is literal text, not a regex, and must not be empty.
+- `path` must lie strictly below `100 Inbox/`: not absolute, no `..`, `.` or empty segment, no backslash, no control character.
+- A `tick` has no path in the file. The runner checks at run time that the path it takes from the trace lies below `100 Inbox/`.
+
+Each step has exactly one kind. The first step is a `send`. Unknown fields are refused.
+
+**Grader file**: the eval format (`type`, `target`, `match`, `pattern` / `tool` / `input_match` / `min` / `max` / `before` / `after`), plus an optional `turn: <n>` (a positive integer). `target: last_message` means the CLI's last assistant text event, the same as the plugin eval.
+
+A grader with `turn: <n>` reads only `turn-<n>.jsonl`, and fails if that turn has no trace. A grader without `turn:` is graded across the whole walk:
+
+- A regex grader sums its per-turn counts. `not_contains` passes only if every turn is clean, `contains` if any turn matches, and `count:N` applies to the walk total. `last_message` is each turn's own last assistant text.
+- `tool_used` and `tool_order` read the turns joined in turn-number order.
 
 **Run record** (`<results>/run.json`), the machine-readable twin of `report.md`:
 
@@ -712,7 +729,7 @@ Results: tomo-tmp/live-walks/20261215T160012Z-review-weekly-cold
 ## Architecture Decisions
 
 - [x] **ADR-1 Split: a Node orchestrator and one Python helper.**
-  - Choice: `scripts/live-walk/walk.mjs` with `lib/*.mjs` owns the processes, turns, limits and report. `scripts/lib/live_walk.py` owns snapshot, vault preparation, install, probes, vault actions, grading, set validation, the secret scan and state hashing. The docs-shots `session.mjs` gains prefix and vault-name parameters instead of being copied.
+  - Choice: `scripts/live-walk/walk.mjs` with `lib/*.mjs` owns the processes, turns, limits and report. `scripts/lib/live_walk.py` owns snapshot, vault preparation, install, probes, vault actions, grading, set validation, the secret scan and state hashing. The docs-shots `session.mjs` gains guard options (prefix, vault name, removable children, `resolveLinks`) instead of being copied. The live-walk values live in one shared, exported options object with `resolveLinks: true`, so no caller can drop the link check.
   - Rationale: the same split as docs-shots and `docs_demo.py`. Each existing implementation stays single: the Kado client, the review grammar, the schemas, the grader evaluator and the deletion guard.
   - Trade-offs: two languages and a JSON process boundary. Mitigation: one Node module (`python.mjs`) owns that boundary, and its contract is tested.
   - User confirmed: Yes, 2026-12-15.

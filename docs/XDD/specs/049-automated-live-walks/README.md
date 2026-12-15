@@ -1,0 +1,48 @@
+# Specification: 049-automated-live-walks
+
+## Status
+
+| Field | Value |
+|-------|-------|
+| **Created** | 2026-12-15 |
+| **Current Phase** | Ready |
+| **Decomposition tier** | Incremental |
+| **Model tier** | hard |
+| **Last Updated** | 2026-12-15 |
+
+## Documents
+
+| Document | Status | Notes |
+|----------|--------|-------|
+| requirements.md | completed | 10 Must, 1 Should, 1 Could; 55 criteria |
+| solution.md | completed | 4 ADRs confirmed; 9 components; all 55 criteria mapped |
+| plan/ | completed | Incremental tier; 4 phases, 21 tasks (17 deliverables + 4 phase validations) |
+
+**Status values**: `pending` | `in_progress` | `completed` | `skipped`
+
+**Decomposition tier**: `Direct` (no plan) | `Incremental` (phase plan). Set by the classifier at the decomposition step and confirmed by the user; leave the placeholder until then. Read back by `spec.py --read`, which treats anything it does not recognise as absent.
+
+**Model tier**: `routine` | `hard` | `frontier`. The classifier recommends it at the decomposition step and the user confirms it; leave the placeholder until then. `spec.py --read` treats anything it does not recognise as absent.
+
+## Decisions Log
+
+| Date | Decision | Rationale |
+|------|----------|-----------|
+| 2026-12-15 | Spec created from the brainstorm design `docs/XDD/ideas/2026-12-15-automated-live-walks.md` (#289) | The design was approved section by section by the owner; its Phase 0 spike (`claude -p` in the Tomo container) came back GREEN, which was the condition for building it |
+| 2026-12-15 | Research mode: Agent Team (technical, security, integration) | Owner's choice over Standard |
+| 2026-12-15 | Claude login: a long-lived `claude setup-token` token from 1Password, through its own `op://` reference file, passed to `docker exec` as `CLAUDE_CODE_OAUTH_TOKEN` via the environment; the throwaway home holds no `.credentials.json`. Fallback: copied credentials only when the token outlives the run's maximum duration | Owner: "2, or ask Kouzou how to get a Claude token, it is in 1Password". Kouzou already runs this pattern for the PR reviewer (`Kouzou/evolution/2026-12/2026-12-15_pr-reviewer.md` step 3). Research found `install-tomo.sh:1393-1407` copies the host login and a refresh race across copies is unverified |
+| 2026-12-15 | The golden snapshot leaves out review documents and instruction sets in `100 Inbox` | Owner's choice. A fresh instance has no stage meta and would ask about the stale `2026-01` (pending-approval), `W14` and `Q1` (approved) reviews |
+| 2026-12-15 | The constitution's L2 "metadata only" rule does not govern live-walk results (dev harness with invented test data, like the eval traces); results stay local and gitignored, and only the verdict line and path are quoted in PRs and close-outs | Owner's choice |
+| 2026-12-15 | First walk period 2026-W36; a heavier seeded walk is parked | Owner's choice. W36 has 6 real dailies, no weekly note and no review, and needs no seeds |
+| 2026-12-15 | PRD approved; continue to SDD | 10 Must features, 55 criteria. Real runs that unlock the token are started by the owner, because the assistant may not call the 1Password CLI |
+| 2026-12-15 | SDD approved; ADR-1 (Node + one Python helper), ADR-2 (own docker args + parity test), ADR-3 (shared Python grader evaluator), ADR-4 (golden and token ref under ~/.tomo/live-walk, results in tomo-tmp/live-walks) confirmed | Owner confirmed each ADR |
+| 2026-12-15 | Decomposition tier: Incremental | Classifier recommended Incremental (change_type=feature; 10 Must features; 55 criteria; 9 new components; no parallel markers). Accepted. |
+| 2026-12-15 | Model tier: hard | Classifier recommended hard (adr_count=4 (>= 3); high_risks=2; novel_pattern=false). Accepted. |
+| 2026-12-15 | Plan approved; spec Ready for /implement | 4 phases, 21 tasks; live validation (T4.3) is owner-run |
+
+## Context
+
+Automated live walks: a real model, real Tomo scripts and a real Kado in a throwaway Obsidian, with nobody at the keyboard. Issue #289. Source design and spike result: `docs/XDD/ideas/2026-12-15-automated-live-walks.md`. First consumer: #259 (periodic-review split into reference files).
+
+---
+*This file is managed by the xdd-meta skill.*

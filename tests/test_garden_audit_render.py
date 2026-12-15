@@ -2038,14 +2038,11 @@ class TestPropertyResidentFixLanguage:
         # still real: OTHER findings render byte-identically, and the
         # broken_up block's own detail line / heading / Repoint hint
         # (everything except the two known, declared changes) is untouched.
-        import subprocess
         import tempfile
 
-        pre_fix_sha = "24d46d278a50b88f5b7aaaddc2c39e9e8ecd87d7"
-        content = subprocess.run(
-            ["git", "show", f"{pre_fix_sha}:tomo/scripts/garden-audit-render.py"],
-            cwd=_ROOT, capture_output=True, check=True, text=True,
-        ).stdout
+        from garden_audit_render_history import old_renderer_source
+
+        content = old_renderer_source("24d46d2")
 
         with tempfile.TemporaryDirectory() as td:
             old_path = pathlib.Path(td) / "garden_audit_render_old.py"
@@ -2306,14 +2303,11 @@ class TestUnsupportedShapeSummaryLanguage:
         # MIXED doc (one withheld unsupported-shape finding alongside one
         # routable inline finding) through both, and assert the inline block
         # is byte-identical while the Summary line changed.
-        import subprocess
         import tempfile
 
-        pre_fix_sha = "68c4594"
-        content = subprocess.run(
-            ["git", "show", f"{pre_fix_sha}:tomo/scripts/garden-audit-render.py"],
-            cwd=_ROOT, capture_output=True, check=True, text=True,
-        ).stdout
+        from garden_audit_render_history import old_renderer_source
+
+        content = old_renderer_source("68c4594")
 
         with tempfile.TemporaryDirectory() as td:
             old_path = pathlib.Path(td) / "garden_audit_render_pre_phase5.py"

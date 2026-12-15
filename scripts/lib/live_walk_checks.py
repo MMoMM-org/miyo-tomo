@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """live_walk_checks.py — `grade`, `validate-set`, `scan-secrets`, `hash-state`: the checks of a live walk (spec 049 T2.5).
 
 Why this file exists: a walk is only worth its verdict if the checks after it
@@ -37,7 +37,9 @@ validate-set --vault <vault copy> --period <YYYY-Www | YYYY-MM | YYYY-Qn>
   `schemas`: Tomo's `instructions.schema.json` and `hashi-instructions.schema.json`,
   plus Hashi's own vendored copy (`HASHI_SCHEMA`) when the sibling checkout
   exists. Each error names the file or the schema; schema errors carry the
-  JSON path. Refused: a period of another shape, a vault that is not a folder.
+  JSON path. Refused: a period of another shape, a vault that is not a folder,
+  a Python without jsonschema (imported only here, as PyYAML is only by `grade`,
+  so a missing package costs one subcommand, never the whole entry point).
 
 scan-secrets --dir <results> --key-file <file> --token-env <NAME>
   stdout: {"clean": bool, "hits": [{"file", "kind"}]}
@@ -89,6 +91,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -96,9 +99,6 @@ import stat
 from pathlib import Path, PurePosixPath
 from typing import Iterable, List, Tuple
 
-import jsonschema
-
-import grader_eval
 from live_walk_common import Refusal, real
 
 REPO = Path(__file__).resolve().parents[2]
@@ -134,13 +134,22 @@ EXCLUDED = (
 )
 
 
+def _require(module: str, command: str):
+    """``module``, imported only by the command that needs it, so a missing third-party package (PyYAML
+    behind `grader_eval`, jsonschema) refuses that one command and leaves every other subcommand working."""
+    try:
+        return importlib.import_module(module)
+    except ImportError as err:
+        raise Refusal(f"{command} needs the Python module {err.name or module}, which is not installed") from err
+
+
 # --- grade ----------------------------------------------------------------------------
 
 def _vault_graders(grader_dir: Path) -> List[Tuple[str, dict]]:
     found = []
     for path in sorted(grader_dir.glob("*.md")):
         try:
-            data = grader_eval.parse_frontmatter(path.read_text(encoding="utf-8"))
+            data = _require("grader_eval", "grade").parse_frontmatter(path.read_text(encoding="utf-8"))
         except (ValueError, OSError) as err:
             raise Refusal(f"grader {path.name}: {err}") from err
         kind = data.get("type")
@@ -189,6 +198,7 @@ def grade_vault(name: str, data: dict, vault: Path) -> dict:
 
 
 def cmd_grade(args: argparse.Namespace) -> dict:
+    grader_eval = _require("grader_eval", "grade")
     turns, graders = Path(args.turns), Path(args.graders)
     for path, what in ((turns, "--turns"), (graders, "--graders")):
         if not path.is_dir():
@@ -218,6 +228,7 @@ def schema_paths() -> List[Path]:
 
 def schema_errors(doc: object, path: Path) -> List[str]:
     """Errors of ``doc`` against the schema at ``path`` (the draft the schema declares)."""
+    jsonschema = _require("jsonschema", "validate-set")
     schema = json.loads(path.read_text(encoding="utf-8"))
     validator = jsonschema.validators.validator_for(schema)(schema)
     return [f"{e.json_path}: {e.message}" for e in validator.iter_errors(doc)]
@@ -250,6 +261,7 @@ def validate_set(vault: Path, period: str) -> dict:
 
 
 def cmd_validate_set(args: argparse.Namespace) -> dict:
+    _require("jsonschema", "validate-set")
     if not PERIOD.fullmatch(args.period):
         raise Refusal(f"--period {args.period!r} is not YYYY-Www, YYYY-MM or YYYY-Qn")
     vault = Path(args.vault)

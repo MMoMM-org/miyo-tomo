@@ -514,3 +514,40 @@ def test_hash_state_marks_a_file_it_cannot_read(owner, monkeypatch):
 
     monkeypatch.setattr("builtins.open", refusing)
     assert checks.hash_tree(owner) != readable
+
+
+# --- a missing third-party module (review of 3cf534f2) --------------------------------
+
+BLOCKED_RUN = ("import runpy, sys\n"
+               "sys.modules['jsonschema'] = None\n"
+               "sys.argv = [sys.argv[1], *sys.argv[2:]]\n"
+               "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+
+
+def run_without_jsonschema(*args: str) -> tuple[int, dict, str]:
+    proc = subprocess.run([sys.executable, "-c", BLOCKED_RUN, str(CLI), *args], capture_output=True, text=True,
+                          timeout=60)
+    lines = proc.stdout.splitlines()
+    assert len(lines) == 1, f"stdout must be one JSON line, got {proc.stdout!r} (stderr {proc.stderr!r})"
+    return proc.returncode, json.loads(lines[0]), proc.stderr
+
+
+def test_without_jsonschema_the_other_subcommands_still_answer(tmp_path):
+    code, out, _ = run_without_jsonschema("hash-state", "--paths", str(tmp_path / "absent"))
+    assert (code, out) == (0, {str(tmp_path / "absent"): checks.MISSING})
+    code, out, _ = run_without_jsonschema("snapshot")
+    assert code == 2 and out["ok"] is False and "required" in out["error"]
+
+
+def test_without_jsonschema_validate_set_refuses_naming_the_module(tmp_path):
+    code, out, err = run_without_jsonschema("validate-set", "--vault", str(tmp_path), "--period", PERIOD)
+    assert code == 2 and out["ok"] is False
+    assert "jsonschema" in out["error"] and "Traceback" not in err
+
+
+def test_without_yaml_grade_refuses_naming_the_module(turns, monkeypatch):
+    monkeypatch.delitem(sys.modules, "grader_eval")
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    args = checks.argparse.Namespace(turns=str(turns), graders=str(GRADERS), vault=None)
+    with pytest.raises(checks.Refusal, match="yaml"):
+        checks.cmd_grade(args)

@@ -60,8 +60,10 @@ Contents:
   instruction set (spec 048).
 - `lib/live_walk.py` — the one Python entry point of the automated live
   walks (spec 049, ADR-1), called by `live-walk/walk.mjs`:
-  `live_walk.py <subcommand> [args]` prints one JSON object on stdout,
-  exit 0 for a result, 2 for wrong arguments or a refused guard. Each
+  `live_walk.py <subcommand> [args]` always prints one JSON object on
+  stdout: exit 0 for a result, 2 for wrong arguments, a refused guard, a
+  file-system error or an internal error (`{"ok": false, "error": ...}`;
+  an internal error's traceback goes to stderr). Each
   subcommand lives in a sibling module that exposes `register(subparsers)`
   (`live_walk_snapshot`, `_vault`, `_install`, `_kado`, `_checks`);
   `live_walk_common.py` holds the output contract and the path guards.

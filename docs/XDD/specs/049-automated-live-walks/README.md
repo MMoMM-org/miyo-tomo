@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-15 |
-| **Current Phase** | PLAN |
+| **Current Phase** | Ready |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
 | **Last Updated** | 2026-12-15 |
@@ -16,7 +16,7 @@
 |----------|--------|-------|
 | requirements.md | completed | 10 Must, 1 Should, 1 Could; 55 criteria |
 | solution.md | completed | 4 ADRs confirmed; 9 components; all 55 criteria mapped |
-| plan/ | in_progress | Incremental tier; 4 phases, 21 tasks (17 deliverables + 4 phase validations); awaiting owner review |
+| plan/ | completed | Incremental tier; 4 phases, 21 tasks (17 deliverables + 4 phase validations) |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -38,6 +38,7 @@
 | 2026-12-15 | SDD approved; ADR-1 (Node + one Python helper), ADR-2 (own docker args + parity test), ADR-3 (shared Python grader evaluator), ADR-4 (golden and token ref under ~/.tomo/live-walk, results in tomo-tmp/live-walks) confirmed | Owner confirmed each ADR |
 | 2026-12-15 | Decomposition tier: Incremental | Classifier recommended Incremental (change_type=feature; 10 Must features; 55 criteria; 9 new components; no parallel markers). Accepted. |
 | 2026-12-15 | Model tier: hard | Classifier recommended hard (adr_count=4 (>= 3); high_risks=2; novel_pattern=false). Accepted. |
+| 2026-12-15 | Plan approved; spec Ready for /implement | 4 phases, 21 tasks; live validation (T4.3) is owner-run |
 
 ## Context
 

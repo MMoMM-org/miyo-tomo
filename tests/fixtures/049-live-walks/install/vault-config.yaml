@@ -1,0 +1,28 @@
+# Synthetic stand-in for tomo-instance/config/vault-config.yaml (spec 049 T2.3).
+# `live_walk.py install --review-block-from` reads only the review: block below;
+# every other key here must NOT reach the walk's instance.
+# version: 0.2.0
+schema_version: 1
+
+profile: "fixture-profile-must-not-be-copied"
+
+concepts:
+  inbox: "Fixture Inbox Must Not Be Copied/"
+
+review:
+  language: "en"
+  week:
+    first_day: "monday"
+    min_days_in_first_week: 4
+  daily:
+    sections: ["Placeholder Log", "Placeholder Tasks"]
+    skip_sections: ["Placeholder Skip"]
+    task_notes: []
+    max_chars_per_day: 12000
+  weekly:
+    heading: "Tomo Review"
+    place:
+      anchor: "Placeholder Anchor"
+      placement: "before"
+    own_sections: ["Placeholder Anchor"]
+    template_variant: null

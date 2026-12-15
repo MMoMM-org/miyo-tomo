@@ -1,0 +1,381 @@
+"""test_live_walk_install.py — `live_walk.py install`: the walk's own, unregistered Tomo instance (spec 049 T2.3).
+
+PRD F2-AC3 (unique, unregistered, carries the review setup), F3-AC2 (no owner
+credentials with the token), F3-AC3 (fallback only when the login outlives the
+walk), F8-AC4 (an instance pointing at another Kado stops the run).
+
+The real `scripts/install-tomo.sh` runs, isolated the way scripts/CLAUDE.md asks
+(explicit --instance-location/--instance-name/--home-dir/--config-file, a temp
+`TOMO_REGISTRY_FILE`), and more:
+  - HOME is a fake home holding FAKE Claude credentials, so the owner's real
+    `~/.claude` is never read or copied; git's global config comes from it too;
+  - `docker` on PATH is a stub that logs any call and fails; the installer only
+    checks that it exists (`command -v`), and the tests assert it never ran;
+  - the "owner registry" `install` reads for name collisions is a temp file.
+Each run root is a `tomo-live-walk-*` folder directly under the real temp
+folder, removed after the test. Each install takes a few seconds.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[1]
+LIB = REPO / "scripts" / "lib"
+CLI = LIB / "live_walk.py"
+REVIEW_FIXTURE = REPO / "tests" / "fixtures" / "049-live-walks" / "install" / "vault-config.yaml"
+sys.path.insert(0, str(LIB))
+
+import live_walk_install as inst  # noqa: E402
+from live_walk_common import Refusal, tmp_base  # noqa: E402
+
+PORT = 41235
+KEY = "kado_11111111-1111-4111-8111-111111111111"
+FAKE_ACCESS = "fake-access-token-not-a-real-credential"
+FAKE_REFRESH = "fake-refresh-token-not-a-real-credential"
+FAKE_EMAIL = "fake-owner@example.invalid"
+OWNER_REGISTRY_FILE = Path(os.path.expanduser("~/.tomo/instances.json"))
+HOUR_S = 3600
+
+
+def _sha(path: Path):
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+@pytest.fixture
+def run_root():
+    root = Path(tempfile.mkdtemp(prefix="tomo-live-walk-", dir=str(tmp_base())))
+    try:
+        vault = root / "vault"
+        (vault / ".obsidian").mkdir(parents=True)
+        (vault / "100 Inbox").mkdir()
+        key = root / "key"
+        key.write_text(KEY, encoding="utf-8")
+        key.chmod(0o600)
+        yield root
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def make_fake_home(base: Path, expires_in_s) -> Path:
+    """A fake HOME with fake Claude login files; `expires_in_s=None` → no credentials file."""
+    home = base / "fake-home"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".config").mkdir()
+    (home / ".claude.json").write_text(json.dumps({
+        "oauthAccount": {"emailAddress": FAKE_EMAIL}, "userID": "fake-user-id",
+        "hasCompletedOnboarding": True, "projects": {"/fake": {}},
+    }), encoding="utf-8")
+    if expires_in_s is not None:
+        (home / ".claude" / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {
+            "accessToken": FAKE_ACCESS, "refreshToken": FAKE_REFRESH,
+            "expiresAt": int((time.time() + expires_in_s) * 1000), "scopes": ["fake"],
+        }}), encoding="utf-8")
+    return home
+
+
+@pytest.fixture
+def sandbox_env(tmp_path):
+    """Builds the child environment: fake HOME, docker stub, temp owner registry."""
+    def build(expires_in_s=10 * HOUR_S, owner_names=("some-owner-instance",)):
+        home = make_fake_home(tmp_path, expires_in_s)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        docker_log = tmp_path / "docker-called.log"
+        stub = bin_dir / "docker"
+        stub.write_text(f"#!/bin/sh\necho \"$@\" >> '{docker_log}'\nexit 1\n", encoding="utf-8")
+        stub.chmod(0o755)
+        registry = tmp_path / "owner-registry.json"
+        registry.write_text(json.dumps({"schema_version": 1, "instances": [
+            {"name": n, "path": f"/fake/{n}/instance"} for n in owner_names]}), encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV", "GIT_CONFIG_GLOBAL")}
+        env.update(HOME=str(home), PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+                   TOMO_REGISTRY_FILE=str(registry), XDG_CONFIG_HOME=str(home / ".config"),
+                   GIT_CONFIG_NOSYSTEM="1")
+        return env, home, docker_log, registry
+    return build
+
+
+def run_install(env, root: Path, login: str = "token", name=None, max_duration_s=None, extra=()):
+    name = name or "live-walk-" + root.name[len("tomo-live-walk-"):]
+    args = [sys.executable, str(CLI), "install", "--root", str(root), "--name", name,
+            "--vault", str(root / "vault"), "--port", str(PORT), "--key-file", str(root / "key"),
+            "--review-block-from", str(REVIEW_FIXTURE), "--login", login]
+    if max_duration_s is not None:
+        args += ["--max-duration-s", str(max_duration_s)]
+    proc = subprocess.run([*args, *extra], capture_output=True, text=True, timeout=300, env=env)
+    lines = proc.stdout.splitlines()
+    assert len(lines) == 1, f"stdout must be one JSON line, got {proc.stdout!r} (stderr {proc.stderr[-2000:]!r})"
+    return proc.returncode, json.loads(lines[0]), proc
+
+
+def tree_text(root: Path) -> str:
+    parts = []
+    for dirpath, _dirs, files in os.walk(root, followlinks=False):
+        for name in files:
+            path = Path(dirpath) / name
+            if path.is_file() and not path.is_symlink():
+                parts.append(path.read_bytes().decode("utf-8", "replace"))
+    return "\n".join(parts)
+
+
+# ── token mode: the full isolated install ─────────────────────────────────────
+
+def test_token_install_is_isolated_unregistered_and_credential_free(run_root, sandbox_env):
+    env, home, docker_log, owner_registry = sandbox_env()
+    owner_before = _sha(owner_registry)
+    real_before = _sha(OWNER_REGISTRY_FILE)
+    started = time.monotonic()
+
+    code, out, proc = run_install(env, run_root)
+
+    elapsed = time.monotonic() - started
+    assert code == 0, (out, proc.stderr[-3000:])
+    runid = run_root.name[len("tomo-live-walk-"):]
+    name = f"live-walk-{runid}"
+    instance_root = run_root / "instance-root" / name
+    assert out == {
+        "ok": True, "name": name, "instance_path": str(instance_root / "instance"),
+        "home": str(run_root / "home"), "config_file": str(instance_root / "tomo-install.json"),
+        "port": PORT, "login": "token",
+    }
+    assert (instance_root / "instance" / "CLAUDE.md").is_file()
+
+    # F2-AC3: unregistered — the owner's registries are byte-identical; only the run's own holds the name.
+    assert _sha(owner_registry) == owner_before
+    assert _sha(OWNER_REGISTRY_FILE) == real_before
+    run_registry = json.loads((run_root / "registry.json").read_text(encoding="utf-8"))
+    assert [i["name"] for i in run_registry["instances"]] == [name]
+    assert json.loads((instance_root / "tomo-install.json").read_text())["instanceName"] == name
+
+    # .mcp.json points at the run's port with the minted key, and nowhere else.
+    mcp = json.loads((instance_root / "instance" / ".mcp.json").read_text(encoding="utf-8"))
+    assert mcp["mcpServers"]["kado"]["url"] == f"http://host.docker.internal:{PORT}/mcp"
+    assert mcp["mcpServers"]["kado"]["headers"]["Authorization"] == f"Bearer {KEY}"
+    assert stat.S_IMODE((instance_root / "instance" / ".mcp.json").stat().st_mode) == 0o600
+    # The key never travels on stdout or in the installer's output.
+    assert KEY not in proc.stdout and KEY not in proc.stderr
+
+    # F2-AC3: the review block of the fixture, and nothing else of the fixture.
+    config_path = instance_root / "instance" / "config" / "vault-config.yaml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    fixture = yaml.safe_load(REVIEW_FIXTURE.read_text(encoding="utf-8"))
+    assert config["review"] == fixture["review"]
+    assert config["profile"] == "miyo"
+    assert "Fixture" not in json.dumps(config)
+    assert "# version: 0.2.0" in config_path.read_text(encoding="utf-8")
+
+    # F3-AC2: no copy of the owner's Claude credentials anywhere in the run root.
+    assert not (run_root / "home" / ".claude" / ".credentials.json").exists()
+    assert json.loads((run_root / "home" / ".claude.json").read_text(encoding="utf-8")) == {"hasCompletedOnboarding": True}
+    text = tree_text(run_root)
+    for secret in (FAKE_ACCESS, FAKE_REFRESH, FAKE_EMAIL):
+        assert secret not in text, secret
+
+    # No ide lock (the entrypoint refuses more than one), no docker call, the fake home untouched.
+    assert not list((run_root / "home").glob(".claude/ide/*.lock"))
+    assert not docker_log.exists(), docker_log.read_text()
+    assert (home / ".claude" / ".credentials.json").is_file()
+    print(f"install wall time {elapsed:.1f} s")
+
+
+def test_token_installer_never_sees_the_owner_login(run_root, sandbox_env, monkeypatch):
+    """Layer 1 of F3-AC2: in token mode the installer runs with an empty HOME, so no copy is ever made."""
+    env, _, _, _ = sandbox_env()
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    seen = {}
+    real_token_login = inst._token_login
+
+    def spy(home):
+        seen["credentials"] = (home / ".claude" / ".credentials.json").exists()
+        claude_json = home / ".claude.json"
+        seen["claude_json"] = claude_json.read_text(encoding="utf-8") if claude_json.exists() else ""
+        real_token_login(home)
+
+    monkeypatch.setattr(inst, "_token_login", spy)
+    runid = run_root.name[len("tomo-live-walk-"):]
+    inst.install(str(run_root), f"live-walk-{runid}", str(run_root / "vault"), PORT,
+                 str(run_root / "key"), str(REVIEW_FIXTURE), "token", None)
+    assert seen["credentials"] is False
+    assert FAKE_EMAIL not in seen["claude_json"]
+
+
+def test_token_login_removes_a_copied_login(tmp_path):
+    """Layer 2 of F3-AC2: whatever the installer left, the home ends with no credentials and only the onboarding flag."""
+    home = make_fake_home(tmp_path, 10 * HOUR_S)
+    inst._token_login(home)
+    assert not (home / ".claude" / ".credentials.json").exists()
+    assert json.loads((home / ".claude.json").read_text(encoding="utf-8")) == {"hasCompletedOnboarding": True}
+    assert stat.S_IMODE((home / ".claude.json").stat().st_mode) == 0o600
+
+
+# ── fallback mode ────────────────────────────────────────────────────────────
+
+def test_fallback_copies_credentials_when_login_outlives_the_walk(run_root, sandbox_env):
+    env, home, docker_log, _ = sandbox_env(expires_in_s=10 * HOUR_S)
+    code, out, proc = run_install(env, run_root, login="fallback", max_duration_s=2 * HOUR_S)
+    assert code == 0, (out, proc.stderr[-3000:])
+    assert out["login"] == "fallback"
+    copied = run_root / "home" / ".claude" / ".credentials.json"
+    assert copied.read_bytes() == (home / ".claude" / ".credentials.json").read_bytes()
+    assert FAKE_ACCESS not in proc.stdout + proc.stderr
+    assert not docker_log.exists()
+
+
+def test_fallback_refuses_a_login_that_expires_before_the_walk_ends(run_root, sandbox_env):
+    env, home, _, _ = sandbox_env(expires_in_s=HOUR_S)
+    code, out, proc = run_install(env, run_root, login="fallback", max_duration_s=2 * HOUR_S)
+    assert code == 2
+    assert out["ok"] is False
+    assert "expires" in out["error"] and "maximum duration" in out["error"]
+    assert FAKE_ACCESS not in out["error"] and FAKE_ACCESS not in proc.stderr
+    # The short-lived copy does not stay behind.
+    assert not (run_root / "home" / ".claude" / ".credentials.json").exists()
+
+
+def test_fallback_refuses_when_there_is_no_login_to_copy(run_root, sandbox_env):
+    env, _, _, _ = sandbox_env(expires_in_s=None)
+    code, out, _ = run_install(env, run_root, login="fallback", max_duration_s=HOUR_S)
+    assert code == 2
+    assert "no Claude credentials" in out["error"]
+
+
+def test_fallback_needs_a_maximum_duration(run_root, sandbox_env):
+    env, _, _, _ = sandbox_env()
+    code, out, _ = run_install(env, run_root, login="fallback")
+    assert code == 2
+    assert "--max-duration-s" in out["error"]
+    assert not (run_root / "instance-root").exists()
+
+
+# ── F8-AC4: the instance must point at the run's own Kado ──────────────────────
+
+def test_port_mismatch_from_the_installer_is_a_guard_failure(run_root, sandbox_env, monkeypatch):
+    env, _, _, _ = sandbox_env()
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    real_args = inst._installer_args
+
+    def wrong_port(*args, **kwargs):
+        argv = real_args(*args, **kwargs)
+        argv[argv.index("--kado-port") + 1] = "23026"
+        return argv
+
+    monkeypatch.setattr(inst, "_installer_args", wrong_port)
+    runid = run_root.name[len("tomo-live-walk-"):]
+    with pytest.raises(Refusal, match="F8-AC4.*23026.*41235"):
+        inst.install(str(run_root), f"live-walk-{runid}", str(run_root / "vault"), PORT,
+                     str(run_root / "key"), str(REVIEW_FIXTURE), "token", None)
+
+
+@pytest.mark.parametrize("url", [
+    "http://host.docker.internal:23026/mcp",
+    "http://host.docker.internal:23027/mcp",
+    "http://192.168.1.5:41235/mcp",
+    "https://host.docker.internal:41235/mcp",
+    "http://host.docker.internal/mcp",
+])
+def test_guard_refuses_any_other_kado(tmp_path, url):
+    mcp = tmp_path / ".mcp.json"
+    mcp.write_text(json.dumps({"mcpServers": {"kado": {"type": "http", "url": url}}}), encoding="utf-8")
+    with pytest.raises(Refusal, match="F8-AC4"):
+        inst.check_mcp_kado(mcp, PORT)
+
+
+def test_guard_refuses_a_second_server_and_a_missing_kado(tmp_path):
+    mcp = tmp_path / ".mcp.json"
+    own = {"type": "http", "url": f"http://host.docker.internal:{PORT}/mcp"}
+    mcp.write_text(json.dumps({"mcpServers": {"kado": own, "other": {"url": "http://localhost:23026/mcp"}}}))
+    with pytest.raises(Refusal, match="F8-AC4"):
+        inst.check_mcp_kado(mcp, PORT)
+    mcp.write_text(json.dumps({"mcpServers": {}}))
+    with pytest.raises(Refusal, match="F8-AC4"):
+        inst.check_mcp_kado(mcp, PORT)
+    mcp.write_text(json.dumps({"mcpServers": {"kado": own}}))
+    inst.check_mcp_kado(mcp, PORT)
+
+
+# ── refusals before the installer runs ────────────────────────────────────────
+
+def _refused_before_install(run_root, env, **kwargs):
+    code, out, _ = run_install(env, run_root, **kwargs)
+    assert code == 2, out
+    assert out["ok"] is False
+    assert not (run_root / "instance-root").exists()
+    assert not (run_root / "home").exists()
+    return out["error"]
+
+
+def test_name_registered_by_the_owner_is_refused(run_root, sandbox_env):
+    runid = run_root.name[len("tomo-live-walk-"):]
+    env, _, _, registry = sandbox_env(owner_names=("tomo-instance", f"live-walk-{runid}"))
+    before = _sha(registry)
+    error = _refused_before_install(run_root, env)
+    assert "already registered" in error
+    assert _sha(registry) == before
+
+
+def test_name_must_be_live_walk_plus_the_run_id(run_root, sandbox_env):
+    env, _, _, _ = sandbox_env()
+    assert "live-walk-" in _refused_before_install(run_root, env, name="tomo-instance")
+
+
+def test_root_must_be_a_run_root_under_the_temp_folder(tmp_path, sandbox_env):
+    env, _, _, _ = sandbox_env()
+    fake_root = tmp_path / "tomo-live-walk-x"
+    (fake_root / "vault").mkdir(parents=True)
+    (fake_root / "key").write_text(KEY)
+    code, out, _ = run_install(env, fake_root)
+    assert code == 2
+    assert "run root" in out["error"]
+    assert not (fake_root / "instance-root").exists()
+
+
+@pytest.mark.parametrize("port", ["23026", "23027", "23030", "80"])
+def test_owner_and_low_ports_are_refused(run_root, sandbox_env, port):
+    env, _, _, _ = sandbox_env()
+    runid = run_root.name[len("tomo-live-walk-"):]
+    args = [sys.executable, str(CLI), "install", "--root", str(run_root), "--name", f"live-walk-{runid}",
+            "--vault", str(run_root / "vault"), "--port", port, "--key-file", str(run_root / "key"),
+            "--review-block-from", str(REVIEW_FIXTURE), "--login", "token"]
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=60, env=env)
+    assert proc.returncode == 2
+    assert not (run_root / "instance-root").exists()
+
+
+def test_review_source_without_a_review_block_is_refused(run_root, sandbox_env, tmp_path):
+    env, _, _, _ = sandbox_env()
+    source = tmp_path / "vault-config.yaml"
+    source.write_text("schema_version: 1\nprofile: miyo\n", encoding="utf-8")
+    runid = run_root.name[len("tomo-live-walk-"):]
+    args = [sys.executable, str(CLI), "install", "--root", str(run_root), "--name", f"live-walk-{runid}",
+            "--vault", str(run_root / "vault"), "--port", str(PORT), "--key-file", str(run_root / "key"),
+            "--review-block-from", str(source), "--login", "token"]
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=60, env=env)
+    assert proc.returncode == 2
+    assert "review" in json.loads(proc.stdout)["error"]
+    assert not (run_root / "instance-root").exists()
+
+
+def test_existing_home_is_refused(run_root, sandbox_env):
+    env, _, _, _ = sandbox_env()
+    (run_root / "home").mkdir()
+    code, out, _ = run_install(env, run_root)
+    assert code == 2
+    assert "exists" in out["error"]
+    assert not (run_root / "instance-root").exists()

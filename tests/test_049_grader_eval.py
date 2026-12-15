@@ -10,6 +10,7 @@ all prose redacted (README there).
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -68,13 +69,16 @@ def test_repo_root_lookup_replaces_eval_kit():
 
 def test_fixture_markers_are_one_sided():
     one, two = TURN_1.read_text(encoding="utf-8"), TURN_2.read_text(encoding="utf-8")
-    import re
-
     assert re.search(ONLY_TURN_1, one) and not re.search(ONLY_TURN_1, two)
     assert re.search(ONLY_TURN_2, two) and not re.search(ONLY_TURN_2, one)
 
 
 # --- F6-AC1: same result as the offline grader -----------------------------------
+
+
+def test_parity_has_graders():
+    """An empty grader list would turn the parity test into a silent skip."""
+    assert len(grader_files()) > 0
 
 
 @pytest.mark.parametrize("trace_file", [TURN_1, TURN_2], ids=["turn-1", "turn-2"])
@@ -94,6 +98,7 @@ def test_walk_grade_matches_offline_grader(tmp_path, grader_file, trace_file):
     got = result_of(report, grader_file.stem)
     assert got["passed"] is expected.passed
     assert got["turn"] == turn
+    assert got["detail"] == f"count={expected.count}"
 
 
 # --- F6-AC2: turn scoping and aggregation ----------------------------------------
@@ -150,6 +155,62 @@ def test_unscoped_last_message_is_read_per_turn(tmp_path):
     # turn-1's last text is marker 1; turn-2's is marker 2 (marker 1 is earlier there).
     assert result_of(report, "first")["passed"] is True
     assert result_of(report, "never")["passed"] is False
+
+
+TOOL_USE = r'"type": "tool_use"'
+
+
+def per_turn_count(pattern: str) -> tuple[int, int]:
+    return tuple(len(re.findall(pattern, t.read_text(encoding="utf-8"))) for t in (TURN_1, TURN_2))
+
+
+def test_unscoped_count_is_the_walk_total(tmp_path):
+    one, two = per_turn_count(TOOL_USE)
+    assert len({one, two, one + two}) == 3 and one and two
+    write_grader(tmp_path, "total", **regex(TOOL_USE, f"count:{one + two}"))
+    write_grader(tmp_path, "turn-2-only", **regex(TOOL_USE, f"count:{two}"))
+    write_grader(tmp_path, "turn-1-only", **regex(TOOL_USE, f"count:{one}"))
+    report = grade_walk([TURN_1, TURN_2], tmp_path)
+    assert result_of(report, "total")["passed"] is True
+    assert result_of(report, "turn-2-only")["passed"] is False
+    assert result_of(report, "turn-1-only")["passed"] is False
+
+
+def test_scoped_detail_reports_that_turns_count(tmp_path):
+    """The parity test's detail check sees only zero counts on these fixtures; this pins
+    a non-zero one."""
+    one, two = per_turn_count(TOOL_USE)
+    write_grader(tmp_path, "t1", turn=1, **regex(TOOL_USE, "contains"))
+    write_grader(tmp_path, "t2", turn=2, **regex(TOOL_USE, "contains"))
+    report = grade_walk([TURN_1, TURN_2], tmp_path)
+    assert result_of(report, "t1")["detail"] == f"count={one}"
+    assert result_of(report, "t2")["detail"] == f"count={two}"
+
+
+def test_unscoped_last_message_count_sums_each_turns_last_text(tmp_path):
+    """Each turn has one last text (markers 1 and 2): the walk total is 2, not the
+    final turn's 1."""
+    for name, count in (("two", 2), ("one", 1)):
+        write_grader(tmp_path, name, type="regex", target="last_message",
+                     match=f"count:{count}", pattern=r"<redacted assistant text \d>")
+    report = grade_walk([TURN_1, TURN_2], tmp_path)
+    assert result_of(report, "two")["passed"] is True
+    assert result_of(report, "one")["passed"] is False
+
+
+@pytest.mark.parametrize("turn", ["abc", 0, "1", True, -1], ids=["abc", "zero", "string-1", "true", "negative"])
+def test_turn_must_be_a_positive_integer(tmp_path, turn):
+    write_grader(tmp_path, "bad", turn=turn, **regex(IN_NEITHER, "not_contains"))
+    with pytest.raises(ValueError, match="turn must be a positive integer"):
+        grade_walk([TURN_1, TURN_2], tmp_path)
+
+
+def test_duplicate_turn_numbers_are_refused(tmp_path):
+    other = tmp_path / "other" / "turn-1.jsonl"
+    other.parent.mkdir()
+    other.write_text(TURN_2.read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(ValueError, match="turn 1"):
+        grade_walk([TURN_1, other], tmp_path)
 
 
 def test_unscoped_tool_used_counts_across_turns(tmp_path):

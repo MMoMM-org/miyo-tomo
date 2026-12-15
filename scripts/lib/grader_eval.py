@@ -4,8 +4,12 @@ Exists so one grader semantics serves both the eval gate and the live walks (spe
 ADR-3). Loads grader frontmatter from `evals/` (or any grader file), evaluates `regex`,
 `tool_used` and `tool_order` graders against a JSONL trace, and checks that a regex stays
 inside the subset Python `re` and the harness's JS RegExp share. `grade_walk` grades a
-walk's per-turn traces: a grader's optional `turn: <n>` scopes it to `turn-<n>.jsonl`, and
-a subagent canary fails when no event of the walk has `parent_tool_use_id` set.
+walk's per-turn traces: a grader's optional `turn: <n>` scopes it to `turn-<n>.jsonl` (a
+missing trace fails it), and a subagent canary fails when no event of the walk has
+`parent_tool_use_id` set. Without `turn:`, a regex sums its per-turn counts: `count:N` is the
+walk total, `not_contains` needs every turn clean, `contains` any turn matching (each turn's
+own last message for `last_message`); `tool_used`/`tool_order` read the turns joined in
+turn-number order.
 Moved from tests/grader_patterns.py (spec 043), which now re-exports this module.
 
 What it reproduces (semantics read from the `claude plugin eval` source in claude 2.1.314,
@@ -389,15 +393,20 @@ def grade_walk(turn_files: list[Path], grader_dir: Path) -> dict[str, Any]:
     grader's `turn:` (None when it reads every turn). `canary` is False when no event in
     any turn has `parent_tool_use_id` set: such a trace is blind to subagents, and its
     `not_contains` results cannot be trusted."""
-    traces = {
-        _turn_number(path): Path(path).read_text(encoding="utf-8") for path in turn_files
-    }
+    traces: dict[int, str] = {}
+    for path in turn_files:
+        number = _turn_number(path)
+        if number in traces:
+            raise ValueError(f"{path}: turn {number} is given twice")
+        traces[number] = Path(path).read_text(encoding="utf-8")
     results = []
     for path in sorted(Path(grader_dir).glob("*.md")):
         data = parse_frontmatter(path.read_text(encoding="utf-8"))
         if data.get("type") not in GRADER_TYPES:
             continue
         grader = _grader(data, path)
+        if grader.turn is not None and not (type(grader.turn) is int and grader.turn >= 1):
+            raise ValueError(f"{path}: turn must be a positive integer")
         if grader.turn is None:
             passed, detail = _grade_unscoped(grader, traces)
         elif grader.turn not in traces:

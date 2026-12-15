@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """live_walk_checks.py — `grade`, `validate-set`, `scan-secrets`, `hash-state`: the checks of a live walk (spec 049 T2.5).
 
 Why this file exists: a walk is only worth its verdict if the checks after it
@@ -19,7 +19,9 @@ grade --turns <dir> --graders <dir> [--vault <vault copy>]
       pattern: <Python `re.search` pattern, no flags>      # vault_matches only
   They are read from `--vault` at the moment `grade` runs (the end state), and
   are appended to `results` with `turn: null`, in file-name order:
-    vault_exists   passes when the path exists (a symbolic link counts as itself);
+    vault_exists   passes when the path exists (a symbolic link inside the vault
+                   counts as itself; a path whose link leads out of the vault
+                   fails every vault grader);
     vault_absent   passes when it does not;
     vault_matches  passes when it is a regular file whose text matches `pattern`.
   The eval gate never sees them: `grader_eval` skips a type it does not know.
@@ -55,6 +57,11 @@ scan-secrets --dir <results> --key-file <file> --token-env <NAME>
     forbidden_file  a file named in `FORBIDDEN_NAMES` (`.credentials.json`,
                     `.mcp.json`, `data.json`): credentials, instance access or
                     plugin settings never belong in the results.
+  Files are read in 1 MiB chunks that overlap by the longest secret less one
+  byte, so a secret across a chunk edge is found. Scope: plain bytes only; a
+  secret stored as UTF-16, base64 or `\\u`-escaped JSON is not detected.
+  A folder that cannot be listed or a file that cannot be read refuses (exit 2,
+  naming the path): a scan that cannot see everything must not pass.
   Nothing is rewritten. Kado's placeholder `LIVE-WALK-PLACEHOLDER-NOT-A-KADO-KEY`
   matches no kind. Refused: `--dir` not a folder, a key file that is missing,
   empty or not a `kado_<uuid>`, a `--token-env` that is not a variable name
@@ -73,7 +80,9 @@ hash-state --paths <path> [<path> ...]
   (`.smart-env` and Kado's `logs` folder at the root, `.obsidian/workspace*.json`,
   and the Claude session folders `projects`, `todos`, `statsig`,
   `shell-snapshots` under `.claude/` or `tomo-home/.claude/`). An entry that
-  cannot be read hashes as `unreadable`, so the call still answers.
+  cannot be read, and a folder that cannot be listed, hash as `unreadable`
+  (marker plus path), so the call still answers and the hash differs from
+  the readable state.
 """
 from __future__ import annotations
 
@@ -107,6 +116,10 @@ KADO_KEY = re.compile(rf"kado_{UUID}".encode())
 HASHI_TOKEN = re.compile(rf"hashi_{UUID}".encode())
 CLAUDE_TOKEN = re.compile(rb"sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]{20,}")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+KINDS = ("forbidden_file", "minted_key", "kado_key", "hashi_token", "env_token", "claude_token")
+# the shortest text each shape matches: kado_<uuid> 41, hashi_<uuid> 42, sk-ant-a-<20> 29
+MIN_SHAPE_LENGTH = 42
+CHUNK = 1 << 20
 FORBIDDEN_NAMES = (".credentials.json", ".mcp.json", "data.json")
 
 MISSING = "missing"
@@ -248,37 +261,55 @@ def cmd_validate_set(args: argparse.Namespace) -> dict:
 # --- scan-secrets ---------------------------------------------------------------------
 
 def _files(root: Path) -> Iterable[Path]:
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+    def unlistable(err: OSError) -> None:
+        rel = Path(err.filename).relative_to(root).as_posix() if err.filename else "?"
+        raise Refusal(f"--dir: cannot list {rel}: {type(err).__name__}")
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=unlistable, followlinks=False):
         dirnames.sort()
         for name in sorted(filenames + [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]):
             yield Path(dirpath) / name
 
 
-def scan_file(path: Path, minted: bytes, env_token: bytes) -> List[str]:
-    """The kinds of secret in one file, each once, in a fixed order."""
-    kinds: List[str] = []
-    if path.name in FORBIDDEN_NAMES:
-        kinds.append("forbidden_file")
-    if path.is_symlink() or not path.is_file():
-        return kinds
-    data = path.read_bytes()
+def _window_kinds(data: bytes, minted: bytes, env_token: bytes) -> set:
+    found = set()
     if minted in data:
-        kinds.append("minted_key")
+        found.add("minted_key")
     if any(m.group(0) != minted for m in KADO_KEY.finditer(data)):
-        kinds.append("kado_key")
+        found.add("kado_key")
     if HASHI_TOKEN.search(data):
-        kinds.append("hashi_token")
+        found.add("hashi_token")
     if env_token in data:
-        kinds.append("env_token")
-    if any(m.group(0) != env_token for m in CLAUDE_TOKEN.finditer(data)):
-        kinds.append("claude_token")
-    return kinds
+        found.add("env_token")
+    # a window may cut the env token short: a cut-off piece of it is not another token
+    if any(m.group(0) not in env_token for m in CLAUDE_TOKEN.finditer(data)):
+        found.add("claude_token")
+    return found
+
+
+def scan_file(path: Path, minted: bytes, env_token: bytes) -> List[str]:
+    """The kinds of secret in one file, each once, in `KINDS` order. Read in `CHUNK` pieces; each window
+    carries the last `overlap` bytes of the one before, so a secret split by a chunk edge is still found."""
+    kinds = {"forbidden_file"} if path.name in FORBIDDEN_NAMES else set()
+    if not path.is_symlink() and path.is_file():
+        overlap = max(len(minted), len(env_token), MIN_SHAPE_LENGTH) - 1
+        tail = b""
+        with open(path, "rb") as handle:
+            while chunk := handle.read(CHUNK):
+                window = tail + chunk
+                kinds |= _window_kinds(window, minted, env_token)
+                tail = window[-overlap:]
+    return [kind for kind in KINDS if kind in kinds]
 
 
 def scan_secrets(root: Path, minted: str, env_token: str) -> dict:
     hits = []
     for path in _files(root):
-        for kind in scan_file(path, minted.encode(), env_token.encode()):
+        try:
+            kinds = scan_file(path, minted.encode(), env_token.encode())
+        except OSError as err:
+            raise Refusal(f"--dir: cannot read {path.relative_to(root).as_posix()}: {type(err).__name__}") from err
+        for kind in kinds:
             hits.append({"file": path.relative_to(root).as_posix(), "kind": kind})
     return {"clean": not hits, "hits": hits}
 
@@ -308,6 +339,14 @@ def excluded(rel: str) -> bool:
     return any(fnmatch.fnmatchcase(rel, pattern) for pattern in EXCLUDED)
 
 
+def _file_digest(path: Path) -> bytes:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while chunk := handle.read(CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest().encode()
+
+
 def _entry(digest: "hashlib._Hash", rel: str, path: Path) -> None:
     try:
         info = path.lstat()
@@ -317,7 +356,7 @@ def _entry(digest: "hashlib._Hash", rel: str, path: Path) -> None:
         elif stat.S_ISDIR(mode):
             kind, body = "d", b""
         elif stat.S_ISREG(mode):
-            kind, body = "f", hashlib.sha256(path.read_bytes()).hexdigest().encode()
+            kind, body = "f", _file_digest(path)
         else:
             kind, body = "o", b""
         head = f"{rel}\0{kind}\0{stat.S_IMODE(mode):o}\0".encode()
@@ -334,7 +373,11 @@ def hash_tree(path: Path) -> str:
     digest = hashlib.sha256()
     _entry(digest, ".", root)
     if root.is_dir():
-        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        def unlistable(err: OSError) -> None:
+            rel = Path(err.filename).relative_to(root).as_posix() if err.filename else "?"
+            digest.update(f"{rel}\0{UNREADABLE}\0\n".encode())
+
+        for dirpath, dirnames, filenames in os.walk(root, onerror=unlistable, followlinks=False):
             base = Path(dirpath)
             keep = []
             for name in sorted(dirnames + filenames):

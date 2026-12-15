@@ -430,3 +430,87 @@ def test_hash_state_does_not_follow_links_below_the_path(owner, tmp_path):
     (owner / "link").unlink()
     (owner / "link").symlink_to(tmp_path)
     assert hashes(owner) != before
+
+
+# --- unreadable entries (review of 3cf534f2) ------------------------------------------
+
+@pytest.fixture
+def locker():
+    """chmod paths to 000 and give them back their modes at teardown, so pytest can remove them."""
+    locked: list = []
+
+    def lock(path: Path) -> Path:
+        locked.append((path, path.stat().st_mode))
+        path.chmod(0)
+        return path
+
+    yield lock
+    for path, mode in reversed(locked):
+        path.chmod(mode)
+
+
+def test_scan_secrets_refuses_a_folder_it_cannot_list(tmp_path, key_file, locker):
+    results = tmp_path / "results"
+    write(results, "ok.txt", "clean\n")
+    write(results, "locked/leak.txt", MINTED)
+    locker(results / "locked")
+    code, out, err = scan(results, key_file)
+    assert code == 2 and out["ok"] is False
+    assert "cannot list locked" in out["error"] and "Traceback" not in err
+    assert MINTED not in json.dumps(out)
+
+
+def test_scan_secrets_refuses_a_file_it_cannot_read(tmp_path, key_file, locker):
+    results = tmp_path / "results"
+    locker(write(results, "turns/turn-1.jsonl", MINTED))
+    code, out, err = scan(results, key_file)
+    assert code == 2 and out["ok"] is False
+    assert "cannot read turns/turn-1.jsonl" in out["error"] and "Traceback" not in err
+
+
+def test_scan_secrets_finds_a_secret_across_a_chunk_boundary(tmp_path, monkeypatch):
+    monkeypatch.setattr(checks, "CHUNK", 16)
+    cases = [(MINTED, ["minted_key"]), (OTHER_KADO, ["kado_key"]), (HASHI, ["hashi_token"]),
+             (ENV_TOKEN, ["env_token"]), (OTHER_OAUTH, ["claude_token"]), (API_KEY, ["claude_token"])]
+    for secret, kinds in cases:
+        for pad in range(40):
+            path = write(tmp_path, f"chunks/{pad}.txt", "x" * pad + secret + " tail\n")
+            assert checks.scan_file(path, MINTED.encode(), ENV_TOKEN.encode()) == kinds, (secret[:6], pad)
+
+
+def test_hash_state_marks_a_folder_it_cannot_list(owner, monkeypatch):
+    """An unlistable folder must not hash like an empty one: its listing error is part of the hash."""
+    (owner / "empty").mkdir()
+    listable = checks.hash_tree(owner)
+    real_scandir = os.scandir
+
+    def refusing(path=None):
+        if Path(path) == owner / "empty":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", refusing)
+    assert checks.hash_tree(owner) != listable
+
+
+def test_hash_state_answers_across_a_locked_folder_and_a_locked_file(owner, locker):
+    readable = hashes(owner)
+    locker(owner / "100 Inbox" / "Note A.md")
+    locker(owner / "tomo-home")
+    first = hashes(owner)
+    assert first == hashes(owner)
+    assert first != readable and checks.MISSING not in first.values()
+
+
+def test_hash_state_marks_a_file_it_cannot_read(owner, monkeypatch):
+    note = owner / "100 Inbox" / "Note A.md"
+    readable = checks.hash_tree(owner)
+    real_open = open
+
+    def refusing(path, *args, **kwargs):
+        if Path(path) == note:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", refusing)
+    assert checks.hash_tree(owner) != readable

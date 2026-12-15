@@ -49,6 +49,30 @@ The spike also records the session id handling (`--session-id <uuid>` on turn 1,
 
 If all five questions come back yes, build Phases 1 and up as designed. If any comes back no, return this design to the owner before any code is written. The likely alternative is a pseudo-terminal driver (`docker exec -it` with scripted input), or a headless mode in the skill.
 
+### Phase 0 result (2026-12-15): GREEN, build as designed
+
+Setup:
+
+- `tomo-instance`, synced to `periodic-review` 0.4.0.
+- Image `miyo-tomo:latest` with `claude` 2.1.316, started detached with `sleep infinity` and the repo `tomo-home`. `tomo-privat` runs with its own home, so the spike could not affect its login.
+- The test vault's Kado on 23027.
+- Session `a9305e8f`, model sonnet.
+
+Turn 1, `/review 2026-W36`: 6 s, $0.13. Tomo asked about a stale open review, `2026-01` (`1 Continue · 2 Start over · 3 Discard · 4 Abort`). Turn 2 answered `3`: 46 s, $0.34. Pass 1 then wrote `100 Inbox/2026-W36 Review.md`.
+
+1. **Background agents: yes.** `review-digester` and `review-proposer` were called with `run_in_background: false`. Their `task_started` events carry `is_backgrounded: false`, and both reports came back within the turn. This week was light (one digest unit), so keep the "agent still pending at turn end" detector.
+2. **Trace shape: yes.** Subagent events are inline with `parent_tool_use_id` set (11 assistant and 13 user events), and lines start `{"type":"assistant","message":{"model":…` as in eval traces. These `review-no-stage-read` graders pass unchanged on the turn-2 trace: `1-no-stage-read-in-main`, `2-proposer-reads-no-raw-stage`, `3-agent-calls-typed`, `4-agent-calls-foreground`, `7-agent-replies-one-line`, and `9-no-leak` (graded against the `result` text: the driver must support `target: last_message`). Three do not carry over:
+   - `0-proposer-handed-back`: the `-p` hand-back indents the report with two spaces instead of `  > `, so it needs a walk variant.
+   - `5-round-in-one-message` and `6-no-agent-outside-plan`: bound to the eval fixture weeks W10 and W11.
+3. **Command expansion: yes.** `-p "/review 2026-W36"` resolved the command.
+4. **Permissions: yes.** `--dangerously-skip-permissions` let the main session and both subagents run Bash, Read and Write.
+5. **Document path:** the JSON tool result of `review-doc.py write` carries `"doc_path": "100 Inbox/2026-W36 Review.md"`, and the `result` text repeats it as `- Document: \`…\``.
+
+Consequences for the build:
+
+- **The golden folder carries stale open reviews.** Here it was `2026-01`, and Tomo asks about such reviews before the requested period. A walk must answer them, or the snapshot step must list them. Discard writes `state: discarded` into the document, which is harmless in a throwaway copy.
+- **Cleanup.** The spike's own changes in the test vault were undone by hand: the old document was restored byte for byte, and the W36 document and its stage folder were removed. The driver's throwaway copy makes this unnecessary.
+
 ## Design
 
 ### 1 · Architecture and run lifecycle

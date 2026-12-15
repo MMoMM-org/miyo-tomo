@@ -44,7 +44,7 @@ import pytest
 
 import test_review_digest as trdg
 from review_cli_contract import REPO, parse_call
-from review_skill_helpers import SKILL, SKILL_WHY, _section, _text
+from review_skill_helpers import SKILL_FILES, SKILL_WHY, _section, _text, _skill_flat, _skill_text
 
 AGENTS_DIR = REPO / "tomo" / "dot_claude" / "agents"
 STEP1 = "1. Start"
@@ -59,27 +59,29 @@ def _flat(text: str) -> str:
 
 
 def _count(phrase: str) -> int:
-    return len(re.findall(re.escape(phrase), _flat(_text(SKILL))))
+    return len(re.findall(re.escape(phrase), _skill_flat()))
 
 
 # ── frontmatter and version ─────────────────────────────────────────────────
 
 
 def test_allowed_tools_add_agent():
-    head = _text(SKILL).split("\n---\n", 1)[0]
+    head = _skill_text().split("\n---\n", 1)[0]
     (tools,) = re.findall(r"^allowed-tools: (.*)$", head, re.MULTILINE)
     assert [t.strip() for t in tools.split(",")] == ["Read", "Write", "Bash", "Agent"]
 
 
-def test_carries_version_0_3_11():
-    assert re.findall(r"^# version: .*$", _text(SKILL), re.MULTILINE) == ["# version: 0.3.11"]
+def test_each_skill_file_carries_its_version():
+    versions = {p.name: re.findall(r"^# version: .*$", _text(p), re.MULTILINE) for p in SKILL_FILES}
+    assert versions == {"SKILL.md": ["# version: 0.4.0"], "setup.md": ["# version: 0.1.0"],
+                        "pass2.md": ["# version: 0.1.0"]}
 
 
 # ── the old read files are gone ─────────────────────────────────────────────
 
 
 def test_no_line_names_the_old_read_files():
-    hits = [(n, line) for n, line in enumerate(_text(SKILL).splitlines(), 1)
+    hits = [(n, line) for n, line in enumerate(_skill_text().splitlines(), 1)
             if re.search(r"read_path|read_parts|read\.json|read\*\.json|read-index", line)]
     assert not hits, hits
 
@@ -223,7 +225,7 @@ PINS = [
 
 def _owning_section(name: str) -> str:
     if name == "Periodic Review":
-        return _flat(_text(SKILL).split("\n## Rules\n", 1)[0])
+        return _flat(_skill_text().split("\n## Rules\n", 1)[0])
     return _section(name)
 
 
@@ -260,7 +262,7 @@ def test_the_open_bullets_state_their_precedence_and_resume_reads_without_fresh(
     offer Start over (`--fresh`) as the only way to a new document. The three `open` bullets stand in the order
     plain, `new_read`, `read_staged`; Resume names no `--fresh` and is no Start over route."""
     text = _section(STEP1)
-    assert "- `open` without `new_read` →" not in _flat(_text(SKILL))
+    assert "- `open` without `new_read` →" not in _skill_flat()
     plain = text.index("- `open` without `new_read` and without `read_staged` →")
     assert plain < text.index("- `open` with `new_read` →") < text.index("- `open` with `read_staged` →")
     resume = text[text.index("Resume the new read →"):]
@@ -269,7 +271,7 @@ def test_the_open_bullets_state_their_precedence_and_resume_reads_without_fresh(
 
 
 def test_the_discard_call_parses_with_the_scripts_parser():
-    calls = re.findall(r"python3 scripts/review-doc\.py discard([^`\n]*)", _text(SKILL))
+    calls = re.findall(r"python3 scripts/review-doc\.py discard([^`\n]*)", _skill_text())
     assert calls == [' --stem <stem> --doc-path "<doc_path>"']
     parse_call("review-doc.py", "discard" + calls[0])
 
@@ -278,7 +280,7 @@ def test_the_discard_call_parses_with_the_scripts_parser():
 
 
 def test_every_start_over_route_reaches_step_4():
-    text = _flat(_text(SKILL))
+    text = _skill_flat()
     routes = re.findall(r"Start over → ([^,.;]*)", text)
     assert routes, "no Start over route"
     assert all(r.startswith("step 4") for r in routes), routes
@@ -363,14 +365,14 @@ def test_the_replace_path_plans_after_the_refusal_and_before_the_rewrite():
 
 
 def test_the_strict_blocks_are_one_line_each_with_one_why():
-    lines = [ln for ln in _text(SKILL).splitlines() if ln.startswith("# STRICT")]
+    lines = [ln for ln in _skill_text().splitlines() if ln.startswith("# STRICT")]
     assert lines == [ln for ln in lines if ln.count("Why:") == 1]
     assert sorted(lines) == sorted((*STEP5_STRICTS, STRICT_8, STRICT_READ))
 
 
 def test_every_review_digest_call_parses_with_its_argparse(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    calls = re.findall(r"python3 scripts/review-digest\.py([^`\n]*)", _text(SKILL))
+    calls = re.findall(r"python3 scripts/review-digest\.py([^`\n]*)", _skill_text())
     assert sorted(c.split()[0] for c in calls) == ["check", "plan", "plan"]
     for rest in calls:
         parse_call("review-digest.py", rest.strip())
@@ -386,7 +388,7 @@ def _input_fields(agent: str) -> set:
 
 
 def _template(agent: str) -> tuple[str, list[tuple[str, str]]]:
-    blocks = re.findall(r"```text\n(.*?)\n```", _text(SKILL), re.DOTALL)
+    blocks = re.findall(r"```text\n(.*?)\n```", _skill_text(), re.DOTALL)
     (block,) = [b for b in blocks if b.startswith(f'Agent(subagent_type: "{agent}"')]
     head, *lines = block.splitlines()
     assert lines[-1].endswith(")"), agent
@@ -414,7 +416,7 @@ def test_the_template_keeps_a_bare_false_not_free_text(agent):
 
 
 def test_the_bare_false_stands_once_per_template_and_nowhere_else():
-    assert _text(SKILL).count(FG_ARG) == 3
+    assert _skill_text().count(FG_ARG) == 3
 
 
 @pytest.mark.parametrize("agent", ["review-digester", "review-carryover", "review-proposer"])
@@ -436,6 +438,6 @@ def test_the_templates_are_plans_jobs(tmp_path, capsys):
 
 def test_no_strict_names_the_run_in_background_value():
     """R6 showed the CLI backgrounds every agent regardless of the value, so a STRICT on it is a conscious re-add."""
-    lines = _text(SKILL).splitlines()
+    lines = _skill_text().splitlines()
     assert not [ln for ln in lines if "JSON boolean" in ln]
     assert not [ln for ln in lines if ln.startswith("# STRICT") and "run_in_background" in ln]

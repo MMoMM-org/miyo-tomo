@@ -22,7 +22,7 @@ import re
 import sys
 
 from review_cli_contract import REPO
-from review_skill_helpers import COMMAND, SKILL, _section, _text
+from review_skill_helpers import COMMAND, _section, _text, _skill_text
 
 SCRIPTS_DIR = REPO / "tomo" / "scripts"
 
@@ -42,7 +42,7 @@ def test_step4_prints_the_monthly_status_and_notes():
 
 def test_a_set_up_quarter_request_goes_on_to_step3():
     start = _section("1. Start")
-    assert "cannot review a quarter yet" not in _text(SKILL)
+    assert "cannot review a quarter yet" not in _skill_text()
     assert "- `quarter` →" not in start
     missing = start.index("- `week`, `month` or `quarter` with `setup.<kind>` `missing`")
     assert missing < start.index("- Otherwise → step 3.")
@@ -51,15 +51,15 @@ def test_a_set_up_quarter_request_goes_on_to_step3():
 def test_review_setup_walks_the_quarter_like_the_week_and_month():
     start = _section("1. Start")
     assert SETUP_LINE in start
-    assert "setup.quarter" not in _text(SKILL)
+    assert "setup.quarter" not in _skill_text()
 
 
 def test_the_descriptions_name_the_quarter():
-    head = _text(SKILL).split("\n---\n", 1)[0]
+    head = _skill_text().split("\n---\n", 1)[0]
     (description,) = re.findall(r"^description: (.*)$", head, re.MULTILINE)
     assert "weekly, monthly or quarterly review" in description and "2026-Q1" in description
     assert "weekly or monthly review" not in description
-    assert "Review one finished week, month or quarter with the user" in _text(SKILL)
+    assert "Review one finished week, month or quarter with the user" in _skill_text()
     command_head = _text(COMMAND).split("\n---\n", 1)[0]
     assert "a finished week, month or quarter" in command_head
 

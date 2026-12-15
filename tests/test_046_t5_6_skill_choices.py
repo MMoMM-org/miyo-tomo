@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 
 from review_cli_contract import REPO, load_script
-from review_skill_helpers import SKILL, _section
+from review_skill_helpers import _section, _skill_text
 
 STOPS_HEAD = ("- `section-missing`, `section-ambiguous`, `section-broken`, `section-moved`, `block-in-review-section` "
               "or `landing-off-limits` with no other problem in `problems` →")
@@ -111,7 +111,7 @@ def test_name_taken_branches_on_the_scripts_steps():
 def test_the_stop_bullet_is_split_into_short_sub_bullets():
     """The stop bullet was one ~1,100-character sentence; its parts are sub-bullets (whitespace is collapsed by
     `_section`, so the nesting is read from the raw lines)."""
-    lines = SKILL.read_text(encoding="utf-8").split("\n")
+    lines = _skill_text().split("\n")
     head = next(n for n, line in enumerate(lines) if line.startswith(STOPS_HEAD.replace("- ", "  - ", 1)))
     assert lines[head].endswith("→"), "the head line holds the problems only"
     for line in lines[head + 1:head + 9]:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.2.0
 """review_skill_helpers.py — the paths, text slicers and rule-line pins shared by the test_review_skill*.py files.
 
 Spec 045 Phase 5 (D8): tests/test_review_skill.py grew past the constitution's ~500 LOC and was split
@@ -19,6 +19,8 @@ DOT_CLAUDE = REPO / "tomo" / "dot_claude"
 COMMAND = DOT_CLAUDE / "commands" / "review.md"
 HELP = DOT_CLAUDE / "commands" / "tomo-help.md"
 SKILL = SKILLS_DIR / "periodic-review" / "SKILL.md"
+# Step 2 and steps 6 to 9 live beside SKILL.md (#259); "the skill" in a pin means all three files.
+SKILL_FILES = (SKILL, SKILL.parent / "reference" / "setup.md", SKILL.parent / "reference" / "pass2.md")
 SKILL_WHY = REPO / "docs" / "tomo" / "dot_claude" / "skills" / "periodic-review.md"
 
 
@@ -31,16 +33,26 @@ def _flat(path: Path) -> str:
     return re.sub(r"\s+", " ", _text(path))
 
 
+def _skill_text() -> str:
+    """The whole skill: SKILL.md first (its frontmatter stays the head), then the reference files in step order."""
+    return "\n".join(_text(p) for p in SKILL_FILES)
+
+
+def _skill_flat() -> str:
+    return re.sub(r"\s+", " ", _skill_text())
+
+
 def _section(heading: str) -> str:
-    """One `## ` section of the skill, whitespace collapsed."""
-    text = _text(SKILL)
-    begin = text.index(f"\n## {heading}\n")
+    """One `## ` section of the skill, from whichever of its files holds it, whitespace collapsed."""
+    marker = f"\n## {heading}\n"
+    (text,) = [t for t in map(_text, SKILL_FILES) if marker in t]
+    begin = text.index(marker)
     end = text.find("\n## ", begin + 1)
     return re.sub(r"\s+", " ", text[begin:end if end != -1 else len(text)])
 
 
 def _body() -> str:
-    return _text(SKILL).split("\n---\n", 1)[1]
+    return _skill_text().split("\n---\n", 1)[1]
 
 
 # ── The rules every step obeys ──────────────────────────────────────────────

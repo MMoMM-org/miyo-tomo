@@ -1,6 +1,7 @@
 # WHY: periodic-review (skill)
 
-> Rationale for `tomo/dot_claude/skills/periodic-review/SKILL.md`.
+> Rationale for `tomo/dot_claude/skills/periodic-review/SKILL.md` and the two files beside it,
+> `reference/setup.md` (step 2) and `reference/pass2.md` (steps 6 to 9).
 > Spec 045 (issue #31, `docs/XDD/specs/045-weekly-monthly-review/`). ADR numbers and F-AC ids refer to its
 > `solution.md` and `requirements.md`. Entry point: [review](../commands/review.md). Precedent:
 > [note-from-template](note-from-template.md) (spec 044), whose shape this skill copies.
@@ -33,6 +34,33 @@ drop, and the place question. Subagents cannot ask the user and cannot use the A
 constraint), so the command shim loads the skill in the main session. For the same reason the three review agents of
 spec 047 are dispatched by the skill itself, from the main session (ADR-8): an orchestrating subagent could not start
 them. Revisit if the platform ever allows nested Agent dispatch.
+
+## Why Setup and Pass 2 Live in `reference/` Files (#259)
+
+WHY: By 2026-12 the skill had grown to 39.7 KB, from about 22 KB when #259 was opened, through specs 046 and 047.
+The skill-author convention caps a skill body at 17,000 bytes, because after a context compaction only a
+skill's first ~5,000 tokens are kept. At 39.7 KB that cut fell inside step 5: every step of Pass 2, including the
+step 8 STRICT that forbids writing the review document by hand, would be gone. A single `/review` run stays near
+60k tokens of context, but a Tomo session is long-lived (`/inbox`, then `/review`, then a second `/review` for
+Pass 2), so a compaction mid-session is realistic. Tightening the wording alone saves 5 to 10 % and does not
+reach the cap.
+
+So `SKILL.md` keeps the rules and the path every run takes (step 1 start, steps 3 to 5 Pass 1). Step 2 moved to
+`reference/setup.md` and steps 6 to 9 to `reference/pass2.md`; the intro tells the model to Read the file before
+running a step that lives in it. Each step keeps its number and heading, so the cross-references between steps
+("→ step 8") still name the same thing.
+
+- Cost was not the reason. The 2026-11-13 breakdown on #259 showed that the number of turns drives the cost, not
+  the skill text; a split saves about 5k tokens per turn of cache read but costs one extra Read turn, about $0.03
+  per run net (~5 %). Owner decision 2026-12-15: split for the compaction risk, tighten the wording too.
+- Step 5 stays in `SKILL.md` unchanged in wording: it is the common path, and the eval mutations
+  `dispatch-one-per-message` and `read-day-file` patch its lines by context.
+- The path is relative to the skill's base directory (which Claude Code names when the skill starts), not
+  `.claude/skills/...`: the eval harness runs the skill from a plugin folder, where an instance path does not exist.
+- No STRICT on the Read: no run has yet been seen running a moved step without reading its file (see "Why STRICT
+  Is Rare"). Add one if a live walk shows Pass 2 improvised from memory.
+- The tests slice steps by `## ` heading through `tests/review_skill_helpers.py`, which searches the three files in
+  order; an "exactly once" pin counts over all three.
 
 ## Why Every Question Is Plain Text and the Turn Ends There
 

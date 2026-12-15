@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.6.0
 """conftest.py — Host-side pytest bootstrap for the Tomo test suite.
 
 Injects /tmp/claude/py_deps onto sys.path so jsonschema (a Tomo runtime dep
@@ -16,9 +16,11 @@ directly as `python3 tests/test-kado.py`.
 """
 from __future__ import annotations
 
+import atexit
 import os
 import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -34,6 +36,15 @@ os.environ["TZ"] = "UTC"
 time.tzset()
 
 collect_ignore = ["test-kado.py"]
+
+# install-tomo.sh and update-tomo.sh register instances in ~/.tomo/instances.json, the developer's real registry
+# (it lists the live instances too). A test that ran install without TOMO_REGISTRY_FILE left its entry there, and
+# every later run of that test failed with "Instance ... already exists". Set at import, not in a fixture, so
+# module- and session-scoped fixtures that run an install are covered as well; subprocesses inherit it. A test that
+# sets its own TOMO_REGISTRY_FILE, or passes a subprocess env without it, keeps its own choice.
+_REGISTRY_DIR = tempfile.mkdtemp(prefix="tomo-test-registry-")
+os.environ.setdefault("TOMO_REGISTRY_FILE", str(Path(_REGISTRY_DIR) / "instances.json"))
+atexit.register(shutil.rmtree, _REGISTRY_DIR, ignore_errors=True)
 
 # Scripts that write to the instance's persistent state directory address it
 # cwd-relative (state/moc-squelch.json, state/inbox-cost-history.jsonl) — correct

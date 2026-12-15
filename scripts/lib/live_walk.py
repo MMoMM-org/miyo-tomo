@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+# version: 0.1.0
+"""live_walk.py — the one Python entry point of the automated live walks (spec 049, ADR-1).
+
+Why this file exists: the Node runner (`scripts/live-walk/walk.mjs`) needs Kado,
+the vault copies, the installer and the checks, which Tomo already speaks in
+Python. It calls this one command for all of them, so every Python step has the
+same shape: one JSON object on stdout, exit 0 or 2.
+
+Usage:
+  ./venv/bin/python scripts/lib/live_walk.py <subcommand> [args]
+  ./venv/bin/python scripts/lib/live_walk.py <subcommand> --help
+
+Output contract (every subcommand):
+  - Exactly one JSON object on stdout. stderr is never part of it.
+  - Exit 0: a usable result, including a verdict of `{"ok": false, ...}`.
+  - Exit 2: wrong arguments or a guard refused; stdout is
+    `{"ok": false, "error": "<reason>"}`.
+
+Subcommands (module that owns each):
+  snapshot       live_walk_snapshot  --source <vault> --dest <golden>
+                 Copy the test vault into a slim, secret-free golden folder.
+  prepare-vault  live_walk_vault     --golden --dest --port --seeds <json>
+  install        live_walk_install   --root --name --vault --port --key-file ...
+  probe          live_walk_kado      --port --key-file --owner-ports 23026,23027
+  vault-action   live_walk_kado      --port --key-file --action <json>
+  grade          live_walk_checks    --turns <dir> --graders <dir>
+  validate-set   live_walk_checks    --vault --period
+  scan-secrets   live_walk_checks    --dir --key-file --token-env NAME
+  hash-state     live_walk_checks    --paths ...
+
+Module contract: each module in `MODULES` (all in this folder) exposes
+`register(subparsers)`. It adds its subcommands with
+`subparsers.add_parser(name, help=..., description=...)` and gives each parser
+`set_defaults(func=<callable>)`. The callable takes the parsed `argparse`
+namespace and returns the result dict (printed with exit 0), or raises
+`live_walk_common.Refusal(message)` (printed as `{"ok": false, "error": ...}`
+with exit 2). Shared output and path guards: `live_walk_common`.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from live_walk_common import EXIT_OK, EXIT_REFUSED, Refusal, emit  # noqa: E402
+
+MODULES = (
+    "live_walk_snapshot",
+    "live_walk_vault",
+    "live_walk_install",
+    "live_walk_kado",
+    "live_walk_checks",
+)
+
+
+class JsonArgumentParser(argparse.ArgumentParser):
+    """An argument error is answered with the JSON refusal on stdout, not argparse's text."""
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        emit({"ok": False, "error": f"{self.prog}: {message}"}, EXIT_REFUSED)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    doc = __doc__ or ""
+    parser = JsonArgumentParser(prog="live_walk.py", description=doc.split("\n\n", 1)[0],
+                                epilog=doc.split("\n\n", 1)[-1],
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    subparsers = parser.add_subparsers(dest="command", metavar="<subcommand>",
+                                       parser_class=JsonArgumentParser)
+    subparsers.required = True
+    for name in MODULES:
+        importlib.import_module(name).register(subparsers)
+    return parser
+
+
+def main(argv=None) -> None:
+    args = build_parser().parse_args(argv)
+    try:
+        result = args.func(args)
+    except Refusal as refusal:
+        emit({"ok": False, "error": str(refusal)}, EXIT_REFUSED)
+    emit(result, EXIT_OK)
+
+
+if __name__ == "__main__":
+    main()

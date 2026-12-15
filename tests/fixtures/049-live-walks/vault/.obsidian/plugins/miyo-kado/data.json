@@ -1,0 +1,47 @@
+{
+  "server": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 23026,
+    "connectionType": "local"
+  },
+  "security": {
+    "listMode": "whitelist",
+    "paths": [
+      {
+        "path": "**"
+      }
+    ]
+  },
+  "apiKeys": [
+    {
+      "id": "kado_00000000-fixture-fake-key-0000-000000000001",
+      "ref": "k_fixture00001",
+      "label": "tomo",
+      "enabled": true,
+      "createdAt": 0,
+      "listMode": "whitelist",
+      "paths": [
+        {
+          "path": "**"
+        }
+      ],
+      "tags": []
+    },
+    {
+      "id": "kado_00000000-fixture-fake-key-0000-000000000002",
+      "ref": "k_fixture00002",
+      "label": "other",
+      "enabled": true,
+      "createdAt": 0,
+      "listMode": "whitelist",
+      "paths": [],
+      "tags": []
+    }
+  ],
+  "audit": {
+    "enabled": true,
+    "logDirectory": "logs",
+    "logFileName": "kado-audit.log"
+  }
+}

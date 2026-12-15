@@ -24,3 +24,15 @@ dropped.
 
 They are test data for `tests/test_049_grader_eval.py`. Do not regenerate them
 from a new run without the same redaction.
+
+## `vault/`
+
+A synthetic stand-in for the test vault, for `tests/test_live_walk_snapshot.py`
+(T2.1). Every note says "Placeholder"; the secrets are fake and named so
+(`kado_00000000-fixture-fake-key-…`, `fixture-fake-bridge-token-…`). It holds
+what `snapshot` must keep or drop: five community plugins (the four allowed ones
+plus `smart-connections`), `.smart-env/`, `logs/`, `.trash/`,
+`.spec-040-archive/`, a `.zip`, review documents and instruction sets in
+`100 Inbox` (one nested), inbox notes that must stay, a `workspace.json` with
+`2026-Q1 Review.md` open, and dailies 2026-09-01 to 2026-09-12 (the deliberate
+gap after the 12th).

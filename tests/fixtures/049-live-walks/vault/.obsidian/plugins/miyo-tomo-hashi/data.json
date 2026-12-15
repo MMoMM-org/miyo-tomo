@@ -1,0 +1,9 @@
+{
+  "settings_version": 3,
+  "chosenInstanceName": "fixture-instance",
+  "tomoInboxFolder": "100 Inbox",
+  "executionMode": "auto",
+  "ideBridgeEnabled": true,
+  "ideBridgePort": 23027,
+  "ideBridgeAuthToken": "fixture-fake-bridge-token-not-a-secret-0000"
+}

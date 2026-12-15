@@ -58,6 +58,18 @@ Contents:
 - `lib/docs_demo_kado.py` — read-only stand-in for Kado over the demo
   vault; `docs_demo.py` hands it to the Pass-2 renderer for the
   instruction set (spec 048).
+- `lib/live_walk.py` — the one Python entry point of the automated live
+  walks (spec 049, ADR-1), called by `live-walk/walk.mjs`:
+  `live_walk.py <subcommand> [args]` prints one JSON object on stdout,
+  exit 0 for a result, 2 for wrong arguments or a refused guard. Each
+  subcommand lives in a sibling module that exposes `register(subparsers)`
+  (`live_walk_snapshot`, `_vault`, `_install`, `_kado`, `_checks`);
+  `live_walk_common.py` holds the output contract and the path guards.
+  Blast radius: `snapshot` writes only a new or empty golden folder
+  outside the repo (default `~/.tomo/live-walk/golden`) and its
+  `<dest>.json` manifest; it only reads the test vault and refuses a
+  destination inside the repo, overlapping the source, or not empty.
+  Tests use only `tests/fixtures/049-live-walks/vault/` and temp folders.
 - `lib/configure-voice.sh` — sourced by install/update for the voice
   wizard.
 - `lib/begin-tomo.sh.template` — launcher template substituted by

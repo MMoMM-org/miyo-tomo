@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -92,3 +93,26 @@ def test_an_unexpected_error_answers_json_internal_error_and_traceback_on_stderr
     out = json.loads(captured.out)
     assert out["ok"] is False and out["error"].startswith("internal error") and "boom" in out["error"]
     assert "Traceback" in captured.err and "Traceback" not in captured.out
+
+
+@pytest.mark.parametrize("blocked, named", [
+    ("yaml", "yaml"),                          # a missing dependency of a subcommand module
+    ("live_walk_kado", "live_walk_kado"),      # a subcommand module that cannot be imported at all
+])
+def test_a_module_that_fails_to_load_answers_one_json_refusal(tmp_path, blocked, named):
+    """Every module is imported before any subcommand runs, so one broken import fails every subcommand —
+    acceptable, as long as the answer is still one JSON object naming the module, exit 2."""
+    child = (
+        "import runpy, sys\n"
+        f"sys.modules[{blocked!r}] = None\n"
+        f"sys.argv = [{str(CLI)!r}, 'hash-state', '--paths', {str(tmp_path)!r}]\n"
+        f"runpy.run_path({str(CLI)!r}, run_name='__main__')\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 2, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert len(lines) == 1, proc.stdout
+    out = json.loads(lines[0])
+    assert out["ok"] is False
+    assert re.search(r"live_walk_\w+", out["error"]) and named in out["error"], out["error"]
+    assert "Traceback" in proc.stderr and "Traceback" not in proc.stdout

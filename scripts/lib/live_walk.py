@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """live_walk.py — the one Python entry point of the automated live walks (spec 049, ADR-1).
 
 Why this file exists: the Node runner (`scripts/live-walk/walk.mjs`) needs Kado,
@@ -17,7 +17,8 @@ Output contract (every subcommand):
   - Exit 2: wrong arguments, a guard refused, a file-system error, or an
     unexpected error; stdout is `{"ok": false, "error": "<reason>"}`. An
     unexpected error's reason starts with `internal error:` and its traceback
-    goes to stderr.
+    goes to stderr. A subcommand module that fails to import or register
+    fails every subcommand the same way, with the module named in the reason.
 
 Subcommands (module that owns each):
   snapshot       live_walk_snapshot  --source <vault> --dest <golden>
@@ -67,6 +68,10 @@ class JsonArgumentParser(argparse.ArgumentParser):
         emit({"ok": False, "error": f"{self.prog}: {message}"}, EXIT_REFUSED)
 
 
+class ModuleLoadError(Exception):
+    """A subcommand module failed to import or register; carries the module name."""
+
+
 def build_parser() -> argparse.ArgumentParser:
     doc = __doc__ or ""
     parser = JsonArgumentParser(prog="live_walk.py", description=doc.split("\n\n", 1)[0],
@@ -76,12 +81,21 @@ def build_parser() -> argparse.ArgumentParser:
                                        parser_class=JsonArgumentParser)
     subparsers.required = True
     for name in MODULES:
-        importlib.import_module(name).register(subparsers)
+        try:
+            importlib.import_module(name).register(subparsers)
+        except Exception as error:
+            raise ModuleLoadError(f"subcommand module {name} failed to load: {type(error).__name__}: {error}") \
+                from error
     return parser
 
 
 def main(argv=None) -> None:
-    args = build_parser().parse_args(argv)
+    try:
+        parser = build_parser()
+    except ModuleLoadError as error:  # every subcommand needs every module registered, so none can run
+        traceback.print_exc(file=sys.stderr)
+        emit({"ok": False, "error": str(error)}, EXIT_REFUSED)
+    args = parser.parse_args(argv)
     try:
         result = args.func(args)
     except Refusal as refusal:

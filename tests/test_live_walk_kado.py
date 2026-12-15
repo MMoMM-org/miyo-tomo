@@ -55,6 +55,9 @@ class FakeKado:
         self.calls: list[tuple[str, str, dict]] = []     # (rpc method, tool name or "", arguments)
         self.rate_limit_next = 0                          # answer the next n requests with 429
         self.edit_before_write = 0                        # the user edits the note before the next n writes
+        self.refuse_status = 401                          # the HTTP status for a key it does not accept
+        self.fail_write: tuple | None = None              # (code, message, lands): kado-write answers this error
+        self.conflict_every_delete = False                # "the user" edits the note before every delete
         self._clock = 1_000
         self._lock = threading.Lock()
         fake = self
@@ -100,8 +103,8 @@ class FakeKado:
                 self.calls.append(("429", "", {}))
                 return 429, {"Retry-After": "0", "Content-Type": "application/json"}, '{"error":"rate limited"}'
             if not auth.startswith("Bearer ") or auth[len("Bearer "):] not in self.accepted:
-                self.calls.append(("401", "", {}))
-                return 401, {"Content-Type": "application/json"}, '{"error":"Unauthorized"}'
+                self.calls.append((str(self.refuse_status), "", {}))
+                return self.refuse_status, {"Content-Type": "application/json"}, '{"error":"Unauthorized"}'
             rpc = json.loads(body)
             method = rpc.get("method", "")
             params = rpc.get("params") or {}
@@ -139,6 +142,11 @@ class FakeKado:
             if note is None:
                 return self.error("NOT_FOUND", f"Note not found: {path}")
             return self.ok({"path": path, **note, "size": len(note["content"])})
+        if tool == "kado-write" and self.fail_write is not None:
+            code, message, lands = self.fail_write
+            if lands:
+                self.notes[path] = {"content": args["content"], "created": self.tick(), "modified": self._clock}
+            return self.error(code, message)
         if tool == "kado-write":
             expected = args.get("expectedModified")
             if note is not None and self.edit_before_write > 0:
@@ -154,6 +162,8 @@ class FakeKado:
             created = note["created"] if note else self.tick()
             self.notes[path] = {"content": args["content"], "created": created, "modified": self.tick()}
             return self.ok({"path": path, "created": created, "modified": self._clock})
+        if tool == "kado-delete" and note is not None and self.conflict_every_delete:
+            note["modified"] = self.tick()
         if tool == "kado-delete":
             if note is None:
                 return self.error("NOT_FOUND", f"Note not found: {path}")
@@ -177,6 +187,19 @@ def fast(monkeypatch):
     monkeypatch.setattr(lwk, "MIN_INTERVAL_S", 0.0)
     monkeypatch.setattr(lwk, "READY_TIMEOUT_S", 2.0)
     monkeypatch.setattr(lwk, "READY_POLL_S", 0.05)
+
+
+class HungPort:
+    """A port that accepts a connection and never answers."""
+
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.port = self.sock.getsockname()[1]
+
+    def close(self):
+        self.sock.close()
 
 
 def closed_port() -> int:
@@ -281,6 +304,56 @@ def test_probe_test_note_is_removed_even_when_the_delete_conflicts_once(kado):
     assert out["write_ok"] is True and kado.notes == {}
 
 
+# ---------------------------------------------------------------- probe failure branches
+
+@pytest.mark.parametrize("code", ["FORBIDDEN", "CONFLICT"])
+def test_a_refused_probe_write_is_reported_and_leaves_no_note(kado, code):
+    kado.fail_write = (code, "refused by the fake", False)
+    out = lwk.probe(kado.port, KEY, [closed_port()])
+    assert out["ok"] is False and out["ready"] is True and out["write_ok"] is False
+    assert out["error"]["step"] == "write" and out["error"]["code"] == code
+    assert kado.notes == {}
+
+
+def test_a_probe_write_that_lands_but_answers_an_error_is_cleaned_up(kado):
+    kado.fail_write = ("INTERNAL_ERROR", "wrote, then failed to answer", True)
+    out = lwk.probe(kado.port, KEY, [closed_port()])
+    assert out["write_ok"] is False and out["error"]["step"] == "write"
+    assert len(kado.tool_calls("kado-delete")) == 1 and kado.notes == {}
+
+
+def test_a_probe_delete_that_always_conflicts_fails_after_three_attempts(kado):
+    kado.conflict_every_delete = True
+    out = lwk.probe(kado.port, KEY, [closed_port()])
+    assert out["ok"] is False and out["write_ok"] is False
+    assert out["error"]["step"] == "delete" and out["error"]["code"] == "CONFLICT"
+    assert len(kado.tool_calls("kado-delete")) == lwk.CONFLICT_ATTEMPTS == 3
+
+
+def test_an_owner_port_answering_403_counts_as_refused(kado):
+    owner = FakeKado(accepted_keys=(OTHER_KEY,))
+    owner.refuse_status = 403
+    try:
+        out = lwk.probe(kado.port, KEY, [owner.port])
+    finally:
+        owner.close()
+    assert out["owner_refused"] == {str(owner.port): True} and out["owner_status"] == {str(owner.port): "http-403"}
+
+
+def test_a_hung_owner_port_is_not_refused_and_does_not_hang_the_probe(kado, monkeypatch):
+    monkeypatch.setattr(lwk, "REQUEST_TIMEOUT_S", 0.3)
+    hung = HungPort()
+    try:
+        started = lwk.time.monotonic()
+        out = lwk.probe(kado.port, KEY, [hung.port])
+        elapsed = lwk.time.monotonic() - started
+    finally:
+        hung.close()
+    assert out["owner_refused"] == {str(hung.port): False} and out["ok"] is False
+    assert out["owner_status"][str(hung.port)].startswith("error-")
+    assert elapsed < 5
+
+
 # ---------------------------------------------------------------- the tick (F4-AC6)
 
 def rendered_review() -> tuple[str, dict]:
@@ -328,6 +401,63 @@ def test_the_tick_by_heading_names_the_section():
     doc = parsed(new, meta)
     assert [it.id for it in doc.items if doc.lands(it)] == ["t1", "t2"]
     assert ticked["sections"] == ["s2"] and ticked["items"] == 2
+
+
+def test_approve_without_an_approved_line_is_an_error():
+    text, _ = rendered_review()
+    without = "\n".join(line for line in text.split("\n") if line != "- [ ] Approved")
+    with pytest.raises(lwk.TickError):
+        lwk.tick_text(without, approve=True, sections="first-with-items", items=1)
+
+
+def test_only_the_first_approved_line_is_ticked():
+    text, meta = rendered_review()
+    doubled = text.replace("- [ ] Approved\n", "- [ ] Approved\n- [ ] Approved\n", 1)
+    new, _ = lwk.tick_text(doubled, approve=True, sections="first-with-items", items=1)
+    assert new.count("- [x] Approved") == 1 and new.index("- [x] Approved") < new.index("- [ ] Approved")
+    assert parsed(new, meta).approved is True
+
+
+def test_a_crlf_document_is_ticked_and_keeps_its_line_ends():
+    text, meta = rendered_review()
+    crlf = text.replace("\n", "\r\n")
+    new, ticked = lwk.tick_text(crlf, approve=True, sections=["Wins"], items=1)
+    assert ticked == {"approved": True, "sections": ["s2"], "items": 1}
+    assert new.count("\r\n") == crlf.count("\r\n") and "\n" not in new.replace("\r\n", "")
+    doc = parsed(new, meta)
+    assert doc.approved is True and [it.id for it in doc.items if doc.lands(it)] == ["t1"]
+
+
+def test_already_ticked_items_are_skipped_and_the_next_unticked_one_is_ticked():
+    text, meta = rendered_review()
+    upper = text.replace("- [ ] won ", "- [X] won ", 1)
+    new, ticked = lwk.tick_text(upper, approve=True, sections="first-with-items", items=1)
+    assert ticked["items"] == 1 and "- [X] won " in new
+    assert [it.id for it in parsed(new, meta).items if parsed(new, meta).lands(it)] == ["t1", "t2"]
+
+
+def test_an_indented_box_and_a_callout_heading_are_not_structure():
+    text = ("- [ ] Approved\n"
+            "> ## Quoted %%s9%%\n"
+            "> - [ ] quoted item %%t8%%\n"
+            "- [ ] above every heading %%t7%%\n"
+            "## Real %%s1%%\n"
+            "- [ ] Use this section %%s1%%\n"
+            "  - [ ] indented %%t1%%\n"
+            "- [ ] real item %%t2%%\n")
+    new, ticked = lwk.tick_text(text, approve=True, sections="first-with-items", items=5)
+    assert ticked == {"approved": True, "sections": ["s1"], "items": 1}
+    assert "  - [ ] indented %%t1%%" in new and "> - [ ] quoted item %%t8%%" in new
+    assert "- [x] real item %%t2%%" in new and "- [ ] above every heading %%t7%%" in new
+    with pytest.raises(lwk.TickError):
+        lwk.tick_text(text, approve=True, sections=["Quoted"], items=1)
+
+
+def test_line_separators_inside_a_line_do_not_split_it():
+    text, meta = rendered_review()
+    odd = text.replace("won (", "won\u2028\x0c (", 1)
+    new, _ = lwk.tick_text(odd, approve=True, sections=["Wins"], items=1)
+    assert "- [x] won\u2028\x0c (" in new and len(new) == len(odd)
 
 
 def test_a_tick_without_approve_leaves_the_approved_line_alone():

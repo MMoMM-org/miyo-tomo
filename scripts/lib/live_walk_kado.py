@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """live_walk_kado.py — `probe` and `vault-action`: the live walk's calls to the run's own Kado (spec 049 T2.4).
 
 Why this file exists: before a walk starts, the runner must know that the run's
@@ -13,7 +13,8 @@ out a 429.
 probe --port P --key-file F --owner-ports 23026,23027
   -> {ok, ready, write_ok, owner_refused: {"<port>": bool}, owner_status: {"<port>": str}, error?}
   ready    the run's Kado on 127.0.0.1:P answered an MCP `tools/list` with the
-           key accepted, polled for at most READY_TIMEOUT_S.
+           key accepted, polled for at most READY_TIMEOUT_S (each poll waits
+           REQUEST_TIMEOUT_S).
   write_ok a uniquely named note was written in `100 Inbox/` and deleted again
            (kado-delete with the `modified` of the write; a conflicting delete
            re-reads and retries). The probe tries the delete whenever the
@@ -32,10 +33,13 @@ vault-action --port P --key-file F --action '<json>'
               "sections": "first-with-items" | [heading, ...], "items": n >= 1}}
         The runner resolves `path_from` from the run's trace and adds the
         concrete `path`; this command only uses `path`.
-        Ticks, at column 0: `- [ ] Approved` when approve is true (absent or
-        false leaves that line as it is); in each chosen `## ` section its
-        section box (the checkbox carrying the heading's `%%sN%%`) and its
-        first `items` Tomo items (checkbox lines carrying `%%tN%%`).
+        Ticks, at column 0 only: the first `- [ ] Approved` line when approve
+        is true (absent or false leaves that line as it is; no Approved line
+        is `ok: false`); in each chosen `## ` section its section box (the
+        checkbox carrying the heading's `%%sN%%`) and the first `items` Tomo
+        items (checkbox lines carrying `%%tN%%`) that are still unticked —
+        `[x]` and `[X]` count as ticked. Lines split on LF only; a CRLF
+        line keeps its CR.
         "first-with-items" is the first `## ` section holding a Tomo item; a
         heading is matched on its text without `%%…%%` ids and closing hashes.
         Nothing to tick is `ok: false`.
@@ -47,6 +51,16 @@ vault-action --port P --key-file F --action '<json>'
   Every path must lie strictly below `100 Inbox/` (is_inbox_path, the same rule
   as `scripts/live-walk/lib/definition.mjs`, pinned by a test that runs both);
   a tick's path comes from the model's trace, so it is checked here too.
+
+Duration: a send through KadoClient waits at most 30 s; a 429/503 is retried
+4 times with Retry-After honoured up to 60 s. A Kado that hangs from the start
+fails `ready` after READY_TIMEOUT_S + REQUEST_TIMEOUT_S (65 s); one that hangs
+after `ready` costs the probe two 30 s sends (the write, then the read of the
+clean-up); each owner port adds REQUEST_TIMEOUT_S: about 135 s in all with
+two owner ports. A Kado that answers 429 with Retry-After 60 to every send
+stretches each of the probe's at most 7 sends to 270 s (about 32 min); a
+vault-action makes at most 6 sends (about 27 min). The caller's subprocess
+timeout must sit above the bound it is prepared to wait for.
 
 Both: Kado is 127.0.0.1 only; the key is read from --key-file and never
 printed. Exit 0 for a result (ok true or false), exit 2 for wrong arguments
@@ -81,7 +95,7 @@ PROBE_PREFIX = "live-walk-probe-"
 MIN_INTERVAL_S = 0.3            # Kado allows 20 requests per 5 s per IP; stay below it
 READY_TIMEOUT_S = 60.0
 READY_POLL_S = 0.5
-OWNER_TIMEOUT_S = 5.0
+REQUEST_TIMEOUT_S = 5.0        # one tools/list POST, to the run's Kado or an owner's
 CONFLICT_ATTEMPTS = 3
 ACTION_FIELDS = {
     "tick": ({"path", "sections", "items"}, {"path_from", "approve"}),
@@ -92,6 +106,7 @@ ACTION_FIELDS = {
 _CONTROL = re.compile(r"[\x00-\x1f]")
 _HEADING = re.compile(r"^## (.*)$")
 _BOX = re.compile(r"^- \[([ xX])\] ")
+_OPEN_BOX = re.compile(r"^- \[ \] ")
 _APPROVED = re.compile(r"^- \[([ xX])\] Approved\s*$")
 _SECTION_ID = re.compile(r"%%(s\d{1,3})%%")
 _ITEM_ID = re.compile(r"%%t\d+%%")
@@ -125,7 +140,7 @@ def _require_inbox(path: object) -> str:
 # ---------------------------------------------------------------- the tick
 
 def _tick_line(line: str) -> str:
-    return _BOX.sub("- [x] ", line, count=1)
+    return _OPEN_BOX.sub("- [x] ", line, count=1)
 
 
 def _heading_text(text: str) -> str:
@@ -134,7 +149,7 @@ def _heading_text(text: str) -> str:
 
 def _blocks(lines: List[str]) -> List[Tuple[int, int]]:
     """(heading index, end index) of every column-0 `## ` section."""
-    starts = [i for i, line in enumerate(lines) if _HEADING.match(line.rstrip("\r\n"))]
+    starts = [i for i, line in enumerate(lines) if _HEADING.match(line.rstrip("\r"))]
     return [(start, starts[n + 1] if n + 1 < len(starts) else len(lines)) for n, start in enumerate(starts)]
 
 
@@ -144,8 +159,8 @@ def _items_in(lines: List[str], start: int, end: int) -> List[int]:
 
 
 def tick_text(text: str, *, approve: bool, sections: Union[str, List[str]], items: int) -> Tuple[str, dict]:
-    """The document with the approval line, the chosen sections' boxes and their first `items` items ticked."""
-    lines = text.splitlines(keepends=True)
+    """The document with the approval line, the chosen sections' boxes and their first `items` unticked items ticked."""
+    lines = text.split("\n")
     blocks = _blocks(lines)
     if sections == "first-with-items":
         chosen = [next((b for b in blocks if _items_in(lines, *b)), None)]
@@ -154,7 +169,7 @@ def tick_text(text: str, *, approve: bool, sections: Union[str, List[str]], item
     else:
         chosen = []
         for heading in sections:
-            block = next((b for b in blocks if _heading_text(_HEADING.match(lines[b[0]].rstrip("\r\n")).group(1))
+            block = next((b for b in blocks if _heading_text(_HEADING.match(lines[b[0]].rstrip("\r")).group(1))
                           == heading.strip()), None)
             if block is None:
                 raise TickError(f"no section is headed {json.dumps(heading)}")
@@ -172,17 +187,17 @@ def tick_text(text: str, *, approve: bool, sections: Union[str, List[str]], item
             if box is not None:
                 lines[box] = _tick_line(lines[box])
                 keys.append(key.group(1))
-        for i in found[:items]:
+        for i in [i for i in found if _OPEN_BOX.match(lines[i])][:items]:
             lines[i] = _tick_line(lines[i])
             ticked_items += 1
     approved = False
     if approve:
-        gate = next((i for i, line in enumerate(lines) if _APPROVED.match(line.rstrip("\r\n"))), None)
+        gate = next((i for i, line in enumerate(lines) if _APPROVED.match(line.rstrip("\r"))), None)
         if gate is None:
             raise TickError("the document has no Approved line")
         lines[gate] = _tick_line(lines[gate])
         approved = True
-    return "".join(lines), {"approved": approved, "sections": keys, "items": ticked_items}
+    return "\n".join(lines), {"approved": approved, "sections": keys, "items": ticked_items}
 
 
 # ---------------------------------------------------------------- Kado
@@ -221,7 +236,7 @@ def _owner_refused(status: str) -> bool:
 def _wait_ready(port: int, key: str) -> bool:
     deadline = time.monotonic() + READY_TIMEOUT_S
     while True:
-        if _list_tools(port, key, timeout=min(OWNER_TIMEOUT_S, READY_TIMEOUT_S)) == "ok":
+        if _list_tools(port, key, timeout=REQUEST_TIMEOUT_S) == "ok":
             return True
         if time.monotonic() >= deadline:
             return False
@@ -234,6 +249,7 @@ def _delete_note(client: KadoClient, path: str, modified: Optional[int]) -> None
         if modified is None or attempt > 0:
             modified = client.read_note(path)["modified"]
         try:
+            # KadoClient has no delete method; its _call_tool is the one way to send kado-delete through it.
             client._call_tool("kado-delete", {"operation": "note", "path": path, "expectedModified": modified})
             return
         except KadoError as error:
@@ -270,7 +286,7 @@ def probe(port: int, key: str, owner_ports: List[int]) -> dict:
         raise Refusal(f"the run port {port} is one of the owner ports")
     ready = _wait_ready(port, key)
     write_ok, error = _probe_write(port, key) if ready else (False, {"step": "ready"})
-    statuses = {str(owner): _list_tools(owner, key, timeout=OWNER_TIMEOUT_S) for owner in owner_ports}
+    statuses = {str(owner): _list_tools(owner, key, timeout=REQUEST_TIMEOUT_S) for owner in owner_ports}
     refused = {owner: _owner_refused(status) for owner, status in statuses.items()}
     out = {"ok": ready and write_ok and all(refused.values()), "ready": ready, "write_ok": write_ok,
            "owner_refused": refused, "owner_status": statuses}
@@ -398,7 +414,6 @@ def _run_vault_action(args: argparse.Namespace) -> dict:
         action = json.loads(args.action)
     except ValueError:
         raise Refusal("--action is not JSON") from None
-    _check_action(action)
     return vault_action(port, _read_key(args.key_file), action)
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """live_walk_checks.py — `grade`, `validate-set`, `scan-secrets`, `hash-state`: the checks of a live walk (spec 049 T2.5).
 
 Why this file exists: a walk is only worth its verdict if the checks after it
@@ -54,13 +54,17 @@ scan-secrets --dir <results> --key-file <file> --token-env <NAME>
     env_token       the exact value of the environment variable `--token-env`
                     (the run's Claude OAuth token; read from the environment,
                     never taken as an argument, never printed);
+    env_token_fragment  a token-shaped piece of that value that is not all of it
+                    (a partial leak of the run's token);
     claude_token    any other `sk-ant-<kind>-<20+ chars>` (OAuth `sk-ant-oat01-…`,
                     API key `sk-ant-api03-…`);
     forbidden_file  a file named in `FORBIDDEN_NAMES` (`.credentials.json`,
                     `.mcp.json`, `data.json`): credentials, instance access or
                     plugin settings never belong in the results.
   Files are read in 1 MiB chunks that overlap by the longest secret less one
-  byte, so a secret across a chunk edge is found. Scope: plain bytes only; a
+  byte, so a secret across a chunk edge is found; a token-shaped match that
+  runs into the edge is judged in the next window, where it is whole, so a
+  chunk edge never turns one occurrence into a fragment. Scope: plain bytes only; a
   secret stored as UTF-16, base64 or `\\u`-escaped JSON is not detected.
   A folder that cannot be listed or a file that cannot be read refuses (exit 2,
   naming the path): a scan that cannot see everything must not pass.
@@ -116,7 +120,8 @@ KADO_KEY = re.compile(rf"kado_{UUID}".encode())
 HASHI_TOKEN = re.compile(rf"hashi_{UUID}".encode())
 CLAUDE_TOKEN = re.compile(rb"sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]{20,}")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-KINDS = ("forbidden_file", "minted_key", "kado_key", "hashi_token", "env_token", "claude_token")
+KINDS = ("forbidden_file", "minted_key", "kado_key", "hashi_token", "env_token", "env_token_fragment",
+         "claude_token")
 # the shortest text each shape matches: kado_<uuid> 41, hashi_<uuid> 42, sk-ant-a-<20> 29
 MIN_SHAPE_LENGTH = 42
 CHUNK = 1 << 20
@@ -283,7 +288,7 @@ def _files(root: Path) -> Iterable[Path]:
             yield Path(dirpath) / name
 
 
-def _window_kinds(data: bytes, minted: bytes, env_token: bytes) -> set:
+def _window_kinds(data: bytes, minted: bytes, env_token: bytes, overlap: int, final: bool) -> set:
     found = set()
     if minted in data:
         found.add("minted_key")
@@ -293,9 +298,13 @@ def _window_kinds(data: bytes, minted: bytes, env_token: bytes) -> set:
         found.add("hashi_token")
     if env_token in data:
         found.add("env_token")
-    # a window may cut the env token short: a cut-off piece of it is not another token
-    if any(m.group(0) not in env_token for m in CLAUDE_TOKEN.finditer(data)):
-        found.add("claude_token")
+    for match in CLAUDE_TOKEN.finditer(data):
+        text = match.group(0)
+        if not final and match.end() == len(data) and match.start() >= len(data) - overlap:
+            continue        # cut by the chunk edge; the next window holds it again, whole
+        if text == env_token:
+            continue        # counted above as env_token
+        found.add("env_token_fragment" if text in env_token else "claude_token")
     return found
 
 
@@ -307,10 +316,12 @@ def scan_file(path: Path, minted: bytes, env_token: bytes) -> List[str]:
         overlap = max(len(minted), len(env_token), MIN_SHAPE_LENGTH) - 1
         tail = b""
         with open(path, "rb") as handle:
-            while chunk := handle.read(CHUNK):
+            chunk = handle.read(CHUNK)
+            while chunk:
+                following = handle.read(CHUNK)
                 window = tail + chunk
-                kinds |= _window_kinds(window, minted, env_token)
-                tail = window[-overlap:]
+                kinds |= _window_kinds(window, minted, env_token, overlap, final=not following)
+                tail, chunk = window[-overlap:], following
     return [kind for kind in KINDS if kind in kinds]
 
 

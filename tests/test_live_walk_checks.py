@@ -551,3 +551,32 @@ def test_without_yaml_grade_refuses_naming_the_module(turns, monkeypatch):
     args = checks.argparse.Namespace(turns=str(turns), graders=str(GRADERS), vault=None)
     with pytest.raises(checks.Refusal, match="yaml"):
         checks.cmd_grade(args)
+
+
+# --- a piece of the run's token (review round 2) --------------------------------------
+
+FRAGMENT = ENV_TOKEN[:len("sk-ant-oat01-") + 25]
+
+
+def test_scan_secrets_names_a_fragment_of_the_env_token(tmp_path, key_file):
+    results = tmp_path / "results"
+    write(results, "logs/cut.txt", f"printed: {FRAGMENT}\n")
+    code, out, _ = scan(results, key_file)
+    assert code == 0
+    assert out == {"clean": False, "hits": [{"file": "logs/cut.txt", "kind": "env_token_fragment"}]}
+    assert FRAGMENT not in json.dumps(out)
+
+
+def test_scan_secrets_names_a_fragment_at_the_end_of_a_file(tmp_path):
+    path = write(tmp_path, "end.txt", FRAGMENT)
+    assert checks.scan_file(path, MINTED.encode(), ENV_TOKEN.encode()) == ["env_token_fragment"]
+
+
+def test_scan_secrets_reports_one_kind_per_occurrence_across_chunk_edges(tmp_path, monkeypatch):
+    monkeypatch.setattr(checks, "CHUNK", 16)
+    for secret, kinds in ((ENV_TOKEN, ["env_token"]), (FRAGMENT, ["env_token_fragment"])):
+        for pad in range(70):
+            for end in ("", " tail\n"):
+                path = write(tmp_path, f"edges/{pad}.txt", "x" * pad + secret + end)
+                found = checks.scan_file(path, MINTED.encode(), ENV_TOKEN.encode())
+                assert found == kinds, (secret[:14], pad, end, found)

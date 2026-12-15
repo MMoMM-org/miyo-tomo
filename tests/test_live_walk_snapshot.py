@@ -380,3 +380,144 @@ def test_a_golden_folder_can_be_made_again_after_it_was_removed(tmp_path):
     code, out, _ = run_cli("snapshot", "--source", str(source), "--dest", str(dest))
     assert code == 0, out
 
+
+
+# --- review fixes: residual secrets, rollback, JSON on every error -----------------------
+
+KADO_FAKE_KEY = "kado_00000000-fixture-fake-key-0000-000000000001"
+HASHI_FAKE_TOKEN = "fixture-fake-bridge-token-not-a-secret-0000"
+
+
+def vault_copy(tmp_path: Path) -> Path:
+    source = tmp_path / "vault"
+    shutil.copytree(FIXTURE, source)
+    return source
+
+
+@pytest.mark.parametrize("rel, secret", [
+    ("Notes/Leaked.md", KADO_FAKE_KEY),
+    ("Notes/Token note.md", HASHI_FAKE_TOKEN),
+    (".obsidian/plugins/templater-obsidian/data.json", KADO_FAKE_KEY),
+    (".obsidian/app.json", HASHI_FAKE_TOKEN),
+])
+def test_a_secret_left_anywhere_in_the_copy_is_refused_and_rolled_back(tmp_path, rel, secret):
+    source = vault_copy(tmp_path)
+    (source / rel).write_text(f"copied text with {secret} inside\n")
+    dest = tmp_path / "out" / "golden"
+    code, out, _ = run_cli("snapshot", "--source", str(source), "--dest", str(dest))
+    assert code == 2 and rel in out["error"]
+    assert secret not in out["error"]
+    assert not dest.exists() and not (tmp_path / "out" / "golden.json").exists()
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("rel", [
+    ".obsidian/plugins/miyo-kado/backup-data.json",
+    ".obsidian/plugins/miyo-tomo-hashi/extra/cache.json",
+    ".obsidian/plugins/templater-obsidian/notes.txt",
+])
+def test_only_known_plugin_files_are_copied(tmp_path, rel):
+    source = vault_copy(tmp_path)
+    (source / rel).parent.mkdir(parents=True, exist_ok=True)
+    (source / rel).write_text("plugin side file\n")
+    dest = tmp_path / "out" / "golden"
+    code, out, _ = run_cli("snapshot", "--source", str(source), "--dest", str(dest))
+    assert code == 0, out
+    assert not (dest / rel).exists()
+    assert any(rel == item or rel.startswith(item + "/") for item in out["excluded"]), out["excluded"]
+    assert (dest / ".obsidian/plugins/templater-obsidian/data.json").is_file()
+    assert (dest / ".obsidian/plugins/obsidian-linter/manifest.json").is_file()
+
+
+def test_an_unreadable_source_file_gives_one_json_refusal_and_no_golden_folder(tmp_path):
+    source = vault_copy(tmp_path)
+    locked = source / "Notes" / "Fixture note.md"
+    locked.chmod(0)
+    dest = tmp_path / "out" / "golden"
+    try:
+        code, out, stderr = run_cli("snapshot", "--source", str(source), "--dest", str(dest))
+    finally:
+        locked.chmod(0o644)
+    assert code == 2 and out["ok"] is False and "Fixture note.md" in out["error"]
+    assert not dest.exists() and not (tmp_path / "out").exists()
+
+
+def test_a_failed_manifest_write_rolls_back_and_leaves_no_temp_file(tmp_path, monkeypatch):
+    source = vault_copy(tmp_path)
+    dest = tmp_path / "out" / "golden"
+
+    def failing_replace(src, dst):
+        raise OSError("rename failed (simulated)")
+
+    monkeypatch.setattr(snap.os, "replace", failing_replace)
+    with pytest.raises(OSError, match="simulated"):
+        snap.snapshot(str(source), str(dest))
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_parent_that_already_existed_is_kept_on_rollback(tmp_path):
+    source = vault_copy(tmp_path)
+    (source / "Notes" / "Leaked.md").write_text(KADO_FAKE_KEY + "\n")
+    (tmp_path / "out").mkdir()
+    code, _, _ = run_cli("snapshot", "--source", str(source), "--dest", str(tmp_path / "out" / "golden"))
+    assert code == 2
+    assert (tmp_path / "out").is_dir() and not any((tmp_path / "out").iterdir())
+
+
+def test_kados_configured_audit_log_folder_and_the_default_are_left_out(tmp_path):
+    source = vault_copy(tmp_path)
+    data = source / PLUGINS_DIR / "miyo-kado" / "data.json"
+    settings = json.loads(data.read_text())
+    settings["audit"]["logDirectory"] = "Meta/kado-logs/"
+    data.write_text(json.dumps(settings))
+    (source / "Meta" / "kado-logs").mkdir(parents=True)
+    (source / "Meta" / "kado-logs" / "kado-audit.log").write_text("{}\n")
+    (source / "Meta" / "Kept.md").write_text("Kept. Placeholder.\n")
+    dest = tmp_path / "out" / "golden"
+    code, out, _ = run_cli("snapshot", "--source", str(source), "--dest", str(dest))
+    assert code == 0, out
+    assert not (dest / "Meta" / "kado-logs").exists() and "Meta/kado-logs" in out["excluded"]
+    assert not (dest / "logs").exists() and (dest / "Meta" / "Kept.md").is_file()
+
+
+@pytest.mark.parametrize("log_dir", ["../outside", "/abs", "", 7])
+def test_an_unsafe_audit_log_folder_is_ignored(tmp_path, log_dir):
+    source = vault_copy(tmp_path)
+    data = source / PLUGINS_DIR / "miyo-kado" / "data.json"
+    settings = json.loads(data.read_text())
+    settings["audit"]["logDirectory"] = log_dir
+    data.write_text(json.dumps(settings))
+    code, out, _ = run_cli("snapshot", "--source", str(source), "--dest", str(tmp_path / "out" / "golden"))
+    assert code == 0, out
+    assert "logs" in out["excluded"]
+
+
+def test_a_vault_root_git_folder_is_left_out(tmp_path):
+    source = vault_copy(tmp_path)
+    (source / ".git").mkdir()
+    (source / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    dest = tmp_path / "out" / "golden"
+    code, out, _ = run_cli("snapshot", "--source", str(source), "--dest", str(dest))
+    assert code == 0, out
+    assert not (dest / ".git").exists() and ".git" in out["excluded"]
+
+
+def test_kado_settings_without_api_keys_stay_without_them(tmp_path):
+    source = vault_copy(tmp_path)
+    data = source / PLUGINS_DIR / "miyo-kado" / "data.json"
+    settings = json.loads(data.read_text())
+    del settings["apiKeys"]
+    data.write_text(json.dumps(settings))
+    dest = tmp_path / "out" / "golden"
+    code, out, _ = run_cli("snapshot", "--source", str(source), "--dest", str(dest))
+    assert code == 0, out
+    assert json.loads((dest / PLUGINS_DIR / "miyo-kado" / "data.json").read_text()) == settings
+
+
+def test_refuses_hashi_settings_that_are_not_json(tmp_path):
+    source = vault_copy(tmp_path)
+    (source / PLUGINS_DIR / "miyo-tomo-hashi" / "data.json").write_text("{not json")
+    dest = tmp_path / "out" / "golden"
+    code, out, _ = run_cli("snapshot", "--source", str(source), "--dest", str(dest))
+    assert code == 2 and "miyo-tomo-hashi" in out["error"]
+    assert not dest.exists()

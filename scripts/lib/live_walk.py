@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """live_walk.py — the one Python entry point of the automated live walks (spec 049, ADR-1).
 
 Why this file exists: the Node runner (`scripts/live-walk/walk.mjs`) needs Kado,
@@ -14,8 +14,10 @@ Usage:
 Output contract (every subcommand):
   - Exactly one JSON object on stdout. stderr is never part of it.
   - Exit 0: a usable result, including a verdict of `{"ok": false, ...}`.
-  - Exit 2: wrong arguments or a guard refused; stdout is
-    `{"ok": false, "error": "<reason>"}`.
+  - Exit 2: wrong arguments, a guard refused, a file-system error, or an
+    unexpected error; stdout is `{"ok": false, "error": "<reason>"}`. An
+    unexpected error's reason starts with `internal error:` and its traceback
+    goes to stderr.
 
 Subcommands (module that owns each):
   snapshot       live_walk_snapshot  --source <vault> --dest <golden>
@@ -42,6 +44,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import sys
+import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -83,6 +86,11 @@ def main(argv=None) -> None:
         result = args.func(args)
     except Refusal as refusal:
         emit({"ok": False, "error": str(refusal)}, EXIT_REFUSED)
+    except OSError as error:
+        emit({"ok": False, "error": f"{type(error).__name__}: {error}"}, EXIT_REFUSED)
+    except Exception as error:  # the runner reads stdout as JSON, so even a bug must answer in JSON
+        traceback.print_exc(file=sys.stderr)
+        emit({"ok": False, "error": f"internal error: {type(error).__name__}: {error}"}, EXIT_REFUSED)
     emit(result, EXIT_OK)
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """live_walk_snapshot.py — `live_walk.py snapshot`: the slim, secret-free golden copy of the test vault (spec 049 T2.1, PRD F1).
 
 Why this file exists: every live walk starts from one prepared copy of the test
@@ -15,10 +15,13 @@ Usage:
 The source is only read. The copy:
   - keeps the plugin folders in `PLUGIN_ALLOWLIST` under `.obsidian/plugins/`
     (Kado `miyo-kado`, Hashi `miyo-tomo-hashi`, Templater `templater-obsidian`,
-    Linter `obsidian-linter`) and drops every other one;
+    Linter `obsidian-linter`) and drops every other one; inside a kept plugin
+    folder only `PLUGIN_FILES` (`main.js`, `manifest.json`, `styles.css`,
+    `data.json`) are copied, no sub-folder;
     `.obsidian/community-plugins.json` lists only the kept plugins it listed;
   - leaves out `ROOT_EXCLUDED_DIRS` at the vault root (`.smart-env` embedding
-    cache, `logs` Kado's default audit-log folder, `.trash`), every dot folder
+    cache, `logs` Kado's default audit-log folder, `.trash`, `.git`), the
+    folder Kado's `audit.logDirectory` names, every dot folder
     ending in `-archive` at any depth, and every file ending in
     `EXCLUDED_SUFFIXES` (`.zip`);
   - leaves out review documents (`<period> Review.md`, period `YYYY-Www`,
@@ -26,13 +29,19 @@ The source is only read. The copy:
     `*_instructions.md`) anywhere below `INBOX` (`100 Inbox`);
   - leaves out `.obsidian/workspace*.json`, so Obsidian opens a fresh layout;
   - never follows a symbolic link: links are left out and listed;
-  - sets every Kado `apiKeys[].id` to `KADO_KEY_PLACEHOLDER` and keeps the rest
-    of Kado's settings; writes Hashi's settings as exactly `HASHI_DATA` (no
+  - sets every Kado `apiKeys[].id` to `KADO_KEY_PLACEHOLDER` (settings without
+    `apiKeys` stay without) and keeps the rest of Kado's settings; writes Hashi's settings as exactly `HASHI_DATA` (no
     instance chosen, bridge off, no bridge token, preview before executing).
     `HASHI_DATA` equals the docs-shots constant in
     `scripts/docs-shots/lib/hashi.mjs`, the one definition; a test parses that
     file and fails when the two differ.
 Daily notes are copied as they are: a gap after the last daily stays.
+
+After the copy, every copied file is searched for the source's secrets: each
+Kado `apiKeys[].id` and Hashi's `ideBridgeAuthToken` (values of at least
+`SECRET_MIN_LENGTH` characters). A hit anywhere (a note, another plugin's
+settings) refuses the snapshot with exit 2, naming the file and the kind of
+secret, never the value, and nothing is kept.
 
 Folders are created 0700 (missing parents included) and files 0600. The
 manifest is written next to the golden folder as `<dest>.json` (for
@@ -41,14 +50,17 @@ manifest is written next to the golden folder as `<dest>.json` (for
 
 Refused with exit 2, before anything is written:
   - a source without `.obsidian/`, without the Kado or Hashi plugin folder
-    (a symbolic link in their place does not count), or
-    whose Kado settings or `community-plugins.json` are not readable JSON;
+    (a symbolic link in their place does not count), or whose Kado settings,
+    Hashi settings or `community-plugins.json` are not readable JSON;
   - a destination inside this repository (judged on its real path, so a
     symbolic link into the repository is refused too);
   - a destination that overlaps the source, is not a folder, or is not empty
     (remove an old golden folder yourself before making a new one);
   - an existing `<dest>.json` that is not a manifest this command wrote.
-If copying fails half-way, what was written into the destination is removed.
+If the copy, the secret search or the manifest write fails, everything this
+run wrote is removed: the destination's content, the folders it created
+(missing parents included) and the manifest's temp file. A file-system error
+reaches the caller as `{"ok": false, "error": ...}` with exit 2.
 """
 from __future__ import annotations
 
@@ -58,9 +70,10 @@ import os
 import re
 import shutil
 import stat
+import sys
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from live_walk_common import Refusal, real, refuse_inside_repo, refuse_overlap
 
@@ -77,7 +90,9 @@ COMMUNITY_PLUGINS = f"{OBSIDIAN}/community-plugins.json"
 KADO_DATA = f"{PLUGINS}/{KADO_ID}/data.json"
 HASHI_DATA_FILE = f"{PLUGINS}/{HASHI_ID}/data.json"
 
-ROOT_EXCLUDED_DIRS = (".smart-env", "logs", ".trash")
+ROOT_EXCLUDED_DIRS = (".smart-env", "logs", ".trash", ".git")
+PLUGIN_FILES = ("main.js", "manifest.json", "styles.css", "data.json")
+SECRET_MIN_LENGTH = 8
 ARCHIVE_DIR = re.compile(r"^\..+-archive$")
 EXCLUDED_SUFFIXES = (".zip",)
 REVIEW_DOC = re.compile(r"^\d{4}-(?:W\d{2}|\d{2}|Q[1-4]) Review\.md$")
@@ -99,8 +114,8 @@ def _plain_dir(path: Path) -> bool:
     return path.is_dir() and not path.is_symlink()
 
 
-def _check_source(src: Path) -> Tuple[dict, List[str]]:
-    """Kado's settings and the community plugin list, or a refusal."""
+def _check_source(src: Path) -> Tuple[dict, Optional[dict], List[str]]:
+    """Kado's settings, Hashi's settings (None without a file) and the community plugin list, or a refusal."""
     if not _plain_dir(src / OBSIDIAN):
         raise Refusal(f"source {src} has no {OBSIDIAN} folder")
     for plugin in (KADO_ID, HASHI_ID):
@@ -110,12 +125,33 @@ def _check_source(src: Path) -> Tuple[dict, List[str]]:
     if not isinstance(kado, dict) or not isinstance(kado.get("apiKeys", []), list) \
             or not all(isinstance(key, dict) for key in kado.get("apiKeys", [])):
         raise Refusal(f"{KADO_ID} settings have no usable apiKeys list")
+    hashi = None
+    if (src / HASHI_DATA_FILE).exists():
+        hashi = _read_json(src / HASHI_DATA_FILE, f"{HASHI_ID} settings")
+        if not isinstance(hashi, dict):
+            raise Refusal(f"{HASHI_ID} settings are not a JSON object")
     listed: List[str] = []
     if (src / COMMUNITY_PLUGINS).exists():
         listed = _read_json(src / COMMUNITY_PLUGINS, "community-plugins.json")
         if not isinstance(listed, list) or not all(isinstance(p, str) for p in listed):
             raise Refusal("community-plugins.json is not a list of plugin ids")
-    return kado, listed
+    return kado, hashi, listed
+
+
+def _secrets(kado: dict, hashi: Optional[dict]) -> List[Tuple[str, str]]:
+    """(kind, value) of every secret the source's settings hold, for the residue scan."""
+    found = [("Kado key", key.get("id")) for key in kado.get("apiKeys", [])]
+    if hashi is not None:
+        found.append(("Hashi bridge token", hashi.get("ideBridgeAuthToken")))
+    return [(kind, value) for kind, value in found if isinstance(value, str) and len(value) >= SECRET_MIN_LENGTH]
+
+
+def _audit_log_dir(kado: dict) -> Optional[str]:
+    """Kado's configured audit-log folder as a vault-relative path; only compared with copied paths, so a value
+    that names no vault folder simply matches nothing."""
+    audit = kado.get("audit")
+    raw = audit.get("logDirectory") if isinstance(audit, dict) else None
+    return (raw.strip("/") or None) if isinstance(raw, str) else None
 
 
 def _manifest_path(dest: Path) -> Path:
@@ -141,21 +177,22 @@ def _check_dest(src: Path, dest_arg: str) -> Path:
     return dest
 
 
-def _make_dirs(dest: Path) -> bool:
-    """Create `dest` and its missing parents 0700; True when `dest` itself was created."""
+def _make_dirs(dest: Path) -> List[Path]:
+    """Create `dest` and its missing parents 0700; the folders created, outermost first."""
     missing = [p for p in [dest, *dest.parents] if not p.exists()]
-    for path in reversed(missing):
+    created = list(reversed(missing))  # `missing` runs from dest up to the root; create from the root down
+    for path in created:
         path.mkdir(mode=DIR_MODE)
         os.chmod(path, DIR_MODE)
     os.chmod(dest, DIR_MODE)
-    return dest in missing
+    return created
 
 
-def _skip_dir(rel: PurePosixPath, name: str, kept_plugins: List[str]) -> bool:
-    if str(rel) == "." and name in ROOT_EXCLUDED_DIRS:
+def _skip_dir(rel: PurePosixPath, name: str, kept_plugins: List[str], excluded_dirs: List[str]) -> bool:
+    if str(rel / name) in excluded_dirs or ARCHIVE_DIR.match(name):
         return True
-    if ARCHIVE_DIR.match(name):
-        return True
+    if str(rel.parent) == PLUGINS:
+        return True  # no sub-folder of a plugin folder is copied
     return str(rel) == PLUGINS and name not in kept_plugins
 
 
@@ -164,6 +201,8 @@ def _skip_file(rel_file: PurePosixPath) -> bool:
     if name.lower().endswith(EXCLUDED_SUFFIXES):
         return True
     if str(rel_file.parent) == OBSIDIAN and WORKSPACE_FILE.match(name):
+        return True
+    if str(rel_file.parent.parent) == PLUGINS and name not in PLUGIN_FILES:
         return True
     in_inbox = rel_file.parts[0] == INBOX and len(rel_file.parts) > 1
     return in_inbox and bool(REVIEW_DOC.match(name) or INSTRUCTION_SET.search(name))
@@ -198,11 +237,15 @@ class _Writer:
         self.bytes += target.stat().st_size
 
 
-def _copy_tree(src: Path, writer: _Writer, kado: dict, enabled: List[str], kept_plugins: List[str]) -> List[str]:
+def _copy_tree(src: Path, writer: _Writer, kado: dict, enabled: List[str], kept_plugins: List[str],
+               excluded_dirs: List[str]) -> List[str]:
     excluded: List[str] = []
+    scrubbed = dict(kado)
+    if "apiKeys" in kado:
+        scrubbed["apiKeys"] = [{**key, "id": KADO_KEY_PLACEHOLDER} for key in kado["apiKeys"]]
     replaced: Dict[str, object] = {
         COMMUNITY_PLUGINS: enabled,
-        KADO_DATA: {**kado, "apiKeys": [{**key, "id": KADO_KEY_PLACEHOLDER} for key in kado.get("apiKeys", [])]},
+        KADO_DATA: scrubbed,
         HASHI_DATA_FILE: dict(HASHI_DATA),
     }
     for dirpath, dirnames, filenames in os.walk(src, topdown=True, followlinks=False):
@@ -210,7 +253,7 @@ def _copy_tree(src: Path, writer: _Writer, kado: dict, enabled: List[str], kept_
         writer.directory(rel)
         keep = []
         for name in sorted(dirnames):
-            if (Path(dirpath) / name).is_symlink() or _skip_dir(rel, name, kept_plugins):
+            if (Path(dirpath) / name).is_symlink() or _skip_dir(rel, name, kept_plugins, excluded_dirs):
                 excluded.append(str(rel / name))
             else:
                 keep.append(name)
@@ -229,41 +272,72 @@ def _copy_tree(src: Path, writer: _Writer, kado: dict, enabled: List[str], kept_
     return sorted(excluded)
 
 
-def _discard(dest: Path, created: bool) -> None:
-    for child in dest.iterdir():
-        if child.is_dir() and not child.is_symlink():
-            shutil.rmtree(child)
-        else:
-            child.unlink()
-    if created:
-        dest.rmdir()
+def _refuse_residual_secrets(dest: Path, secrets: List[Tuple[str, str]]) -> None:
+    """Refuse when a secret of the source's settings is still in any copied file; names the file, never the value."""
+    needles = [(kind, value.encode("utf-8")) for kind, value in secrets]
+    for path in sorted(p for p in dest.rglob("*") if p.is_file() and not p.is_symlink()):
+        data = path.read_bytes()
+        for kind, needle in needles:
+            if needle in data:
+                raise Refusal(f"a {kind} of the source is still in {path.relative_to(dest).as_posix()}; "
+                              "nothing was kept")
+
+
+def _discard(dest: Path, created: List[Path]) -> None:
+    """Remove what this run wrote: the destination's content and the folders it created.
+
+    Errors here are reported on stderr and swallowed, so they never hide the error that caused the rollback."""
+    try:
+        for child in dest.iterdir():
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+        for folder in reversed(created):
+            folder.rmdir()
+    except OSError as error:
+        print(f"snapshot: rollback incomplete: {error}", file=sys.stderr)
 
 
 def _write_manifest(path: Path, manifest: dict) -> None:
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, path)
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def snapshot(source: str, dest_arg: str) -> dict:
     src = real(source)
     if not src.is_dir():
         raise Refusal(f"source {src} is not a folder")
-    kado, listed = _check_source(src)
+    kado, hashi, listed = _check_source(src)
     dest = _check_dest(src, dest_arg)
     kept_plugins = [p for p in PLUGIN_ALLOWLIST if _plain_dir(src / PLUGINS / p)]
     enabled = [p for p in listed if p in kept_plugins]
+    log_dir = _audit_log_dir(kado)
+    excluded_dirs = list(ROOT_EXCLUDED_DIRS) + ([log_dir] if log_dir else [])
 
     created = _make_dirs(dest)
     writer = _Writer(dest)
+    manifest_path = _manifest_path(dest)
     try:
-        excluded = _copy_tree(src, writer, kado, enabled, kept_plugins)
+        excluded = _copy_tree(src, writer, kado, enabled, kept_plugins, excluded_dirs)
+        _refuse_residual_secrets(dest, _secrets(kado, hashi))
+        _write_manifest(manifest_path, _manifest(src, writer, enabled, excluded))
     except BaseException:
         _discard(dest, created)
         raise
-    manifest = {
+    return {"ok": True, "dest": str(dest), "manifest": str(manifest_path), "files": writer.files,
+            "bytes": writer.bytes, "excluded": excluded, "plugins": enabled}
+
+
+def _manifest(src: Path, writer: _Writer, enabled: List[str], excluded: List[str]) -> dict:
+    return {
         "source": str(src),
         "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "files": writer.files,
@@ -273,10 +347,6 @@ def snapshot(source: str, dest_arg: str) -> dict:
         "key_placeholder": True,
         "hashi_neutralised": True,
     }
-    manifest_path = _manifest_path(dest)
-    _write_manifest(manifest_path, manifest)
-    return {"ok": True, "dest": str(dest), "manifest": str(manifest_path), "files": writer.files,
-            "bytes": writer.bytes, "excluded": excluded, "plugins": enabled}
 
 
 def _run(args: argparse.Namespace) -> dict:

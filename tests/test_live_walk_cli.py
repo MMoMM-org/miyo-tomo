@@ -55,3 +55,40 @@ def test_wrong_arguments_answer_one_json_refusal_with_exit_2(argv):
     out = json.loads(lines[0])
     assert out["ok"] is False and out["error"]
     assert "{" not in proc.stderr
+
+
+def _fake_parser(error: BaseException):
+    def raise_it(args):
+        raise error
+
+    class Parsed:
+        func = staticmethod(raise_it)
+
+    class Parser:
+        def parse_args(self, argv):
+            return Parsed()
+
+    return Parser()
+
+
+def test_an_os_error_answers_one_json_refusal_with_exit_2(monkeypatch, capsys):
+    monkeypatch.setattr(live_walk, "build_parser", lambda: _fake_parser(PermissionError(13, "denied", "/x/note.md")))
+    with pytest.raises(SystemExit) as exit_info:
+        live_walk.main([])
+    assert exit_info.value.code == 2
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1
+    out = json.loads(lines[0])
+    assert out["ok"] is False and "/x/note.md" in out["error"]
+    assert out["error"].startswith("PermissionError")
+
+
+def test_an_unexpected_error_answers_json_internal_error_and_traceback_on_stderr(monkeypatch, capsys):
+    monkeypatch.setattr(live_walk, "build_parser", lambda: _fake_parser(ValueError("boom")))
+    with pytest.raises(SystemExit) as exit_info:
+        live_walk.main([])
+    assert exit_info.value.code == 2
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert out["ok"] is False and out["error"].startswith("internal error") and "boom" in out["error"]
+    assert "Traceback" in captured.err and "Traceback" not in captured.out

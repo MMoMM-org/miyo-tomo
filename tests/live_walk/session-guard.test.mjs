@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { withObsidian } from "../../scripts/docs-shots/lib/launch.mjs";
+import { LIVE_WALK_SESSION } from "../../scripts/live-walk/lib/session-options.mjs";
 import {
 	assertRemovable,
 	DOCS_SHOTS_SESSION,
@@ -28,7 +29,6 @@ import {
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const CHILDREN = ["vault", "profile", "instance-root", "home"];
-const LIVE_WALK = { rootPrefix: "tomo-live-walk-", vaultName: "vault", removableChildren: CHILDREN, resolveLinks: true };
 const RUN_ID = "20261215T120000-ab12";
 const REFUSED = /Refusing to delete/;
 
@@ -49,6 +49,17 @@ describe("docs-shots defaults", () => {
 	});
 });
 
+describe("live-walk session options", () => {
+	it("resolve links, use the tomo-live-walk- prefix, the vault/ folder and the four run children, and cannot be changed", () => {
+		assert.equal(LIVE_WALK_SESSION.resolveLinks, true);
+		assert.equal(LIVE_WALK_SESSION.rootPrefix, "tomo-live-walk-");
+		assert.equal(LIVE_WALK_SESSION.vaultName, "vault");
+		assert.deepEqual([...LIVE_WALK_SESSION.removableChildren], CHILDREN);
+		assert.ok(Object.isFrozen(LIVE_WALK_SESSION));
+		assert.ok(Object.isFrozen(LIVE_WALK_SESSION.removableChildren));
+	});
+});
+
 describe("live-walk removal guard", () => {
 	let tmpBase;
 	let root;
@@ -62,11 +73,11 @@ describe("live-walk removal guard", () => {
 		golden = path.join(tmpBase, "golden");
 		mkdirSync(golden);
 		writeFileSync(path.join(golden, "keep.md"), "golden");
-		session = planSession(root, LIVE_WALK);
+		session = planSession(root, LIVE_WALK_SESSION);
 	});
 	afterEach(() => rmSync(tmpBase, { recursive: true, force: true }));
 
-	const refuses = (dir, s = session) => assert.throws(() => assertRemovable(dir, s, tmpBase, LIVE_WALK), REFUSED, dir);
+	const refuses = (dir, s = session) => assert.throws(() => assertRemovable(dir, s, tmpBase, LIVE_WALK_SESSION), REFUSED, dir);
 
 	it("plans the vault under the given vault name", () => {
 		assert.equal(session.vault, path.join(root, "vault"));
@@ -74,10 +85,10 @@ describe("live-walk removal guard", () => {
 
 	it("allows the run's root and each listed child", () => {
 		for (const dir of [root, ...CHILDREN.map((child) => path.join(root, child))]) {
-			assert.doesNotThrow(() => assertRemovable(dir, session, tmpBase, LIVE_WALK), dir);
+			assert.doesNotThrow(() => assertRemovable(dir, session, tmpBase, LIVE_WALK_SESSION), dir);
 		}
-		assert.deepEqual(removableDirs(session, false, tmpBase, LIVE_WALK), [root]);
-		assert.deepEqual(removableDirs(session, true, tmpBase, LIVE_WALK), [path.join(root, "profile")]);
+		assert.deepEqual(removableDirs(session, false, tmpBase, LIVE_WALK_SESSION), [root]);
+		assert.deepEqual(removableDirs(session, true, tmpBase, LIVE_WALK_SESSION), [path.join(root, "profile")]);
 	});
 
 	it("refuses the home folder", () => {
@@ -107,15 +118,15 @@ describe("live-walk removal guard", () => {
 	it("refuses a root that is a symbolic link leading elsewhere", () => {
 		const linked = path.join(tmpBase, "tomo-live-walk-linked");
 		symlinkSync(golden, linked);
-		const s = planSession(linked, LIVE_WALK);
+		const s = planSession(linked, LIVE_WALK_SESSION);
 		refuses(linked, s);
-		assert.throws(() => removableDirs(s, false, tmpBase, LIVE_WALK), REFUSED);
+		assert.throws(() => removableDirs(s, false, tmpBase, LIVE_WALK_SESSION), REFUSED);
 	});
 
 	it("refuses a root that is a symbolic link to another run's root", () => {
 		const linked = path.join(tmpBase, "tomo-live-walk-linked");
 		symlinkSync(root, linked);
-		const s = planSession(linked, LIVE_WALK);
+		const s = planSession(linked, LIVE_WALK_SESSION);
 		refuses(linked, s);
 		refuses(path.join(linked, "home"), s);
 	});
@@ -133,27 +144,27 @@ describe("live-walk removal guard", () => {
 	it("refuses a root that is not directly under the temp dir or lacks the prefix", () => {
 		const nested = path.join(golden, `tomo-live-walk-${RUN_ID}`);
 		mkdirSync(nested);
-		refuses(nested, planSession(nested, LIVE_WALK));
+		refuses(nested, planSession(nested, LIVE_WALK_SESSION));
 		const unprefixed = path.join(tmpBase, `tomo-docs-shots-${RUN_ID}`);
 		mkdirSync(unprefixed);
-		refuses(unprefixed, planSession(unprefixed, LIVE_WALK));
-		for (const bad of [homedir(), REPO, golden]) refuses(bad, planSession(bad, LIVE_WALK));
+		refuses(unprefixed, planSession(unprefixed, LIVE_WALK_SESSION));
+		for (const bad of [homedir(), REPO, golden]) refuses(bad, planSession(bad, LIVE_WALK_SESSION));
 	});
 
 	it("allows the root given with a trailing slash or as a relative path", () => {
-		assert.doesNotThrow(() => assertRemovable(`${root}/`, session, tmpBase, LIVE_WALK));
+		assert.doesNotThrow(() => assertRemovable(`${root}/`, session, tmpBase, LIVE_WALK_SESSION));
 		const relative = path.relative(process.cwd(), root);
-		assert.doesNotThrow(() => assertRemovable(relative, planSession(relative, LIVE_WALK), tmpBase, LIVE_WALK));
-		assert.doesNotThrow(() => assertRemovable(path.join(relative, "home"), planSession(relative, LIVE_WALK), tmpBase, LIVE_WALK));
+		assert.doesNotThrow(() => assertRemovable(relative, planSession(relative, LIVE_WALK_SESSION), tmpBase, LIVE_WALK_SESSION));
+		assert.doesNotThrow(() => assertRemovable(path.join(relative, "home"), planSession(relative, LIVE_WALK_SESSION), tmpBase, LIVE_WALK_SESSION));
 	});
 
 	it("refuses a missing root", () => {
 		const missing = path.join(tmpBase, "tomo-live-walk-missing");
-		refuses(missing, planSession(missing, LIVE_WALK));
+		refuses(missing, planSession(missing, LIVE_WALK_SESSION));
 	});
 
 	it("with resolveLinks off compares paths as written, as docs-shots does", () => {
-		const pathOnly = { ...LIVE_WALK, resolveLinks: false };
+		const pathOnly = { ...LIVE_WALK_SESSION, resolveLinks: false };
 		assert.throws(() => assertRemovable(`${root}/vault/../..`, session, tmpBase, pathOnly), REFUSED);
 		rmSync(path.join(root, "vault"), { recursive: true });
 		symlinkSync(golden, path.join(root, "vault"));
@@ -161,18 +172,18 @@ describe("live-walk removal guard", () => {
 	});
 
 	it("checks against the real OS temp dir by default", () => {
-		assert.throws(() => removableDirs(session, false, undefined, LIVE_WALK), REFUSED);
+		assert.throws(() => removableDirs(session, false, undefined, LIVE_WALK_SESSION), REFUSED);
 	});
 
 	it("deletes nothing when the root is a link to the golden folder", async () => {
 		const linked = path.join(tmpBase, "tomo-live-walk-linked");
 		symlinkSync(golden, linked);
-		await assert.rejects(removeSession(planSession(linked, LIVE_WALK), { tmpBase, session: LIVE_WALK }), REFUSED);
+		await assert.rejects(removeSession(planSession(linked, LIVE_WALK_SESSION), { tmpBase, session: LIVE_WALK_SESSION }), REFUSED);
 		assert.equal(readFileSync(path.join(golden, "keep.md"), "utf8"), "golden");
 	});
 
 	it("removes the run's root", async () => {
-		assert.deepEqual(await removeSession(session, { tmpBase, session: LIVE_WALK }), [root]);
+		assert.deepEqual(await removeSession(session, { tmpBase, session: LIVE_WALK_SESSION }), [root]);
 		assert.equal(existsSync(root), false);
 		assert.equal(existsSync(golden), true);
 	});
@@ -184,7 +195,7 @@ describe("session options validation", () => {
 	const check = (options) => () => assertRemovable("/t/tomo-live-walk-x", s, "/t", options);
 
 	it("keeps the defaults for keys given as undefined, but refuses an undefined resolveLinks", () => {
-		assert.throws(check({ ...LIVE_WALK, resolveLinks: undefined }), INVALID);
+		assert.throws(check({ ...LIVE_WALK_SESSION, resolveLinks: undefined }), INVALID);
 		const docsRoot = "/t/tomo-docs-shots-x";
 		assert.doesNotThrow(() => assertRemovable(docsRoot, planSession(docsRoot), "/t", { rootPrefix: undefined, vaultName: undefined, removableChildren: undefined }));
 		assert.throws(() => assertRemovable("/t/x", planSession("/t/x"), "/t", { rootPrefix: undefined }), /not a tomo-docs-shots-\* temp folder/);
@@ -192,19 +203,19 @@ describe("session options validation", () => {
 	});
 
 	it("rejects a resolveLinks that is not a boolean", () => {
-		for (const resolveLinks of ["true", 1, null, 0]) assert.throws(check({ ...LIVE_WALK, resolveLinks }), INVALID, String(resolveLinks));
+		for (const resolveLinks of ["true", 1, null, 0]) assert.throws(check({ ...LIVE_WALK_SESSION, resolveLinks }), INVALID, String(resolveLinks));
 	});
 
 	it("rejects a root prefix or vault name that is not a non-empty string", () => {
-		for (const rootPrefix of ["", 7, null]) assert.throws(check({ ...LIVE_WALK, rootPrefix }), INVALID, String(rootPrefix));
+		for (const rootPrefix of ["", 7, null]) assert.throws(check({ ...LIVE_WALK_SESSION, rootPrefix }), INVALID, String(rootPrefix));
 		for (const vaultName of ["", 7, null]) assert.throws(() => planSession("/t/r", { vaultName }), INVALID, String(vaultName));
 	});
 
 	it("rejects removable children that are not one plain path segment", () => {
 		for (const child of ["..", ".", "", "a/b", "../x", "/abs", 3]) {
-			assert.throws(check({ ...LIVE_WALK, removableChildren: ["home", child] }), INVALID, String(child));
+			assert.throws(check({ ...LIVE_WALK_SESSION, removableChildren: ["home", child] }), INVALID, String(child));
 		}
-		assert.throws(check({ ...LIVE_WALK, removableChildren: "home" }), INVALID);
+		assert.throws(check({ ...LIVE_WALK_SESSION, removableChildren: "home" }), INVALID);
 	});
 });
 
@@ -230,7 +241,7 @@ describe("withObsidian with the live-walk options", () => {
 				removeDir: unreachable("removeDir"),
 				emergency: { register: unreachable("register") },
 			};
-			await assert.rejects(withObsidian(planSession(linked, LIVE_WALK), unreachable("body"), { deps, session: LIVE_WALK }), REFUSED);
+			await assert.rejects(withObsidian(planSession(linked, LIVE_WALK_SESSION), unreachable("body"), { deps, session: LIVE_WALK_SESSION }), REFUSED);
 		} finally {
 			rmSync(linked, { force: true });
 			rmSync(outside, { recursive: true, force: true });
@@ -252,7 +263,7 @@ describe("withObsidian with the live-walk options", () => {
 				},
 			},
 		};
-		await assert.rejects(withObsidian(planSession(root, LIVE_WALK), unreachable("body"), { deps, session: LIVE_WALK }), /stop after registration/);
+		await assert.rejects(withObsidian(planSession(root, LIVE_WALK_SESSION), unreachable("body"), { deps, session: LIVE_WALK_SESSION }), /stop after registration/);
 		assert.deepEqual(entries.map((entry) => entry.dirs), [[root]]);
 		assert.deepEqual(removed, [root]);
 	});

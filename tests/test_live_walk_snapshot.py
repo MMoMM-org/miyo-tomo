@@ -464,11 +464,12 @@ def test_a_parent_that_already_existed_is_kept_on_rollback(tmp_path):
     assert (tmp_path / "out").is_dir() and not any((tmp_path / "out").iterdir())
 
 
-def test_kados_configured_audit_log_folder_and_the_default_are_left_out(tmp_path):
+@pytest.mark.parametrize("log_dir", ["Meta/kado-logs/", "./Meta/kado-logs", "Meta//kado-logs", "/Meta/./kado-logs"])
+def test_kados_configured_audit_log_folder_and_the_default_are_left_out(tmp_path, log_dir):
     source = vault_copy(tmp_path)
     data = source / PLUGINS_DIR / "miyo-kado" / "data.json"
     settings = json.loads(data.read_text())
-    settings["audit"]["logDirectory"] = "Meta/kado-logs/"
+    settings["audit"]["logDirectory"] = log_dir
     data.write_text(json.dumps(settings))
     (source / "Meta" / "kado-logs").mkdir(parents=True)
     (source / "Meta" / "kado-logs" / "kado-audit.log").write_text("{}\n")
@@ -521,3 +522,46 @@ def test_refuses_hashi_settings_that_are_not_json(tmp_path):
     code, out, _ = run_cli("snapshot", "--source", str(source), "--dest", str(dest))
     assert code == 2 and "miyo-tomo-hashi" in out["error"]
     assert not dest.exists()
+
+
+def test_a_failed_removal_does_not_stop_the_rollback(tmp_path, monkeypatch, capsys):
+    """After a residual-secret refusal, one file that cannot be removed must not leave the rest (and the secret) behind."""
+    source = vault_copy(tmp_path)
+    (source / "Notes" / "Leaked.md").write_text(KADO_FAKE_KEY + "\n")
+    dest = tmp_path / "out" / "golden"
+    real_unlink, refused = os.unlink, []
+
+    def unlink_failing_once(path, *args, **kwargs):
+        if not refused:  # the snapshot unlinks nothing before its rollback: this is the rollback's first removal
+            refused.append(os.fspath(path))
+            raise PermissionError(1, "removal refused (simulated)", os.fspath(path))
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(snap.os, "unlink", unlink_failing_once)
+    with pytest.raises(snap.Refusal, match="Notes/Leaked.md"):
+        snap.snapshot(str(source), str(dest))
+    monkeypatch.undo()
+    left = [p for p in dest.rglob("*") if p.is_file()] if dest.exists() else []
+    assert len(refused) == 1
+    assert [p.name for p in left] == [Path(refused[0]).name]
+    assert "simulated" in capsys.readouterr().err
+
+
+def test_a_failed_removal_of_a_root_file_does_not_stop_the_rollback(tmp_path, monkeypatch, capsys):
+    source = vault_copy(tmp_path)
+    (source / "Root note.md").write_text("Root note. Placeholder.\n")
+    (source / "Notes" / "Leaked.md").write_text(KADO_FAKE_KEY + "\n")
+    dest = tmp_path / "out" / "golden"
+    real_unlink = os.unlink
+
+    def unlink_refusing_the_root_note(path, *args, **kwargs):
+        if os.fspath(path) == str(dest / "Root note.md"):
+            raise PermissionError(1, "removal refused (simulated)", os.fspath(path))
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(snap.os, "unlink", unlink_refusing_the_root_note)
+    with pytest.raises(snap.Refusal, match="Notes/Leaked.md"):
+        snap.snapshot(str(source), str(dest))
+    monkeypatch.undo()
+    assert [p.name for p in dest.rglob("*")] == ["Root note.md"]
+    assert "simulated" in capsys.readouterr().err

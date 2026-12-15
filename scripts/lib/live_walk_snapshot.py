@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """live_walk_snapshot.py — `live_walk.py snapshot`: the slim, secret-free golden copy of the test vault (spec 049 T2.1, PRD F1).
 
 Why this file exists: every live walk starts from one prepared copy of the test
@@ -67,6 +67,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import re
 import shutil
 import stat
@@ -151,7 +152,10 @@ def _audit_log_dir(kado: dict) -> Optional[str]:
     that names no vault folder simply matches nothing."""
     audit = kado.get("audit")
     raw = audit.get("logDirectory") if isinstance(audit, dict) else None
-    return (raw.strip("/") or None) if isinstance(raw, str) else None
+    if not isinstance(raw, str):
+        return None
+    rel = posixpath.normpath(raw.strip("/"))
+    return None if rel == "." else rel
 
 
 def _manifest_path(dest: Path) -> Path:
@@ -286,17 +290,36 @@ def _refuse_residual_secrets(dest: Path, secrets: List[Tuple[str, str]]) -> None
 def _discard(dest: Path, created: List[Path]) -> None:
     """Remove what this run wrote: the destination's content and the folders it created.
 
-    Errors here are reported on stderr and swallowed, so they never hide the error that caused the rollback."""
+    A removal that fails does not stop the others (a refused snapshot must not keep a secret because an
+    unrelated file was stuck). Every failure is reported on stderr and swallowed, so none hides the error
+    that caused the rollback."""
+    failures: List[str] = []
+
+    def note(_func, path, info) -> None:
+        error = info if isinstance(info, BaseException) else info[1]
+        failures.append(f"{path}: {error}")
+
+    hook = {"onexc": note} if sys.version_info >= (3, 12) else {"onerror": note}
     try:
-        for child in dest.iterdir():
+        children = list(dest.iterdir())
+    except OSError as error:
+        children = []
+        failures.append(f"{dest}: {error}")
+    for child in children:
+        try:
             if child.is_dir() and not child.is_symlink():
-                shutil.rmtree(child)
+                shutil.rmtree(child, **hook)
             else:
                 child.unlink()
-        for folder in reversed(created):
+        except OSError as error:
+            failures.append(f"{child}: {error}")
+    for folder in reversed(created):
+        try:
             folder.rmdir()
-    except OSError as error:
-        print(f"snapshot: rollback incomplete: {error}", file=sys.stderr)
+        except OSError as error:
+            failures.append(f"{folder}: {error}")
+    for failure in failures:
+        print(f"snapshot: rollback incomplete: {failure}", file=sys.stderr)
 
 
 def _write_manifest(path: Path, manifest: dict) -> None:

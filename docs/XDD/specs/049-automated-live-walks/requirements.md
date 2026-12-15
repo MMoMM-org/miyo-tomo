@@ -1,6 +1,6 @@
 ---
 title: "Automated live walks"
-status: draft
+status: approved
 version: "1.0"
 ---
 

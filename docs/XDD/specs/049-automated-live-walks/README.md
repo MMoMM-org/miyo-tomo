@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-15 |
-| **Current Phase** | PRD |
+| **Current Phase** | SDD |
 | **Decomposition tier** | {{DECOMPOSITION_TIER}} |
 | **Model tier** | {{MODEL_TIER}} |
 | **Last Updated** | 2026-12-15 |
@@ -14,8 +14,8 @@
 
 | Document | Status | Notes |
 |----------|--------|-------|
-| requirements.md | in_progress | 10 Must, 1 Should, 1 Could; 55 criteria; awaiting owner review |
-| solution.md | pending | |
+| requirements.md | completed | 10 Must, 1 Should, 1 Could; 55 criteria |
+| solution.md | in_progress | 4 ADRs confirmed; 9 components; awaiting owner review |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -34,6 +34,7 @@
 | 2026-12-15 | The golden snapshot leaves out review documents and instruction sets in `100 Inbox` | Owner's choice. A fresh instance has no stage meta and would ask about the stale `2026-01` (pending-approval), `W14` and `Q1` (approved) reviews |
 | 2026-12-15 | The constitution's L2 "metadata only" rule does not govern live-walk results (dev harness with invented test data, like the eval traces); results stay local and gitignored, and only the verdict line and path are quoted in PRs and close-outs | Owner's choice |
 | 2026-12-15 | First walk period 2026-W36; a heavier seeded walk is parked | Owner's choice. W36 has 6 real dailies, no weekly note and no review, and needs no seeds |
+| 2026-12-15 | PRD approved; continue to SDD | 10 Must features, 55 criteria. Real runs that unlock the token are started by the owner, because the assistant may not call the 1Password CLI |
 
 ## Context
 

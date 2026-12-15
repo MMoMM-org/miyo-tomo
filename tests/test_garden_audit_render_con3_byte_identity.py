@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_garden_audit_render_con3_byte_identity.py — spec 033 T5.2 (CON-3).
 
 Spec 033 split the old `broken_up` check into two: `broken_up` (still
@@ -35,10 +35,11 @@ from __future__ import annotations
 
 import importlib.util
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from garden_audit_render_history import old_renderer_source
 
 _HERE = Path(__file__).resolve().parent
 _ROOT = _HERE.parent
@@ -49,7 +50,7 @@ _PRE_SPEC_SHA = "8d866bb"  # last commit before spec 033 Phase 1 (plan/phase-5.m
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
 # ---------------------------------------------------------------------------
-# Load both the current module and the pre-spec-033 module from git, under
+# Load both the current module and the pre-spec-033 module (a frozen fixture of commit 8d866bb), under
 # distinct names — mirrors the pattern already established in
 # test_garden_audit_render.py (test_mixed_doc_body_resident_output_byte_identical_con7).
 # ---------------------------------------------------------------------------
@@ -60,10 +61,7 @@ _spec.loader.exec_module(new_gar)
 
 
 def _load_pre_spec_module():
-    content = subprocess.run(
-        ["git", "show", f"{_PRE_SPEC_SHA}:tomo/scripts/garden-audit-render.py"],
-        cwd=_ROOT, capture_output=True, check=True, text=True,
-    ).stdout
+    content = old_renderer_source(_PRE_SPEC_SHA)
     with tempfile.TemporaryDirectory() as td:
         old_path = Path(td) / "garden_audit_render_pre_spec033.py"
         old_path.write_text(content, encoding="utf-8")

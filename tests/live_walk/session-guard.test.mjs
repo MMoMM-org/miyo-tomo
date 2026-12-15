@@ -1,0 +1,209 @@
+// session-guard.test.mjs — pins the removal guard of docs-shots' session.mjs
+// with the live-walk options (spec 049, F8-AC1): only this run's own
+// `tomo-live-walk-<runid>` root and its listed children may go; the home
+// folder, the repo, the golden copy, a `..` walk out and a symbolic link
+// leading out are refused, and so is a missing path. It also pins that
+// withObsidian checks the folders before it registers them with the
+// emergency cleanup. Every folder is made here under a fresh temp dir that
+// stands in for the OS temp dir; the golden folder is a stand-in too.
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { withObsidian } from "../../scripts/docs-shots/lib/launch.mjs";
+import {
+	assertRemovable,
+	DOCS_SHOTS_SESSION,
+	PROFILE,
+	planSession,
+	realTmpBase,
+	removableDirs,
+	removeSession,
+	ROOT_PREFIX,
+	VAULT,
+} from "../../scripts/docs-shots/lib/session.mjs";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const CHILDREN = ["vault", "profile", "instance-root", "home"];
+const LIVE_WALK = { rootPrefix: "tomo-live-walk-", vaultName: "vault", removableChildren: CHILDREN, resolveLinks: true };
+const RUN_ID = "20261215T120000-ab12";
+const REFUSED = /Refusing to delete/;
+
+describe("docs-shots defaults", () => {
+	it("are today's prefix, vault name and profile, compared as written", () => {
+		assert.deepEqual({ ...DOCS_SHOTS_SESSION, removableChildren: [...DOCS_SHOTS_SESSION.removableChildren] }, {
+			rootPrefix: ROOT_PREFIX,
+			vaultName: VAULT,
+			removableChildren: [PROFILE],
+			resolveLinks: false,
+		});
+		assert.equal(ROOT_PREFIX, "tomo-docs-shots-");
+		assert.equal(planSession("/t/r").vault, "/t/r/Tomo-Demo");
+	});
+
+	it("export the real OS temp dir", () => {
+		assert.equal(realTmpBase(), realpathSync(tmpdir()));
+	});
+});
+
+describe("live-walk removal guard", () => {
+	let tmpBase;
+	let root;
+	let golden;
+	let session;
+
+	beforeEach(() => {
+		tmpBase = realpathSync(mkdtempSync(path.join(tmpdir(), "tomo-live-walk-guard-test-")));
+		root = path.join(tmpBase, `tomo-live-walk-${RUN_ID}`);
+		for (const child of CHILDREN) mkdirSync(path.join(root, child), { recursive: true });
+		golden = path.join(tmpBase, "golden");
+		mkdirSync(golden);
+		writeFileSync(path.join(golden, "keep.md"), "golden");
+		session = planSession(root, LIVE_WALK);
+	});
+	afterEach(() => rmSync(tmpBase, { recursive: true, force: true }));
+
+	const refuses = (dir, s = session) => assert.throws(() => assertRemovable(dir, s, tmpBase, LIVE_WALK), REFUSED, dir);
+
+	it("plans the vault under the given vault name", () => {
+		assert.equal(session.vault, path.join(root, "vault"));
+	});
+
+	it("allows the run's root and each listed child", () => {
+		for (const dir of [root, ...CHILDREN.map((child) => path.join(root, child))]) {
+			assert.doesNotThrow(() => assertRemovable(dir, session, tmpBase, LIVE_WALK), dir);
+		}
+		assert.deepEqual(removableDirs(session, false, tmpBase, LIVE_WALK), [root]);
+		assert.deepEqual(removableDirs(session, true, tmpBase, LIVE_WALK), [path.join(root, "profile")]);
+	});
+
+	it("refuses the home folder", () => {
+		refuses(homedir());
+	});
+
+	it("refuses the repo root", () => {
+		refuses(REPO);
+	});
+
+	it("refuses the golden folder", () => {
+		refuses(golden);
+	});
+
+	it("refuses a path that walks out with ..", () => {
+		refuses(path.join(root, "vault", "..", ".."));
+		refuses(`${root}/vault/../..`);
+		refuses(`${root}/home/../../golden`);
+	});
+
+	it("refuses a listed child that is a symbolic link leading outside the root", () => {
+		rmSync(path.join(root, "vault"), { recursive: true });
+		symlinkSync(golden, path.join(root, "vault"));
+		refuses(path.join(root, "vault"));
+	});
+
+	it("refuses a root that is a symbolic link leading elsewhere", () => {
+		const linked = path.join(tmpBase, "tomo-live-walk-linked");
+		symlinkSync(golden, linked);
+		const s = planSession(linked, LIVE_WALK);
+		refuses(linked, s);
+		assert.throws(() => removableDirs(s, false, tmpBase, LIVE_WALK), REFUSED);
+	});
+
+	it("refuses a root that is a symbolic link to another run's root", () => {
+		const linked = path.join(tmpBase, "tomo-live-walk-linked");
+		symlinkSync(root, linked);
+		const s = planSession(linked, LIVE_WALK);
+		refuses(linked, s);
+		refuses(path.join(linked, "home"), s);
+	});
+
+	it("refuses a missing path, an unlisted child and another run's root", () => {
+		rmSync(path.join(root, "home"), { recursive: true });
+		refuses(path.join(root, "home"));
+		mkdirSync(path.join(root, "other"));
+		refuses(path.join(root, "other"));
+		const otherRun = path.join(tmpBase, "tomo-live-walk-other-run");
+		mkdirSync(otherRun);
+		refuses(otherRun);
+	});
+
+	it("refuses a root that is not directly under the temp dir or lacks the prefix", () => {
+		const nested = path.join(golden, `tomo-live-walk-${RUN_ID}`);
+		mkdirSync(nested);
+		refuses(nested, planSession(nested, LIVE_WALK));
+		const unprefixed = path.join(tmpBase, `tomo-docs-shots-${RUN_ID}`);
+		mkdirSync(unprefixed);
+		refuses(unprefixed, planSession(unprefixed, LIVE_WALK));
+		for (const bad of [homedir(), REPO, golden]) refuses(bad, planSession(bad, LIVE_WALK));
+	});
+
+	it("checks against the real OS temp dir by default", () => {
+		assert.throws(() => removableDirs(session, false, undefined, LIVE_WALK), REFUSED);
+	});
+
+	it("deletes nothing when the root is a link to the golden folder", async () => {
+		const linked = path.join(tmpBase, "tomo-live-walk-linked");
+		symlinkSync(golden, linked);
+		await assert.rejects(removeSession(planSession(linked, LIVE_WALK), { tmpBase, session: LIVE_WALK }), REFUSED);
+		assert.equal(readFileSync(path.join(golden, "keep.md"), "utf8"), "golden");
+	});
+
+	it("removes the run's root", async () => {
+		assert.deepEqual(await removeSession(session, { tmpBase, session: LIVE_WALK }), [root]);
+		assert.equal(existsSync(root), false);
+		assert.equal(existsSync(golden), true);
+	});
+});
+
+describe("withObsidian with the live-walk options", () => {
+	let root;
+
+	beforeEach(() => {
+		root = path.join(realTmpBase(), `tomo-live-walk-${RUN_ID}-${process.pid}-${Date.now()}`);
+		for (const child of CHILDREN) mkdirSync(path.join(root, child), { recursive: true });
+	});
+	afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+	const unreachable = (name) => () => assert.fail(`${name} reached`);
+
+	it("refuses a symbolic-link root before anything is registered with the emergency cleanup", async () => {
+		const outside = realpathSync(mkdtempSync(path.join(tmpdir(), "tomo-live-walk-other-run-")));
+		const linked = `${root}-linked`;
+		try {
+			symlinkSync(outside, linked);
+			const deps = {
+				spawn: unreachable("spawn"),
+				freePort: unreachable("freePort"),
+				removeDir: unreachable("removeDir"),
+				emergency: { register: unreachable("register") },
+			};
+			await assert.rejects(withObsidian(planSession(linked, LIVE_WALK), unreachable("body"), { deps, session: LIVE_WALK }), REFUSED);
+		} finally {
+			rmSync(linked, { force: true });
+			rmSync(outside, { recursive: true, force: true });
+		}
+	});
+
+	it("registers the checked root with the emergency cleanup", async () => {
+		const entries = [];
+		const removed = [];
+		const deps = {
+			freePort: async () => {
+				throw new Error("stop after registration");
+			},
+			removeDir: async (dir) => void removed.push(dir),
+			emergency: {
+				register(entry) {
+					entries.push(entry);
+					return () => undefined;
+				},
+			},
+		};
+		await assert.rejects(withObsidian(planSession(root, LIVE_WALK), unreachable("body"), { deps, session: LIVE_WALK }), /stop after registration/);
+		assert.deepEqual(entries.map((entry) => entry.dirs), [[root]]);
+		assert.deepEqual(removed, [root]);
+	});
+});

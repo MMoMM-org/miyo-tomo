@@ -28,7 +28,29 @@ export const REGISTRY = "obsidian.json";
  */
 export const DOCS_SHOTS_SESSION = Object.freeze({ rootPrefix: ROOT_PREFIX, vaultName: VAULT, removableChildren: Object.freeze([PROFILE]), resolveLinks: false });
 
-const withDefaults = (options = {}) => ({ ...DOCS_SHOTS_SESSION, ...options });
+const isName = (value) => typeof value === "string" && value !== "";
+const isSegment = (value) => isName(value) && value !== "." && value !== ".." && !value.includes("/") && !value.includes(path.sep) && !value.includes("\0");
+
+/**
+ * The options over the defaults; throws on an invalid value. A key given as
+ * undefined keeps its default, except `resolveLinks`: its default is off, so
+ * an explicit undefined is rejected rather than silently turning the check off.
+ */
+function withDefaults(options = {}) {
+	const given = Object.fromEntries(Object.entries(options ?? {}).filter(([key, value]) => value !== undefined || key === "resolveLinks"));
+	const merged = { ...DOCS_SHOTS_SESSION, ...given };
+	const invalid = (what) => {
+		throw new Error(`Invalid session option: ${what}`);
+	};
+	if (!isName(merged.rootPrefix)) invalid(`rootPrefix must be a non-empty string, got ${JSON.stringify(merged.rootPrefix)}`);
+	if (!isName(merged.vaultName)) invalid(`vaultName must be a non-empty string, got ${JSON.stringify(merged.vaultName)}`);
+	if (typeof merged.resolveLinks !== "boolean") invalid(`resolveLinks must be a boolean, got ${JSON.stringify(merged.resolveLinks)}`);
+	if (!Array.isArray(merged.removableChildren)) invalid("removableChildren must be a list");
+	for (const child of merged.removableChildren) {
+		if (!isSegment(child)) invalid(`removableChildren entry ${JSON.stringify(child)} is not one plain path segment`);
+	}
+	return merged;
+}
 
 /** The paths of a run, all inside `root`. Pure. */
 export function planSession(root, options = {}) {
@@ -80,6 +102,7 @@ export function cleanupDirs(session, keep) {
 	return keep ? [session.profile] : [session.root];
 }
 
+// TOCTOU limit: the caller's rm acts on the original path string after this check; only the `keep` path (a child) is exposed to a swap meanwhile.
 /** The real path of `p`, or null when it does not exist. */
 function realOrNull(p) {
 	if (!existsSync(p)) return null;

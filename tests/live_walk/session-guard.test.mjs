@@ -140,6 +140,26 @@ describe("live-walk removal guard", () => {
 		for (const bad of [homedir(), REPO, golden]) refuses(bad, planSession(bad, LIVE_WALK));
 	});
 
+	it("allows the root given with a trailing slash or as a relative path", () => {
+		assert.doesNotThrow(() => assertRemovable(`${root}/`, session, tmpBase, LIVE_WALK));
+		const relative = path.relative(process.cwd(), root);
+		assert.doesNotThrow(() => assertRemovable(relative, planSession(relative, LIVE_WALK), tmpBase, LIVE_WALK));
+		assert.doesNotThrow(() => assertRemovable(path.join(relative, "home"), planSession(relative, LIVE_WALK), tmpBase, LIVE_WALK));
+	});
+
+	it("refuses a missing root", () => {
+		const missing = path.join(tmpBase, "tomo-live-walk-missing");
+		refuses(missing, planSession(missing, LIVE_WALK));
+	});
+
+	it("with resolveLinks off compares paths as written, as docs-shots does", () => {
+		const pathOnly = { ...LIVE_WALK, resolveLinks: false };
+		assert.throws(() => assertRemovable(`${root}/vault/../..`, session, tmpBase, pathOnly), REFUSED);
+		rmSync(path.join(root, "vault"), { recursive: true });
+		symlinkSync(golden, path.join(root, "vault"));
+		assert.doesNotThrow(() => assertRemovable(path.join(root, "vault"), session, tmpBase, pathOnly));
+	});
+
 	it("checks against the real OS temp dir by default", () => {
 		assert.throws(() => removableDirs(session, false, undefined, LIVE_WALK), REFUSED);
 	});
@@ -155,6 +175,36 @@ describe("live-walk removal guard", () => {
 		assert.deepEqual(await removeSession(session, { tmpBase, session: LIVE_WALK }), [root]);
 		assert.equal(existsSync(root), false);
 		assert.equal(existsSync(golden), true);
+	});
+});
+
+describe("session options validation", () => {
+	const INVALID = /Invalid session option/;
+	const s = planSession("/t/tomo-live-walk-x");
+	const check = (options) => () => assertRemovable("/t/tomo-live-walk-x", s, "/t", options);
+
+	it("keeps the defaults for keys given as undefined, but refuses an undefined resolveLinks", () => {
+		assert.throws(check({ ...LIVE_WALK, resolveLinks: undefined }), INVALID);
+		const docsRoot = "/t/tomo-docs-shots-x";
+		assert.doesNotThrow(() => assertRemovable(docsRoot, planSession(docsRoot), "/t", { rootPrefix: undefined, vaultName: undefined, removableChildren: undefined }));
+		assert.throws(() => assertRemovable("/t/x", planSession("/t/x"), "/t", { rootPrefix: undefined }), /not a tomo-docs-shots-\* temp folder/);
+		assert.equal(planSession(docsRoot, { vaultName: undefined }).vault, `${docsRoot}/Tomo-Demo`);
+	});
+
+	it("rejects a resolveLinks that is not a boolean", () => {
+		for (const resolveLinks of ["true", 1, null, 0]) assert.throws(check({ ...LIVE_WALK, resolveLinks }), INVALID, String(resolveLinks));
+	});
+
+	it("rejects a root prefix or vault name that is not a non-empty string", () => {
+		for (const rootPrefix of ["", 7, null]) assert.throws(check({ ...LIVE_WALK, rootPrefix }), INVALID, String(rootPrefix));
+		for (const vaultName of ["", 7, null]) assert.throws(() => planSession("/t/r", { vaultName }), INVALID, String(vaultName));
+	});
+
+	it("rejects removable children that are not one plain path segment", () => {
+		for (const child of ["..", ".", "", "a/b", "../x", "/abs", 3]) {
+			assert.throws(check({ ...LIVE_WALK, removableChildren: ["home", child] }), INVALID, String(child));
+		}
+		assert.throws(check({ ...LIVE_WALK, removableChildren: "home" }), INVALID);
 	});
 });
 

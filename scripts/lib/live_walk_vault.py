@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """live_walk_vault.py — `live_walk.py prepare-vault`: one walk's own vault copy, Kado key and port (spec 049 T2.2, PRD F2-AC1, F4-AC9).
 
 Why this file exists: every live walk runs against a fresh copy of the golden
@@ -14,7 +14,9 @@ Usage:
   stdout: {"ok": true, "vault", "key_ref", "port", "seeded": [...], "seed_skipped": [...]}
 
 `<root>` is the run's temp root: a `tomo-live-walk-*` folder directly under the
-real system temp folder (`$TMPDIR`, symbolic links resolved). It must exist;
+real system temp folder (`live_walk_common.tmp_base()`, the same folder the Node
+runner uses: the first non-empty of TMPDIR, TMP, TEMP, else /tmp, symbolic links
+resolved). It must exist;
 `--dest` must be exactly `<root>/vault` and must not exist yet.
 
 What it does, in this order:
@@ -24,7 +26,8 @@ What it does, in this order:
      to a new key `kado_<uuid4>`, `server.port` to `--port` and `server.host`
      to `127.0.0.1`; every other field (key ref, label, paths, ACLs, the other
      keys) stays as it is;
-  4. writes the key to `<root>/key` (mode 0600).
+  4. writes the key to `<root>/key` (mode 0600, the key alone, no trailing
+     newline).
 `key_ref` in the result is the path of `<root>/key`. The key itself is never
 printed.
 
@@ -50,8 +53,13 @@ Refused with exit 2, before anything is written:
   - a destination that is not `<root>/vault` as above, that exists, or a
     `<root>/key` that exists; a golden folder overlapping the run root;
   - dailies seeds when no daily folder can be found, or two folders hold the
-    same, highest number of daily notes.
-If a step after the copy fails, the copy is removed again.
+    same, highest number of daily notes;
+  - dailies seeds when `daily-notes.json` names an absolute folder or one with
+    a `..` segment, or when the daily folder (through a symbolic link) lies
+    outside the copy.
+If any step fails, from the copy on, the copy is removed again; a file this
+command opened and could not finish writing (the key file included) is
+removed.
 """
 from __future__ import annotations
 
@@ -60,7 +68,6 @@ import json
 import os
 import re
 import shutil
-import tempfile
 import uuid
 from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
@@ -68,7 +75,7 @@ from typing import Dict, List, Optional, Tuple
 
 import yaml
 
-from live_walk_common import Refusal, real, refuse_overlap
+from live_walk_common import Refusal, is_under, real, refuse_overlap, tmp_base
 
 RUN_ROOT_PREFIX = "tomo-live-walk-"
 VAULT_NAME = "vault"
@@ -148,11 +155,11 @@ def _check_paths(golden_arg: str, dest_arg: str) -> Tuple[Path, Path, Path]:
         raise Refusal(f"golden folder {golden} is not a folder")
     dest = real(dest_arg)
     root = dest.parent
-    tmp_base = real(tempfile.gettempdir())
-    if dest.name != VAULT_NAME or root.parent != tmp_base or not root.name.startswith(RUN_ROOT_PREFIX) \
+    base = tmp_base()
+    if dest.name != VAULT_NAME or root.parent != base or not root.name.startswith(RUN_ROOT_PREFIX) \
             or root.name == RUN_ROOT_PREFIX:
         raise Refusal(f"destination {dest} is not <run root>/{VAULT_NAME} with a {RUN_ROOT_PREFIX}* run root "
-                      f"directly under {tmp_base}")
+                      f"directly under {base}")
     if not root.is_dir() or root.is_symlink():
         raise Refusal(f"run root {root} is not an existing folder")
     if dest.exists() or dest.is_symlink():
@@ -172,7 +179,10 @@ def _daily_folder(vault: Path) -> PurePosixPath:
         except (OSError, ValueError, AttributeError):
             folder = None
         if isinstance(folder, str) and folder.strip("/"):
-            return PurePosixPath(folder.strip("/"))
+            rel = PurePosixPath(folder.rstrip("/"))
+            if rel.is_absolute() or ".." in rel.parts:
+                raise Refusal(f"dailies seed: daily folder {folder!r} in {DAILY_NOTES_SETTINGS} leaves the vault")
+            return rel
     counts: Dict[PurePosixPath, int] = {}
     for dirpath, dirnames, filenames in os.walk(vault, followlinks=False):
         dirnames[:] = [d for d in dirnames if not d.startswith(".")]
@@ -231,9 +241,14 @@ def _neutral_note(model_day: str, model_text: str, day: str) -> str:
 
 
 def _write_new(path: Path, text: str) -> None:
+    """Create `path` (never an existing one); a file left half-written is removed."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(text)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
 
 
 def _write_dailies(vault: Path, ranges: List[Tuple[date, date]]) -> Tuple[List[str], List[str]]:
@@ -241,6 +256,8 @@ def _write_dailies(vault: Path, ranges: List[Tuple[date, date]]) -> Tuple[List[s
         return [], []
     folder_rel = _daily_folder(vault)
     folder = vault / folder_rel
+    if not is_under(folder, vault):
+        raise Refusal(f"dailies seed: daily folder {folder_rel} lies outside the vault copy ({real(folder)})")
     model = _newest_daily(folder)
     if model is None:
         raise Refusal(f"dailies seed: {folder_rel} holds no YYYY-MM-DD.md daily note to copy the structure of")
@@ -272,8 +289,8 @@ def prepare_vault(golden_arg: str, dest_arg: str, port: int, seeds_text: str) ->
     ranges = _parse_seeds(seeds_text)
     golden, dest, key_file = _check_paths(golden_arg, dest_arg)
     kado = _read_kado(golden)
-    shutil.copytree(golden, dest, symlinks=True)
     try:
+        shutil.copytree(golden, dest, symlinks=True)
         seeded, skipped = _write_dailies(dest, ranges)
         key = f"kado_{uuid.uuid4()}"
         _write_kado(dest, kado, key, port)

@@ -28,27 +28,38 @@ CLI = LIB / "live_walk.py"
 FIXTURE = REPO / "tests" / "fixtures" / "049-live-walks" / "vault"
 sys.path.insert(0, str(LIB))
 
+import live_walk_common as common  # noqa: E402
 import live_walk_snapshot as snap  # noqa: E402
+import live_walk_vault as vault_mod  # noqa: E402
 
 KADO_DATA = Path(".obsidian") / "plugins" / "miyo-kado" / "data.json"
 DAYS = Path("Calendar") / "Days"
-TMP_BASE = Path(os.path.realpath(tempfile.gettempdir()))
+
+
+def node_tmp_base(env) -> Path:
+    """Node's `realpathSync(os.tmpdir())` on POSIX, the reference `tmp_base()` must match."""
+    base = next((env[name] for name in ("TMPDIR", "TMP", "TEMP") if env.get(name)), "/tmp")
+    return Path(os.path.realpath(base[:-1] if len(base) > 1 and base.endswith("/") else base))
+
+
+TMP_BASE = node_tmp_base(os.environ)
 KEY_FORM = re.compile(r"^kado_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 FREE_PORT = 41234
 
 
-def run_cli(*args: str) -> tuple[int, dict, str, str]:
-    proc = subprocess.run([sys.executable, str(CLI), *args], capture_output=True, text=True, timeout=60)
+def run_cli(*args: str, env=None, cwd=None) -> tuple[int, dict, str, str]:
+    proc = subprocess.run([sys.executable, str(CLI), *args], capture_output=True, text=True, timeout=60,
+                          env=env, cwd=cwd)
     lines = proc.stdout.splitlines()
     assert len(lines) == 1, f"stdout must be one JSON line, got {proc.stdout!r} (stderr {proc.stderr!r})"
     return proc.returncode, json.loads(lines[0]), proc.stdout, proc.stderr
 
 
-def prepare(golden: Path, dest: Path, port: int = FREE_PORT, seeds: list | str | None = None):
+def prepare(golden: Path, dest: Path, port: int = FREE_PORT, seeds: list | str | None = None, env=None, cwd=None):
     args = ["prepare-vault", "--golden", str(golden), "--dest", str(dest), "--port", str(port)]
     if seeds is not None:
         args += ["--seeds", seeds if isinstance(seeds, str) else json.dumps(seeds)]
-    return run_cli(*args)
+    return run_cli(*args, env=env, cwd=cwd)
 
 
 def tree_hash(root: Path) -> str:
@@ -320,4 +331,118 @@ def test_golden_without_kado_settings_is_refused(own_golden, run_root):
     (own_golden / KADO_DATA).unlink()
     code, out, _, _ = prepare(own_golden, run_root / "vault")
     assert code == 2, out
+    assert list(run_root.iterdir()) == []
+
+
+# --- review fixes: Node's temp folder, every write inside the run root -------------------
+
+def test_tmp_base_follows_node_order_and_strips_a_trailing_slash(monkeypatch, tmp_path):
+    first, second = tmp_path / "tmp-var", tmp_path / "temp-var"
+    first.mkdir()
+    second.mkdir()
+    monkeypatch.delenv("TMPDIR", raising=False)
+    monkeypatch.setenv("TMP", f"{first}/")
+    monkeypatch.setenv("TEMP", str(second))
+    assert common.tmp_base() == Path(os.path.realpath(first))
+    monkeypatch.setenv("TMPDIR", "")
+    monkeypatch.delenv("TMP")
+    assert common.tmp_base() == Path(os.path.realpath(second))
+    monkeypatch.delenv("TEMP")
+    assert common.tmp_base() == Path(os.path.realpath("/tmp"))
+
+
+def test_run_root_follows_tmp_not_temp_when_tmpdir_is_unset(golden, tmp_path):
+    first, second = tmp_path / "tmp-var", tmp_path / "temp-var"
+    first.mkdir()
+    second.mkdir()
+    env = {k: v for k, v in os.environ.items() if k not in ("TMPDIR", "TMP", "TEMP")}
+    env.update(TMP=str(first), TEMP=str(second))
+    assert node_tmp_base(env) == Path(os.path.realpath(first))
+    under_temp = second / "tomo-live-walk-temp"
+    under_temp.mkdir()
+    code, out, _, _ = prepare(golden, under_temp / "vault", env=env)
+    assert code == 2, out
+    assert list(under_temp.iterdir()) == []
+    under_tmp = first / "tomo-live-walk-tmp"
+    under_tmp.mkdir()
+    code, out, _, _ = prepare(golden, under_tmp / "vault", env=env)
+    assert code == 0, out
+
+
+def test_tmpdir_naming_a_missing_folder_never_falls_back_to_the_cwd(golden, run_root, tmp_path):
+    env = {**os.environ, "TMPDIR": str(tmp_path / "missing")}
+    code, out, _, _ = prepare(golden, run_root / "vault", env=env, cwd=str(run_root.parent))
+    assert code == 2, out
+    assert list(run_root.iterdir()) == []
+
+
+def test_a_copy_that_fails_half_way_leaves_no_vault(own_golden, run_root):
+    blocked = own_golden / "Notes" / "Fixture note.md"
+    blocked.chmod(0)
+    try:
+        with pytest.raises(OSError):
+            vault_mod.prepare_vault(str(own_golden), str(run_root / "vault"), FREE_PORT, "[]")
+    finally:
+        blocked.chmod(0o600)
+    assert list(run_root.iterdir()) == []
+
+
+@pytest.mark.parametrize("folder", ["../escape", "Calendar/../../escape", "{outside}"])
+def test_daily_folder_leaving_the_vault_is_refused(own_golden, run_root, tmp_path, folder):
+    """The escape target exists and holds a daily note, so only the folder guard can refuse it."""
+    escape = run_root / "escape" if "{" not in folder else tmp_path / "outside"
+    escape.mkdir()
+    (escape / "2026-09-12.md").write_text("# 2026-09-12\n", encoding="utf-8")
+    named = folder.replace("{outside}", str(escape))
+    (own_golden / ".obsidian" / "daily-notes.json").write_text(json.dumps({"folder": named}), encoding="utf-8")
+    code, out, _, _ = prepare(own_golden, run_root / "vault",
+                              seeds=[{"kind": "dailies", "from": "2026-09-13", "to": "2026-09-13"}])
+    assert code == 2, out
+    assert "leaves the vault" in out["error"], out
+    assert sorted(p.name for p in escape.iterdir()) == ["2026-09-12.md"]
+    assert sorted(p.name for p in run_root.iterdir()) == (["escape"] if escape.parent == run_root else [])
+
+
+def test_daily_folder_linked_outside_the_vault_is_refused(own_golden, run_root, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "2026-09-12.md").write_text("# 2026-09-12\n", encoding="utf-8")
+    before = tree_hash(outside)
+    (own_golden / "Journal").symlink_to(outside)
+    (own_golden / ".obsidian" / "daily-notes.json").write_text(json.dumps({"folder": "Journal"}), encoding="utf-8")
+    code, out, _, _ = prepare(own_golden, run_root / "vault",
+                              seeds=[{"kind": "dailies", "from": "2026-09-13", "to": "2026-09-13"}])
+    assert code == 2, out
+    assert tree_hash(outside) == before
+    assert list(run_root.iterdir()) == []
+
+
+def test_a_key_write_failing_half_way_leaves_no_key_file(golden, run_root, monkeypatch):
+    real_fdopen = os.fdopen
+    calls = []
+
+    class FailingWrite:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.handle.close()
+
+        def write(self, text):
+            self.handle.write(text[:3])
+            self.handle.flush()
+            raise OSError(28, "No space left on device")
+
+    def fdopen(fd, *args, **kwargs):
+        handle = real_fdopen(fd, *args, **kwargs)
+        calls.append(fd)
+        return FailingWrite(handle) if len(calls) == 2 else handle
+
+    monkeypatch.setattr(vault_mod.os, "fdopen", fdopen)
+    with pytest.raises(OSError):
+        vault_mod.prepare_vault(str(golden), str(run_root / "vault"), FREE_PORT, "[]")
+    assert len(calls) == 2, "the second file written must be the key file"
     assert list(run_root.iterdir()) == []

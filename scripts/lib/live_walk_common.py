@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """live_walk_common.py — the output contract and the path guards every live_walk subcommand shares (spec 049).
 
 Why this file exists: `live_walk.py` is the one entry point (ADR-1), and each
@@ -17,6 +17,9 @@ the contract and the guards sit here once instead of in each module.
 - `require_under(path, root, what)`: refuse a path that does not lie strictly
   below `root`.
 - `refuse_overlap(a, b, what)`: refuse two paths when either holds the other.
+- `tmp_base()`: the real system temp folder exactly as Node's
+  `realTmpBase()` (`scripts/docs-shots/lib/session.mjs`) computes it, so a
+  guard here accepts the same run roots as the Node runner. The two must match.
 """
 from __future__ import annotations
 
@@ -70,3 +73,16 @@ def require_under(path: PathLike, root: PathLike, what: str) -> Path:
 def refuse_overlap(a: PathLike, b: PathLike, what: str) -> None:
     if is_under(a, b) or is_under(b, a):
         raise Refusal(f"{what}: {real(a)} and {real(b)} overlap")
+
+
+def tmp_base() -> Path:
+    """`realpathSync(os.tmpdir())` of Node on POSIX: the first non-empty of TMPDIR, TMP, TEMP, else /tmp.
+
+    Must match `realTmpBase` in scripts/docs-shots/lib/session.mjs. Python's
+    `tempfile.gettempdir()` differs (TEMP before TMP, falls back to the current
+    folder when a candidate is missing or not writable), so it is not used.
+    """
+    base = next((os.environ[name] for name in ("TMPDIR", "TMP", "TEMP") if os.environ.get(name)), "/tmp")
+    if len(base) > 1 and base.endswith("/"):
+        base = base[:-1]
+    return real(base)

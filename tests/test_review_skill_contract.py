@@ -25,12 +25,14 @@ from review_cli_contract import (
     read_mentions,
     review_calls,
     review_subcommands,
+    skill_file_id,
     skill_files,
+    skill_name,
     stray_review_names,
     sub_mentions,
     unmatched_review_spans,
 )
-from review_skill_helpers import ACCESS_RULE, EXIT_RULE, SKILL, SKILL_WHY, STOPPED_RULE, _flat, _text
+from review_skill_helpers import ACCESS_RULE, EXIT_RULE, SKILL, SKILL_WHY, STOPPED_RULE, _text, _skill_flat, _skill_text
 
 
 # ── The SDD's Error Handling rows (solution.md, "Runtime View / Error Handling") ──
@@ -89,7 +91,7 @@ ERROR_HANDLING_ROWS = {
 
 @pytest.mark.parametrize("row", ERROR_HANDLING_ROWS)
 def test_every_error_handling_row_with_a_user_message_has_its_skill_branch(row):
-    assert ERROR_HANDLING_ROWS[row] in _flat(SKILL), row
+    assert ERROR_HANDLING_ROWS[row] in _skill_flat(), row
 
 
 # The rows whose message review-read.py prints in `report_text` since spec 047 walk F-R5-1 (lib/review_read_text);
@@ -108,7 +110,7 @@ def test_every_error_handling_row_review_read_prints_is_in_its_report_text(row):
     advice, message = READ_TEXT_ROWS[row]
     lines = report_text({"advice": [advice], "kado_empty": ["dailies"]}, continued=False, read_at=None)
     assert any(message in line for line in lines), (row, lines)
-    assert "show `report_text` to the user verbatim" in _flat(SKILL)
+    assert "show `report_text` to the user verbatim" in _skill_flat()
 
 
 # ── The WHY document and the skill agree on every option line ───────────────
@@ -117,7 +119,7 @@ def test_every_error_handling_row_review_read_prints_is_in_its_report_text(row):
 def test_every_option_line_the_why_document_names_is_in_the_skill():
     option_lines = set(re.findall(r"`1 [^`]+ · 2 [^`]+`", _text(SKILL_WHY)))
     assert option_lines, "the WHY document names no numbered option line"
-    missing = sorted(line for line in option_lines if line not in _text(SKILL))
+    missing = sorted(line for line in option_lines if line not in _skill_text())
     assert not missing, f"option lines named in the WHY document but not in the skill: {missing}"
 
 
@@ -130,7 +132,7 @@ def test_the_why_document_names_the_skills_question_wording():
 
 
 def _all_review_calls() -> list[tuple[str, str, str]]:
-    return [(path.parent.name, script, rest) for path in skill_files()
+    return [(skill_name(path), script, rest) for path in skill_files()
             for script, rest in review_calls(_text(path))]
 
 
@@ -154,14 +156,14 @@ def test_each_review_call_in_any_skill_parses_with_the_scripts_argparse(skill, s
         pytest.fail(f"{skill}: {script} {rest!r} rejected by argparse (exit {exc.code})")
 
 
-@pytest.mark.parametrize("path", skill_files(), ids=lambda p: p.parent.name)
+@pytest.mark.parametrize("path", skill_files(), ids=skill_file_id)
 def test_every_review_script_name_in_any_skill_is_a_call_or_a_contract_mention(path):
     text = _text(path)
     assert not stray_review_names(text), stray_review_names(text)
     assert not unmatched_review_spans(text), unmatched_review_spans(text)
 
 
-@pytest.mark.parametrize("path", skill_files(), ids=lambda p: p.parent.name)
+@pytest.mark.parametrize("path", skill_files(), ids=skill_file_id)
 def test_every_contract_mention_in_any_skill_names_an_existing_subcommand_and_flag(path):
     text = _text(path)
     subcommands = review_subcommands(build_parsers())

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """review_cli_contract.py — the CLI contract of the /review scripts, read from their own argparse parsers.
 
 Spec 045 T5.1 / T5.2. Shared by tests/test_review_why_docs.py (the WHY documents under
@@ -124,7 +124,18 @@ def unmatched_review_spans(doc: str) -> list[str]:
 
 
 def skill_files() -> list[Path]:
-    return sorted(SKILLS_DIR.glob("*/SKILL.md"))
+    """Every runtime skill file: each SKILL.md and the step files a skill keeps in its reference/ folder."""
+    return sorted([*SKILLS_DIR.glob("*/SKILL.md"), *SKILLS_DIR.glob("*/reference/*.md")])
+
+
+def skill_name(path: Path) -> str:
+    """The skill a skill file belongs to: its folder directly under the skills directory."""
+    return path.relative_to(SKILLS_DIR).parts[0]
+
+
+def skill_file_id(path: Path) -> str:
+    """A test id: the skill's name for its SKILL.md (the ids spec close-outs trace), else the path in the skill."""
+    return skill_name(path) if path.name == "SKILL.md" else path.relative_to(SKILLS_DIR).as_posix()
 
 
 def calls(text: str) -> list[tuple[str, str]]:

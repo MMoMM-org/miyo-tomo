@@ -79,13 +79,14 @@ from review_skill_helpers import (
     _rules,
     _section,
     _text,
+    _skill_flat, _skill_text,
 )
 
 
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.3.11")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.4.0")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -104,7 +105,7 @@ def test_help_version_was_bumped():
 def test_the_skill_carries_one_strict_line_in_the_deliver_step():
     strict = [ln for ln in _section("8. Deliver").split("# STRICT")[1:]]
     assert len(strict) == 1 and "Why:" in strict[0]
-    assert _text(SKILL).count("# STRICT") == 5
+    assert _skill_text().count("# STRICT") == 5
 
 
 @pytest.mark.parametrize("path", [COMMAND, SKILL], ids=["command", "skill"])
@@ -117,7 +118,7 @@ def test_has_no_rationale_prose(path):
 
 
 def test_skill_frontmatter_names_the_skill_with_minimal_tools_and_no_model_pin():
-    head = _text(SKILL).split("\n---\n", 1)[0]
+    head = _skill_text().split("\n---\n", 1)[0]
     assert "name: periodic-review" in head
     assert "user-invocable: true" in head
     assert "argument-hint:" in head
@@ -132,7 +133,7 @@ def test_skill_frontmatter_names_the_skill_with_minimal_tools_and_no_model_pin()
 
 
 def test_the_skill_never_names_askuserquestion():
-    assert "AskUserQuestion" not in _text(SKILL)
+    assert "AskUserQuestion" not in _skill_text()
 
 
 def test_command_routes_arguments_to_the_skill_in_the_main_session():
@@ -176,7 +177,7 @@ def test_the_verbatim_rule_does_not_cover_what_the_steps_say_in_their_own_words(
 
 
 def test_scripts_run_from_the_working_directory_not_the_skill_dir():
-    text = _flat(SKILL)
+    text = _skill_flat()
     assert ("Run every script from the session's working directory (the instance root), "
             "never from the skill's base directory.") in text
 
@@ -185,7 +186,7 @@ def test_scripts_run_from_the_working_directory_not_the_skill_dir():
 
 
 def test_start_uses_the_equals_form_of_args():
-    text = _flat(SKILL)
+    text = _skill_flat()
     assert "python3 scripts/review-session.py start --args='<request>'" in text
     assert "python3 scripts/review-session.py start --args " not in text
     assert "each `'` written as `'\\''`" in text
@@ -249,10 +250,10 @@ def test_an_open_review_with_a_staged_new_read_is_offered_the_replace(sentence):
     """Spec 047 walk F-R3b-3: a quarter Pass 1 whose `write` stopped left proposals.json staged beside the older
     open document; the plain three options either read the old document (Continue) or discarded the staged read
     (Start over). Each sentence matches exactly once in the whole skill, the replace one only after the question."""
-    assert _flat(SKILL).count(sentence) == 1, sentence
+    assert _skill_flat().count(sentence) == 1, sentence
     text = _section("1. Start")
     assert text.index(OPEN_NEW_READ) < text.index(OPEN_NEW_READ_REPLACE) < text.index(OPEN_NEW_READ_REST)
-    assert _flat(SKILL).count("`1 Continue · 2 Start over · 3 Discard · 4 Abort`") == 1
+    assert _skill_flat().count("`1 Continue · 2 Start over · 3 Discard · 4 Abort`") == 1
 
 
 def test_an_abort_at_an_open_review_question_ends_the_whole_run():

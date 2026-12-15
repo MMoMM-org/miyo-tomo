@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """test_review_session_templates.py — the template choice and the anchor question of `review-session.py match`
 (spec 045 Phase 6, live-walk defect: a proposal with `template: null` and `anchor: null` that `setup-input` refused).
 
@@ -19,7 +19,8 @@ other templates) and no `templates.mapping.<weekly|monthly>` entry:
   — no listing, no `template_candidates`, the plain note, and it wins over a mapping entry like any flag;
   `--anchor <heading>` is the typed or picked anchor — trimmed into `place.anchor`, no `needs_anchor`, no
   periodic-note read, winning over the template's proposal and the configured anchor; a blank or multi-line
-  anchor is a usage error; a rerun with both keeps both. SKILL.md step 2 carries `--template <template>` on
+  anchor is a usage error; a rerun with both keeps both. The skill's step 2 (reference/setup.md) carries
+  `--template <template>` on
   every `match` call after the first and `--anchor "<anchor>"` once the anchor is given (pinned structurally
   here; the verbatim lines are in tests/test_review_skill.py).
 - code review round 1 of that fix: the candidate filter reads the file name only (a `weekly/` folder lists
@@ -48,7 +49,7 @@ import yaml
 
 TESTS_DIR = Path(__file__).resolve().parent
 SCRIPTS_DIR = TESTS_DIR.parent / "tomo" / "scripts"
-SKILL = TESTS_DIR.parent / "tomo" / "dot_claude" / "skills" / "periodic-review" / "SKILL.md"
+SETUP_STEP_FILE = TESTS_DIR.parent / "tomo" / "dot_claude" / "skills" / "periodic-review" / "reference" / "setup.md"
 sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(TESTS_DIR))
 
@@ -484,7 +485,7 @@ def test_anchor_flag_sets_the_place_and_asks_no_anchor_question(mod, instance, m
 
 
 def test_a_rerun_with_both_flags_keeps_both_choices(mod, instance, monkeypatch, capsys):
-    """The week-rule rerun and every Correct rerun of SKILL.md step 2 carry the user's two answers: the
+    """The week-rule rerun and every Correct rerun of the skill's step 2 carry the user's two answers: the
     rerun asks neither question again and spends neither the listing nor the two note reads."""
     _config(instance, templates=_no_mapping())
     first = _match(mod, monkeypatch, capsys, _vault())
@@ -626,9 +627,10 @@ def test_the_frontmatter_field_is_dropped_from_the_writer_input_like_template_ki
 # ---------------------------------------------------------------- (f) the skill carries both answers
 
 def _setup_step() -> str:
-    text = SKILL.read_text(encoding="utf-8")
+    text = SETUP_STEP_FILE.read_text(encoding="utf-8")
     begin = text.index("\n## 2. Setup\n")
-    return text[begin:text.index("\n## ", begin + 1)]
+    end = text.find("\n## ", begin + 1)
+    return text[begin:end if end != -1 else len(text)]
 
 
 def test_every_later_match_call_of_the_setup_step_carries_the_template_choice():

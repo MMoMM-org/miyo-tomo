@@ -24,7 +24,7 @@ import json
 import re
 
 from review_cli_contract import REPO
-from review_skill_helpers import COMMAND, SKILL, _section, _text
+from review_skill_helpers import COMMAND, SKILL, _section, _text, _skill_text
 
 REVIEW_SCHEMA = REPO / "tomo" / "schemas" / "vault-config-review.schema.json"
 SETUP_ROWS = REPO / "tomo" / "scripts" / "lib" / "review_setup_rows.py"
@@ -280,7 +280,7 @@ def _schema_groups(schema: dict) -> dict:
 def test_the_skill_names_per_kind_exactly_the_groups_the_schema_allows():
     """Drift check of Phase 2: the GROUPS line is a literal pin; this ties it to the schema's
     weekGroup / monthGroup / quarterGroup enums, so neither side can change alone."""
-    (line,) = [ln.strip() for ln in _text(SKILL).splitlines() if ln.strip().startswith("- Groups a row may name: ")]
+    (line,) = [ln.strip() for ln in _skill_text().splitlines() if ln.strip().startswith("- Groups a row may name: ")]
     named = _skill_groups(line)
     allowed = _schema_groups(json.loads(_text(REVIEW_SCHEMA)))
     assert named == allowed

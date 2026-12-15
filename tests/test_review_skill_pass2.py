@@ -15,7 +15,7 @@ import re
 import pytest
 
 from review_cli_contract import REPO, load_script
-from review_skill_helpers import SKILL, _section, _text
+from review_skill_helpers import _section, _skill_text
 
 
 # ── Pass 2 (F5, F6) ─────────────────────────────────────────────────────────
@@ -402,7 +402,7 @@ def test_drop_writes_the_set_before_the_readable_peer_so_a_late_failure_is_parti
 
 
 def test_status_is_never_called_by_the_skill():
-    assert "review-instructions.py status" not in _text(SKILL)
+    assert "review-instructions.py status" not in _skill_text()
 
 
 def test_the_preview_prints_each_sections_lines_and_deliver_routes_choices_needed():

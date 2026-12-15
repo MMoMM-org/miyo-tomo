@@ -16,7 +16,7 @@
 |----------|--------|-------|
 | requirements.md | completed | 10 Must, 1 Should, 1 Could; 55 criteria |
 | solution.md | completed | 4 ADRs confirmed; 9 components; all 55 criteria mapped |
-| plan/ | in_progress | Incremental tier; 4 phases, 19 tasks; awaiting owner review |
+| plan/ | in_progress | Incremental tier; 4 phases, 21 tasks (17 deliverables + 4 phase validations); awaiting owner review |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 

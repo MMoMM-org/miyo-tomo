@@ -35,6 +35,10 @@ Contents:
 - `lib/eval_verdict.py` — reads the aggregate result of `run-evals.sh`
   and derives the verdict line and exit code; `--compare` diffs two
   results. Python, not shell.
+- `lib/grader_eval.py` — the offline evaluator for `evals/` grader files
+  (spec 043), shared with the live walks (spec 049): `grade_walk` adds
+  `turn:` scoping and the subagent canary. Library, no CLI;
+  `tests/grader_patterns.py` re-exports it.
 - `docs-shots/` — retakes the documentation pictures in `docs/images/`
   from a throwaway demo vault in a separate Obsidian (spec 048):
   `node scripts/docs-shots/shoot.mjs [--only <name>[,<name>…]] [--keep]`.

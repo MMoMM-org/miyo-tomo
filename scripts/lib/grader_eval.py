@@ -1,10 +1,12 @@
-r"""grader_patterns.py — offline evaluator for `claude plugin eval` graders (spec 043).
+r"""grader_eval.py — offline evaluator for `claude plugin eval` graders (spec 043, 049).
 
-Exists so every grader pattern can be checked against recorded traces before a paid
-run (SDD ADR-5). Loads grader frontmatter from `evals/` (or any grader file), evaluates
-`regex`, `tool_used` and `tool_order` graders against a JSONL trace, and checks that a regex stays
-inside the subset Python `re` and the harness's JS RegExp share.
-Shared by test_043_grader_patterns.py and the later 043 case tasks.
+Exists so one grader semantics serves both the eval gate and the live walks (spec 049
+ADR-3). Loads grader frontmatter from `evals/` (or any grader file), evaluates `regex`,
+`tool_used` and `tool_order` graders against a JSONL trace, and checks that a regex stays
+inside the subset Python `re` and the harness's JS RegExp share. `grade_walk` grades a
+walk's per-turn traces: a grader's optional `turn: <n>` scopes it to `turn-<n>.jsonl`, and
+a subagent canary fails when no event of the walk has `parent_tool_use_id` set.
+Moved from tests/grader_patterns.py (spec 043), which now re-exports this module.
 
 What it reproduces (semantics read from the `claude plugin eval` source in claude 2.1.314,
 the Bun bundle's grader functions; the plugin-evals docs do not state them):
@@ -41,13 +43,14 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from eval_kit import EVALS, REPO
+REPO = Path(__file__).resolve().parents[2]
+EVALS = REPO / "evals"
 
 SPEC_DIR = REPO / "docs" / "XDD" / "specs" / "043-pass1-conductor-eval-gate"
 FIXTURES_DIR = SPEC_DIR / "fixtures"
@@ -62,6 +65,7 @@ ALLOWED_LOOKBEHINDS = (r"(?<=\\n)", r"(?<![\w-])", r"(?<!\\)")
 class Grader:
     type: str
     target: str | None = None
+    turn: int | None = None
     pattern: str | None = None
     match: str = "contains"
     tool: str | None = None
@@ -341,3 +345,68 @@ def js_subset_violations(pattern: str) -> list[str]:
             continue
         i += 1
     return violations
+
+
+# --- live walks (spec 049) ---------------------------------------------------------
+
+TURN_FILE = re.compile(r"turn-(\d+)\.jsonl")
+
+
+def _turn_number(path: Path) -> int:
+    found = TURN_FILE.fullmatch(Path(path).name)
+    if found is None:
+        raise ValueError(f"{path}: a walk trace must be named turn-<n>.jsonl")
+    return int(found.group(1))
+
+
+def has_subagent_event(trace: str) -> bool:
+    """True when any event carries a non-null `parent_tool_use_id` (a subagent's event)."""
+    return any(json.loads(line).get("parent_tool_use_id") for line in trace.splitlines())
+
+
+def _regex_count(grader: Grader, trace: str) -> int:
+    return evaluate(replace(grader, match="contains"), trace).count
+
+
+def _grade_unscoped(grader: Grader, traces: dict[int, str]) -> tuple[bool, str]:
+    """Across all turns. A regex sums its per-turn counts, so `not_contains` passes only
+    when every turn passes, `contains` when any turn matches, and `count:N` reads the
+    walk's total. Tool graders read the turns' traces joined in turn order."""
+    if grader.type == "regex":
+        counts = {n: _regex_count(grader, trace) for n, trace in traces.items()}
+        total = sum(counts.values())
+        hits = [n for n, c in counts.items() if c]
+        return _apply_match(grader.match, total), f"count={total} matched_turns={hits}"
+    joined = "\n".join(traces[n].rstrip("\n") for n in sorted(traces))
+    outcome = evaluate(grader, joined)
+    return outcome.passed, f"count={outcome.count} across turns {sorted(traces)}"
+
+
+def grade_walk(turn_files: list[Path], grader_dir: Path) -> dict[str, Any]:
+    """Grade a walk's `turn-<n>.jsonl` traces with every grader file in `grader_dir`.
+
+    Returns {"results": [{name, turn, passed, detail}], "canary": bool}. `turn` is the
+    grader's `turn:` (None when it reads every turn). `canary` is False when no event in
+    any turn has `parent_tool_use_id` set: such a trace is blind to subagents, and its
+    `not_contains` results cannot be trusted."""
+    traces = {
+        _turn_number(path): Path(path).read_text(encoding="utf-8") for path in turn_files
+    }
+    results = []
+    for path in sorted(Path(grader_dir).glob("*.md")):
+        data = parse_frontmatter(path.read_text(encoding="utf-8"))
+        if data.get("type") not in GRADER_TYPES:
+            continue
+        grader = _grader(data, path)
+        if grader.turn is None:
+            passed, detail = _grade_unscoped(grader, traces)
+        elif grader.turn not in traces:
+            passed, detail = False, f"turn {grader.turn} has no trace"
+        else:
+            outcome = evaluate(grader, traces[grader.turn])
+            passed, detail = outcome.passed, f"count={outcome.count}"
+        results.append(
+            {"name": path.stem, "turn": grader.turn, "passed": passed, "detail": detail}
+        )
+    canary = any(has_subagent_event(trace) for trace in traces.values())
+    return {"results": results, "canary": canary}

@@ -39,6 +39,8 @@
 | 2026-12-15 | Decomposition tier: Incremental | Classifier recommended Incremental (change_type=feature; 10 Must features; 55 criteria; 9 new components; no parallel markers). Accepted. |
 | 2026-12-15 | Model tier: hard | Classifier recommended hard (adr_count=4 (>= 3); high_risks=2; novel_pattern=false). Accepted. |
 | 2026-12-15 | Plan approved; spec Ready for /implement | 4 phases, 21 tasks; live validation (T4.3) is owner-run |
+| 2026-12-15 | Plan deviation T1.1: the spike traces go into `tests/fixtures/049-live-walks/` redacted, not copied | The raw traces carry test-vault note text (tool results up to 41k chars) and the repo is public. Event shape, types, tool names, structural tool inputs and `parent_tool_use_id` stay; note text, thinking and assistant prose become placeholders. Owner chose redaction |
+| 2026-12-15 | Implementation started: Agent Team mode, branch `feature/289-automated-live-walks`, implementers start at `opus` (tier hard) | Suite baseline on 51fbd40e: 12835 passed, 18 skipped, 0 failing |
 
 ## Context
 

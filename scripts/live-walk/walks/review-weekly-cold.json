@@ -1,0 +1,15 @@
+{
+  "name": "review-weekly-cold",
+  "period": "2026-W36",
+  "seed": [],
+  "steps": [
+    {"send": "/review 2026-W36"},
+    {"expect_end_of_pass": "[Ee]dit the document in Obsidian|Approved.*/review"},
+    {"vault": {"tick": {"path_from": "doc_path", "approve": true, "sections": "first-with-items", "items": 1}}},
+    {"send": "/review 2026-W36"},
+    {"expect": "Continue\\s*·\\s*\\d+\\s*Start over", "answer": {"option": "^Continue$"}},
+    {"expect": "Deliver\\s*·\\s*\\d+\\s*Abort", "answer": {"option": "^Deliver$"}}
+  ],
+  "end": "[Rr]eview and apply the instruction set",
+  "limits": {"max_turns": 8, "max_cost_usd": 6, "turn_timeout_s": 1500}
+}

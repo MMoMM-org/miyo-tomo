@@ -13,7 +13,7 @@ phase: 2
 
 **Specification References**:
 - `[ref: SDD/Interface Specifications/Internal API Changes]`: the `live_walk.py` subcommand table and the JSON contract
-- `[ref: SDD/Runtime View/Primary Flow; steps 2, 4, 7, 8, 10]`
+- `[ref: SDD/Runtime View/Primary Flow; steps 3, 4, 7, 8, 10]`
 - `[ref: SDD/Implementation Examples; the approval tick]`
 - `[ref: SDD/Risks and Technical Debt/Implementation Gotchas]`
 

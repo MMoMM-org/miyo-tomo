@@ -1,4 +1,4 @@
-// version: 0.1.6
+// version: 0.1.7
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -277,6 +277,17 @@ test("OBSIDIAN_BIN is honoured: checked for existence and passed to the environm
 	assert.equal(await run(["run", WALK], h.deps), 0);
 	assert.deepEqual(checked, [bin]);
 	assert.equal(env.calls[0].obsidianBin, bin);
+});
+
+test("a relative OBSIDIAN_BIN is made absolute before the host check and reaches the environment absolute", async () => {
+	const world = await makeWorld();
+	const absolute = path.resolve("Some Folder/Obsidian");
+	const checked = [];
+	const env = fakeEnvironment(world, { turns: SPIKE() });
+	const h = harness(world, { env, extra: { env: { ...world.env, OBSIDIAN_BIN: "Some Folder/Obsidian" }, exists: (file) => (checked.push(file), file === absolute) } });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	assert.deepEqual(checked, [absolute]);
+	assert.equal(env.calls[0].obsidianBin, absolute);
 });
 
 test("without OBSIDIAN_BIN the default Obsidian path goes to the environment", async () => {
@@ -659,6 +670,17 @@ test("a run error whose teardown failed to remove the credentials is FAIL with t
 	assert.deepEqual(record.failures, ["teardown failed: credentials: EPERM"]);
 	assert.deepEqual(record.teardown_errors, [{ step: "credentials", message: "EPERM" }]);
 	assert.ok(readResult(world, dir, "report.md").split("\n").includes("✗ teardown: credentials: EPERM"));
+});
+
+test("a primitive thrown inside the run, with a failed credentials removal, is FAIL with the step named (real environment wrapping)", async () => {
+	const world = await makeWorld();
+	const error = Object.assign(new Error("boom"), { cause: "boom", teardownErrors: [{ step: "credentials", message: "credentials removal: EPERM" }] });
+	const h = harness(world, { env: rejectingEnvironment(error) });
+	assert.equal(await run(["run", WALK], h.deps), 1);
+	const record = JSON.parse(readResult(world, resultDirs(world)[0], "run.json"));
+	assert.equal(record.verdict, "FAIL");
+	assert.match(record.abort_reason, /run error: boom/);
+	assert.deepEqual(record.failures, ["teardown failed: credentials: credentials removal: EPERM"]);
 });
 
 test("a run error whose teardown failed to stop the container is FAIL", async () => {

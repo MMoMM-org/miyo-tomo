@@ -1,4 +1,4 @@
-// version: 0.2.3
+// version: 0.2.4
 // environment.test.mjs — pins environment.mjs (spec 049 T3.5, SDD Runtime
 // View steps 4, 5, 9 and the Error Handling table; PRD F2-AC6, F2-AC7,
 // F3-AC4, F11-AC1/AC2): the build order, the abort kind and teardown of each
@@ -412,13 +412,13 @@ describe("withRunEnvironment teardown", () => {
 		assert.deepEqual(stop.args, ["stop", "cid1"]);
 	});
 
-	it("rethrows a falsy value fn throws instead of swallowing it", async () => {
+	it("rejects with an Error carrying a falsy value fn throws as its cause, instead of swallowing it", async () => {
 		const w = world();
 		await assert.rejects(
 			withRunEnvironment(WALK, w.opts, async () => {
 				throw undefined;
 			}, { deps: w.deps }),
-			(error) => error === undefined,
+			(error) => error instanceof Error && error.message === "undefined" && "cause" in error && error.cause === undefined && Array.isArray(error.teardownErrors),
 		);
 		assert.equal(existsSync(w.root), false);
 	});
@@ -510,6 +510,43 @@ describe("withRunEnvironment teardown", () => {
 		assert.equal(caught, thrown);
 		assert.equal(caught.exitCode, 2);
 		assert.deepEqual(caught.teardownErrors.map((e) => e.step), ["credentials"]);
+	});
+
+	it("a primitive fn throws comes back as an Error with the teardown errors and the primitive as cause", async () => {
+		const w = world();
+		failingRm(w, (p) => p.endsWith(".credentials.json"));
+		const caught = await withRunEnvironment(WALK, w.opts, async () => {
+			throw "boom";
+		}, { deps: w.deps }).catch((error) => error);
+		assert.ok(caught instanceof Error);
+		assert.equal(caught.message, "boom");
+		assert.equal(caught.cause, "boom");
+		assert.deepEqual(caught.teardownErrors.map((e) => e.step), ["credentials"]);
+	});
+
+	it("a frozen host error comes back as an Error that keeps its message, exit code 2 and the teardown errors", async () => {
+		const thrown = Object.freeze(Object.assign(new Error("host unfit"), { exitCode: 2 }));
+		const w = world({ python: { probe: () => {
+			throw thrown;
+		} } });
+		failingRm(w, (p) => p.endsWith(".credentials.json"));
+		const caught = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps }).catch((error) => error);
+		assert.notEqual(caught, thrown);
+		assert.equal(caught.cause, thrown);
+		assert.equal(caught.message, "host unfit");
+		assert.equal(caught.exitCode, 2);
+		assert.deepEqual(caught.teardownErrors.map((e) => e.step), ["credentials"]);
+	});
+
+	it("a teardown step that throws a primitive is recorded with its text, not 'undefined'", async () => {
+		const w = world();
+		const rm = w.deps.fs.rm;
+		w.deps.fs.rm = async (p, options) => {
+			if (p.endsWith(".credentials.json")) throw "EPERM as a string";
+			return rm(p, options);
+		};
+		const out = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
+		assert.deepEqual(out.teardownErrors, [{ step: "credentials", message: "credentials removal: EPERM as a string" }]);
 	});
 
 	it("a clean teardown attaches an empty list to fn's error", async () => {

@@ -1,4 +1,4 @@
-// version: 0.2.3
+// version: 0.2.4
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
 //   node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
@@ -152,7 +152,9 @@ async function reportLoginAbort(walk, error, { layout, tomoVersion, deps }) {
 
 async function commandRun(args, layout, deps, seams) {
 	// Docker is checked by checkImage below: a docker that cannot start or answer exits 2 there.
-	const host = resolveHost({ platform: deps.platform, nodeVersion: deps.nodeVersion, env: deps.env, exists: deps.exists });
+	// Absolute before the check, so a relative OBSIDIAN_BIN is checked and passed on as the same path.
+	const env = deps.env.OBSIDIAN_BIN ? { ...deps.env, OBSIDIAN_BIN: path.resolve(deps.env.OBSIDIAN_BIN) } : deps.env;
+	const host = resolveHost({ platform: deps.platform, nodeVersion: deps.nodeVersion, env, exists: deps.exists });
 	const wrongHost = hostFailure(host);
 	if (wrongHost !== null) throw new HostError(`live walk cannot run here; missing: ${wrongHost.missing.join("; ")}.`);
 	const walk = loadWalkByName(layout, args.walk);

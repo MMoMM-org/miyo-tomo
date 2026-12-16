@@ -1,7 +1,7 @@
 ---
 title: "Automated live walks"
 status: approved
-version: "1.2"
+version: "1.3"
 ---
 
 # Solution Design Document
@@ -615,7 +615,7 @@ test('an unexpected question aborts as behaviour with the full text', async () =
 #### Primary Flow: `walk.mjs run review-weekly-cold`
 
 1. **Preconditions** (exit 2 on failure, before anything is created):
-   - The host checks, first of all, with docs-shots' `resolveHost` and `hostFailure`: macOS, Node 22 or newer, and the Obsidian binary (`OBSIDIAN_BIN` when set, else `/Applications/Obsidian.app/Contents/MacOS/Obsidian`). They run before any process starts: no git, docker, login, owner-state hash or results folder. On a failure the command exits 2 with `live walk cannot run here; missing: <items>.`. The items are joined by `; `: `a macOS host (this is <platform>)`, `Obsidian at <bin> (set OBSIDIAN_BIN for another path)`, `Node 22 or newer (this is <version|unknown>)`. Live walks set no minimum Obsidian version. The resolved binary goes to the environment as `obsidianBin`.
+   - The host checks, first of all, with docs-shots' `resolveHost` and `hostFailure`: macOS, Node 22 or newer, and the Obsidian binary (`OBSIDIAN_BIN` when set, made absolute against the current folder before the check, else `/Applications/Obsidian.app/Contents/MacOS/Obsidian`). They run before any process starts: no git, docker, login, owner-state hash or results folder. On a failure the command exits 2 with `live walk cannot run here; missing: <items>.`. The items are joined by `; `: `a macOS host (this is <platform>)`, `Obsidian at <bin> (set OBSIDIAN_BIN for another path)`, `Node 22 or newer (this is <version|unknown>)`. Live walks set no minimum Obsidian version. The resolved binary goes to the environment as `obsidianBin`.
    - Docker is checked by the image check: a docker that cannot start, or a `docker image inspect` that exits non-zero, exits 2. The latter says `docker image inspect miyo-tomo:latest failed (exit <code>): the image is missing or Docker is not running`, and never quotes docker's stderr.
    - The image exists with the labels `tomo.voice_enabled` and `tomo.has_socat`.
    - `git check-ignore tomo-tmp/live-walks/x` passes.
@@ -660,7 +660,7 @@ test('an unexpected question aborts as behaviour with the full text', async () =
    - `home/.claude/.credentials.json` is removed in every case.
    - The temp root is removed unless `--keep` is set.
 
-   A failed step is recorded as `{step, message}` and the remaining steps still run. When the environment rejects, with the run's own error or with a host error (exit 2), it sets the same list on the error as `error.teardownErrors`, without wrapping the error, so `walk.mjs` sees teardown failures on every path.
+   A failed step is recorded as `{step, message}` and the remaining steps still run. When the environment rejects, with the run's own error or with a host error (exit 2), it sets the same list on the error as `error.teardownErrors`, without wrapping the error, so `walk.mjs` sees teardown failures on every path. A thrown primitive, or a frozen or sealed error, cannot carry the list: the rejection is then a new `Error` with the same text, the original as `cause`, its `exitCode` kept. A teardown step that throws a primitive is recorded with that value's text.
 10. **Owner state again.** `hash-state` runs a second time. A difference turns the verdict into FAIL (F2-AC5).
 11. **Exit.** The driver exits with the verdict.
 

@@ -1,4 +1,4 @@
-// version: 0.2.3
+// version: 0.2.4
 // environment.mjs — builds one live walk's throw-away world and always takes
 // it down again (spec 049 T3.5, SDD Runtime View steps 4, 5 and 9). It exists
 // so that every walk runs on its own vault copy, Kado, Obsidian profile, Tomo
@@ -15,6 +15,7 @@
 import path from "node:path";
 
 import { assertRemovable, planSession, realTmpBase, writeProfile } from "../../docs-shots/lib/session.mjs";
+import { errorText } from "./args.mjs";
 import { createContainer, stopByLabelSync } from "./container.mjs";
 import { installLoginArgs, removeCredentials, TOKEN_ENV } from "./login.mjs";
 import { callHelper } from "./python.mjs";
@@ -36,10 +37,21 @@ const EXIT_PRECONDITION = 2;
 export const TEARDOWN_STEPS = Object.freeze({ container: "container", obsidian: "obsidian", credentials: "credentials", folders: "folders" });
 const teardownError = (step, message) => ({ step, message });
 
-/** Sets `error.teardownErrors` on an object error, unwrapped, so the caller sees teardown failures on a rejection too; a thrown primitive passes as it is. */
+/**
+ * The rejection that carries the teardown failures to the caller: an
+ * extensible object error gets `teardownErrors` set on it, unwrapped. A
+ * primitive, or a frozen or sealed object, becomes a new Error with the same
+ * text, the original as `cause` and its `exitCode` kept.
+ */
 function withTeardownErrors(error, teardownErrors) {
-	if (error !== null && (typeof error === "object" || typeof error === "function")) error.teardownErrors = [...teardownErrors];
-	return error;
+	const list = [...teardownErrors];
+	if ((typeof error === "object" || typeof error === "function") && error !== null && Object.isExtensible(error)) {
+		error.teardownErrors = list;
+		return error;
+	}
+	const wrapped = Object.assign(new Error(errorText(error)), { teardownErrors: list, cause: error });
+	if (error?.exitCode !== undefined) wrapped.exitCode = error.exitCode;
+	return wrapped;
 }
 
 /** A setup step that failed: the run ends ABORTED(harness). */
@@ -127,7 +139,8 @@ function checkOptions(opts) {
  * as `{step, message}` with `step` one of TEARDOWN_STEPS (the rest still
  * ran). Rejects, after the teardown, with fn's own error or with a setup
  * error that carries `exitCode` 2 (a host problem); either carries the same
- * list as `error.teardownErrors`. A bad `opts` is
+ * list as `error.teardownErrors` (a primitive or a non-extensible error comes
+ * back as a new Error with it as `cause`). A bad `opts` is
  * a caller bug and throws before anything is made.
  */
 export async function withRunEnvironment(walk, opts, fn, { deps }) {
@@ -181,13 +194,13 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 		try {
 			await removeCredentials(home, { deps });
 		} catch (error) {
-			teardownErrors.push(teardownError(TEARDOWN_STEPS.credentials, `credentials removal: ${error.message}`));
+			teardownErrors.push(teardownError(TEARDOWN_STEPS.credentials, `credentials removal: ${errorText(error)}`));
 		}
 		for (const dir of registered) {
 			try {
 				await deps.fs.rm(dir, { recursive: true, force: true });
 			} catch (error) {
-				teardownErrors.push(teardownError(TEARDOWN_STEPS.folders, `removing ${dir}: ${error.message}`));
+				teardownErrors.push(teardownError(TEARDOWN_STEPS.folders, `removing ${dir}: ${errorText(error)}`));
 			}
 		}
 		unregister();
@@ -231,7 +244,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 			);
 		} catch (error) {
 			// After the inside ran, only Obsidian's quit or profile removal can fail here.
-			if (inside !== null) teardownErrors.push(teardownError(TEARDOWN_STEPS.obsidian, error.message));
+			if (inside !== null) teardownErrors.push(teardownError(TEARDOWN_STEPS.obsidian, errorText(error)));
 			else return setupOutcome(error, "obsidian");
 		}
 		return inside;
@@ -285,7 +298,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 				try {
 					await container.stop();
 				} catch (error) {
-					teardownErrors.push(teardownError(TEARDOWN_STEPS.container, `container stop: ${error.message}`));
+					teardownErrors.push(teardownError(TEARDOWN_STEPS.container, `container stop: ${errorText(error)}`));
 				}
 			}
 		}

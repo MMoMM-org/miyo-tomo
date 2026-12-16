@@ -64,8 +64,25 @@ OPEN_REVIEW_QUESTION = (
 )
 DELIVER_QUESTION = "A change is made by editing the document and running /review again.\n1 Deliver · 2 Abort"
 DELIVERED = (
-    "target: Calendar/2026-W36.md\n"
+    "Review delivered.\n\n"
+    "- **target:** `Calendar/2026-W36.md` (new note)\n"
+    "- **Instruction Set (JSON):** `100 Inbox/2026-W36_review_instructions.json`\n\n"
     "Next: review and apply the instruction set in Hashi, or by hand with the readable instructions."
+)
+# The vault's review.language is German: Tomo's own sentences are translated, the
+# option labels and the backticked tokens are literal.
+END_OF_PASS_1_DE = (
+    "Bearbeite das Dokument in Obsidian, hake `- [x] Approved` an und starte danach `/review` erneut."
+)
+DELIVERED_DE = (
+    "Die Review ist geliefert.\n\n"
+    "- **target:** `Calendar/2026-W36.md` (neue Notiz)\n"
+    "- **place:** vor `Overview`, Ebene 2\n"
+    "- **Instruction Set (JSON):** `100 Inbox/2026-W36_review_instructions.json`\n"
+    "- **Instruction Set (lesbar):** `100 Inbox/2026-W36_review_instructions.md`\n"
+    "- **Neue Notiz im Inbox:** `100 Inbox/2026-W36.md`\n\n"
+    "Nächster Schritt: Prüfe und wende das Instruction Set in Hashi an, oder von Hand mit den lesbaren Anweisungen.\n\n"
+    "Das Template enthält Templater-Code. Die lesbaren Anweisungen sagen, dass Templater nach dem Verschieben ausgeführt werden soll."
 )
 
 
@@ -151,6 +168,21 @@ def test_questions_are_answered_by_label(walk):
     assert got[5]["abort"]["reason"] == "unexpected question"
     assert got[6] == {"matched": False}
     assert got[7] == {"matched": False}
+
+
+def test_end_patterns_do_not_depend_on_the_review_language(walk):
+    (end_of_pass,) = [i for i, _ in steps_of(walk, "expect_end_of_pass")]
+    out = probe(
+        [
+            {"kind": "end_of_pass", "step": end_of_pass, "text": END_OF_PASS_1_DE},
+            {"kind": "end_of_pass", "step": end_of_pass, "text": END_OF_PASS_1},
+            {"kind": "end", "text": DELIVERED_DE},
+            {"kind": "end", "text": DELIVERED},
+            {"kind": "end", "text": OPEN_REVIEW_QUESTION},
+            {"kind": "end", "text": DELIVER_QUESTION},
+        ]
+    )
+    assert out["probes"] == [{"matched": m} for m in (True, True, True, True, False, False)]
 
 
 # --- graders over the spike and a synthetic Pass 2 -----------------------------------

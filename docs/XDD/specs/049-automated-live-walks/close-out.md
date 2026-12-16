@@ -265,9 +265,10 @@ Node: `node --test tests/live_walk/*.test.mjs tests/docs_shots/*.test.mjs`, 626 
 
 ## 7. Open items
 
+Fixed after the close-out: a throw inside the environment between the first turn file and the scan left the results unscanned (`secret scan: not run`). Since `39ca6ad0` the callback scans on its throw path before teardown and rethrows the original error; a hit or refusal turns `ABORTED(harness)` into FAIL (`walk › a throw after the first turn file …`, three tests, RED before the fix).
+
 None blocks the spec. Recorded, not fixed here:
 
-- **An abort between the first turn file and the scan leaves turn files unscanned.** The scan runs inside the run's environment callback after the report is first written. When something there throws before it (for example `copyTranscripts` on an unreadable folder), the run is `ABORTED(harness)` with `secret scan: not run`, and the turn files already in the results folder were never scanned. The verdict is never PASS on that path, but F7-AC4's "checked before the run ends" does not hold for it. The three install aborts above had no turn file, so nothing was unscanned.
 - **F5-AC3 is narrowed by the SDD.** A missing image exits 2 before a run (host refusal) instead of being reported as `ABORTED(harness)`; nothing runs, so no report is written.
 - **The golden folder is not part of the hashed owner state.** F1-AC7 rests on the prepare-vault test; the live runs did not hash `~/.tomo/live-walk/golden` before and after.
 - **The `end` pattern `_review_instructions\.json` would also match a `name-taken` refusal at `set_json`.** A cold walk cannot reach it (spec README, T4.3 row).

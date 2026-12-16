@@ -11,12 +11,13 @@ Recently shipped: spec 049 automated live walks (#289, PR #293). One command per
 `node scripts/live-walk/walk.mjs run <walk>`. Before that: specs 045–048 (`/review` weekly/monthly,
 template sections, chunked read, docs pictures).
 
-## Current focus (agreed order, 2026-12-16)
+## Current focus (2026-12-16)
 
-1. **D-08** (epic #25): extract `moc_proposal_parser.py` from `tomo/scripts/suggestion-parser.py`.
-   The file is now 3280 LOC; the epic still says 1397. Check whether the eval gate applies before merging.
-2. **Spec 049 open gap:** an abort after the first turn file but before the scan leaves the turn
-   files unscanned (`secret scan: not run`). See the spec 049 close-out.
+Done today: D-08 (epic #25, PR #295). `suggestion-parser.py` went from 3280 to 1755 LOC; its markdown
+walkers now live in `tomo/scripts/lib/*_doc.py`. `lib/moc_proposal_doc.py` (773 LOC) is still over
+the L2 guidance. The spec 049 abort-before-scan gap turned out to be fixed already (close-out, "Fixed after the close-out").
+
+Nothing is in progress. Pick the next item from the open issues.
 
 Parked: **#286** Backup/config space inside the vault. New owner issue with no plan yet; start it with `/brainstorm`.
 

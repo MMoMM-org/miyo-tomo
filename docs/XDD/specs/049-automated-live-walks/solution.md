@@ -1,7 +1,7 @@
 ---
 title: "Automated live walks"
 status: approved
-version: "1.0"
+version: "1.1"
 ---
 
 # Solution Design Document
@@ -192,7 +192,7 @@ graph TB
 inbound:
   - name: "walk.mjs CLI"
     type: command line
-    format: "node scripts/live-walk/walk.mjs snapshot | run <walk> [--keep] [--runs N] | list"
+    format: "node scripts/live-walk/walk.mjs snapshot [--source <vault>] | run <walk> [--keep] [--runs N (1–20)] | list"
     data_flow: "Owner starts snapshot or run; exits 0 pass, 1 fail/abort, 2 usage/host"
 
 outbound:
@@ -217,7 +217,7 @@ data:
     connection: filesystem
     data_flow: "Written by snapshot only; copied per run"
   - name: "Results"
-    type: folder tomo-tmp/live-walks/<UTC time>-<walk>/
+    type: folder tomo-tmp/live-walks/<UTC>-<walk>[-N]/, with changed-files.txt and transcripts/ (*.jsonl only)
     connection: filesystem
     data_flow: "Written per run, never deleted by the driver"
 ```
@@ -276,12 +276,14 @@ graph LR
     Py --> KC[kado_client.py]
 ```
 
+The diagram shows the components that own a feature. `walk.mjs` also uses three helpers that own no feature of their own: `lib/args.mjs`, `lib/run-steps.mjs` and `lib/commands.mjs`. `lib/deps.mjs` is the one place that builds the real world (processes, Obsidian, files, clock) and refuses inside a test run or CI. Every component takes it as an injected `deps` object.
+
 | Component | Responsibility (exactly one) | PRD features |
 |---|---|---|
-| `walk.mjs` | Argument parsing, host preconditions, the run sequence, the exit code | F7-AC5, F8-AC2 (via deps), F12 |
+| `walk.mjs` | Argument parsing, host preconditions, the run sequence, the owner-state hash before and after each run, the exit code. Helpers: `lib/args.mjs` (arguments, exit codes, path layout), `lib/run-steps.mjs` (preconditions, owner-state hash, grade, scan, versions), `lib/commands.mjs` (`list`, `snapshot`) | F2-AC5, F7-AC5, F8-AC2 (via deps), F12 |
 | `definition.mjs` | Load a walk file and validate it statically | F4-AC1, F4-AC8, F9 (walk content) |
-| `environment.mjs` | Build and tear down one run's world: temp root, vault copy, Obsidian, instance, home; plus the owner-state hash check | F2, F8-AC1, F8-AC4, F11 |
-| `container.mjs` | The docker argument list, the image check, container start and stop, and one `claude -p` turn as a process | F2-AC4, F5-AC2 |
+| `environment.mjs` | Build and tear down one run's world: temp root, vault copy, Obsidian, instance, home | F2-AC6, F2-AC7, F8-AC1, F8-AC4, F11 |
+| `container.mjs` | The docker argument list, the image check, container start and stop, and one `claude -p` turn as a process. A turn resolves `{events, timedOut, stdout, code, spawnError, stderr, killError}`; `stderr` is never logged. | F2-AC4, F5-AC2 |
 | `login.mjs` | Get the Claude token, or decide the fallback; remove credentials | F3 |
 | `dialogue.mjs` | Play the steps: the turn loop, question matching, answers, vault-action dispatch, limits, abort kinds | F4-AC2–AC6, F5 |
 | `report.mjs` | Results folder, report text, cost lines, and calling the secret scan | F7-AC1–AC4 |
@@ -298,13 +300,17 @@ scripts/
 │   ├── README.md                        NEW: how to snapshot and run, exit codes, token setup
 │   ├── walk.mjs                         NEW: CLI entry
 │   ├── lib/
+│   │   ├── args.mjs                     NEW: arguments, exit codes, error classes, path layout
+│   │   ├── commands.mjs                 NEW: list, snapshot
 │   │   ├── definition.mjs               NEW
+│   │   ├── deps.mjs                     NEW: realDeps() / testDeps(); refuses in a test run or CI
 │   │   ├── session-options.mjs          NEW: LIVE_WALK_SESSION, the shared guard options (resolveLinks: true)
 │   │   ├── environment.mjs              NEW
 │   │   ├── container.mjs                NEW
 │   │   ├── login.mjs                    NEW
 │   │   ├── dialogue.mjs                 NEW
 │   │   ├── report.mjs                   NEW
+│   │   ├── run-steps.mjs                NEW: preconditions, owner-state hash, grade, scan, versions
 │   │   └── python.mjs                   NEW: one place that spawns live_walk.py and parses its JSON
 │   └── walks/
 │       ├── review-weekly-cold.json      NEW
@@ -391,7 +397,7 @@ The formats are defined under Application Data Models.
 | `vault-action` | `--port --key-file --action <json>` | `{ok, path, attempts, conflict_retries, ticked?, error?}` |
 | `grade` | `--turns <dir> --graders <dir> [--vault <copy>]` | `{results:[{name, turn, passed, detail}], canary:bool}`. `--vault` is needed when the folder holds vault graders |
 | `validate-set` | `--vault --period` | `{ok, set_json, set_md, schemas:[...], errors:[...]}` |
-| `scan-secrets` | `--dir --key-file --token-env NAME` | `{clean, hits:[{file, kind}]}`. A hit names the file and the kind, never the value |
+| `scan-secrets` | `--dir --key-file [--token-env NAME]` | `{clean, hits:[{file, kind}]}`. A hit names the file and the kind, never the value |
 | `hash-state` | `--paths ...` | `{<path as given>: sha256-of-tree \| "missing"}`. An entry that cannot be read is hashed as an `unreadable` marker plus its path, so the call still answers and the hash differs |
 
 `scan-secrets` kinds:
@@ -399,7 +405,7 @@ The formats are defined under Application Data Models.
 - `minted_key`: the exact key in `--key-file`.
 - `kado_key`: any other `kado_<uuid>`.
 - `hashi_token`: `hashi_<uuid>`, the shape Hashi mints its IDE bridge token in.
-- `env_token`: the exact value of the variable `--token-env` names. The value is read from the environment, never taken as an argument.
+- `env_token`: the exact value of the variable `--token-env` names. The value is read from the environment, never taken as an argument. Skipped without `--token-env`.
 - `env_token_fragment`: a token-shaped piece of that value that is not all of it.
 - `claude_token`: any other `sk-ant-<kind>-<20+ chars>`.
 - `forbidden_file`: a file named `.credentials.json`, `.mcp.json` or `data.json`.
@@ -434,6 +440,8 @@ The scan reads plain bytes only: a secret stored as UTF-16, base64 or `\u`-escap
 | `expect` + `answer.free` | `free: string` | Match a question that has no options, then send the text |
 | `expect_end_of_pass` | regex on the last line | The turn ends without a question, here the end of Pass 1. Continue with the next step |
 | `vault` | one of `tick`, `replace`, `create` | A Kado write into `100 Inbox` only |
+
+`end` is matched against every line of the last turn's result text. When the steps run out, that turn must hold it, whatever the last step kind.
 
 `tick` fields:
 
@@ -479,11 +487,19 @@ Refused (exit 2): a vault grader without `--vault`, a `vault_*` type not in the 
 
 ```json
 {"walk": "review-weekly-cold", "run_id": "…", "verdict": "PASS|FAIL|ABORTED", "abort_kind": null,
- "abort_reason": null, "turns": [{"n": 1, "cost_usd": 0.13, "duration_s": 6, "pending_agents": 0}],
- "session_cost_usd": 0.34, "graders": [{"name": "…", "turn": null, "passed": true}],
+ "abort_reason": null, "abort_text": null, "failures": [], "started_at": "…", "duration_s": 144.0, "login": "token|fallback",
+ "turns": [{"n": 1, "sent": "/review 2026-W36", "cost_usd": 0.13, "duration_s": 6, "pending_agents": 0}],
+ "vault_actions": [{"step": 2, "action": "tick", "path": "…", "ok": true}],
+ "session_cost_usd": 0.34, "graders": [{"name": "…", "turn": null, "passed": true, "detail": null}],
+ "secrets": {"clean": true, "hits": [], "error": null},
  "versions": {"tomo": "…", "kado": "…", "hashi": "…", "claude": "…"},
- "owner_state": {"before": {}, "after": {}, "unchanged": true}}
+ "owner_state": {"before": {}, "after": {}, "unchanged": true, "changed": []},
+ "changed_vault_files": [], "transcripts": [], "kept": null, "teardown_errors": [], "results": "…"}
 ```
+
+- `abort_text` is the full question text of an unexpected-question abort (F4-AC4), else null.
+- `owner_state.after` is null and `owner_state.error` is set when the second hash failed.
+- `secrets` is null until the scan has run; `secrets.error` is set when the scan could not see everything.
 
 **Golden manifest** (`~/.tomo/live-walk/golden.json`): `{source, created_at, files, bytes, plugins, excluded, key_placeholder: true, hashi_neutralised: true}`.
 
@@ -543,7 +559,7 @@ Traced with the spike's turn 1 text, `…\n\n1 Continue · 2 Start over · 3 Dis
 // After the docker exec process exits (or the turn timer fires):
 const results = events.filter(e => e.type === 'result');
 const last = results.at(-1);
-if (timedOut) return abort('harness', `turn ${n} exceeded ${limits.turn_timeout_s}s`);   // container.mjs kills claude inside
+if (timedOut) return abort('harness', `turn ${n} exceeded ${limits.turn_timeout_s}s`);   // container.mjs kills the run container
 if (!last) return abort('harness', 'no result event (process died)');
 if (last.is_error || last.api_error_status) return abort('model', last.api_error_status ?? last.subtype);
 const started = events.filter(e => e.subtype === 'task_started' && e.task_type === 'local_agent').map(e => e.task_id);
@@ -596,13 +612,14 @@ test('an unexpected question aborts as behaviour with the full text', async () =
 
 #### Primary Flow: `walk.mjs run review-weekly-cold`
 
-1. **Preconditions** (exit 2 on failure):
-   - The host checks: macOS, Node, Obsidian, Docker.
+1. **Preconditions** (exit 2 on failure, before anything is created):
+   - The host checks: macOS, Node, Obsidian (`OBSIDIAN_BIN` when set), Docker.
    - The image exists with the labels `tomo.voice_enabled` and `tomo.has_socat`.
    - `git check-ignore tomo-tmp/live-walks/x` passes.
    - No `PYTEST_CURRENT_TEST`, `NODE_TEST_CONTEXT` or `CI` is set. This is checked inside the real dependency factory.
    - The golden folder and its manifest exist, and the walk definition validates.
-2. **Owner state.** `hash-state` hashes the registry, `tomo-instance/`, `tomo-home/` and the test vault. These are excluded from the hashes, because the owner's running Obsidian or session writes them:
+2. **Login.** `login.mjs` reads `~/.tomo/live-walk/claude-token.ref` and runs `op read`; the token lives only in the driver's env. If the reference is missing, the fallback (F3-AC3) applies. The login is unlocked once for all `--runs`. Steps 3 to 10 repeat for each run.
+3. **Owner state.** After the login, for each run: `hash-state` hashes the registry (`TOMO_REGISTRY_FILE` when set), `tomo-instance/`, `tomo-home/` and the test vault named as `source` in `golden.json`. If it fails, the command exits 2 before a results folder exists. These are excluded from the hashes, because the owner's running Obsidian or session writes them:
 
    - the `.smart-env` folder;
    - the Kado logs (`logs/`);
@@ -610,7 +627,6 @@ test('an unexpected question aborts as behaviour with the full text', async () =
    - `tomo-home/.claude/{projects,todos,statsig,shell-snapshots}`.
 
    The exclusion list is fixed in `live_walk.py` and covered by a test.
-3. **Login.** `login.mjs` reads `~/.tomo/live-walk/claude-token.ref` and runs `op read`; the token lives only in the driver's env. If the reference is missing, the fallback (F3-AC3) applies.
 4. **Environment** (`environment.mjs`):
    1. Create the temp root `realpath($TMPDIR)/tomo-live-walk-<runid>` (0700) and register it with the emergency cleanup. The guard checks it at registration.
    2. `prepare-vault`: copy the golden folder, write the seeds, mint a key into Kado's `apiKeys[0].id`, and set the port to `freePort()`, excluding 23026, 23027 and 23030. `server.host` stays `127.0.0.1`.
@@ -631,10 +647,10 @@ test('an unexpected question aborts as behaviour with the full text', async () =
 
       With the token: delete `home/.claude/.credentials.json` and make `home/.claude.json` exactly `{"hasCompletedOnboarding": true}`. With the fallback: the copied login's `claudeAiOauth.expiresAt` must lie more than `--max-duration-s` ahead, or the copy is removed and the install refused. On any failure after the installer starts, `.credentials.json` and `.claude.json` are removed from the home, in both modes.
    6. Guard (F8-AC4): the instance's `.mcp.json` servers are exactly `kado`, at `http://host.docker.internal:<run port>/mcp`. `install` checks this before it returns.
-5. **Container** (`container.mjs`): `docker run -d --rm` with the driver's own argument list (ADR-2) and the label `tomo.live-walk=<runid>`, running `sleep infinity`.
+5. **Container** (`container.mjs`): `docker run -d --rm` with the driver's own argument list (ADR-2), `--name tomo-live-walk-<runid>` and the label `tomo.live-walk=<runid>`, running `sleep infinity`.
 6. **Dialogue** (`dialogue.mjs`): for each step, run the turn with `docker exec -e CLAUDE_CODE_OAUTH_TOKEN -w <instance> <ctr> claude -p <text> (--session-id <uuid> | --resume <uuid>) --output-format stream-json --verbose --dangerously-skip-permissions`. Store each turn under `<results>/turns/turn-<n>.jsonl`. Then classify the turn, check the limits, and match or perform the step.
-7. **Grade.** `grade --vault <copy>` runs the walk's graders over the turn files and the vault graders over the copy, and `validate-set` checks the delivered set.
-8. **Report.** `report.mjs` writes `report.md` and `run.json`, and copies the session transcripts from `home/.claude/projects/**`. `scan-secrets` then checks the results folder for the minted key, the token and pieces of it, Kado and Hashi token shapes, Claude token shapes and forbidden files (see the kinds above). A hit turns the verdict into FAIL, with the file named. A scan that exits 2 (a file or folder it could not read) also turns the verdict into FAIL.
+7. **Grade.** Only a run that finished without an abort is graded. `grade --vault <copy>` runs the walk's graders over the turn files and the vault graders over the copy, and `validate-set` checks the delivered set.
+8. **Report.** `report.mjs` writes `report.md` and `run.json`, and copies the session transcripts from `home/.claude/projects/**`. `scan-secrets` then checks the results folder for the minted key, the token and pieces of it, Kado and Hashi token shapes, Claude token shapes and forbidden files (see the kinds above). A hit turns the verdict into FAIL, with the file named. A scan that exits 2 (a file or folder it could not read) also turns the verdict into FAIL. After teardown and the second hash, `report.md` and `run.json` are written once more with the owner state and teardown notes; these final writes are metadata only and are not re-scanned.
 9. **Teardown** (in `finally`):
    - `docker stop` by label.
    - Obsidian quits.
@@ -651,8 +667,8 @@ sequenceDiagram
     participant O as Obsidian+Kado
     participant C as Container
     Owner->>W: run review-weekly-cold
+    W->>W: op read token (once for all runs)
     W->>P: hash-state (before)
-    W->>W: op read token
     W->>P: prepare-vault (copy, seeds, key, port)
     W->>O: withObsidian(copy)
     W->>P: probe (ready, write, owner refuses)
@@ -675,22 +691,27 @@ sequenceDiagram
 
 | Error | Detected by | Verdict | Cleanup |
 |---|---|---|---|
-| Wrong arguments, invalid walk, host unfit, image missing or wrong labels, results area not ignored, test or CI context | `walk.mjs`, `definition.mjs`, deps factory | exit 2, no run | nothing was created |
+| Wrong arguments, invalid walk, host unfit (not macOS; Node or Obsidian missing, Obsidian being `OBSIDIAN_BIN` when set), image missing or wrong labels, results area not ignored, test or CI context | `walk.mjs`, `definition.mjs`, deps factory | exit 2, no run | nothing was created |
 | Golden folder missing | `walk.mjs` | exit 2 with "run snapshot first" | none |
-| Token unlock fails or is cancelled, fallback not allowed | `login.mjs` | ABORTED(harness) | temp root |
+| Owner state cannot be hashed before the run | `walk.mjs` | exit 2 | nothing was created |
+| Token unlock fails or is cancelled, fallback not allowed | `login.mjs` | ABORTED(harness) | none; one results folder with an ABORTED(harness) report, owner state not checked |
 | Kado not ready, test write refused, owner port accepts the key | `probe` | ABORTED(harness) | full teardown |
 | Install fails or times out (300 s), name already registered, fallback login expires too soon, `.mcp.json` guard | `install` | ABORTED(harness) | `.credentials.json` and `.claude.json` removed by `install`; full teardown |
-| Turn timeout, no `result` event | `container.mjs`, `dialogue.mjs` | ABORTED(harness) | kill `claude` in the container, then teardown |
+| Turn timeout, no `result` event | `container.mjs`, `dialogue.mjs` | ABORTED(harness) | `docker kill <run container>` (the image has no procps), then teardown |
 | Agent pending at turn end | `dialogue.mjs` | ABORTED(harness) | teardown |
 | `is_error` or `api_error_status` | `dialogue.mjs` | ABORTED(model) | teardown |
-| Unexpected question, no question and no end line, option matched ≠ 1 time | `dialogue.mjs` | ABORTED(behaviour) | teardown |
-| Limit reached (turns, cost) | `dialogue.mjs` | ABORTED(behaviour), naming the limit | teardown |
-| Vault action: CONFLICT ×3, path outside inbox at runtime | `live_walk.py` | ABORTED(harness) | teardown |
+| Unexpected question, no question and no end line, option matched ≠ 1 time, steps used up and the last turn holds no end line, tick finds no `doc_path` in the trace | `dialogue.mjs` | ABORTED(behaviour) | teardown |
+| Limit reached (turns before each turn; cost `>=` before each turn and after the last) | `dialogue.mjs` | ABORTED(behaviour), naming the limit | teardown |
+| Vault action: CONFLICT ×3, `ok: false` (including nothing to tick), path outside inbox at runtime | `live_walk.py` | ABORTED(harness) | teardown |
 | A grader fails, the set is invalid | `grade`, `validate-set` | FAIL | teardown |
 | Secret found in results | `scan-secrets` | FAIL | teardown; results kept for the owner to inspect and delete |
 | Secret scan cannot read a file or folder (exit 2) | `scan-secrets` | FAIL | teardown; results kept |
-| Owner state changed | `hash-state` | FAIL, with paths | none possible; report names what changed |
+| Owner state changed, or cannot be hashed after the run | `walk.mjs` | FAIL, with paths or the error | none possible; report names what changed |
+| Unexpected error inside the run | `walk.mjs` | ABORTED(harness), "run error" | teardown |
+| A teardown step fails | `environment.mjs` | FAIL for credentials removal or container stop; otherwise listed under `teardown:` | the remaining steps still run |
 | Ctrl-C or SIGTERM | emergency cleanup | no verdict (interrupted) | Obsidian killed; registered dirs removed; `docker stop` by label |
+
+A secret hit, a scan exit 2, a changed or unhashed owner state, or a failed credentials removal or container stop gives FAIL even when the run aborted.
 
 ### Complex Logic
 
@@ -751,20 +772,23 @@ Traced examples:
 The terminal output follows docs-shots:
 
 ```text
-[live-walk] review-weekly-cold run 20261215T160012Z
-turn 1  /review 2026-W36                           46 s  $0.21
-turn 2  (vault) tick 100 Inbox/2026-W36 Review.md
-turn 3  /review 2026-W36                           38 s  $0.33  → Deliver
+[live-walk] review-weekly-cold run 20261215T160012Z-a1b2c3
+turn 1  /review 2026-W36  46.0 s  $0.2100
+turn 2  /review 2026-W36  38.0 s  $0.3300
+turn 3  1  12.0 s  $0.0400
+vault tick 100 Inbox/2026-W36 Review.md  ok
 ✓ pass2-read-before-step-6
-✓ no-stage-read-in-main
-✓ agent-calls-typed
-✓ agent-calls-foreground
 ✓ subagent-canary
 ✓ set-valid
+no secret in results
 owner state unchanged
-PASS review-weekly-cold  3 turns  $0.54  2.4 min
-Results: tomo-tmp/live-walks/20261215T160012Z-review-weekly-cold
+changed vault files: 2
+versions: tomo … kado … hashi … claude …
+PASS review-weekly-cold  3 turns  $0.5800  2.4 min
+Results: <repo>/tomo-tmp/live-walks/20261215T160012Z-review-weekly-cold
 ```
+
+Costs have 4 decimals and seconds 1 decimal; a turn line shows the text sent (an option number, not its label); vault actions are listed after the turns. `Results:` prints the absolute path.
 
 ### System-Wide Patterns
 
@@ -781,7 +805,7 @@ Results: tomo-tmp/live-walks/20261215T160012Z-review-weekly-cold
   - User confirmed: Yes, 2026-12-15.
 
 - [x] **ADR-2 Container arguments: the driver's own list, with a parity test.**
-  - Choice: `container.mjs` builds its own `docker run` arguments. A test parses the `docker run` block of `begin-tomo.sh.template`. It asserts that the walk's list has the same required parts: `--add-host host.docker.internal:host-gateway`, `-w`, `TZ`, the `TOMO_INSTANCE_DIR`, `TOMO_INSTANCE_NAME` and `TOMO_VERSION` env, the same-path instance mount and the home mount. It also asserts the list has no `-p`, no `-it` and no `build`.
+  - Choice: `container.mjs` builds its own `docker run` arguments. A test parses the `docker run` block of `begin-tomo.sh.template`. It asserts that the walk's list has the same required parts: `--add-host host.docker.internal:host-gateway`, `-w`, `TZ`, the `TOMO_INSTANCE_DIR`, `TOMO_INSTANCE_NAME` and `TOMO_VERSION` env, `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`, the same-path instance mount, the home mount and the label `tomo.live-walk=<runid>`. It also asserts the list has no `-p`, no `-it` and no `build`.
   - Rationale: the launcher, including the live `tomo-privat` launcher, stays unchanged. The walk never triggers the launcher's interactive prompt, its notify bridge or its image rebuild.
   - Trade-offs: two argument lists. Drift is caught by the parity test, not prevented by construction.
   - User confirmed: Yes, 2026-12-15.
@@ -836,7 +860,7 @@ Each PRD criterion maps to exactly one owning component (the responsibility matr
 | F4-AC2 to AC5 | `dialogue.mjs` | Matching examples above: option by label, free text, unexpected question, no question |
 | F4-AC6, AC7 | `live_walk.py vault-action` | The tick yields text `review_doc_parse` reads as approved with at least one landing item; CONFLICT is re-read and retried |
 | F4-AC9 | `live_walk.py prepare-vault` | Seeds are written to the copy before Obsidian starts; the golden folder's hash is unchanged |
-| F5-AC1 to AC6 | `dialogue.mjs`, `container.mjs` (kill) | The abort-classification example; a timeout kills `claude` inside the container; partial reports are written |
+| F5-AC1 to AC6 | `dialogue.mjs`, `container.mjs` (kill) | The abort-classification example; a timeout kills the run container; partial reports are written |
 | F6-AC1 to AC3 | `grader_eval.py` + `live_walk.py grade` | Shared evaluator; `turn:` scoping; the canary fails on a trace with no subagent event |
 | F6-AC4, AC5 | `live_walk.py validate-set` / vault graders | Both schemas plus Hashi's vendored copy when present; read from the copy at the end |
 | F7-AC1, AC2, AC3, AC5 | `report.mjs`, `walk.mjs` | Verdict line first; per-grader lines; per-turn and session cost; new folder per run; exit codes |
@@ -847,7 +871,7 @@ Each PRD criterion maps to exactly one owning component (the responsibility matr
 | F8-AC4 | `environment.mjs` guard | `.mcp.json` port ≠ run port, so ABORTED before turn 1 |
 | F9-AC1 to AC3 | `walks/review-weekly-cold.json` + graders | The walk file and its five graders plus the canary; cost lines without a grader |
 | F10-AC1, AC2 | `tests/live_walk/*.test.mjs`, `tests/test_live_walk_*.py` | Fakes only; each guard and secret check has a removal test that goes red |
-| F12-AC1 | `walk.mjs` | `--runs N`: fresh environments and a summary line |
+| F12-AC1 | `walk.mjs` | `--runs N` (1–20, capped for cost): fresh environments, one login, and a summary line when N > 1 |
 
 ## Risks and Technical Debt
 
@@ -872,7 +896,7 @@ Each PRD criterion maps to exactly one owning component (the responsibility matr
 - The Hashi bridge default port is 23027 and the test vault's Hashi uses 23030. `HASHI_DATA` turns the bridge off.
 - The test vault's `workspace.json` has `100 Inbox/2026-Q1 Review.md` open. The snapshot leaves out `.obsidian/workspace*.json`, so Obsidian opens a fresh layout.
 - Inside a kept plugin folder the snapshot copies only `main.js`, `manifest.json`, `styles.css` and `data.json`, no sub-folder. After the copy it searches every copied file for the source's Kado keys and Hashi bridge token; a hit refuses the snapshot and nothing is kept.
-- `docker exec` returning on a timeout does not stop `claude` inside the container. Kill it with `docker exec <ctr> pkill -f "claude -p"`, or stop the container.
+- `docker exec` returning on a timeout does not stop `claude` inside the container. The image has no procps, so `container.mjs` runs `docker kill <run container>`; a failed kill is named in the abort reason.
 - The emergency handler removes registered folders without checking them again. Check at registration.
 
 ## Glossary

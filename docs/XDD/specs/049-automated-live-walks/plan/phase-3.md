@@ -54,10 +54,12 @@ This phase delivers the runnable command: preparing the environment, the turn lo
      - The parity test parses the template's `docker run` block. The walk list has to contain `--add-host host.docker.internal:host-gateway`, `-w <instance>`, the `TZ`, `TOMO_INSTANCE_DIR`, `TOMO_INSTANCE_NAME` and `TOMO_VERSION` env, `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`, the same-path instance mount, the home mount and the label `tomo.live-walk=<runid>`. It must contain no `-p`, no `-it` and no `build`.
      - The image check exits 2 when the image or its labels (`tomo.voice_enabled`, `tomo.has_socat`) are missing.
      - A turn's argv carries `-e CLAUDE_CODE_OAUTH_TOKEN` with no `=value`.
-     - On a turn timeout the module runs `docker exec <ctr> pkill -f "claude -p"`, then reports the timeout.
+     - On a turn timeout the module runs `docker kill <ctr>`, then reports the timeout.
      - Stop filters on the exact run label.
      - The recorded spawns contain only `docker` (and nothing else from this module).
-  3. **Implement:** `scripts/live-walk/lib/container.mjs`: `checkImage`, `start`, `turn(text, {sessionId, resume, timeoutS}) → {events, timedOut}`, `stop`.
+  3. **Implement:** `scripts/live-walk/lib/container.mjs`: `checkImage`, `start`, `turn(text, {sessionId, resume, timeoutS}) → {events, timedOut, stdout, code, spawnError, stderr, killError}`, `stop`.
+     - Note: the test bullet first planned `docker exec <ctr> pkill -f "claude -p"`. The image has no procps, so it was replaced by `docker kill <ctr>`, which ends `claude` with the container. A failed kill is returned as `killError` and named in the abort reason.
+     - Note: `stderr` is returned raw and is never logged or reported, because it may hold secrets.
   4. **Validate:** node tests.
   5. **Success:**
      - Existing image only, no build, no extra host processes `[ref: PRD/F2-AC4]`.
@@ -124,7 +126,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
 
 - [x] **T3.6 `report.mjs` and `walk.mjs`** `[activity: backend-api]`
 
-  1. **Prime:** `[ref: SDD/Interface Specifications/Application Data Models; Run record]`, `[ref: SDD/Cross-Cutting Concepts/User Interface & UX]`, `[ref: SDD/Runtime View/Primary Flow; steps 1, 2, 8, 10, 11]`. `[ref: PRD/Feature 7, F8-AC3, F12]`
+  1. **Prime:** `[ref: SDD/Interface Specifications/Application Data Models; Run record]`, `[ref: SDD/Cross-Cutting Concepts/User Interface & UX]`, `[ref: SDD/Runtime View/Primary Flow; steps 1, 2, 3, 8, 10, 11]`. `[ref: PRD/Feature 7, F8-AC3, F12]`
   2. **Test:**
      - The verdict line comes first: `PASS`, `FAIL`, or `ABORTED(<kind>)`, then the walk name.
      - There is one line per grader, the per-turn and session cost, the duration, and the Tomo, Kado, Hashi and claude versions.

@@ -1,0 +1,178 @@
+// version: 0.1.0
+// container.mjs — the live walk's one door to Docker (spec 049, ADR-2). It
+// keeps its own `docker run` argument list instead of calling begin-tomo.sh,
+// so a walk never triggers the launcher's prompt, notify bridge or image
+// rebuild; a parity test holds the list in step with the template. It only
+// inspects the existing image, runs one detached container per run under the
+// exact label `tomo.live-walk=<runid>`, plays one `claude -p` turn per call
+// with the token passed by name, and kills claude inside on a turn timeout.
+
+/** The image begin-tomo.sh builds; the walk uses it as it is. */
+export const IMAGE_NAME = "miyo-tomo:latest";
+/** The label every walk container carries; `stop` filters on `<label>=<runid>` only. */
+export const RUN_LABEL = "tomo.live-walk";
+/** Labels the launcher stamps on a current image; an image without them is stale. */
+export const REQUIRED_IMAGE_LABELS = Object.freeze(["tomo.voice_enabled", "tomo.has_socat"]);
+
+const TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
+const CONTAINER_HOME = "/home/coder";
+const EXIT_PRECONDITION = 2;
+const DOCKER_CALL_TIMEOUT_MS = 60_000;
+const KILL_TIMEOUT_MS = 30_000;
+const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** From the driver's env, the docker CLI needs only these to find its daemon. */
+const DOCKER_ENV_NAMES = ["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY"];
+
+/** The image is missing or stale: the walk exits 2 before anything is created. */
+export class ImageCheckError extends Error {
+	constructor(message) {
+		super(message);
+		this.name = "ImageCheckError";
+		this.exitCode = EXIT_PRECONDITION;
+	}
+}
+
+/** A docker call the run cannot go on without failed: an abort of the harness kind. */
+export class ContainerError extends Error {
+	constructor(message, stderr = "") {
+		super(message);
+		this.name = "ContainerError";
+		this.stderr = stderr;
+	}
+}
+
+function assertRunId(runId) {
+	if (typeof runId !== "string" || !RUN_ID_PATTERN.test(runId)) {
+		throw new Error(`container: run id ${JSON.stringify(runId)} is not [A-Za-z0-9_.-]+`);
+	}
+}
+
+const containerName = (runId) => `tomo-live-walk-${runId}`;
+
+/**
+ * The walk's `docker run` arguments (without `docker`): detached, removed on
+ * exit, the launcher's required parts (ADR-2), the run label, `sleep infinity`.
+ */
+export function runArgs({ runId, instancePath, instanceName, homeDir, tomoVersion, tz }) {
+	assertRunId(runId);
+	return [
+		"run", "-d", "--rm",
+		"--name", containerName(runId),
+		"--label", `${RUN_LABEL}=${runId}`,
+		"--add-host", "host.docker.internal:host-gateway",
+		"-w", instancePath,
+		"-e", `TZ=${tz}`,
+		"-e", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1",
+		"-e", `TOMO_INSTANCE_DIR=${instancePath}`,
+		"-e", `TOMO_INSTANCE_NAME=${instanceName}`,
+		"-e", `TOMO_VERSION=${tomoVersion}`,
+		"-v", `${instancePath}:${instancePath}`,
+		"-v", `${homeDir}:${CONTAINER_HOME}`,
+		IMAGE_NAME,
+		"sleep", "infinity",
+	];
+}
+
+/** stream-json stdout → its JSON objects, one per line; a trailing partial line and non-objects are skipped. */
+export function parseStreamJson(stdout) {
+	const events = [];
+	for (const line of stdout.split("\n")) {
+		const text = line.trim();
+		if (text === "") continue;
+		try {
+			const value = JSON.parse(text);
+			if (value !== null && typeof value === "object" && !Array.isArray(value)) events.push(value);
+		} catch {
+			// A partial line: the process was killed mid-write.
+		}
+	}
+	return events;
+}
+
+function dockerEnv(env) {
+	const picked = {};
+	for (const name of DOCKER_ENV_NAMES) {
+		if (typeof env[name] === "string" && env[name] !== "") picked[name] = env[name];
+	}
+	return picked;
+}
+
+/**
+ * One run's container. `config`: `{runId, instancePath, instanceName,
+ * homeDir, tomoVersion, tz, token}`; `token` is null in fallback login mode.
+ * Every docker call goes through `deps.runProcess`.
+ */
+export function createContainer(deps, config) {
+	assertRunId(config.runId);
+	const name = containerName(config.runId);
+	const baseEnv = dockerEnv(deps.env);
+	const docker = (args, { env = baseEnv, timeoutMs = DOCKER_CALL_TIMEOUT_MS } = {}) =>
+		deps.runProcess({ command: "docker", args, env, timeoutMs });
+
+	/** Exits 2 (ImageCheckError) when the image or one of its labels is missing. Never builds. */
+	async function checkImage() {
+		const result = await docker(["image", "inspect", "--format", "{{json .Config.Labels}}", IMAGE_NAME]);
+		if (result.spawnError) throw new ImageCheckError(`docker could not start (${result.spawnError}); image ${IMAGE_NAME} not checked`);
+		if (result.code !== 0) throw new ImageCheckError(`image ${IMAGE_NAME} is missing; start Tomo once with begin-tomo.sh to build it`);
+		let labels;
+		try {
+			labels = JSON.parse(result.stdout);
+		} catch {
+			throw new ImageCheckError(`image ${IMAGE_NAME}: docker image inspect answered no label map`);
+		}
+		const missing = REQUIRED_IMAGE_LABELS.filter((label) => typeof labels?.[label] !== "string" || labels[label] === "");
+		if (missing.length > 0) {
+			throw new ImageCheckError(`image ${IMAGE_NAME} lacks the label(s) ${missing.join(", ")}; start Tomo once with begin-tomo.sh to rebuild it`);
+		}
+	}
+
+	/** Starts the detached container; resolves its id. */
+	async function start() {
+		const result = await docker(runArgs(config));
+		if (result.code !== 0) {
+			const how = result.spawnError ?? (result.timedOut ? "timed out" : `exit ${result.code}`);
+			throw new ContainerError(`docker run failed (${how})`, result.stderr);
+		}
+		return result.stdout.trim();
+	}
+
+	/**
+	 * One `claude -p` turn. Resolves `{events, timedOut, stdout}`; a turn that
+	 * ran past `timeoutS` has claude killed inside the container first.
+	 */
+	async function turn(text, { sessionId, resume, timeoutS } = {}) {
+		if (typeof sessionId !== "string" || !UUID_PATTERN.test(sessionId)) throw new Error(`container: session id ${JSON.stringify(sessionId)} is not a uuid`);
+		if (!Number.isFinite(timeoutS) || timeoutS <= 0) throw new Error("container: turn needs a positive timeoutS");
+		const hasToken = typeof config.token === "string" && config.token !== "";
+		const args = [
+			"exec",
+			...(hasToken ? ["-e", TOKEN_ENV] : []),
+			"-w", config.instancePath,
+			name,
+			"claude", "-p", text,
+			resume ? "--resume" : "--session-id", sessionId,
+			"--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions",
+		];
+		const env = hasToken ? { ...baseEnv, [TOKEN_ENV]: config.token } : baseEnv;
+		const result = await docker(args, { env, timeoutMs: timeoutS * 1000 });
+		if (result.timedOut) {
+			// Ending `docker exec` leaves claude running inside the container.
+			const kill = await docker(["exec", name, "pkill", "-f", "claude -p"], { timeoutMs: KILL_TIMEOUT_MS });
+			if (kill.code !== 0) deps.stderr(`container: pkill in ${name} ended with ${kill.spawnError ?? kill.code ?? "a timeout"}`);
+		}
+		return { events: parseStreamJson(result.stdout), timedOut: result.timedOut, stdout: result.stdout };
+	}
+
+	/** Stops every container carrying this run's exact label, and no other. */
+	async function stop() {
+		const listed = await docker(["ps", "-q", "--filter", `label=${RUN_LABEL}=${config.runId}`]);
+		if (listed.code !== 0) throw new ContainerError(`docker ps failed (${listed.spawnError ?? listed.code})`, listed.stderr);
+		const ids = listed.stdout.split("\n").map((id) => id.trim()).filter(Boolean);
+		if (ids.length === 0) return;
+		const stopped = await docker(["stop", ...ids]);
+		if (stopped.code !== 0) throw new ContainerError(`docker stop failed (${stopped.spawnError ?? stopped.code})`, stopped.stderr);
+	}
+
+	return { name, checkImage, start, turn, stop };
+}

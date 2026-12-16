@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """live_walk_checks.py — `grade`, `validate-set`, `scan-secrets`, `hash-state`: the checks of a live walk (spec 049 T2.5).
 
 Why this file exists: a walk is only worth its verdict if the checks after it
@@ -41,7 +41,7 @@ validate-set --vault <vault copy> --period <YYYY-Www | YYYY-MM | YYYY-Qn>
   a Python without jsonschema (imported only here, as PyYAML is only by `grade`,
   so a missing package costs one subcommand, never the whole entry point).
 
-scan-secrets --dir <results> --key-file <file> --token-env <NAME>
+scan-secrets --dir <results> --key-file <file> [--token-env <NAME>]
   stdout: {"clean": bool, "hits": [{"file", "kind"}]}
   Every regular file below `--dir` (symbolic links are not followed, and a
   link's name is still judged) is searched as bytes. A hit names the file
@@ -56,6 +56,9 @@ scan-secrets --dir <results> --key-file <file> --token-env <NAME>
                     never taken as an argument, never printed);
     env_token_fragment  a token-shaped piece of that value that is not all of it
                     (a partial leak of the run's token);
+                    Without `--token-env` (a run on the fallback login, which has
+                    no token value) these two kinds are not checked; every other
+                    kind is, and a token there is still a `claude_token`.
     claude_token    any other `sk-ant-<kind>-<20+ chars>` (OAuth `sk-ant-oat01-…`,
                     API key `sk-ant-api03-…`);
     forbidden_file  a file named in `FORBIDDEN_NAMES` (`.credentials.json`,
@@ -72,7 +75,8 @@ scan-secrets --dir <results> --key-file <file> --token-env <NAME>
   matches no kind. Refused: `--dir` not a folder, a key file that is missing,
   empty or not a `kado_<uuid>`, a `--token-env` that is not a variable name
   (answered without echoing it, in case a token was passed by mistake), a
-  token variable that is unset or empty (a check that cannot run must not pass).
+  given `--token-env` whose variable is unset or empty (a check that cannot run
+  must not pass).
 
 hash-state --paths <path> [<path> ...]
   stdout: {"<path as given>": "<sha256 hex>" | "missing"}
@@ -296,7 +300,7 @@ def _window_kinds(data: bytes, minted: bytes, env_token: bytes, overlap: int, fi
         found.add("kado_key")
     if HASHI_TOKEN.search(data):
         found.add("hashi_token")
-    if env_token in data:
+    if env_token and env_token in data:
         found.add("env_token")
     for match in CLAUDE_TOKEN.finditer(data):
         text = match.group(0)
@@ -347,6 +351,8 @@ def cmd_scan_secrets(args: argparse.Namespace) -> dict:
         raise Refusal(f"--key-file cannot be read: {type(err).__name__}") from err
     if not KADO_KEY.fullmatch(minted.encode()):
         raise Refusal("--key-file does not hold a kado_<uuid> key")
+    if args.token_env is None:
+        return scan_secrets(root, minted, "")
     if not ENV_NAME.fullmatch(args.token_env):
         raise Refusal("--token-env must name an environment variable, not hold a value")
     env_token = os.environ.get(args.token_env, "")
@@ -438,7 +444,8 @@ def register(subparsers) -> None:
                                    description="Name every file holding a key, a token or a forbidden file name.")
     parser.add_argument("--dir", required=True, help="the run's results folder")
     parser.add_argument("--key-file", required=True, help="file holding the run's minted Kado key")
-    parser.add_argument("--token-env", required=True, help="NAME of the env variable holding the Claude token")
+    parser.add_argument("--token-env", help="NAME of the env variable holding the run's Claude token; "
+                        "omit it for a run without one (env_token checks are then skipped)")
     parser.set_defaults(func=cmd_scan_secrets)
 
     parser = subparsers.add_parser("hash-state", help="hash the owner's state",

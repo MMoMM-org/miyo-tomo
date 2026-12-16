@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
 //   node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
@@ -198,11 +198,12 @@ async function gradeRun(walk, run, { resultsDir, layout, vault, deps }) {
 }
 
 /** scan-secrets over the results; a refusal (exit 2) or any other failure is `{error}`, which fails the run. */
-async function scanResults(resultsDir, keyFile, login, runId, deps) {
-	// Fallback has no token value; the scan needs one, so it gets a per-run sentinel that is no secret.
-	const token = login?.mode === "token" ? login.env[TOKEN_ENV] : `live-walk-fallback-no-token-${runId}`;
+async function scanResults(resultsDir, keyFile, login, deps) {
+	// The token goes by name only; a fallback login has none, so its scan skips the env_token kinds.
+	const withToken = login?.mode === "token";
+	const args = ["--dir", resultsDir, "--key-file", keyFile, ...(withToken ? ["--token-env", TOKEN_ENV] : [])];
 	try {
-		const scan = await callHelper("scan-secrets", ["--dir", resultsDir, "--key-file", keyFile, "--token-env", TOKEN_ENV], { deps, env: { [TOKEN_ENV]: token } });
+		const scan = await callHelper("scan-secrets", args, { deps, env: withToken ? { [TOKEN_ENV]: login.env[TOKEN_ENV] } : {} });
 		const hits = Array.isArray(scan.hits) ? scan.hits.map(({ file, kind }) => ({ file, kind })) : [];
 		if (scan.clean !== true && hits.length === 0) return { clean: false, hits, error: "the scan answered not clean without naming a file" };
 		return { clean: scan.clean === true, hits, error: null };
@@ -265,7 +266,7 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, deps, s
 			const versions = await readVersions(layout, env.paths.vault, run.turns, deps);
 			// The report so far goes into the results before the scan, so the scan sees it too.
 			await writeReport(buildRunRecord({ walk: walk.name, runId, resultsDir, startedMs, endedMs: deps.now(), login: login.mode, abort: run.abort, run, checks, secrets: null, ownerState: null, versions, changedFiles, transcripts }), deps);
-			const secrets = await scanResults(resultsDir, env.kado.keyFile, login, runId, deps);
+			const secrets = await scanResults(resultsDir, env.kado.keyFile, login, deps);
 			return { run, checks, changedFiles, transcripts, versions, secrets };
 		}, { deps });
 		inside = outcome.result;

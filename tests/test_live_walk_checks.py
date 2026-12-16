@@ -319,6 +319,44 @@ def test_scan_secrets_never_echoes_a_token_passed_as_the_variable_name(tmp_path,
     assert ENV_TOKEN not in json.dumps(out) and ENV_TOKEN not in err
 
 
+def scan_without_token(folder: Path, key: Path) -> tuple[int, dict, str]:
+    """A fallback-login run: no `--token-env`, and no token variable set either."""
+    env = {k: v for k, v in os.environ.items() if k != TOKEN_ENV}
+    proc = subprocess.run([sys.executable, str(CLI), "scan-secrets", "--dir", str(folder), "--key-file", str(key)],
+                          capture_output=True, text=True, timeout=60, env=env)
+    return proc.returncode, json.loads(proc.stdout), proc.stderr
+
+
+def test_scan_secrets_without_token_env_passes_a_clean_folder(tmp_path, key_file):
+    results = tmp_path / "results"
+    write(results, "turns/turn-1.jsonl", '{"text": "ok"}\n')
+    assert scan_without_token(results, key_file) == (0, {"clean": True, "hits": []}, "")
+
+
+def test_scan_secrets_without_token_env_still_runs_every_other_kind(tmp_path, key_file):
+    results = tmp_path / "results"
+    for rel, text, _ in PLANTED:
+        write(results, rel, text)
+    write(results, "copied/.credentials.json", "{}\n")
+    code, out, _ = scan_without_token(results, key_file)
+    assert code == 0 and out["clean"] is False
+    by_file = {hit["file"]: hit["kind"] for hit in out["hits"]}
+    expected = {rel: kind for rel, _, kind in PLANTED}
+    # Without a run token there is no env_token: the token in env/token.log is judged by its shape alone.
+    expected["env/token.log"] = "claude_token"
+    expected["copied/.credentials.json"] = "forbidden_file"
+    assert by_file == expected
+    assert not {"env_token", "env_token_fragment"} & {hit["kind"] for hit in out["hits"]}
+
+
+def test_scan_secrets_given_token_env_still_refuses_an_unset_variable(tmp_path, key_file):
+    (tmp_path / "results").mkdir()
+    env = {k: v for k, v in os.environ.items() if k != TOKEN_ENV}
+    proc = subprocess.run([sys.executable, str(CLI), "scan-secrets", "--dir", str(tmp_path / "results"), "--key-file",
+                           str(key_file), "--token-env", TOKEN_ENV], capture_output=True, text=True, timeout=60, env=env)
+    assert proc.returncode == 2 and "--token-env" in json.loads(proc.stdout)["error"]
+
+
 def test_scan_secrets_refuses_a_missing_key_file(tmp_path):
     (tmp_path / "results").mkdir()
     code, out, _ = scan(tmp_path / "results", tmp_path / "absent.txt")

@@ -290,6 +290,16 @@ test("a passing run: exit 0, verdict line first, run.json mirrors report.md, che
 	assert.ok(!scan.args.includes("fake-token-value-for-tests"));
 });
 
+test("fallback login: scan-secrets runs without --token-env and gets no token value", async () => {
+	const world = await makeWorld();
+	const proc = hostProcess();
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }), login: () => ({ mode: "fallback", maxDurationS: 12000 }) });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	const scan = proc.calls.find((c) => c.args[1] === "scan-secrets");
+	assert.ok(!scan.args.includes("--token-env"), scan.args.join(" "));
+	assert.equal(scan.env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+});
+
 test("owner state: the registry, tomo-instance, tomo-home and the golden source are hashed before and after", async () => {
 	const world = await makeWorld();
 	const proc = hostProcess();

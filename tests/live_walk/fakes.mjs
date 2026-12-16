@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.2.0
 // fakes.mjs — the stand-ins the live-walk tests share, so no test starts a
 // real docker, op, Python, claude or Obsidian. Not a test file itself (the
 // runner picks up `*.test.mjs` only). Add new fakes as new exports; never
@@ -39,4 +39,21 @@ export function fakeContainer(turns) {
 		return next;
 	}
 	return { turn, calls };
+}
+
+/**
+ * A fake for `deps.runProcess` that routes each call (`{command, args, env,
+ * timeoutMs}`) to `handler(call)`, which returns the answer (same shape as
+ * fakeProcess) or throws. Records every call in `calls`. A handler that
+ * returns nothing is loud.
+ */
+export function routedProcess(handler) {
+	const calls = [];
+	async function run(call) {
+		calls.push(call);
+		const answer = await handler(call);
+		if (answer === undefined || answer === null) throw new Error(`routedProcess: no answer for ${call.command} ${(call.args ?? []).join(" ")}`);
+		return { code: null, signal: null, stdout: "", stderr: "", timedOut: false, spawnError: null, ...answer };
+	}
+	return { run, calls };
 }

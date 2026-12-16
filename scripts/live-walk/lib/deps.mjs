@@ -1,15 +1,17 @@
-// version: 0.2.0
+// version: 0.3.0
 // deps.mjs — the one place that hands the live-walk runner its real world
 // (processes, Obsidian, files, clock, env) and the one place that refuses to
 // do so inside a test run or CI (spec 049, F8-AC2). Every other module takes a
 // `deps` object, so tests pass `testDeps(...)` with fakes and a real docker,
 // op, Python or Obsidian can only start through `realDeps()`.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { withObsidian } from "../../docs-shots/lib/launch.mjs";
+import { createEmergencyCleanup } from "../../docs-shots/lib/emergency.mjs";
+import { freePort, withObsidian } from "../../docs-shots/lib/launch.mjs";
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -72,6 +74,17 @@ export function spawnProcess({ command, args = [], env = {}, timeoutMs, cwd, kil
 	});
 }
 
+/**
+ * The synchronous twin of spawnProcess for the emergency cleanup, which runs
+ * inside a signal handler and cannot wait for a promise. Returns `{code,
+ * stdout, stderr, timedOut}`; never throws.
+ */
+export function spawnProcessSync({ command, args = [], env = {}, timeoutMs }) {
+	if (!isPositiveMs(timeoutMs)) throw new TypeError(`spawnProcessSync: timeoutMs must be a positive finite number of ms (got ${timeoutMs})`);
+	const result = spawnSync(command, args, { env, timeout: timeoutMs, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+	return { code: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "", timedOut: result.error?.code === "ETIMEDOUT" };
+}
+
 /** The marker names set (non-empty) in `env`. */
 function testRunMarkers(env) {
 	return TEST_RUN_MARKERS.filter((name) => typeof env[name] === "string" && env[name] !== "");
@@ -99,10 +112,18 @@ export function realDeps(env = process.env) {
 		runProcess: spawnProcess,
 		withObsidian,
 		fs,
+		runProcessSync: spawnProcessSync,
+		removeFileSync: (file) => rmSync(file, { force: true }),
+		freePort,
+		emergency: createEmergencyCleanup(process, (dir) => rmSync(dir, { recursive: true, force: true })),
 	};
 }
 
 const notFaked = (name) => async () => {
+	throw new Error(`testDeps: ${name} is not faked; pass it in the overrides`);
+};
+
+const notFakedSync = (name) => () => {
 	throw new Error(`testDeps: ${name} is not faked; pass it in the overrides`);
 };
 
@@ -121,6 +142,10 @@ export function testDeps(overrides = {}) {
 		stderr: () => {},
 		runProcess: notFaked("runProcess"),
 		withObsidian: notFaked("withObsidian"),
+		runProcessSync: notFakedSync("runProcessSync"),
+		removeFileSync: notFakedSync("removeFileSync"),
+		freePort: notFaked("freePort"),
+		emergency: { register: notFakedSync("emergency.register"), listenerCount: () => 0 },
 		fs: { readFile: notFaked("fs.readFile"), writeFile: notFaked("fs.writeFile"), mkdir: notFaked("fs.mkdir"), rm: notFaked("fs.rm") },
 		...overrides,
 	};

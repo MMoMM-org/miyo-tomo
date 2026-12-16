@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: First walk, docs and live validation"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 4
 ---
@@ -103,7 +103,7 @@ This phase delivers the first real walk, the documentation, and the live proof t
      - Owner state is unchanged on every run `[ref: PRD/F2-AC5]`.
      - #259's open questions are answered from the report: was `reference/pass2.md` read, and the Pass 1 cost against $0.50.
 
-- [ ] **T4.4 Final validation and close-out** `[activity: validate]`
+- [x] **T4.4 Final validation and close-out** `[activity: validate]`
 
   - Run the full suite (`./venv/bin/python -m pytest tests/`), `node --test tests/live_walk/*.test.mjs tests/docs_shots/*.test.mjs` and ruff.
   - Trace every PRD criterion in the table below to the node ids that ran in one pytest invocation, following the close-out practice of specs 041 to 048.

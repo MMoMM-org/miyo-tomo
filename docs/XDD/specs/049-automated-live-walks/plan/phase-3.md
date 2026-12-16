@@ -38,8 +38,10 @@ This phase delivers the runnable command: preparing the environment, the turn lo
 
   1. **Prime:** `scripts/docs-shots/shoot.mjs:105-106` (deps merge) and `tests/docs_shots/fakes.mjs`. `[ref: SDD/Interface Specifications/Internal API Changes]` `[ref: PRD/F8-AC2]`
   2. **Test:**
-     - `python.mjs` parses exactly one JSON object from stdout and keeps stderr separate.
+     - `python.mjs` runs `scripts/lib/live_walk.py` with the repo's `venv/bin/python` (it has jsonschema and PyYAML), unless `LIVE_WALK_PYTHON` overrides it. It parses exactly one JSON object from stdout and keeps stderr separate.
      - Exit 2 becomes a typed refusal, and a non-JSON stdout becomes a harness error.
+     - Each call has a subprocess timeout; `probe`'s is about 180 s, above its documented worst case of about 135 s (`live_walk_kado.py`).
+     - A cross-check test runs `live_walk_common.tmp_base()` and asserts it equals `realTmpBase()` from `session.mjs` under the same `TMPDIR`, `TMP` and `TEMP`.
      - The real deps factory throws when `PYTEST_CURRENT_TEST`, `NODE_TEST_CONTEXT` or `CI` is set (RED proof: remove the check and the test fails).
   3. **Implement:** `scripts/live-walk/lib/python.mjs` and the `realDeps()` / `testDeps()` split in `scripts/live-walk/lib/deps.mjs`.
   4. **Validate:** node tests and the version header.
@@ -86,7 +88,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
      - A turn without a question and without the end line aborts as `behaviour`.
      - An option that matches zero or two times aborts as `behaviour`.
      - `expect_end_of_pass` continues.
-     - The `tick` step resolves `doc_path` from the last `review-doc.py write` tool result and calls `vault-action`.
+     - The `tick` step resolves `path_from: doc_path` from the last `review-doc.py write` tool result, checks that it lies below `100 Inbox/`, adds it as the concrete `path` and calls `vault-action`.
      - `max_turns` and `max_cost_usd` abort with the named limit.
      - A pending `local_agent` without its `task_notification` aborts as `harness`, and so does `subagent_stats.started_in_background > 0`.
      - `is_error` or `api_error_status` aborts as `model`.
@@ -108,7 +110,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
   2. **Test:** with fakes for Obsidian, Python and the container:
      - The order is root → prepare-vault → Obsidian → probe → install → `.mcp.json` guard → container.
      - Each failure triggers the right teardown and abort kind (the SDD Error Handling table).
-     - The teardown order is container stop → Obsidian quit → credentials removal → root removal. Every folder removed was registered through the T1.2 guard.
+     - The teardown order is container stop → Obsidian quit → credentials removal → root removal. Every folder removed was registered through the T1.2 guard, called with `LIVE_WALK_SESSION` from `scripts/live-walk/lib/session-options.mjs`.
      - `--keep` keeps vault, instance and home, removes the credentials file and prints the paths.
      - No path under `/Volumes/Moon/Apps/tomo` and no container name other than the run's is ever addressed.
      - An emergency (SIGINT) stops the container by label and removes the registered folders.
@@ -129,7 +131,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
      - `run.json` mirrors `report.md`.
      - Each run gets a new folder under `tomo-tmp/live-walks/<UTC>-<walk>/`, and no older folder is ever removed.
      - The session transcripts are copied. `.credentials.json`, `.claude.json`, `.mcp.json`, `tomo-install.json` and any `data.json` are never copied.
-     - A `scan-secrets` hit turns PASS into FAIL with the file named.
+     - A `scan-secrets` hit turns PASS into FAIL with the file named, and so does a `scan-secrets` exit 2 (a file or folder it could not read).
      - A difference in owner state turns PASS into FAIL with the paths named.
      - A failing `git check-ignore` exits 2 before anything starts.
      - Exit codes: 0 for PASS, 1 for FAIL or ABORTED, 2 for usage or host problems.

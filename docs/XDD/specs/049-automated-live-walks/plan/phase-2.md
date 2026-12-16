@@ -75,12 +75,14 @@ This phase delivers every subcommand of `live_walk.py`, each tested against fixt
 
 - [x] **T2.3 `install`: isolated instance** `[activity: backend-api]`
 
-  1. **Prime:** `scripts/install-tomo.sh` (flags `--non-interactive`, `--instance-location`, `--instance-name`, `--home-dir`, `--config-file`, `--vault`, `--kado-host`, `--kado-port`, `--kado-token`; lines 1346-1358 and 1393-1407), `scripts/CLAUDE.md:88-91`, and `tests/ide_bridge/test_configure_ide_bridge.py:457-487` (the isolation pattern). `[ref: SDD/Runtime View/Primary Flow; steps 4.5, 4.6]`
+  1. **Prime:** `scripts/install-tomo.sh` (flags `--non-interactive`, `--instance-location`, `--instance-name`, `--home-dir`, `--config-file`, `--vault`, `--kado-host`, `--kado-port`, `--profile`; lines 1346-1358 and 1393-1407), `scripts/CLAUDE.md:88-91`, `tests/ide_bridge/test_configure_ide_bridge.py:457-487` (the isolation pattern), and `tomo/scripts/lib/review_config.py` (`setup_present`, which needs `naming.calendar_patterns.<g>` and `review.<g>`). The key is never passed to the installer: an argument shows in the process list, so `install` writes the `Authorization` header into `.mcp.json` itself. `[ref: SDD/Runtime View/Primary Flow; steps 4.5, 4.6]`
   2. **Test:** run the real installer against temp paths with a temp `TOMO_REGISTRY_FILE`, as the existing install smoke test does. Assert:
-     - The instance name is `live-walk-<runid>`, and the real `~/.tomo/instances.json` is byte-identical before and after.
-     - `.mcp.json` points at the run port with the minted key.
-     - The `review:` block is copied from a fixture `vault-config.yaml`.
-     - In token mode, `home/.claude/.credentials.json` is absent and `home/.claude.json` holds only the onboarding flag. In fallback mode, credentials are copied only when their expiry exceeds `max_turns × turn_timeout_s`; otherwise the result is a refusal with a named reason.
+     - The instance name is `live-walk-<runid>`, and the real `~/.tomo/instances.json` is byte-identical before and after. A name the owner's registry already holds is refused.
+     - The installer gets `--kado-host` and `--kado-port` and no key; its environment is only `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*` and `TOMO_REGISTRY_FILE`; in token mode its `HOME` is an empty scratch folder; it is killed as a process group after 300 s.
+     - `.mcp.json` (0600) points at the run port with `Authorization: Bearer <minted key>`.
+     - The review setup (`REVIEW_SETUP_KEYS`: `review`, `naming.calendar_patterns`, `concepts.calendar`, `concepts.inbox`, `templates.mapping`, `templates.base_path`, `trackers`) and the profile are copied from a fixture `vault-config.yaml`; each key path replaces the installer's value whole. The flag keeps the name `--review-block-from`.
+     - In token mode, `home/.claude/.credentials.json` is absent and `home/.claude.json` holds only the onboarding flag. In fallback mode, credentials are kept only when their expiry exceeds `--max-duration-s`; otherwise the result is a refusal with a named reason.
+     - On any failure after the installer starts, `.credentials.json` and `.claude.json` are removed from the home.
      - A port mismatch in `.mcp.json` is reported as a guard failure.
   3. **Implement:** `install --root --name --vault --port --key-file --review-block-from --login token|fallback --max-duration-s`.
   4. **Validate:** pytest (the install test may be marked slow, but it runs in the suite), ruff.
@@ -134,6 +136,6 @@ This phase delivers every subcommand of `live_walk.py`, each tested against fixt
 
 - [x] **T2.6 Phase validation** `[activity: validate]`
 
-  - Run `./venv/bin/python -m pytest tests/test_live_walk.py tests/` and confirm that ruff is clean.
+  - Run `./venv/bin/python -m pytest tests/` (the Phase 2 tests are `tests/test_live_walk_{cli,snapshot,vault,install,kado,checks}.py`; `tests/test_live_walk.py`, the pytest wrapper for the Node tests, is a Phase 3 deliverable) and confirm that ruff is clean.
   - `live_walk.py --help` lists all nine subcommands.
   - No test touched the real registry, `tomo-instance/`, `tomo-home/` or the test vault: compare their checksums before and after the suite.

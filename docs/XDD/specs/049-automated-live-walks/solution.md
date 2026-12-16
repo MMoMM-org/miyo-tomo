@@ -233,7 +233,7 @@ data:
 # Tests (the harness unit tests run in the normal suite)
 Unit/All: ./venv/bin/python -m pytest tests/
 Node harness: node --test tests/live_walk/*.test.mjs   # also run from pytest, as tests/test_docs_shots.py does
-Lint: ./venv/bin/ruff check scripts/lib/live_walk.py scripts/lib/grader_eval.py tests/
+Lint: ./venv/bin/ruff check scripts/lib/live_walk*.py scripts/lib/grader_eval.py tests/
 
 # The command (owner, host terminal, unsandboxed)
 Snapshot: node scripts/live-walk/walk.mjs snapshot
@@ -285,7 +285,7 @@ graph LR
 | `login.mjs` | Get the Claude token, or decide the fallback; remove credentials | F3 |
 | `dialogue.mjs` | Play the steps: the turn loop, question matching, answers, vault-action dispatch, limits, abort kinds | F4-AC2–AC6, F5 |
 | `report.mjs` | Results folder, report text, cost lines, and calling the secret scan | F7-AC1–AC4 |
-| `live_walk.py` | The Python side: `snapshot`, `prepare-vault`, `install`, `vault-action`, `probe`, `grade`, `validate-set`, `scan-secrets`, `hash-state` | F1, F2-AC2/3, F4-AC6/7/9, F6, F7-AC4 |
+| `live_walk.py` | The Python side: `snapshot`, `prepare-vault`, `install`, `vault-action`, `probe`, `grade`, `validate-set`, `scan-secrets`, `hash-state`. One entry point; the subcommands live in `live_walk_snapshot.py`, `live_walk_vault.py`, `live_walk_install.py`, `live_walk_kado.py` and `live_walk_checks.py`, the shared output contract and path guards in `live_walk_common.py` | F1, F2-AC2/3, F4-AC6/7/9, F6, F7-AC4 |
 | `grader_eval.py` | Evaluate eval-format graders on a trace (moved from `tests/grader_patterns.py`) | F6-AC1/2/3 |
 
 ### Directory Map
@@ -299,6 +299,7 @@ scripts/
 │   ├── walk.mjs                         NEW: CLI entry
 │   ├── lib/
 │   │   ├── definition.mjs               NEW
+│   │   ├── session-options.mjs          NEW: LIVE_WALK_SESSION, the shared guard options (resolveLinks: true)
 │   │   ├── environment.mjs              NEW
 │   │   ├── container.mjs                NEW
 │   │   ├── login.mjs                    NEW
@@ -309,15 +310,28 @@ scripts/
 │       ├── review-weekly-cold.json      NEW
 │       └── review-weekly-cold/graders/  NEW: *.md graders (eval format)
 ├── lib/
-│   ├── live_walk.py                     NEW
+│   ├── live_walk.py                     NEW: the one entry point; loads the modules below
+│   ├── live_walk_common.py              NEW: output contract, path guards, tmp_base()
+│   ├── live_walk_snapshot.py            NEW: snapshot
+│   ├── live_walk_vault.py               NEW: prepare-vault
+│   ├── live_walk_install.py             NEW: install
+│   ├── live_walk_kado.py                NEW: probe, vault-action
+│   ├── live_walk_checks.py              NEW: grade, validate-set, scan-secrets, hash-state
 │   └── grader_eval.py                   NEW (moved from tests/grader_patterns.py)
 ├── docs-shots/lib/session.mjs           MODIFY: prefix and vault name become options with docs-shots defaults
 └── CLAUDE.md                            MODIFY: list live-walk/ and the two Python files
 tests/
 ├── grader_patterns.py                   MODIFY: re-export from scripts/lib/grader_eval.py
 ├── live_walk/                           NEW: *.test.mjs (node --test) + fakes.mjs + trace fixtures
-├── test_live_walk.py                    NEW: Python helper tests + runs the node tests
-└── fixtures/049-live-walks/             NEW: redacted spike traces (turn-1/2, note text replaced by markers; see its README), fixture vault, fixture data.json files
+├── test_live_walk_cli.py                NEW: the entry point and its output contract
+├── test_live_walk_snapshot.py           NEW: snapshot
+├── test_live_walk_vault.py              NEW: prepare-vault
+├── test_live_walk_install.py            NEW: install
+├── test_live_walk_kado.py               NEW: probe, vault-action (fake Kado)
+├── test_live_walk_checks.py             NEW: grade, validate-set, scan-secrets, hash-state
+├── test_live_walk.py                    NEW (Phase 3): the pytest wrapper that runs node --test tests/live_walk/*.test.mjs
+└── fixtures/049-live-walks/             NEW: redacted spike traces (turn-1/2, note text replaced by markers; see its README);
+                                         vault/ (fixture vault with fake data.json files), install/ (vault-config.yaml), checks/ (graders)
 ```
 
 Outside the repo, at run time:
@@ -361,23 +375,36 @@ The formats are defined under Application Data Models.
 
 #### Internal API Changes
 
-`live_walk.py` is called as `python live_walk.py <subcommand> [--json args]`.
+`live_walk.py` is called as `python live_walk.py <subcommand> [args]`. The module docstrings of `live_walk.py` and `live_walk_*.py` are the authoritative reference; this table summarises them.
 
-- It prints exactly one JSON object on stdout.
-- Exit 0 means a usable result, including `{"ok": false, ...}` verdicts. Exit 2 means wrong arguments or a guard refused. This follows the "exit 0 for usable output" rule.
-- stderr is never merged into stdout.
+- It prints exactly one JSON object on stdout, always.
+- Exit 0 means a usable result, including `{"ok": false, ...}` verdicts. This follows the "exit 0 for usable output" rule.
+- Exit 2 means wrong arguments, a refused guard, a file-system error, an internal error, or a subcommand module that failed to load (which fails every subcommand, naming the module). stdout is then `{"ok": false, "error": "<reason>"}`; an internal error's reason starts with `internal error:`.
+- stderr is never merged into stdout. Tracebacks and the installer's output go to stderr only.
 
 | Subcommand | Input | Output (stdout JSON) |
 |---|---|---|
-| `snapshot` | `--source <vault> --dest <golden>` | `{ok, files, bytes, excluded:[...], plugins:[...]}` |
-| `prepare-vault` | `--golden --dest --port --seeds <json>` | `{ok, key_ref, port}`. The minted key goes into `<root>/key` (0600), never to stdout |
-| `install` | `--root --name --vault --port --key-file --review-block-from <vault-config>` | `{ok, instance_path, home, config_file}` |
-| `probe` | `--port --key-file --owner-ports 23026,23027` | `{ready, write_ok, owner_refused:{23026:bool,23027:bool}}` |
-| `vault-action` | `--port --key-file --action <json>` | `{ok, path, attempts, conflict_retries}` |
-| `grade` | `--turns <dir> --graders <dir>` | `{results:[{name, turn, passed, detail}], canary:bool}` |
-| `validate-set` | `--vault --period` | `{ok, set_json, set_md, errors:[...]}` |
+| `snapshot` | `--source <vault> --dest <golden>` | `{ok, dest, manifest, files, bytes, excluded:[...], plugins:[...]}`. The manifest is written as `<dest>.json` |
+| `prepare-vault` | `--golden --dest --port --seeds <json>` | `{ok, vault, key_ref, port, seeded:[...], seed_skipped:[...]}`. The minted key goes into `<root>/key` (0600), never to stdout; `key_ref` is that file's path |
+| `install` | `--root --name --vault --port --key-file --review-block-from <vault-config> --login token\|fallback [--max-duration-s N]` | `{ok, name, instance_path, home, config_file, port, login}`. `--max-duration-s` is required with `fallback` |
+| `probe` | `--port --key-file --owner-ports 23026,23027` | `{ok, ready, write_ok, owner_refused:{"<port>":bool}, owner_status:{"<port>":str}, error?}` |
+| `vault-action` | `--port --key-file --action <json>` | `{ok, path, attempts, conflict_retries, ticked?, error?}` |
+| `grade` | `--turns <dir> --graders <dir> [--vault <copy>]` | `{results:[{name, turn, passed, detail}], canary:bool}`. `--vault` is needed when the folder holds vault graders |
+| `validate-set` | `--vault --period` | `{ok, set_json, set_md, schemas:[...], errors:[...]}` |
 | `scan-secrets` | `--dir --key-file --token-env NAME` | `{clean, hits:[{file, kind}]}`. A hit names the file and the kind, never the value |
-| `hash-state` | `--paths ...` | `{<path>: sha256-of-tree}` |
+| `hash-state` | `--paths ...` | `{<path as given>: sha256-of-tree \| "missing"}`. An entry that cannot be read is hashed as an `unreadable` marker plus its path, so the call still answers and the hash differs |
+
+`scan-secrets` kinds:
+
+- `minted_key`: the exact key in `--key-file`.
+- `kado_key`: any other `kado_<uuid>`.
+- `hashi_token`: `hashi_<uuid>`, the shape Hashi mints its IDE bridge token in.
+- `env_token`: the exact value of the variable `--token-env` names. The value is read from the environment, never taken as an argument.
+- `env_token_fragment`: a token-shaped piece of that value that is not all of it.
+- `claude_token`: any other `sk-ant-<kind>-<20+ chars>`.
+- `forbidden_file`: a file named `.credentials.json`, `.mcp.json` or `data.json`.
+
+The scan reads plain bytes only: a secret stored as UTF-16, base64 or `\u`-escaped JSON is not found. A folder it cannot list or a file it cannot read refuses with exit 2, and the runner must turn that into FAIL: a scan that cannot see everything must not pass.
 
 #### Application Data Models
 
@@ -410,10 +437,11 @@ The formats are defined under Application Data Models.
 
 `tick` fields:
 
-- `path_from: "doc_path"` takes the path from the last `review-doc.py write` result in the trace.
-- `approve` ticks `- [ ] Approved`.
-- `sections`: `"first-with-items"` or a list of section headings.
-- `items`: how many `%%tN%%` items to tick in each chosen section, at least 1.
+- `path_from: "doc_path"` takes the path from the last `review-doc.py write` result in the trace. The runner resolves it and adds a concrete `path` before it calls `vault-action`, which only uses `path`.
+- `approve` (optional) ticks the first column-0 `- [ ] Approved` line. Absent or `false` leaves that line as it is.
+- `sections`: `"first-with-items"` (the first `## ` section holding a Tomo item) or a list of section headings, matched without their `%%…%%` ids.
+- `items`: how many `%%tN%%` items to tick in each chosen section, at least 1. These are the first N items that are still unticked; `[x]` and `[X]` count as ticked.
+- Nothing to tick, or `approve: true` with no Approved line, is `ok: false`.
 
 Seed entry: `{"kind": "dailies", "from": "2026-09-01", "to": "2026-09-06"}`. Dates must lie inside `period`.
 
@@ -424,7 +452,9 @@ Seed entry: `{"kind": "dailies", "from": "2026-09-01", "to": "2026-09-06"}`. Dat
 - `create`: `{path, content}`.
 - `replace`: `{path, find, with}`. `find` is literal text, not a regex, and must not be empty.
 - `path` must lie strictly below `100 Inbox/`: not absolute, no `..`, `.` or empty segment, no backslash, no control character.
-- A `tick` has no path in the file. The runner checks at run time that the path it takes from the trace lies below `100 Inbox/`.
+- A `tick` has no path in the file. The runner checks at run time that the path it takes from the trace lies below `100 Inbox/`, and `vault-action` checks it again in Python with the same rule (a test runs both).
+- `create` never overwrites an existing note. `replace` replaces the first occurrence of `find` only; absent text is `ok: false`.
+- `tick` and `replace` write with `expectedModified`. On a CONFLICT they re-read and re-apply, up to 3 writes in all.
 
 Each step has exactly one kind. The first step is a `send`. Unknown fields are refused.
 
@@ -434,6 +464,16 @@ A grader with `turn: <n>` reads only `turn-<n>.jsonl`, and fails if that turn ha
 
 - A regex grader sums its per-turn counts. `not_contains` passes only if every turn is clean, `contains` if any turn matches, and `count:N` applies to the walk total. `last_message` is each turn's own last assistant text.
 - `tool_used` and `tool_order` read the turns joined in turn-number order.
+
+**Vault grader**: a grader file in the same folder whose frontmatter is:
+
+- `type: vault_exists | vault_absent | vault_matches`;
+- `path`: vault-relative, for example `100 Inbox/2026-W36_review_instructions.json`;
+- `pattern`: a Python `re.search` pattern without flags, for `vault_matches` only.
+
+`grade --vault <copy>` reads them from the vault copy at the moment it runs, which is the end state, and appends them to `results` with `turn: null`, in file-name order. `vault_exists` passes when the path exists, `vault_absent` when it does not, and `vault_matches` when it is a regular file whose text matches `pattern`. A path whose symbolic link leads out of the vault fails every vault grader. The eval gate never sees them, because `grader_eval` skips a type it does not know.
+
+Refused (exit 2): a vault grader without `--vault`, a `vault_*` type not in the list, a path that is absolute, has a `..` segment or leaves the vault, a `vault_matches` without a valid pattern.
 
 **Run record** (`<results>/run.json`), the machine-readable twin of `report.md`:
 
@@ -576,20 +616,25 @@ test('an unexpected question aborts as behaviour with the full text', async () =
    2. `prepare-vault`: copy the golden folder, write the seeds, mint a key into Kado's `apiKeys[0].id`, and set the port to `freePort()`, excluding 23026, 23027 and 23030. `server.host` stays `127.0.0.1`.
    3. `withObsidian` starts Obsidian on the copy.
    4. `probe`: wait until Kado answers on the port, one test write in `100 Inbox` succeeds and is removed again, and the owner's ports refuse the minted key.
-   5. `install`: `install-tomo.sh --non-interactive`, with these settings:
+   5. `install`: refuses first if the name `live-walk-<runid>` is already in the owner's registry (only read). Then `install-tomo.sh --non-interactive`, with these settings:
       - Instance location: `--instance-location <root>/instance-root`.
       - Instance name: `--instance-name live-walk-<runid>`.
       - Home: `--home-dir <root>/home`.
       - Config file: `--config-file <root>/instance-root/live-walk-<runid>/tomo-install.json`.
       - `TOMO_REGISTRY_FILE=<root>/registry.json`.
-      - The Kado flags (host `host.docker.internal`, the run port, the key).
+      - `--kado-host host.docker.internal` and `--kado-port <run port>` only. The key is not passed to the installer, because a command-line argument shows in the process list.
+      - `--profile`: the profile the source `vault-config.yaml` names, default `miyo`.
 
-      Then copy in the `review:` block from `tomo-instance/config/vault-config.yaml` (read only). With the token: delete `home/.claude/.credentials.json` and reduce `home/.claude.json` to the onboarding flag.
-   6. Guard (F8-AC4): the instance's `.mcp.json` URL port equals the run port.
+      The installer's environment is only `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*` and `TOMO_REGISTRY_FILE`, so the owner's git, XDG, Claude or Anthropic settings never reach it. In token mode it runs with an empty scratch `HOME`, so it finds no Claude login to copy. It runs in its own process group, killed whole after 300 s.
+
+      Then `install` writes `Authorization: Bearer <key>` into the instance's `.mcp.json` itself (0600). It copies the review setup from `tomo-instance/config/vault-config.yaml` (read only): each key path of `REVIEW_SETUP_KEYS` (`review`, `naming.calendar_patterns`, `concepts.calendar`, `concepts.inbox`, `templates.mapping`, `templates.base_path`, `trackers`) that the source has replaces the installer's value at that path whole. A path the source lacks keeps the installer's value, and no other key is copied. The `review:` block alone is not enough: `review_config.setup_present` needs both `naming.calendar_patterns.<granularity>` and `review.<granularity>`, and the other paths say where review notes, templates and trackers are. The flag keeps the name `--review-block-from`, but reads this whole review setup.
+
+      With the token: delete `home/.claude/.credentials.json` and make `home/.claude.json` exactly `{"hasCompletedOnboarding": true}`. With the fallback: the copied login's `claudeAiOauth.expiresAt` must lie more than `--max-duration-s` ahead, or the copy is removed and the install refused. On any failure after the installer starts, `.credentials.json` and `.claude.json` are removed from the home, in both modes.
+   6. Guard (F8-AC4): the instance's `.mcp.json` servers are exactly `kado`, at `http://host.docker.internal:<run port>/mcp`. `install` checks this before it returns.
 5. **Container** (`container.mjs`): `docker run -d --rm` with the driver's own argument list (ADR-2) and the label `tomo.live-walk=<runid>`, running `sleep infinity`.
 6. **Dialogue** (`dialogue.mjs`): for each step, run the turn with `docker exec -e CLAUDE_CODE_OAUTH_TOKEN -w <instance> <ctr> claude -p <text> (--session-id <uuid> | --resume <uuid>) --output-format stream-json --verbose --dangerously-skip-permissions`. Store each turn under `<results>/turns/turn-<n>.jsonl`. Then classify the turn, check the limits, and match or perform the step.
-7. **Grade.** `grade` runs the walk's graders over the turn files, `validate-set` checks the delivered set, and the vault graders read the copy.
-8. **Report.** `report.mjs` writes `report.md` and `run.json`, and copies the session transcripts from `home/.claude/projects/**`. `scan-secrets` then checks the results folder for the minted key, the token, Kado and Hashi token shapes, and OAuth shapes. A hit turns the verdict into FAIL, with the file named.
+7. **Grade.** `grade --vault <copy>` runs the walk's graders over the turn files and the vault graders over the copy, and `validate-set` checks the delivered set.
+8. **Report.** `report.mjs` writes `report.md` and `run.json`, and copies the session transcripts from `home/.claude/projects/**`. `scan-secrets` then checks the results folder for the minted key, the token and pieces of it, Kado and Hashi token shapes, Claude token shapes and forbidden files (see the kinds above). A hit turns the verdict into FAIL, with the file named. A scan that exits 2 (a file or folder it could not read) also turns the verdict into FAIL.
 9. **Teardown** (in `finally`):
    - `docker stop` by label.
    - Obsidian quits.
@@ -634,7 +679,7 @@ sequenceDiagram
 | Golden folder missing | `walk.mjs` | exit 2 with "run snapshot first" | none |
 | Token unlock fails or is cancelled, fallback not allowed | `login.mjs` | ABORTED(harness) | temp root |
 | Kado not ready, test write refused, owner port accepts the key | `probe` | ABORTED(harness) | full teardown |
-| Install fails, `.mcp.json` port mismatch | `install`, guard | ABORTED(harness) | full teardown |
+| Install fails or times out (300 s), name already registered, fallback login expires too soon, `.mcp.json` guard | `install` | ABORTED(harness) | `.credentials.json` and `.claude.json` removed by `install`; full teardown |
 | Turn timeout, no `result` event | `container.mjs`, `dialogue.mjs` | ABORTED(harness) | kill `claude` in the container, then teardown |
 | Agent pending at turn end | `dialogue.mjs` | ABORTED(harness) | teardown |
 | `is_error` or `api_error_status` | `dialogue.mjs` | ABORTED(model) | teardown |
@@ -643,6 +688,7 @@ sequenceDiagram
 | Vault action: CONFLICT ×3, path outside inbox at runtime | `live_walk.py` | ABORTED(harness) | teardown |
 | A grader fails, the set is invalid | `grade`, `validate-set` | FAIL | teardown |
 | Secret found in results | `scan-secrets` | FAIL | teardown; results kept for the owner to inspect and delete |
+| Secret scan cannot read a file or folder (exit 2) | `scan-secrets` | FAIL | teardown; results kept |
 | Owner state changed | `hash-state` | FAIL, with paths | none possible; report names what changed |
 | Ctrl-C or SIGTERM | emergency cleanup | no verdict (interrupted) | Obsidian killed; registered dirs removed; `docker stop` by label |
 
@@ -780,7 +826,7 @@ Each PRD criterion maps to exactly one owning component (the responsibility matr
 |---|---|---|
 | F1-AC1 to AC7 | `live_walk.py snapshot` | Fixture vault snapshot test: plugin allowlist, exclusion list, no review documents, key placeholder, `HASHI_DATA`, gap kept, 0700; the source vault's hash is unchanged |
 | F2-AC1, F2-AC2 | `live_walk.py prepare-vault`, `probe` | Port excludes 23026, 23027 and 23030; host `127.0.0.1`; the minted key is in `apiKeys[0].id`; the owner ports refuse it, and a refused connection is a pass |
-| F2-AC3 | `live_walk.py install` | The argv holds the isolated flags and a temp `TOMO_REGISTRY_FILE`; the name is unique; the `review:` block is present |
+| F2-AC3 | `live_walk.py install` | The argv holds the isolated flags and a temp `TOMO_REGISTRY_FILE`, and no key; the name is unique and not in the owner's registry; the review setup (`REVIEW_SETUP_KEYS`) and profile are copied |
 | F2-AC4 | `container.mjs` | Parity test (ADR-2); no `build`; the spawned host processes are only obsidian and docker (fake spawn records) |
 | F2-AC5 | `walk.mjs` + `hash-state` | Before and after hashes compared on every run; a difference means FAIL |
 | F2-AC6, F11 | `environment.mjs` | Teardown by label and by registered dirs only; `--keep` keeps vault, instance and home |
@@ -800,7 +846,7 @@ Each PRD criterion maps to exactly one owning component (the responsibility matr
 | F8-AC3 | `walk.mjs` precondition | `git check-ignore` fails, so exit 2 |
 | F8-AC4 | `environment.mjs` guard | `.mcp.json` port ≠ run port, so ABORTED before turn 1 |
 | F9-AC1 to AC3 | `walks/review-weekly-cold.json` + graders | The walk file and its five graders plus the canary; cost lines without a grader |
-| F10-AC1, AC2 | `tests/live_walk/*.test.mjs`, `tests/test_live_walk.py` | Fakes only; each guard and secret check has a removal test that goes red |
+| F10-AC1, AC2 | `tests/live_walk/*.test.mjs`, `tests/test_live_walk_*.py` | Fakes only; each guard and secret check has a removal test that goes red |
 | F12-AC1 | `walk.mjs` | `--runs N`: fresh environments and a summary line |
 
 ## Risks and Technical Debt
@@ -819,10 +865,13 @@ Each PRD criterion maps to exactly one owning component (the responsibility matr
 ### Implementation Gotchas
 
 - `/var/folders` is a symlink. Use `realpath` for every temp path that Docker mounts or a guard compares.
-- `install-tomo.sh` copies the host's `.credentials.json` and `.claude.json` auth fields into `--home-dir`. Remove them right after install when the token path is used.
+- The temp base must be the same in both languages. Python's `live_walk_common.tmp_base()` mirrors Node's `realpathSync(os.tmpdir())`: the first non-empty of `TMPDIR`, `TMP`, `TEMP`, else `/tmp`, symbolic links resolved. It must match `realTmpBase` in `session.mjs`. Python's `tempfile.gettempdir()` is not used, because it orders `TEMP` before `TMP` and falls back to the current folder.
+- `install-tomo.sh` copies the host's `.credentials.json` and `.claude.json` auth fields into `--home-dir`. In token mode `install` runs it with an empty scratch `HOME`, so there is nothing to copy, and still removes both files afterwards.
+- `install-tomo.sh` takes the Kado key only as an argument, which every process can see. `install` leaves the key out and writes the `Authorization` header into `.mcp.json` itself.
 - The entrypoint exits 1 on more than one `~/.claude/ide/*.lock`. The walk home gets none, and the IDE bridge stays off.
 - The Hashi bridge default port is 23027 and the test vault's Hashi uses 23030. `HASHI_DATA` turns the bridge off.
-- The test vault's `workspace.json` has `100 Inbox/2026-Q1 Review.md` open. The snapshot resets `workspace.json`.
+- The test vault's `workspace.json` has `100 Inbox/2026-Q1 Review.md` open. The snapshot leaves out `.obsidian/workspace*.json`, so Obsidian opens a fresh layout.
+- Inside a kept plugin folder the snapshot copies only `main.js`, `manifest.json`, `styles.css` and `data.json`, no sub-folder. After the copy it searches every copied file for the source's Kado keys and Hashi bridge token; a hit refuses the snapshot and nothing is kept.
 - `docker exec` returning on a timeout does not stop `claude` inside the container. Kill it with `docker exec <ctr> pkill -f "claude -p"`, or stop the container.
 - The emergency handler removes registered folders without checking them again. Check at registration.
 

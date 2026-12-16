@@ -1,4 +1,4 @@
-// version: 0.1.1
+// version: 0.1.2
 // dialogue.test.mjs — pins how dialogue.mjs plays a walk against a fake
 // container (spec 049 T3.4): answers by label and free text, the three abort
 // kinds, the limits, the approval tick and the per-turn and session cost.
@@ -362,4 +362,30 @@ test("a walk ending on a vault step still needs the end line", async () => {
 	assert.equal(run.abort?.kind, "behaviour");
 	assert.equal(run.abort.reason, "turn ended without the end line");
 	assert.equal(run.finished, false);
+});
+
+// ---- container failure causes ----------------------------------------------
+
+test("a failed container kill after a timeout is named in the abort and the turn is kept", async () => {
+	const container = fakeContainer([{ events: [], timedOut: true, killError: new Error("docker kill x failed") }]);
+	const run = await play(walk([{ send: "a" }]), container);
+	assert.equal(run.abort.kind, "harness");
+	assert.equal(run.abort.limit, "turn_timeout_s");
+	assert.match(run.abort.reason, /exceeded 1500s \(container kill failed: docker kill x failed\)/);
+	assert.equal(run.turns.length, 1);
+	assert.equal(run.turns[0].sent, "a");
+});
+
+test("a turn without a result event names the spawn error or the exit code, never stderr", async () => {
+	const cases = [
+		[{ events: [], timedOut: false, spawnError: "ENOENT", code: null, stderr: "SECRET-STDERR" }, /no result event \(process died\): docker exec could not start \(ENOENT\)$/],
+		[{ events: [], timedOut: false, code: 137, stderr: "SECRET-STDERR" }, /no result event \(process died\): docker exec exited 137$/],
+	];
+	for (const [answer, reason] of cases) {
+		const run = await play(walk([{ send: "a" }]), fakeContainer([answer]));
+		assert.equal(run.abort.kind, "harness");
+		assert.match(run.abort.reason, reason);
+		assert.doesNotMatch(JSON.stringify(run.abort), /SECRET-STDERR/);
+		assert.equal(run.turns.length, 1);
+	}
 });

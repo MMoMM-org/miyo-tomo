@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -258,10 +258,15 @@ test("a passing run: exit 0, verdict line first, run.json mirrors report.md, che
 	for (const check of record.graders) assert.ok(report.includes(`✓ ${check.name}`), check.name);
 	assert.deepEqual(record.graders.map((g) => g.name), ["skill-in-turn-1", "subagent-canary", "set-valid"]);
 	for (const turn of record.turns) assert.ok(report.includes(`$${turn.cost_usd.toFixed(4)}`));
-	assert.ok(report.includes(`session $${record.session_cost_usd.toFixed(4)}`));
+	assert.ok(report.includes(`PASS ${WALK}  2 turns  $${record.session_cost_usd.toFixed(4)}`));
 	assert.deepEqual(record.versions, { tomo: "0.99.1", kado: "1.4.0", hashi: "0.33.4", claude: "2.1.316" });
 	assert.ok(report.includes("versions: tomo 0.99.1  kado 1.4.0  hashi 0.33.4  claude 2.1.316"));
 	assert.equal(record.owner_state.unchanged, true);
+
+	// Terminal: each turn line once, then the tail ends like the SDD sample.
+	for (const n of [1, 2]) assert.equal(h.out.filter((line) => line.startsWith(`turn ${n} `)).length, 1, `turn ${n}`);
+	assert.equal(h.out.at(0), `[live-walk] ${WALK} run 20261215T160012Z-r1`);
+	assert.deepEqual(h.out.slice(-2), [`PASS ${WALK}  2 turns  $0.3415  0.0 min`, `Results: ${path.join(world.layout.resultsRoot, dir)}`]);
 
 	// SDD steps 2, 7, 8, 9, 10: owner state, grade + set check, scan, teardown, owner state.
 	assert.deepEqual(events, ["hash-state", "grade", "validate-set", "scan-secrets", "teardown", "hash-state"]);
@@ -394,6 +399,29 @@ test("an invalid instruction set is FAIL", async () => {
 	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
 	assert.equal(await run(["run", WALK], h.deps), 1);
 	assert.match(readResult(world, resultDirs(world)[0], "report.md"), /✗ set-valid — 100 Inbox\/x\.json missing/);
+});
+
+test("an aborted run whose owner state changed is FAIL, with abort_kind kept in run.json", async () => {
+	const world = await makeWorld();
+	let n = 0;
+	const proc = hostProcess({
+		py: {
+			"hash-state": () => {
+				n += 1;
+				return { code: 0, stdout: JSON.stringify({ "/o/tomo-home": n === 1 ? "h1" : "h2" }) };
+			},
+		},
+	});
+	const broken = fixtureTurn("turn-1.jsonl", QUESTION);
+	broken.events.findLast((e) => e.type === "result").is_error = true;
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: [broken] }) });
+	assert.equal(await run(["run", WALK], h.deps), 1);
+	const dir = resultDirs(world)[0];
+	const record = JSON.parse(readResult(world, dir, "run.json"));
+	assert.equal(record.verdict, "FAIL");
+	assert.equal(record.abort_kind, "model");
+	assert.deepEqual(record.owner_state.changed, ["/o/tomo-home"]);
+	assert.equal(readResult(world, dir, "report.md").split("\n")[0], `FAIL ${WALK}`);
 });
 
 test("a model error aborts: ABORTED(model), exit 1, no grading, but the scan still runs", async () => {

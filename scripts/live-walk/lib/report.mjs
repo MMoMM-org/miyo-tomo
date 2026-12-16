@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // report.mjs — turns one live walk's outcome into its verdict, its
 // `report.md` and its machine twin `run.json`, and stores what the run left
 // behind in a new results folder (spec 049 T3.6, PRD F7, SDD "Run record").
@@ -191,17 +191,25 @@ export function buildRunRecord(input) {
 const money = (value) => `$${(value ?? 0).toFixed(4)}`;
 const seconds = (value) => (typeof value === "number" ? `${value.toFixed(1)} s` : "– s");
 
-/** `report.md` from a run record: the verdict line first, then turns, checks, findings, totals and versions. */
-export function renderReport(record) {
-	const verdict = record.verdict === VERDICTS.aborted ? `ABORTED(${record.abort_kind ?? "harness"})` : record.verdict;
-	const lines = [`${verdict} ${record.walk}`, "", `run ${record.run_id}  login ${record.login ?? "none"}  started ${record.started_at}`];
-	if (record.abort_reason) lines.push(`abort: ${record.abort_reason}`);
-	lines.push("");
-	for (const turn of record.turns) lines.push(`turn ${turn.n}  ${turn.sent}  ${seconds(turn.duration_s)}  ${money(turn.cost_usd)}`);
+/** One turn as a line; walk.mjs prints it live, report.md lists it. */
+export function turnLine(turn) {
+	return `turn ${turn.n}  ${turn.sent}  ${seconds(turn.duration_s)}  ${money(turn.cost_usd)}`;
+}
+
+const verdictLabel = (record) => (record.verdict === VERDICTS.aborted ? `ABORTED(${record.abort_kind ?? "harness"})` : record.verdict);
+
+/** The closing line: verdict, walk, turns, session cost, duration. */
+export function summaryLine(record) {
+	const turns = `${record.turns.length} turn${record.turns.length === 1 ? "" : "s"}`;
+	return `${verdictLabel(record)} ${record.walk}  ${turns}  ${money(record.session_cost_usd)}  ${(record.duration_s / 60).toFixed(1)} min`;
+}
+
+/** Vault actions, checks, findings, versions and teardown notes: the part report.md and the terminal share. */
+function findingLines(record) {
+	const lines = [];
 	for (const action of record.vault_actions) lines.push(`vault ${action.action} ${action.path ?? "(no path)"}  ${action.ok ? "ok" : "not ok"}`);
-	if (record.graders.length > 0) lines.push("");
 	for (const check of record.graders) lines.push(`${check.passed ? PASS_MARK : FAIL_MARK} ${check.name}${!check.passed && check.detail ? ` — ${check.detail}` : ""}`);
-	lines.push("");
+	if (record.abort_reason) lines.push(`abort: ${record.abort_reason}`);
 	if (record.secrets === null) lines.push("secret scan: not run");
 	else if (record.secrets.error) lines.push(`${FAIL_MARK} secret scan could not see everything: ${record.secrets.error}`);
 	else if (record.secrets.hits.length === 0) lines.push("no secret in results");
@@ -212,14 +220,24 @@ export function renderReport(record) {
 	else if (owner.unchanged) lines.push("owner state unchanged");
 	else lines.push(`${FAIL_MARK} owner state changed: ${owner.changed.join(", ")}`);
 	lines.push(`changed vault files: ${record.changed_vault_files.length}`);
-	lines.push("");
-	lines.push(`session ${money(record.session_cost_usd)}  ${record.turns.length} turns  ${(record.duration_s / 60).toFixed(1)} min`);
 	const v = record.versions;
 	lines.push(`versions: tomo ${v.tomo}  kado ${v.kado}  hashi ${v.hashi}  claude ${v.claude}`);
 	if (record.kept) lines.push(`kept: vault ${record.kept.vault}  instance ${record.kept.instance}  home ${record.kept.home}`);
 	for (const error of record.teardown_errors) lines.push(`teardown: ${error}`);
-	lines.push(`results: ${record.results}`);
+	return lines;
+}
+
+/** `report.md` from a run record: the verdict line first (F7-AC1), then the run, turns, findings and totals. */
+export function renderReport(record) {
+	const lines = [`${verdictLabel(record)} ${record.walk}`, "", `run ${record.run_id}  login ${record.login ?? "none"}  started ${record.started_at}`, ""];
+	for (const turn of record.turns) lines.push(turnLine(turn));
+	lines.push("", ...findingLines(record), "", summaryLine(record), `Results: ${record.results}`);
 	return `${lines.join("\n")}\n`;
+}
+
+/** What the terminal prints after the live turn lines: the findings, then the summary line, then `Results: <dir>`. */
+export function renderTerminalTail(record) {
+	return [...findingLines(record), summaryLine(record), `Results: ${record.results}`];
 }
 
 /** Writes `report.md` and `run.json` into the record's results folder (0600). */

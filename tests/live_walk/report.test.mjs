@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // report.test.mjs — pins report.mjs (spec 049 T3.6, PRD F7): the verdict
 // rules, the verdict line first, the report's contents, the results folder
 // that never replaces an older one, and the transcript copy that never takes
@@ -21,6 +21,8 @@ import {
 	FORBIDDEN_RESULT_NAMES,
 	pluginVersion,
 	renderReport,
+	renderTerminalTail,
+	turnLine,
 	utcStamp,
 	versionHeader,
 	writeTurnFile,
@@ -126,7 +128,7 @@ test("the report has one line per check, the costs, the duration and the four ve
 	assert.ok(lines.includes("✗ set-valid — schema: x"));
 	assert.ok(lines.includes("turn 1  /review 2026-W36  6.2 s  $0.1275"));
 	assert.ok(lines.includes("turn 2  3  44.1 s  $0.2141"));
-	assert.ok(lines.includes("session $0.3415  2 turns  2.4 min"));
+	assert.ok(lines.includes("FAIL review-weekly-cold  2 turns  $0.3415  2.4 min"));
 	assert.ok(lines.includes("versions: tomo 0.30.0  kado 1.4.0  hashi 0.33.4  claude 2.1.316"));
 	assert.ok(lines.includes("owner state unchanged"));
 	assert.ok(lines.includes("no secret in results"));
@@ -213,4 +215,32 @@ test("versions: Tomo header, plugin manifests, claude from the init event", asyn
 	const events = readFileSync(path.join(FIXTURES, "turn-1.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 	assert.equal(claudeVersion([{ events }]), "2.1.316");
 	assert.equal(claudeVersion([]), "unknown");
+});
+
+// ---- terminal tail -----------------------------------------------------------
+
+test("turnLine is the one format for a turn, live and in report.md", () => {
+	assert.equal(turnLine({ n: 1, sent: "/review 2026-W36", duration_s: 6.2, cost_usd: 0.12746 }), "turn 1  /review 2026-W36  6.2 s  $0.1275");
+	assert.ok(renderReport(record()).split("\n").includes(turnLine(record().turns[0])));
+});
+
+test("the terminal tail ends with the summary line and Results, and repeats no turn line", () => {
+	const lines = renderTerminalTail(record());
+	assert.deepEqual(lines.slice(-2), ["PASS review-weekly-cold  2 turns  $0.3415  2.4 min", "Results: /r/20261215T160012Z-review-weekly-cold"]);
+	assert.ok(!lines.some((line) => line.startsWith("turn ")), lines.join("\n"));
+	assert.ok(lines.includes("✓ pass2-read-before-step-6"));
+	assert.ok(lines.includes("owner state unchanged"));
+});
+
+test("the summary line names the abort kind and a single turn", () => {
+	const aborted = record({ abort: { kind: "model", reason: "overloaded" }, checks: [], run: { ...RUN, turns: RUN.turns.slice(0, 1), session_cost_usd: 0.12746 } });
+	assert.equal(renderTerminalTail(aborted).at(-2), "ABORTED(model) review-weekly-cold  1 turn  $0.1275  2.4 min");
+});
+
+test("an aborted run whose owner state changed is FAIL, and keeps its abort kind", () => {
+	const r = record({ abort: { kind: "behaviour", reason: "unexpected question" }, checks: [], ownerState: { before: { "/o/vault": "h1" }, after: { "/o/vault": "h2" }, unchanged: false, changed: ["/o/vault"] } });
+	assert.equal(r.verdict, "FAIL");
+	assert.equal(r.abort_kind, "behaviour");
+	assert.equal(r.abort_reason, "unexpected question");
+	assert.equal(renderReport(r).split("\n")[0], "FAIL review-weekly-cold");
 });

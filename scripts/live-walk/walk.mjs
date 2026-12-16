@@ -1,4 +1,4 @@
-// version: 0.1.1
+// version: 0.1.2
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
 //   node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
@@ -20,7 +20,7 @@ import { changedPaths, snapshotVault } from "../docs-shots/lib/hashi.mjs";
 import { createContainer } from "./lib/container.mjs";
 import { loadWalk, WalkError } from "./lib/definition.mjs";
 import { realDeps } from "./lib/deps.mjs";
-import { playWalk } from "./lib/dialogue.mjs";
+import { classifyTurn, playWalk } from "./lib/dialogue.mjs";
 import { withRunEnvironment } from "./lib/environment.mjs";
 import { LoginAbort, TOKEN_ENV, unlockLogin } from "./lib/login.mjs";
 import { callHelper, HarnessError, HelperRefusal } from "./lib/python.mjs";
@@ -31,7 +31,8 @@ import {
 	copyTranscripts,
 	createResultsDir,
 	pluginVersion,
-	renderReport,
+	renderTerminalTail,
+	turnLine,
 	utcStamp,
 	VERDICTS,
 	versionHeader,
@@ -42,6 +43,7 @@ import {
 const EXIT_PASS = 0;
 const EXIT_FAIL = 1;
 const EXIT_HOST = 2;
+// Every run spends model money: the cap stops a typo like --runs 200 before it starts.
 const MAX_RUNS = 20;
 const WALK_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const GIT_TIMEOUT_MS = 30_000;
@@ -253,12 +255,13 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, deps, s
 					const answer = await env.container.turn(text, options);
 					turnNumber += 1;
 					await writeTurnFile(resultsDir, turnNumber, answer, deps);
+					const facts = classifyTurn(turnNumber, Array.isArray(answer?.events) ? answer.events : [], Boolean(answer?.timedOut), walk.limits, answer ?? {});
+					deps.stdout(turnLine({ n: turnNumber, sent: text, duration_s: facts.durationS ?? null, cost_usd: facts.cost ?? 0 }));
 					return answer;
 				},
 			};
 			const python = (subcommand, args) => callHelper(subcommand, args, { deps });
 			const run = await seams.playWalk(walk, { container, python, limits: walk.limits, kado: env.kado, newSessionId: seams.newSessionId });
-			for (const turn of run.turns) deps.stdout(`turn ${turn.n}  ${turn.sent}  ${turn.duration_s ?? "–"} s  $${(turn.cost_usd ?? 0).toFixed(4)}`);
 			const checks = await gradeRun(walk, run, { resultsDir, layout, vault: env.paths.vault, deps });
 			const changedFiles = changedPaths(vaultBefore, await snapshotVault(env.paths.vault));
 			await deps.fs.writeFile(path.join(resultsDir, "changed-files.txt"), changedFiles.map((file) => `${file}\n`).join(""), { mode: 0o600 });
@@ -307,7 +310,7 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, deps, s
 		teardownErrors,
 	});
 	await writeReport(record, deps);
-	for (const line of renderReport(record).trimEnd().split("\n")) deps.stdout(line);
+	for (const line of renderTerminalTail(record)) deps.stdout(line);
 	if (hostError) {
 		deps.stderr(errorText(hostError));
 		return { verdict: record.verdict, exitCode: EXIT_HOST, record };
@@ -326,7 +329,7 @@ async function reportLoginAbort(walk, error, { layout, tomoVersion, deps }) {
 		versions: { tomo: tomoVersion },
 	});
 	await writeReport(record, deps);
-	for (const line of renderReport(record).trimEnd().split("\n")) deps.stdout(line);
+	for (const line of renderTerminalTail(record)) deps.stdout(line);
 	return EXIT_FAIL;
 }
 

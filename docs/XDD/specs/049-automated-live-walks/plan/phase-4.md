@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: First walk, docs and live validation"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 4
 ---
@@ -32,7 +32,7 @@ phase: 4
 
 This phase delivers the first real walk, the documentation, and the live proof that the harness works on the owner's machine.
 
-- [ ] **T4.1 Walk `review-weekly-cold`** `[activity: domain-modeling]`
+- [x] **T4.1 Walk `review-weekly-cold`** `[activity: domain-modeling]`
 
   1. **Prime:**
      - Read the question lines of `periodic-review` (`SKILL.md` step 1 open-review list, step 5; `reference/pass2.md` steps 6 to 9: parse, preview, Deliver).
@@ -68,7 +68,7 @@ This phase delivers the first real walk, the documentation, and the live proof t
      - Walk and graders exist and are proven offline `[ref: PRD/F9-AC1, F9-AC2]`.
      - Cost is reported without a grader `[ref: PRD/F9-AC3]`.
 
-- [ ] **T4.2 Documentation** `[activity: documentation]` `[parallel: true]`
+- [x] **T4.2 Documentation** `[activity: documentation]` `[parallel: true]`
 
   1. **Prime:** `scripts/docs-shots/README.md` (structure to mirror), `scripts/CLAUDE.md` and `docs/ai/memory/memory.md`, section Critical Documentation. `[ref: SDD/Directory Map]`
   2. **Test:** a doc test asserts that the README names every subcommand of `walk.mjs`, every exit code and the token setup steps. It also asserts that `scripts/CLAUDE.md` lists `live-walk/`, `lib/live_walk.py` and `lib/grader_eval.py`.

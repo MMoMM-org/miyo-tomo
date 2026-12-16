@@ -1,4 +1,4 @@
-// version: 0.1.1
+// version: 0.1.2
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -18,7 +18,8 @@ import { fileURLToPath } from "node:url";
 import { spawnProcess, testDeps } from "../../scripts/live-walk/lib/deps.mjs";
 import { playWalk } from "../../scripts/live-walk/lib/dialogue.mjs";
 import { LoginAbort } from "../../scripts/live-walk/lib/login.mjs";
-import { defaultLayout, parseArgs, run, UsageError } from "../../scripts/live-walk/walk.mjs";
+import { defaultLayout, parseArgs, UsageError } from "../../scripts/live-walk/lib/args.mjs";
+import { run } from "../../scripts/live-walk/walk.mjs";
 import { routedProcess } from "./fakes.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -293,6 +294,11 @@ test("a passing run: exit 0, verdict line first, run.json mirrors report.md, che
 	assert.deepEqual(scan.args.slice(2), ["--dir", path.join(world.layout.resultsRoot, dir), "--key-file", path.join(world.top, `run-${env.calls[0].runId}`, "key"), "--token-env", "CLAUDE_CODE_OAUTH_TOKEN"]);
 	assert.equal(scan.env.CLAUDE_CODE_OAUTH_TOKEN, "fake-token-value-for-tests");
 	assert.ok(!scan.args.includes("fake-token-value-for-tests"));
+
+	// The token reaches the scan by env only: never stdout, stderr, report.md or run.json.
+	for (const [where, text] of [["stdout", h.out.join("\n")], ["stderr", h.err.join("\n")], ["report.md", report], ["run.json", readResult(world, dir, "run.json")]]) {
+		assert.ok(!text.includes("fake-token-value-for-tests"), `token in ${where}`);
+	}
 });
 
 test("fallback login: scan-secrets runs without --token-env and gets no token value", async () => {
@@ -381,6 +387,45 @@ test("a difference in owner state turns PASS into FAIL with the paths named", as
 	const report = readResult(world, resultDirs(world)[0], "report.md");
 	assert.equal(report.split("\n")[0], `FAIL ${WALK}`);
 	assert.match(report, /owner state changed: \/o\/tomo-instance/);
+});
+
+for (const [label, failure] of [
+	["a non-zero exit", { code: 1, stdout: "", stderr: "boom" }],
+	["bad JSON", { code: 0, stdout: "not json" }],
+]) {
+	test(`a second owner-state hash that fails (${label}) is FAIL with owner_state.error, exit 1`, async () => {
+		const world = await makeWorld();
+		let n = 0;
+		const proc = hostProcess({
+			py: {
+				"hash-state": () => {
+					n += 1;
+					return n === 1 ? { code: 0, stdout: JSON.stringify({ a: "h" }) } : failure;
+				},
+			},
+		});
+		const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+		assert.equal(await run(["run", WALK], h.deps), 1);
+		const dir = resultDirs(world)[0];
+		const record = JSON.parse(readResult(world, dir, "run.json"));
+		assert.equal(record.verdict, "FAIL");
+		assert.equal(typeof record.owner_state.error, "string");
+		assert.ok(record.owner_state.error.length > 0);
+		const report = readResult(world, dir, "report.md");
+		assert.equal(report.split("\n")[0], `FAIL ${WALK}`);
+		assert.match(report, /owner state not checked: /);
+	});
+}
+
+test("a first owner-state hash that fails exits 2 and leaves no results folder", async () => {
+	const world = await makeWorld();
+	const env = fakeEnvironment(world, { turns: SPIKE() });
+	const proc = hostProcess({ py: { "hash-state": () => ({ code: 1, stdout: "" }) } });
+	const h = harness(world, { proc, env });
+	assert.equal(await run(["run", WALK], h.deps), 2);
+	assert.equal(env.calls.length, 0);
+	assert.deepEqual(resultDirs(world), []);
+	assert.match(h.err.join("\n"), /owner state could not be hashed before the run/);
 });
 
 test("a failed grader is FAIL, exit 1", async () => {

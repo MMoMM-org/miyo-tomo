@@ -1,11 +1,11 @@
-// version: 0.1.0
+// version: 0.1.1
 // container.mjs — the live walk's one door to Docker (spec 049, ADR-2). It
 // keeps its own `docker run` argument list instead of calling begin-tomo.sh,
 // so a walk never triggers the launcher's prompt, notify bridge or image
 // rebuild; a parity test holds the list in step with the template. It only
 // inspects the existing image, runs one detached container per run under the
 // exact label `tomo.live-walk=<runid>`, plays one `claude -p` turn per call
-// with the token passed by name, and kills claude inside on a turn timeout.
+// with the token passed by name, and kills the run container on a turn timeout.
 
 /** The image begin-tomo.sh builds; the walk uses it as it is. */
 export const IMAGE_NAME = "miyo-tomo:latest";
@@ -138,8 +138,11 @@ export function createContainer(deps, config) {
 	}
 
 	/**
-	 * One `claude -p` turn. Resolves `{events, timedOut, stdout}`; a turn that
-	 * ran past `timeoutS` has claude killed inside the container first.
+	 * One `claude -p` turn. Resolves `{events, timedOut, stdout, killError}`
+	 * and never throws on a docker failure. `stdout` is the raw stream, which
+	 * the caller stores as `turn-<n>.jsonl`. A turn that ran past `timeoutS`
+	 * has the run container killed; `killError` is a ContainerError when that
+	 * kill failed, else null.
 	 */
 	async function turn(text, { sessionId, resume, timeoutS } = {}) {
 		if (typeof sessionId !== "string" || !UUID_PATTERN.test(sessionId)) throw new Error(`container: session id ${JSON.stringify(sessionId)} is not a uuid`);
@@ -156,12 +159,16 @@ export function createContainer(deps, config) {
 		];
 		const env = hasToken ? { ...baseEnv, [TOKEN_ENV]: config.token } : baseEnv;
 		const result = await docker(args, { env, timeoutMs: timeoutS * 1000 });
+		let killError = null;
 		if (result.timedOut) {
-			// Ending `docker exec` leaves claude running inside the container.
-			const kill = await docker(["exec", name, "pkill", "-f", "claude -p"], { timeoutMs: KILL_TIMEOUT_MS });
-			if (kill.code !== 0) deps.stderr(`container: pkill in ${name} ended with ${kill.spawnError ?? kill.code ?? "a timeout"}`);
+			// Ending `docker exec` leaves claude running, and the image has no procps (no pkill), so the whole run container is killed.
+			const kill = await docker(["kill", name], { timeoutMs: KILL_TIMEOUT_MS });
+			if (kill.code !== 0) {
+				const how = kill.spawnError ?? (kill.timedOut ? "timed out" : `exit ${kill.code}`);
+				killError = new ContainerError(`docker kill ${name} failed (${how}) after the turn timed out`, kill.stderr);
+			}
 		}
-		return { events: parseStreamJson(result.stdout), timedOut: result.timedOut, stdout: result.stdout };
+		return { events: parseStreamJson(result.stdout), timedOut: result.timedOut, stdout: result.stdout, killError };
 	}
 
 	/** Stops every container carrying this run's exact label, and no other. */

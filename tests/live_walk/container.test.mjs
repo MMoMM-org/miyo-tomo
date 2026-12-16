@@ -1,8 +1,8 @@
-// version: 0.1.0
+// version: 0.1.1
 // container.test.mjs — pins container.mjs (spec 049 T3.2): the walk's own
 // `docker run` list keeps parity with the launcher template (ADR-2), the image
 // is only inspected and never built (F2-AC4), a turn's token travels by name
-// only (F3-AC1), a timed-out turn kills claude inside the container (F5-AC2),
+// only (F3-AC1), a timed-out turn kills the run container (F5-AC2),
 // and stop addresses the exact run label. Every docker call goes to a fake.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -11,6 +11,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+	ContainerError,
 	createContainer,
 	IMAGE_NAME,
 	ImageCheckError,
@@ -32,6 +33,7 @@ const CONFIG = Object.freeze({
 	tomoVersion: "0.99.0",
 	tz: "Europe/Berlin",
 });
+const CONTAINER_NAME = `tomo-live-walk-${CONFIG.runId}`;
 const FAKE_TOKEN = "fake-oauth-value-not-a-real-token";
 const SESSION = "11111111-2222-4333-8444-555555555555";
 
@@ -226,6 +228,15 @@ describe("start and stop", () => {
 		assert.deepEqual(stop.args, ["stop", "abc123"]);
 	});
 
+	it("stop after a timeout kill: the container is already gone (--rm), ps lists nothing, stop succeeds", async () => {
+		const proc = fakeProcess([{ timedOut: true }, { code: 0 }, { code: 0, stdout: "\n" }]);
+		const box = createContainer(depsWith(proc.run), CONFIG);
+		await box.turn("hi", { sessionId: SESSION, resume: false, timeoutS: 5 });
+		await box.stop();
+		assert.equal(proc.calls.length, 3);
+		assert.deepEqual(proc.calls[2].args.slice(0, 2), ["ps", "-q"]);
+	});
+
 	it("stop starts no docker stop when no container carries the label", async () => {
 		const proc = fakeProcess([{ code: 0, stdout: "" }]);
 		await createContainer(depsWith(proc.run), CONFIG).stop();
@@ -303,25 +314,38 @@ describe("turn", () => {
 		assert.equal(result.stdout, stdout);
 	});
 
-	it("on a timeout runs docker exec <ctr> pkill -f \"claude -p\", then reports the timeout", async () => {
+	it("on a timeout kills the exact run container by name and nothing else, then reports the timeout", async () => {
 		const proc = fakeProcess([
 			{ timedOut: true, signal: "SIGTERM", stdout: `${INIT_LINE}\n{"type":"assis` },
-			{ code: 0 },
+			{ code: 0, stdout: `${CONTAINER_NAME}\n` },
 		]);
 		const box = createContainer(depsWith(proc.run), { ...CONFIG, token: FAKE_TOKEN });
 		const result = await box.turn("hi", { sessionId: SESSION, resume: false, timeoutS: 5 });
+		assert.equal(box.name, CONTAINER_NAME);
 		assert.equal(proc.calls.length, 2);
 		assert.equal(proc.calls[1].command, "docker");
-		assert.deepEqual(proc.calls[1].args, ["exec", box.name, "pkill", "-f", "claude -p"]);
+		assert.deepEqual(proc.calls[1].args, ["kill", CONTAINER_NAME]);
 		assert.ok(!("CLAUDE_CODE_OAUTH_TOKEN" in proc.calls[1].env));
 		assert.equal(result.timedOut, true);
+		assert.equal(result.killError, null);
 		assert.deepEqual(result.events.map((e) => e.type), ["system"]);
 	});
 
-	it("still reports the timeout when pkill finds nothing or fails", async () => {
-		const proc = fakeProcess([{ timedOut: true }, { code: 1 }]);
+	it("a turn that ends in time kills nothing", async () => {
+		const proc = fakeProcess([{ code: 0, stdout: `${RESULT_LINE}\n` }]);
 		const result = await createContainer(depsWith(proc.run), CONFIG).turn("hi", { sessionId: SESSION, resume: false, timeoutS: 5 });
-		assert.equal(result.timedOut, true);
+		assert.equal(proc.calls.length, 1);
+		assert.equal(result.killError, null);
+	});
+
+	it("a failing kill still yields timedOut:true, with the failure as a ContainerError, never thrown", async () => {
+		for (const failed of [{ code: 1, stderr: "Error: No such container" }, { spawnError: "ENOENT" }, { timedOut: true }]) {
+			const proc = fakeProcess([{ timedOut: true }, failed]);
+			const result = await createContainer(depsWith(proc.run), CONFIG).turn("hi", { sessionId: SESSION, resume: false, timeoutS: 5 });
+			assert.equal(result.timedOut, true);
+			assert.ok(result.killError instanceof ContainerError);
+			assert.match(result.killError.message, /docker kill/);
+		}
 	});
 });
 

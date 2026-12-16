@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // login.mjs — gives a walk its Claude login without the owner's copied
 // session (spec 049, F3). A present op:// reference is unlocked once at the
 // start through `op read`. The token is then held only in the returned env
@@ -40,8 +40,17 @@ export function opEnv(env) {
 	return picked;
 }
 
+/** The default reference under an absolute HOME; a missing HOME aborts rather than falling back. */
+function defaultRefPath(env) {
+	const home = env?.HOME;
+	if (typeof home !== "string" || !path.isAbsolute(home)) {
+		throw new LoginAbort("home_unset", "login: HOME is unset or not absolute, so the token reference cannot be found");
+	}
+	return path.join(home, DEFAULT_REF_RELATIVE);
+}
+
 /** max_turns × turn_timeout_s, both positive integers; aborts otherwise. */
-function maxDurationS(limits) {
+function assertLimits(limits) {
 	const turns = limits?.max_turns;
 	const timeout = limits?.turn_timeout_s;
 	if (!Number.isInteger(turns) || turns <= 0 || !Number.isInteger(timeout) || timeout <= 0) {
@@ -100,19 +109,20 @@ function tokenLogin(token) {
  * Anything else throws LoginAbort (kind 'harness') with a reason code.
  */
 export async function unlockLogin({ limits, deps, refPath = null }) {
-	const file = refPath ?? path.join(deps.env.HOME ?? "", DEFAULT_REF_RELATIVE);
+	const file = refPath ?? defaultRefPath(deps.env);
 	let text;
 	try {
 		text = await deps.fs.readFile(file, "utf8");
 	} catch (error) {
 		if (error.code === "ENOENT") {
-			const duration = maxDurationS(limits);
+			const duration = assertLimits(limits);
 			deps.stdout(`login: no token reference at ${file}; fallback with the copied login, which must outlive ${duration} s`);
 			return Object.freeze({ mode: "fallback", maxDurationS: duration });
 		}
 		throw new LoginAbort("ref_unreadable", `login: cannot read token reference ${file} (${error.code ?? "error"})`, file);
 	}
-	maxDurationS(limits);
+	// Token mode does not use the duration, but a walk with bad limits must not unlock.
+	assertLimits(limits);
 	const ref = parseReference(text, file);
 	const result = await deps.runProcess({ command: "op", args: ["read", ref], env: opEnv(deps.env), timeoutMs: OP_TIMEOUT_MS });
 	if (result.spawnError || result.timedOut || result.signal || result.code !== 0) {

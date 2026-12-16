@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // login.test.mjs — pins how a walk gets its Claude login (spec 049 T3.3,
 // F3-AC1/AC3/AC4): a present op:// reference is unlocked once through a fake
 // `op`, the token lives only in the returned env map, a failed or cancelled
@@ -110,6 +110,16 @@ describe("unlockLogin: token mode", () => {
 		assert.equal(login.mode, "token");
 		assert.deepEqual(proc.calls[0].args, ["read", REF]);
 	});
+
+	for (const env of [{ PATH: "/usr/bin" }, { PATH: "/usr/bin", HOME: "" }, { PATH: "/usr/bin", HOME: "relative/home" }]) {
+		it(`aborts with home_unset, never falls back, when HOME is ${JSON.stringify(env.HOME)} and no path is given`, async () => {
+			const { deps, proc } = harness([], env);
+			const error = await abortOf(unlockLogin({ limits: LIMITS, deps }));
+			assert.equal(error.kind, "harness");
+			assert.equal(error.reason, "home_unset");
+			assert.equal(proc.calls.length, 0);
+		});
+	}
 
 	it("gives op an allowlisted env, never the token variable or unrelated secrets", () => {
 		const env = opEnv({
@@ -229,6 +239,8 @@ describe("the token never leaves the env map", () => {
 			{ code: 1, stdout: TOKEN, stderr: `[ERROR] bad ${TOKEN}` },
 			{ code: 0, stdout: `${TOKEN}\n${TOKEN}\n` },
 			{ timedOut: true, stdout: TOKEN },
+			// A classified branch: a later interpolation into its message must be caught too.
+			{ code: 1, stdout: TOKEN, stderr: `[ERROR] item ${TOKEN} not found` },
 		]) {
 			const { deps, logged } = harness([answer]);
 			const error = await abortOf(unlockLogin({ limits: LIMITS, deps, refPath: refFile(REF) }));

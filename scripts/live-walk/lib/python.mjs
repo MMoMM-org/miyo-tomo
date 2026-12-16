@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.2.0
 // python.mjs — the one place the live-walk runner starts live_walk.py and
 // reads its answer (spec 049). The helper's contract (one JSON object on
 // stdout, exit 0 usable, exit 2 refusal, stderr apart) is checked here
@@ -58,17 +58,29 @@ function parseObject(stdout) {
 	}
 }
 
+/** Replaces each non-empty value of `secrets` in `text` with `[redacted:<NAME>]`, longest value first. */
+function redactor(secrets) {
+	const pairs = Object.entries(secrets)
+		.filter(([, value]) => typeof value === "string" && value !== "")
+		.sort(([, a], [, b]) => b.length - a.length);
+	return (text) => pairs.reduce((acc, [name, value]) => acc.split(value).join(`[redacted:${name}]`), String(text ?? ""));
+}
+
 /**
  * Runs `live_walk.py <subcommand> ...args` through `deps.runProcess` and
  * resolves its JSON object (exit 0, `ok:false` verdicts included). Rejects
- * with HelperRefusal on exit 2 and HarnessError otherwise. The child's env
- * is `deps.env` plus `env`; neither is ever logged or put into an error.
- * The interpreter is `LIVE_WALK_PYTHON` or the repo's `venv/bin/python`.
+ * with HelperRefusal on exit 2 and HarnessError otherwise. The interpreter
+ * is `LIVE_WALK_PYTHON` or the repo's `venv/bin/python`.
+ *
+ * The child inherits all of `deps.env` plus `env`; a caller that wants a
+ * minimal env must build it and run its own process. The values of `env`
+ * (e.g. a token handed in by name) are never logged: they are replaced by
+ * `[redacted:<NAME>]` in every error message, refusal reason and stderr.
  */
 export async function callHelper(subcommand, args = [], { deps, timeoutMs, env = {} } = {}) {
-	if (!Object.hasOwn(HELPER_TIMEOUTS_MS, subcommand)) {
-		throw new HarnessError(subcommand, "unknown live_walk.py subcommand");
-	}
+	const redact = redactor(env);
+	const harnessError = (problem, stderr = "") => new HarnessError(subcommand, redact(problem), redact(stderr));
+	if (!Object.hasOwn(HELPER_TIMEOUTS_MS, subcommand)) throw harnessError("unknown live_walk.py subcommand");
 	const timeout = timeoutMs ?? HELPER_TIMEOUTS_MS[subcommand];
 	const python = deps.env.LIVE_WALK_PYTHON || path.join(deps.repoRoot, "venv/bin/python");
 	const script = path.join(deps.repoRoot, "scripts/lib/live_walk.py");
@@ -79,17 +91,17 @@ export async function callHelper(subcommand, args = [], { deps, timeoutMs, env =
 		timeoutMs: timeout,
 	});
 	const stderr = result.stderr ?? "";
-	if (result.spawnError) throw new HarnessError(subcommand, `could not start ${python} (${result.spawnError})`, stderr);
-	if (result.timedOut) throw new HarnessError(subcommand, `timed out after ${Math.round(timeout / 1000)} s`, stderr);
+	if (result.spawnError) throw harnessError(`could not start ${python} (${result.spawnError})`, stderr);
+	if (result.timedOut) throw harnessError(`timed out after ${Math.round(timeout / 1000)} s`, stderr);
 	if (result.code !== EXIT_OK && result.code !== EXIT_REFUSED) {
 		const how = result.code === null ? `killed by ${result.signal ?? "a signal"}` : `exit ${result.code}`;
-		throw new HarnessError(subcommand, `unexpected ${how}`, stderr);
+		throw harnessError(`unexpected ${how}`, stderr);
 	}
 	const answer = parseObject(result.stdout ?? "");
-	if (answer === null) throw new HarnessError(subcommand, `stdout is not one JSON object (exit ${result.code})`, stderr);
+	if (answer === null) throw harnessError(`stdout is not one JSON object (exit ${result.code})`, stderr);
 	if (result.code === EXIT_REFUSED) {
-		if (typeof answer.error !== "string") throw new HarnessError(subcommand, "exit 2 without an error reason", stderr);
-		throw new HelperRefusal(subcommand, answer.error);
+		if (typeof answer.error !== "string") throw harnessError("exit 2 without an error reason", stderr);
+		throw new HelperRefusal(subcommand, redact(answer.error));
 	}
 	return answer;
 }

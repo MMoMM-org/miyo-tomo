@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.2.0
 // python.test.mjs — pins the one boundary between the Node runner and
 // live_walk.py (spec 049 T3.1): which interpreter and script run, that exactly
 // one JSON object is read from stdout with stderr kept apart, that exit 2 is a
@@ -50,12 +50,29 @@ describe("callHelper: the process it starts", () => {
 		assert.deepEqual(proc.calls[0].env, { PATH: "/bin", RUN_TOKEN: "fake-token-value" });
 	});
 
-	it("never puts the call's env value into an error it raises", async () => {
-		const proc = fakeProcess([{ code: 1, stdout: "", stderr: "boom" }]);
-		const error = await callHelper("scan-secrets", [], { deps: depsWith(proc.run), env: { RUN_TOKEN: "fake-token-value" } }).catch((e) => e);
-		assert.ok(error instanceof HarnessError);
-		assert.ok(!JSON.stringify({ message: error.message, ...error }).includes("fake-token-value"));
+	// A child that echoes the env value it was handed into stderr and into
+	// whatever the failure carries, so a leak would show in the error.
+	const SECRET = "fake-token-value-0123";
+	const echoing = (answer) => async ({ env }) => ({
+		code: null, signal: null, stdout: "", timedOut: false, spawnError: null,
+		...answer(env.RUN_TOKEN),
+		stderr: `child saw ${env.RUN_TOKEN} in its env`,
 	});
+	for (const [label, kind, answer] of [
+		["a spawn failure", HarnessError, (v) => ({ spawnError: `ENOENT ${v}` })],
+		["a timeout", HarnessError, () => ({ timedOut: true, signal: "SIGTERM" })],
+		["an exit 2 refusal", HelperRefusal, (v) => ({ code: 2, stdout: JSON.stringify({ ok: false, error: `bad token ${v}` }) })],
+		["the stderr field of an unexpected exit", HarnessError, () => ({ code: 1 })],
+	]) {
+		it(`redacts the call's env value from ${label}`, async () => {
+			const deps = depsWith(echoing(answer));
+			const error = await callHelper("scan-secrets", [], { deps, env: { RUN_TOKEN: SECRET } }).catch((e) => e);
+			assert.ok(error instanceof kind);
+			const seen = JSON.stringify({ message: error.message, stack: error.stack, ...error });
+			assert.ok(!seen.includes(SECRET), seen);
+			assert.ok(seen.includes("[redacted:RUN_TOKEN]"), seen);
+		});
+	}
 });
 
 describe("callHelper: the output contract", () => {
@@ -125,6 +142,20 @@ describe("callHelper: the output contract", () => {
 });
 
 describe("callHelper: timeouts", () => {
+	it("has a timeout for exactly the subcommands live_walk.py --help lists", async () => {
+		const result = await spawnProcess({
+			command: path.join(REPO, "venv/bin/python"),
+			args: [path.join(REPO, "scripts/lib/live_walk.py"), "--help"],
+			env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
+			timeoutMs: 30_000,
+		});
+		assert.equal(result.code, 0, result.stderr);
+		const block = result.stdout.split("\n  <subcommand>\n")[1]?.split("\n\n")[0] ?? "";
+		const listed = [...block.matchAll(/^ {4}([a-z][a-z-]*)\s/gm)].map((m) => m[1]).sort();
+		assert.ok(listed.length > 0, "no subcommand list found in --help");
+		assert.deepEqual(Object.keys(HELPER_TIMEOUTS_MS).sort(), listed);
+	});
+
 	it("has a timeout for every subcommand of live_walk.py", () => {
 		assert.deepEqual(Object.keys(HELPER_TIMEOUTS_MS).sort(), [
 			"grade", "hash-state", "install", "prepare-vault", "probe", "scan-secrets", "snapshot", "validate-set", "vault-action",
@@ -181,6 +212,31 @@ describe("spawnProcess: the real spawner", () => {
 		assert.ok(Date.now() - started < 10_000);
 	});
 
+	it("escalates to SIGKILL when the child ignores SIGTERM past the grace", { timeout: 15_000 }, async () => {
+		// The child ignores SIGTERM and exits on its own after 20 s: without the SIGKILL it would end with code 0, not the signal.
+		const started = Date.now();
+		const result = await spawnProcess({
+			command: node,
+			args: ["-e", "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setTimeout(() => process.exit(0), 20000)"],
+			env: {},
+			timeoutMs: 500,
+			killGraceMs: 100,
+		});
+		assert.equal(result.timedOut, true);
+		assert.equal(result.signal, "SIGKILL");
+		assert.ok(Date.now() - started < 10_000);
+	});
+
+	for (const [label, timeoutMs] of [["missing", undefined], ["zero", 0], ["negative", -5], ["not finite", Number.POSITIVE_INFINITY], ["NaN", Number.NaN]]) {
+		it(`throws a TypeError before starting anything when timeoutMs is ${label}`, () => {
+			assert.throws(() => spawnProcess({ command: "/nonexistent/live-walk-python", args: [], env: {}, timeoutMs }), TypeError);
+		});
+	}
+
+	it("throws a TypeError for a zero killGraceMs", () => {
+		assert.throws(() => spawnProcess({ command: "/nonexistent/live-walk-python", env: {}, timeoutMs: 1000, killGraceMs: 0 }), TypeError);
+	});
+
 	it("reports a command that cannot start instead of throwing", async () => {
 		const result = await spawnProcess({ command: "/nonexistent/live-walk-python", args: [], env: {}, timeoutMs: 10_000 });
 		assert.equal(result.code, null);
@@ -209,6 +265,7 @@ describe("realDeps: no real run from a test or CI (F8-AC2)", () => {
 		});
 	}
 
+	// Relies on `node --test` setting NODE_TEST_CONTEXT in the process that runs this file.
 	it("throws with the ambient env of this node --test run", () => {
 		assert.throws(() => realDeps(), /refused/);
 	});

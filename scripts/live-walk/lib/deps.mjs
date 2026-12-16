@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.2.0
 // deps.mjs — the one place that hands the live-walk runner its real world
 // (processes, Obsidian, files, clock, env) and the one place that refuses to
 // do so inside a test run or CI (spec 049, F8-AC2). Every other module takes a
@@ -19,13 +19,20 @@ export const TEST_RUN_MARKERS = Object.freeze(["PYTEST_CURRENT_TEST", "NODE_TEST
 /** After SIGTERM on a timeout, the child gets this long before SIGKILL. */
 const KILL_GRACE_MS = 5_000;
 
+const isPositiveMs = (value) => typeof value === "number" && Number.isFinite(value) && value > 0;
+
 /**
  * Runs one process without a shell and resolves `{code, signal, stdout,
- * stderr, timedOut, spawnError}`; never rejects. The child sees `env` only.
- * On `timeoutMs` it is sent SIGTERM (SIGKILL after a grace) and `timedOut`
- * is true. `spawnError` is the error code when the command cannot start.
+ * stderr, timedOut, spawnError}`; it never rejects. The child sees `env` only.
+ * After `timeoutMs` it is sent SIGTERM, SIGKILL after `killGraceMs`, and
+ * `timedOut` is true. `spawnError` is the error code when the command could
+ * not start. A missing, non-finite or non-positive `timeoutMs` or
+ * `killGraceMs` is a caller bug: it throws a TypeError synchronously, before
+ * anything starts.
  */
-export function spawnProcess({ command, args = [], env = {}, timeoutMs, cwd }) {
+export function spawnProcess({ command, args = [], env = {}, timeoutMs, cwd, killGraceMs = KILL_GRACE_MS }) {
+	if (!isPositiveMs(timeoutMs)) throw new TypeError(`spawnProcess: timeoutMs must be a positive finite number of ms (got ${timeoutMs})`);
+	if (!isPositiveMs(killGraceMs)) throw new TypeError(`spawnProcess: killGraceMs must be a positive finite number of ms (got ${killGraceMs})`);
 	return new Promise((resolve) => {
 		const out = [];
 		const err = [];
@@ -37,7 +44,7 @@ export function spawnProcess({ command, args = [], env = {}, timeoutMs, cwd }) {
 		const timer = setTimeout(() => {
 			timedOut = true;
 			child.kill("SIGTERM");
-			killTimer = setTimeout(() => child.kill("SIGKILL"), KILL_GRACE_MS);
+			killTimer = setTimeout(() => child.kill("SIGKILL"), killGraceMs);
 		}, timeoutMs);
 		const finish = (code, signal) => {
 			if (settled) return;
@@ -56,6 +63,8 @@ export function spawnProcess({ command, args = [], env = {}, timeoutMs, cwd }) {
 		child.stdout.on("data", (chunk) => out.push(chunk));
 		child.stderr.on("data", (chunk) => err.push(chunk));
 		child.on("error", (error) => {
+			// A child that did spawn still ends with "close"; only a failed start resolves here.
+			if (child.pid !== undefined) return;
 			spawnError = error.code ?? error.message;
 			finish(null, null);
 		});
@@ -71,7 +80,9 @@ function testRunMarkers(env) {
 /**
  * The real deps. Throws when `env` carries a test-run or CI marker: a walk
  * started from pytest, `node --test` or CI must never reach a real
- * container, token or Obsidian.
+ * container, token or Obsidian. Every child started through
+ * `runProcess` by callHelper inherits this whole `env`; a later module that
+ * wants a minimal env must pass that env explicitly to `runProcess`.
  */
 export function realDeps(env = process.env) {
 	const markers = testRunMarkers(env);

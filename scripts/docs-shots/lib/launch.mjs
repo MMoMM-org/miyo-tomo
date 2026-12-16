@@ -52,14 +52,15 @@ const defaultDeps = () => ({
  * end a failing removal rejects. Ctrl-C meanwhile kills Obsidian and removes
  * the same dirs.
  *
- * @param {{ bin?: string, minAppVersion?: string | null, keep?: boolean, timeouts?: Partial<typeof TIMEOUTS>, deps?: object }} [options]
+ * @param {{ bin?: string, minAppVersion?: string | null, keep?: boolean, timeouts?: Partial<typeof TIMEOUTS>, deps?: object, session?: object }} [options]
  *   `minAppVersion`: the minimum the selected pictures need; null means none.
+ *   `session`: the session options of session.mjs (default: docs-shots), used by the removal guard.
  */
 export async function withObsidian(session, fn, options = {}) {
 	const { bin = DEFAULT_OBSIDIAN_BIN, minAppVersion = null, keep = false } = options;
 	const timeouts = { ...TIMEOUTS, ...options.timeouts };
 	const deps = { ...defaultDeps(), ...options.deps };
-	const dirs = removableDirs(session, keep);
+	const dirs = removableDirs(session, keep, undefined, options.session);
 
 	let child = null;
 	let cdp = null;

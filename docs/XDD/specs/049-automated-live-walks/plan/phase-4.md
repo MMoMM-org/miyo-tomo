@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: First walk, docs and live validation"
-status: pending
+status: completed
 version: "1.0"
 phase: 4
 ---
@@ -32,7 +32,7 @@ phase: 4
 
 This phase delivers the first real walk, the documentation, and the live proof that the harness works on the owner's machine.
 
-- [ ] **T4.1 Walk `review-weekly-cold`** `[activity: domain-modeling]`
+- [x] **T4.1 Walk `review-weekly-cold`** `[activity: domain-modeling]`
 
   1. **Prime:**
      - Read the question lines of `periodic-review` (`SKILL.md` step 1 open-review list, step 5; `reference/pass2.md` steps 6 to 9: parse, preview, Deliver).
@@ -68,7 +68,7 @@ This phase delivers the first real walk, the documentation, and the live proof t
      - Walk and graders exist and are proven offline `[ref: PRD/F9-AC1, F9-AC2]`.
      - Cost is reported without a grader `[ref: PRD/F9-AC3]`.
 
-- [ ] **T4.2 Documentation** `[activity: documentation]` `[parallel: true]`
+- [x] **T4.2 Documentation** `[activity: documentation]` `[parallel: true]`
 
   1. **Prime:** `scripts/docs-shots/README.md` (structure to mirror), `scripts/CLAUDE.md` and `docs/ai/memory/memory.md`, section Critical Documentation. `[ref: SDD/Directory Map]`
   2. **Test:** a doc test asserts that the README names every subcommand of `walk.mjs`, every exit code and the token setup steps. It also asserts that `scripts/CLAUDE.md` lists `live-walk/`, `lib/live_walk.py` and `lib/grader_eval.py`.
@@ -86,7 +86,7 @@ This phase delivers the first real walk, the documentation, and the live proof t
   4. **Validate:** pytest.
   5. **Success:** a new maintainer can set up and run a walk from the README alone `[ref: PRD/Feature 2, Feature 3]`.
 
-- [ ] **T4.3 Live validation (owner-run)** `[activity: validate]`
+- [x] **T4.3 Live validation (owner-run)** `[activity: validate]`
 
   1. **Prime:** the PRD Success Metrics. Confirm with the owner before starting: the live check costs model time and needs Touch ID and a host terminal.
   2. **Test:** the owner runs these in a host terminal:
@@ -103,9 +103,9 @@ This phase delivers the first real walk, the documentation, and the live proof t
      - Owner state is unchanged on every run `[ref: PRD/F2-AC5]`.
      - #259's open questions are answered from the report: was `reference/pass2.md` read, and the Pass 1 cost against $0.50.
 
-- [ ] **T4.4 Final validation and close-out** `[activity: validate]`
+- [x] **T4.4 Final validation and close-out** `[activity: validate]`
 
-  - Run the full suite (`./venv/bin/python -m pytest tests/`), `node --test tests/live_walk/ tests/docs_shots/` and ruff.
+  - Run the full suite (`./venv/bin/python -m pytest tests/`), `node --test tests/live_walk/*.test.mjs tests/docs_shots/*.test.mjs` and ruff.
   - Trace every PRD criterion in the table below to the node ids that ran in one pytest invocation, following the close-out practice of specs 041 to 048.
   - Write `docs/XDD/specs/049-automated-live-walks/close-out.md`, quoting the three verdict lines and the results path only.
   - Add the close-out to the Critical Documentation list in `docs/ai/memory/memory.md`.

@@ -35,6 +35,10 @@ Contents:
 - `lib/eval_verdict.py` — reads the aggregate result of `run-evals.sh`
   and derives the verdict line and exit code; `--compare` diffs two
   results. Python, not shell.
+- `lib/grader_eval.py` — the offline evaluator for `evals/` grader files
+  (spec 043), shared with the live walks (spec 049): `grade_walk` adds
+  `turn:` scoping and the subagent canary. Library, no CLI;
+  `tests/grader_patterns.py` re-exports it.
 - `docs-shots/` — retakes the documentation pictures in `docs/images/`
   from a throwaway demo vault in a separate Obsidian (spec 048):
   `node scripts/docs-shots/shoot.mjs [--only <name>[,<name>…]] [--keep]`.
@@ -42,6 +46,19 @@ Contents:
   (`lib/*.mjs`), the picture registry `shots.json` and the demo input
   `demo/`. Its one network call is the Hashi release download for the
   Hashi preview picture. How to run it: `docs-shots/README.md`.
+- `live-walk/` — automated live walks of Tomo workflows (spec 049):
+  `node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]`,
+  `snapshot [--source <folder>]` and `list`. Node, not shell; macOS host
+  only, started by the owner in an unsandboxed host terminal (a real run
+  costs model time). Holds the command, its modules (`lib/*.mjs`) and the
+  walk files with their graders (`walks/`). Blast radius: a run works only
+  in its own temp root (vault copy, Kado, Obsidian profile, instance,
+  home, container) and in its own folder under `tomo-tmp/live-walks/`;
+  it hashes the owner's registry, `tomo-instance/`, `tomo-home/` and the
+  test vault before and after, and fails when one differs.
+  Its own Kado never listens on 23026, 23027 or 23030; the only contact with the owner's Kado ports is one `tools/list` probe that must be refused.
+  Its Python half is
+  `lib/live_walk.py`. How to run it: `live-walk/README.md`.
 - `lib/docs_demo.py` — renders the demo documents behind the docs
   pictures through Tomo's own renderers under a frozen clock (spec 048).
   No Kado, no instance, no network. `build --out <dir>` writes the
@@ -54,6 +71,33 @@ Contents:
 - `lib/docs_demo_kado.py` — read-only stand-in for Kado over the demo
   vault; `docs_demo.py` hands it to the Pass-2 renderer for the
   instruction set (spec 048).
+- `lib/live_walk.py` — the one Python entry point of the automated live
+  walks (spec 049, ADR-1), called by `live-walk/walk.mjs`:
+  `live_walk.py <subcommand> [args]` always prints one JSON object on
+  stdout: exit 0 for a result, 2 for wrong arguments, a refused guard, a
+  file-system error or an internal error (`{"ok": false, "error": ...}`;
+  an internal error's traceback goes to stderr). Each
+  subcommand lives in a sibling module that exposes `register(subparsers)`
+  (`live_walk_snapshot`, `_vault`, `_install`, `_kado`, `_checks`);
+  `live_walk_common.py` holds the output contract and the path guards.
+  Blast radius: `snapshot` writes only a new or empty golden folder
+  outside the repo (default `~/.tomo/live-walk/golden`) and its
+  `<dest>.json` manifest; it only reads the test vault and refuses a
+  destination inside the repo, overlapping the source, or not empty.
+  `prepare-vault` only reads the golden folder and writes only a new
+  `<run root>/vault` and `<run root>/key` (0600), where the run root is an
+  existing `tomo-live-walk-*` folder directly under the real `$TMPDIR`;
+  it refuses ports 23026, 23027 and 23030.
+  `install` runs `install-tomo.sh` with every path pinned and writes only
+  under the run root: a new `<run root>/home`, `<run root>/registry.json`
+  (its own `TOMO_REGISTRY_FILE`) and `<run root>/instance-root/<name>`,
+  plus a scratch HOME in `$TMPDIR` it removes again; it only reads the
+  `--review-block-from` config and the owner's registry, and refuses a
+  name that registry already holds.
+  `probe` and `vault-action` write only below `100 Inbox/` of the run's
+  Kado on `--port`; an owner port gets one MCP `tools/list` and nothing
+  else.
+  Tests use only `tests/fixtures/049-live-walks/` and temp folders.
 - `lib/configure-voice.sh` — sourced by install/update for the voice
   wizard.
 - `lib/begin-tomo.sh.template` — launcher template substituted by

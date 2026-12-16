@@ -1,0 +1,24 @@
+{
+  "main": {
+    "id": "fixture-main",
+    "type": "split",
+    "children": [
+      {
+        "id": "fixture-leaf",
+        "type": "leaf",
+        "state": {
+          "type": "markdown",
+          "state": {
+            "file": "100 Inbox/2026-Q1 Review.md",
+            "mode": "source"
+          }
+        }
+      }
+    ]
+  },
+  "active": "fixture-leaf",
+  "lastOpenFiles": [
+    "100 Inbox/2026-Q1 Review.md",
+    "100 Inbox/2026-W14 Review.md"
+  ]
+}

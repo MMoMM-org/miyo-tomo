@@ -70,6 +70,8 @@ The default cap is $5 (`--max-cost-usd` or `EVAL_MAX_COST_USD`); hitting it give
 3. Pass 2 cases: in the trace, the Agent tool_result is the conductor's hand-back (`The report follows:` … `agentId:`), which the report-only graders read. The final message is the main session relaying it. A grader on `last_message` sees the relay, not the report: check which of the two deviated.
 4. Pass 1 cases: the main session is the conductor, so `last_message` is its own report. The analyst dispatches and their results are in the main trace; the analysts' own turns are not.
 
+The graders of the automated live walks (`scripts/live-walk/walks/<name>/graders/`) use the same format as the graders here and the same evaluator, `scripts/lib/grader_eval.py`; see `scripts/live-walk/README.md` for what they add (`turn:` and the `vault_*` types).
+
 ## Adding a case
 
 1. Create `evals/<name>/` with `case.yaml`, `scaffold.sh` and `graders/`.

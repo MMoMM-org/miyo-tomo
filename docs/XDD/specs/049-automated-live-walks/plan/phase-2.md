@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: Python helper"
-status: pending
+status: completed
 version: "1.0"
 phase: 2
 ---
@@ -13,7 +13,7 @@ phase: 2
 
 **Specification References**:
 - `[ref: SDD/Interface Specifications/Internal API Changes]`: the `live_walk.py` subcommand table and the JSON contract
-- `[ref: SDD/Runtime View/Primary Flow; steps 2, 4, 7, 8, 10]`
+- `[ref: SDD/Runtime View/Primary Flow; steps 3, 4, 7, 8, 10]`
 - `[ref: SDD/Implementation Examples; the approval tick]`
 - `[ref: SDD/Risks and Technical Debt/Implementation Gotchas]`
 
@@ -33,7 +33,7 @@ phase: 2
 
 This phase delivers every subcommand of `live_walk.py`, each tested against fixtures and a fake Kado, with no Obsidian, no Docker and no model.
 
-- [ ] **T2.1 `snapshot`: slim, secret-free golden copy** `[activity: backend-api]`
+- [x] **T2.1 `snapshot`: slim, secret-free golden copy** `[activity: backend-api]`
 
   1. **Prime:** `[ref: SDD/Interface Specifications/Application Data Models; Golden manifest]`, `[ref: PRD/Feature 1]`, and `scripts/docs-shots/lib/hashi.mjs:25` (`HASHI_DATA`). Kado key shape: `apiKeys[].id` (`Kado/src/core/config-normalize.ts:60-70`).
   2. **Test:** use a fixture vault in `tests/fixtures/049-live-walks/vault/` with these contents:
@@ -57,7 +57,7 @@ This phase delivers every subcommand of `live_walk.py`, each tested against fixt
   4. **Validate:** pytest and ruff.
   5. **Success:** F1-AC1 to F1-AC7 `[ref: PRD/Feature 1]`.
 
-- [ ] **T2.2 `prepare-vault`: run copy, minted key, port, seeds** `[activity: backend-api]`
+- [x] **T2.2 `prepare-vault`: run copy, minted key, port, seeds** `[activity: backend-api]`
 
   1. **Prime:** `[ref: SDD/Runtime View/Primary Flow; step 4.2]` `[ref: PRD/F2-AC1, F4-AC9]`
   2. **Test:**
@@ -73,14 +73,16 @@ This phase delivers every subcommand of `live_walk.py`, each tested against fixt
      - Isolated vault and own Kado port and key `[ref: PRD/F2-AC1]`.
      - Seeds on disk, never in the golden folder `[ref: PRD/F4-AC9]`.
 
-- [ ] **T2.3 `install`: isolated instance** `[activity: backend-api]`
+- [x] **T2.3 `install`: isolated instance** `[activity: backend-api]`
 
-  1. **Prime:** `scripts/install-tomo.sh` (flags `--non-interactive`, `--instance-location`, `--instance-name`, `--home-dir`, `--config-file`, `--vault`, `--kado-host`, `--kado-port`, `--kado-token`; lines 1346-1358 and 1393-1407), `scripts/CLAUDE.md:88-91`, and `tests/ide_bridge/test_configure_ide_bridge.py:457-487` (the isolation pattern). `[ref: SDD/Runtime View/Primary Flow; steps 4.5, 4.6]`
+  1. **Prime:** `scripts/install-tomo.sh` (flags `--non-interactive`, `--instance-location`, `--instance-name`, `--home-dir`, `--config-file`, `--vault`, `--kado-host`, `--kado-port`, `--profile`; lines 1346-1358 and 1393-1407), `scripts/CLAUDE.md:88-91`, `tests/ide_bridge/test_configure_ide_bridge.py:457-487` (the isolation pattern), and `tomo/scripts/lib/review_config.py` (`setup_present`, which needs `naming.calendar_patterns.<g>` and `review.<g>`). The key is never passed to the installer: an argument shows in the process list, so `install` writes the `Authorization` header into `.mcp.json` itself. `[ref: SDD/Runtime View/Primary Flow; steps 4.5, 4.6]`
   2. **Test:** run the real installer against temp paths with a temp `TOMO_REGISTRY_FILE`, as the existing install smoke test does. Assert:
-     - The instance name is `live-walk-<runid>`, and the real `~/.tomo/instances.json` is byte-identical before and after.
-     - `.mcp.json` points at the run port with the minted key.
-     - The `review:` block is copied from a fixture `vault-config.yaml`.
-     - In token mode, `home/.claude/.credentials.json` is absent and `home/.claude.json` holds only the onboarding flag. In fallback mode, credentials are copied only when their expiry exceeds `max_turns × turn_timeout_s`; otherwise the result is a refusal with a named reason.
+     - The instance name is `live-walk-<runid>`, and the real `~/.tomo/instances.json` is byte-identical before and after. A name the owner's registry already holds is refused.
+     - The installer gets `--kado-host` and `--kado-port` and no key; its environment is only `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*` and `TOMO_REGISTRY_FILE`; in token mode its `HOME` is an empty scratch folder; it is killed as a process group after 300 s.
+     - `.mcp.json` (0600) points at the run port with `Authorization: Bearer <minted key>`.
+     - The review setup (`REVIEW_SETUP_KEYS`: `review`, `naming.calendar_patterns`, `concepts.calendar`, `concepts.inbox`, `templates.mapping`, `templates.base_path`, `trackers`) and the profile are copied from a fixture `vault-config.yaml`; each key path replaces the installer's value whole. The flag keeps the name `--review-block-from`.
+     - In token mode, `home/.claude/.credentials.json` is absent and `home/.claude.json` holds only the onboarding flag. In fallback mode, credentials are kept only when their expiry exceeds `--max-duration-s`; otherwise the result is a refusal with a named reason.
+     - On any failure after the installer starts, `.credentials.json` and `.claude.json` are removed from the home.
      - A port mismatch in `.mcp.json` is reported as a guard failure.
   3. **Implement:** `install --root --name --vault --port --key-file --review-block-from --login token|fallback --max-duration-s`.
   4. **Validate:** pytest (the install test may be marked slow, but it runs in the suite), ruff.
@@ -90,7 +92,7 @@ This phase delivers every subcommand of `live_walk.py`, each tested against fixt
      - Fallback only when the login outlives the run `[ref: PRD/F3-AC3]`.
      - Foreign-Kado guard `[ref: PRD/F8-AC4]`.
 
-- [ ] **T2.4 `probe` and `vault-action`** `[activity: integration]`
+- [x] **T2.4 `probe` and `vault-action`** `[activity: integration]`
 
   1. **Prime:**
      - `tomo/scripts/lib/kado_client.py`: `read_note`, `write_note` with `expected_modified`, and 429 retries.
@@ -113,7 +115,7 @@ This phase delivers every subcommand of `live_walk.py`, each tested against fixt
      - The tick yields an approved document with something to deliver `[ref: PRD/F4-AC6]`.
      - Conflicts are retried `[ref: PRD/F4-AC7]`.
 
-- [ ] **T2.5 `grade`, `validate-set`, `scan-secrets`, `hash-state`** `[activity: backend-api]`
+- [x] **T2.5 `grade`, `validate-set`, `scan-secrets`, `hash-state`** `[activity: backend-api]`
 
   1. **Prime:** `scripts/lib/grader_eval.py` (T1.1), `tests/review_deliver_helpers.py:38-47, 184-188` (`schema_errors`), `tomo/schemas/instructions.schema.json` and `hashi-instructions.schema.json`. `[ref: SDD/Interface Specifications/Internal API Changes]` `[ref: PRD/F6, F7-AC4, F2-AC5]`
   2. **Test:**
@@ -132,8 +134,8 @@ This phase delivers every subcommand of `live_walk.py`, each tested against fixt
      - The owner-state comparison works `[ref: PRD/F2-AC5]`.
      - The removal tests go red `[ref: PRD/F10-AC2]`.
 
-- [ ] **T2.6 Phase validation** `[activity: validate]`
+- [x] **T2.6 Phase validation** `[activity: validate]`
 
-  - Run `./venv/bin/python -m pytest tests/test_live_walk.py tests/` and confirm that ruff is clean.
+  - Run `./venv/bin/python -m pytest tests/` (the Phase 2 tests are `tests/test_live_walk_{cli,snapshot,vault,install,kado,checks}.py`; `tests/test_live_walk.py`, the pytest wrapper for the Node tests, is a Phase 3 deliverable) and confirm that ruff is clean.
   - `live_walk.py --help` lists all nine subcommands.
   - No test touched the real registry, `tomo-instance/`, `tomo-home/` or the test vault: compare their checksums before and after the suite.

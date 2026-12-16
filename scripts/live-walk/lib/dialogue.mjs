@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // dialogue.mjs — plays a validated walk turn by turn against a Tomo container
 // and decides, after every turn, whether the run goes on, has finished or
 // aborts, and of which kind (spec 049 T3.4, PRD F4/F5, SDD "Implementation
@@ -15,8 +15,11 @@
 //   nothing accounts for aborts as behaviour: "unexpected question" when the
 //   last line is a question (numbered options or a trailing "?"), otherwise
 //   "turn ended without a question and without the end line".
-// - The turn and cost limits are checked before each new turn starts, so a
-//   run that finishes inside its last turn is not aborted by them.
+// - When the steps run out, the last turn must hold the `end` line, also
+//   when the last step was an expect_end_of_pass or a vault step; otherwise
+//   the run aborts as behaviour "turn ended without the end line".
+// - max_turns is checked before each new turn. max_cost_usd ("reached"
+//   means >=) is checked before each new turn and once more after the last.
 // - Turn end classification order: timeout, no result event, is_error /
 //   api_error_status (model), agent still pending (harness).
 
@@ -125,13 +128,17 @@ export async function playWalk(walk, { container, python, limits, kado, newSessi
 		return state;
 	};
 
+	function costLimitReached() {
+		if (state.session_cost_usd < lim.max_cost_usd) return null;
+		return { kind: "behaviour", reason: `limit max_cost_usd ${lim.max_cost_usd} reached (session $${state.session_cost_usd.toFixed(4)})`, limit: "max_cost_usd", value: lim.max_cost_usd };
+	}
+
 	async function playTurn(text) {
 		if (state.turns.length >= lim.max_turns) {
 			return { kind: "behaviour", reason: `limit max_turns ${lim.max_turns} reached`, limit: "max_turns", value: lim.max_turns };
 		}
-		if (state.session_cost_usd >= lim.max_cost_usd) {
-			return { kind: "behaviour", reason: `limit max_cost_usd ${lim.max_cost_usd} reached (session $${state.session_cost_usd.toFixed(4)})`, limit: "max_cost_usd", value: lim.max_cost_usd };
-		}
+		const overBudget = costLimitReached();
+		if (overBudget) return overBudget;
 		const n = state.turns.length + 1;
 		let answer;
 		try {
@@ -171,6 +178,7 @@ export async function playWalk(walk, { container, python, limits, kado, newSessi
 			return { kind: "harness", reason: `vault-action failed: ${error.message}` };
 		}
 		state.vault_actions.push({ step: index, action, result });
+		// ok:false is harness: the helper's result does not separate "nothing to tick" from a failed write.
 		if (!result?.ok) return { kind: "harness", reason: `vault-action not ok: ${result?.error ?? "no reason given"}` };
 		return null;
 	}
@@ -206,10 +214,14 @@ export async function playWalk(walk, { container, python, limits, kado, newSessi
 			const abort = name === "tick" ? await tick(step, index) : await runVaultAction(step.vault, index);
 			if (abort) return stop(abort);
 		}
-		if (open !== null) {
-			const end = new RegExp(walk.end);
-			if (!open.split("\n").some((line) => end.test(line))) return stop(unaccounted(open).abort);
+		const end = new RegExp(walk.end);
+		const lastText = state.turns.at(-1)?.result_text ?? "";
+		if (!lastText.split("\n").some((line) => end.test(line))) {
+			if (open !== null) return stop(unaccounted(open).abort);
+			return stop({ kind: "behaviour", reason: "turn ended without the end line", text: lastText });
 		}
+		const overBudget = costLimitReached();
+		if (overBudget) return stop(overBudget);
 		state.finished = true;
 		return state;
 	} catch (error) {

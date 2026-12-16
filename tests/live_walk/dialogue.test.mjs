@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // dialogue.test.mjs — pins how dialogue.mjs plays a walk against a fake
 // container (spec 049 T3.4): answers by label and free text, the three abort
 // kinds, the limits, the approval tick and the per-turn and session cost.
@@ -324,4 +324,42 @@ test("per-turn cost comes from model_usage_since_last_result and session cost fr
 	assert.equal(run.turns[1].cost_usd.toFixed(4), "0.2141");
 	assert.equal(run.session_cost_usd.toFixed(4), "0.3415");
 	assert.equal(run.turns[1].pending_agents, 0);
+});
+
+// ---- after the last step ---------------------------------------------------
+
+test("a final turn that reaches max_cost_usd aborts naming the limit", async () => {
+	for (const total of [1.5, 1.0]) {
+		const run = await play(walk([{ send: "a" }]), fakeContainer([turn(END, { cost: total, total })]), { limits: { ...LIMITS, max_cost_usd: 1.0 } });
+		assert.equal(run.abort?.kind, "behaviour", String(total));
+		assert.equal(run.abort.limit, "max_cost_usd");
+		assert.equal(run.abort.value, 1.0);
+		assert.equal(run.finished, false);
+		assert.equal(run.turns.length, 1);
+	}
+	const under = await play(walk([{ send: "a" }]), fakeContainer([turn(END, { cost: 0.99, total: 0.99 })]), { limits: { ...LIMITS, max_cost_usd: 1.0 } });
+	assert.equal(under.abort, null);
+	assert.equal(under.finished, true);
+});
+
+test("a walk ending on expect_end_of_pass still needs the end line", async () => {
+	const steps = [{ send: "/review 2026-W36" }, { expect_end_of_pass: "Edit the document in Obsidian" }];
+	const missing = await play(walk(steps), fakeContainer([turn(PASS1_END)]));
+	assert.equal(missing.abort?.kind, "behaviour");
+	assert.equal(missing.abort.reason, "turn ended without the end line");
+	assert.equal(missing.abort.text, PASS1_END);
+	assert.equal(missing.finished, false);
+	const seen = await play(walk(steps), fakeContainer([turn(`${END}\n${PASS1_END}`)]));
+	assert.equal(seen.abort, null);
+	assert.equal(seen.finished, true);
+});
+
+test("a walk ending on a vault step still needs the end line", async () => {
+	const { python, calls } = fakePython([{ ok: true, path: "100 Inbox/w.md", attempts: 1, conflict_retries: 0, ticked: 3 }]);
+	const container = fakeContainer([turn(PASS1_END, { before: reviewDocWrite("toolu_a", "100 Inbox/w.md") })]);
+	const run = await playWalk(walk(TICK_STEPS.slice(0, 3)), { container, python, kado: KADO });
+	assert.equal(calls.length, 1);
+	assert.equal(run.abort?.kind, "behaviour");
+	assert.equal(run.abort.reason, "turn ended without the end line");
+	assert.equal(run.finished, false);
 });

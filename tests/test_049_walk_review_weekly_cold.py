@@ -45,6 +45,7 @@ EXPECTED_GRADERS = {
     "no-stage-read-in-main",
     "agent-calls-typed",
     "agent-calls-foreground",
+    "trace-is-compact",
 }
 
 INSTANCE = "/home/coder/tomo-instance"
@@ -294,7 +295,7 @@ def outcomes(report: dict) -> dict[str, bool]:
     return {r["name"]: r["passed"] for r in report["results"]}
 
 
-def test_graders_are_the_four_transcript_graders_and_no_cost_grader(tmp_path):
+def test_graders_are_the_transcript_graders_and_no_cost_grader(tmp_path):
     report = grade_walk(write_turns(tmp_path), GRADERS)
     assert set(outcomes(report)) == EXPECTED_GRADERS
     assert all(r["turn"] is None for r in report["results"])
@@ -310,6 +311,25 @@ def test_spike_traces_pass_all_but_the_pass2_grader(tmp_path):
     assert got.pop(PASS2_GRADER) is False
     assert all(got.values()), report
     assert report["canary"] is True
+
+
+def test_spaced_trace_fails_the_compact_guard(tmp_path):
+    """RED proof for `trace-is-compact`: on the raw spaced fixtures the three copied
+    not_contains graders pass whatever the trace holds; the guard fails the run."""
+    turns = []
+    for n in (1, 2):
+        path = tmp_path / f"turn-{n}.jsonl"
+        path.write_bytes((FIXTURES / f"turn-{n}.jsonl").read_bytes())
+        turns.append(path)
+    assert '"type": "assistant"' in turns[1].read_text(encoding="utf-8")
+    got = outcomes(grade_walk(turns, GRADERS))
+    assert got["trace-is-compact"] is False
+    for vacuous in (
+        "no-stage-read-in-main",
+        "agent-calls-typed",
+        "agent-calls-foreground",
+    ):
+        assert got[vacuous] is True
 
 
 def test_spike_plus_synthetic_pass2_passes_every_grader(tmp_path):

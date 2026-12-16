@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.3.2
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -92,6 +92,7 @@ from lib.note_meta import NOTE_FILE, stage_root  # noqa: E402
 from lib.note_paths import (  # noqa: E402
     has_template_syntax, has_unsafe_char, is_inside, vault_folder, vault_note,
 )
+from lib.folder_homes import atomic_roots  # noqa: E402
 from lib.note_process import PROCESS_DIR, read_process  # noqa: E402
 from lib.render_helpers import fence_for  # noqa: E402
 from lib.render_md import render_instructions_md  # noqa: E402
@@ -131,13 +132,8 @@ def _utc_now() -> str:
 
 
 def _atomic_path(node: object) -> str | None:
-    if isinstance(node, str):
-        return node
-    if isinstance(node, dict):
-        paths = node.get("paths")
-        first = paths[0] if isinstance(paths, list) and paths else None
-        return node.get("path") or first
-    return None
+    roots = atomic_roots({"concepts": {"atomic_note": node}}, None)
+    return roots[0] if roots else None
 
 
 def _load_config(path: Path) -> dict:

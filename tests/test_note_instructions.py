@@ -188,6 +188,15 @@ def test_new_takes_first_of_atomic_paths(inst, capsys):
     assert _new(capsys)["default_destination"] == "Atlas/First/"
 
 
+def test_new_takes_base_path_atomic_note(inst, capsys):
+    """`base_path` is a shape vault-config uses (lib/folder_homes.py reads it too);
+    /note refused it as "not a relative vault folder" before 0.3.2."""
+    _config(inst, '    base_path: "Atlas/202 Notes/"')
+    out = _new(capsys)
+    assert out["default_destination"] == "Atlas/202 Notes/"
+    assert _meta(inst, out["stem"]).destination == "Atlas/202 Notes/"
+
+
 def test_new_takes_scalar_atomic_path(inst, capsys):
     (inst / "config" / "vault-config.yaml").write_text(
         'profile: "lyt"\nconcepts:\n  inbox: "+"\n  atomic_note: "Notes"\n', encoding="utf-8")

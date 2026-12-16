@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: Node orchestrator"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 3
 ---
@@ -34,7 +34,7 @@ phase: 3
 
 This phase delivers the runnable command: preparing the environment, the turn loop, limits, abort kinds, the report and the exit codes. All of it is tested with fake processes.
 
-- [ ] **T3.1 Python boundary and deps factory** `[activity: backend-api]`
+- [x] **T3.1 Python boundary and deps factory** `[activity: backend-api]`
 
   1. **Prime:** `scripts/docs-shots/shoot.mjs:105-106` (deps merge) and `tests/docs_shots/fakes.mjs`. `[ref: SDD/Interface Specifications/Internal API Changes]` `[ref: PRD/F8-AC2]`
   2. **Test:**
@@ -47,7 +47,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
   4. **Validate:** node tests and the version header.
   5. **Success:** a real run is refused in tests and CI `[ref: PRD/F8-AC2]` `[ref: PRD/F10-AC2]`.
 
-- [ ] **T3.2 `container.mjs` and the parity test** `[activity: platform]` `[parallel: true]`
+- [x] **T3.2 `container.mjs` and the parity test** `[activity: platform]` `[parallel: true]`
 
   1. **Prime:** `scripts/lib/begin-tomo.sh.template` (the `docker run` block, around lines 560-650), `docker/entrypoint.sh`, and `docker/Dockerfile:91`. `[ref: SDD/ADR-2]` `[ref: SDD/Risks and Technical Debt/Implementation Gotchas]`
   2. **Test:**
@@ -64,7 +64,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
      - A timeout ends the model process `[ref: PRD/F5-AC2]`.
      - The token stays out of argv `[ref: PRD/F3-AC1]`.
 
-- [ ] **T3.3 `login.mjs`** `[activity: backend-api]` `[parallel: true]`
+- [x] **T3.3 `login.mjs`** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `Kouzou/evolution/2026-12/2026-12-15_pr-reviewer.md` (step 3) and the spec README login decision. `[ref: PRD/Feature 3]`
   2. **Test:** with a fake `op`:
@@ -78,7 +78,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
      - Unlocked once at start and passed via env `[ref: PRD/F3-AC1]`.
      - The fallback is decided `[ref: PRD/F3-AC3]`.
 
-- [ ] **T3.4 `dialogue.mjs`** `[activity: backend-api]` `[parallel: true]`
+- [x] **T3.4 `dialogue.mjs`** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `[ref: SDD/Implementation Examples; question matching; turn end and abort classification]` and the spike traces in `tests/fixtures/049-live-walks/`. `[ref: PRD/Feature 4, Feature 5]`
   2. **Test:** with a fake `container.turn` that replays recorded or synthetic event streams:
@@ -104,7 +104,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
      - Limits `[ref: PRD/F5-AC1]` and the three abort kinds `[ref: PRD/F5-AC3, F5-AC4, F5-AC5]`.
      - Partial state is kept `[ref: PRD/F5-AC6]`.
 
-- [ ] **T3.5 `environment.mjs`** `[activity: platform]`
+- [x] **T3.5 `environment.mjs`** `[activity: platform]`
 
   1. **Prime:** `[ref: SDD/Runtime View/Primary Flow; steps 4, 5, 9]`, `scripts/docs-shots/lib/launch.mjs` (`withObsidian`, `freePort`, `stopProcess`), `emergency.mjs` and `wait.mjs`. `[ref: PRD/Feature 2, Feature 11]`
   2. **Test:** with fakes for Obsidian, Python and the container:
@@ -122,7 +122,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
      - Keep for inspection `[ref: PRD/F11-AC1, F11-AC2]`.
      - Credentials are removed in every case `[ref: PRD/F3-AC4]`.
 
-- [ ] **T3.6 `report.mjs` and `walk.mjs`** `[activity: backend-api]`
+- [x] **T3.6 `report.mjs` and `walk.mjs`** `[activity: backend-api]`
 
   1. **Prime:** `[ref: SDD/Interface Specifications/Application Data Models; Run record]`, `[ref: SDD/Cross-Cutting Concepts/User Interface & UX]`, `[ref: SDD/Runtime View/Primary Flow; steps 1, 2, 8, 10, 11]`. `[ref: PRD/Feature 7, F8-AC3, F12]`
   2. **Test:**

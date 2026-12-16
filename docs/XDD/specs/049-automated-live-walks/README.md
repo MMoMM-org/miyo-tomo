@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-15 |
-| **Current Phase** | Ready |
+| **Current Phase** | Implemented |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
 | **Last Updated** | 2026-12-16 |
@@ -52,6 +52,7 @@
 | 2026-12-16 | Phase 3 deviations decided by the lead | `docker kill <run container>` replaces `pkill` (image has no procps); `scan-secrets --token-env` optional, omitted in fallback login (no sentinel token); `--runs` capped at 20 for cost; owner-state hash in `walk.mjs`/`run-steps.mjs`; login once before the per-run owner-state hash; turn result carries `stdout`, `code`, `spawnError`, `stderr`, `killError` |
 | 2026-12-16 | Phase 3 drift resolved: impl + SDD | Owner: "Impl + SDD". Code: `abort_text` in run.json and an indented `abort text:` block in report.md (F4-AC4); host check (macOS, Node ≥ 22, Obsidian with absolute `OBSIDIAN_BIN`) exits 2 before any process; a failed credentials removal or container stop gives FAIL on every path, including a thrown primitive; checkImage names a stopped Docker. SDD 1.1 → 1.3 records all of it plus the deviations above |
 | 2026-12-16 | T4.3 live validation: three consecutive PASS (owner-run) | On tree ddee4ffd, `run review-weekly-cold --runs 3`: `PASS review-weekly-cold  4 turns  $0.3610  1.8 min`, `$0.3916  1.7 min`, `$0.4060  1.8 min` (tomo-tmp/live-walks/20261216T120154Z-, T120345Z-, T120524Z-review-weekly-cold); every report: owner state unchanged, no secret in results, all 7 checks ✓ incl. `pass2-read-before-step-6`. Cold Pass 1 $0.2296 / $0.2529 / $0.2641 against the $0.50 KPI (#259). Two defects found and fixed first, each with a reproducing test: install `instance_path` expected without `/instance` (b04d4758; the fakes carried the same error), and English-prose end patterns against a German `review.language` (ddee4ffd). Known limit: `end` = `_review_instructions\.json` would also match a `name-taken` refusal at `set_json`, which a cold walk cannot reach |
+| 2026-12-16 | Implementation complete | feature/289-automated-live-walks at 4edbd0b7: scripts/live-walk/ (walk.mjs + lib modules, walk review-weekly-cold), scripts/lib/live_walk*.py + grader_eval.py; T4.3 three consecutive live PASS on ddee4ffd; close-out.md; PR pending |
 
 ## Context
 

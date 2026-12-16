@@ -1,4 +1,4 @@
-// version: 0.2.0
+// version: 0.2.1
 // environment.mjs — builds one live walk's throw-away world and always takes
 // it down again (spec 049 T3.5, SDD Runtime View steps 4, 5 and 9). It exists
 // so that every walk runs on its own vault copy, Kado, Obsidian profile, Tomo
@@ -88,9 +88,9 @@ function describeProbe(answer) {
 }
 
 function checkOptions(opts) {
-	const { runId, golden, reviewSetupFrom, login, tomoVersion } = opts ?? {};
+	const { runId, golden, reviewSetupFrom, login, tomoVersion, obsidianBin } = opts ?? {};
 	if (typeof runId !== "string" || !RUN_ID_PATTERN.test(runId)) throw new Error(`environment: run id ${JSON.stringify(runId)} is not [A-Za-z0-9][A-Za-z0-9_.-]*`);
-	for (const [name, value] of [["golden", golden], ["reviewSetupFrom", reviewSetupFrom]]) {
+	for (const [name, value] of [["golden", golden], ["reviewSetupFrom", reviewSetupFrom], ["obsidianBin", obsidianBin]]) {
 		if (typeof value !== "string" || !path.isAbsolute(value)) throw new TypeError(`environment: ${name} must be an absolute path`);
 	}
 	if (login?.mode !== "token" && login?.mode !== "fallback") throw new TypeError("environment: login must be the result of unlockLogin");
@@ -100,10 +100,11 @@ function checkOptions(opts) {
 /**
  * Builds the run's world, calls `fn(env)` and tears it all down again.
  *
- * `opts`: `{runId, golden, reviewSetupFrom, login, tomoVersion, tz?, keep?}`.
+ * `opts`: `{runId, golden, reviewSetupFrom, login, tomoVersion, obsidianBin, tz?, keep?}`.
  * `golden` is the golden folder (only read, by prepare-vault);
  * `reviewSetupFrom` the vault-config.yaml whose review setup install copies
- * (only read); `login` the result of login.mjs `unlockLogin`.
+ * (only read); `login` the result of login.mjs `unlockLogin`; `obsidianBin`
+ * the Obsidian binary the host check resolved (`OBSIDIAN_BIN` or the default).
  *
  * `env` handed to fn: `{runId, container, kado: {port, keyFile}, paths:
  * {root, vault, instance, home}, login: 'token'|'fallback', obsidian:
@@ -119,7 +120,7 @@ function checkOptions(opts) {
  */
 export async function withRunEnvironment(walk, opts, fn, { deps }) {
 	checkOptions(opts);
-	const { runId, golden, reviewSetupFrom, login, tomoVersion, keep = false } = opts;
+	const { runId, golden, reviewSetupFrom, login, tomoVersion, obsidianBin, keep = false } = opts;
 	const tz = opts.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const tmpBase = realTmpBase();
 	const root = path.join(tmpBase, `${LIVE_WALK_SESSION.rootPrefix}${runId}`);
@@ -214,7 +215,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 				async (obsidian) => {
 					inside = await insideObsidian(port, obsidian);
 				},
-				{ session: LIVE_WALK_SESSION, keep: true, minAppVersion: null, deps: { emergency: deps.emergency } },
+				{ session: LIVE_WALK_SESSION, bin: obsidianBin, keep: true, minAppVersion: null, deps: { emergency: deps.emergency } },
 			);
 		} catch (error) {
 			// After the inside ran, only Obsidian's quit or profile removal can fail here.

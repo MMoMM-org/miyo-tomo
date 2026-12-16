@@ -1,4 +1,4 @@
-// version: 0.2.0
+// version: 0.2.1
 // environment.test.mjs — pins environment.mjs (spec 049 T3.5, SDD Runtime
 // View steps 4, 5, 9 and the Error Handling table; PRD F2-AC6, F2-AC7,
 // F3-AC4, F11-AC1/AC2): the build order, the abort kind and teardown of each
@@ -165,7 +165,7 @@ function world({ python = {}, docker = {}, obsidianFails = null, ports = [KADO_P
 		emergency,
 		stdout: (line) => lines.push(line),
 	});
-	const opts = { runId, golden: GOLDEN, reviewSetupFrom: REVIEW_SETUP, login: tokenLogin(), tomoVersion: "0.99.0", tz: "Europe/Berlin" };
+	const opts = { runId, golden: GOLDEN, reviewSetupFrom: REVIEW_SETUP, login: tokenLogin(), tomoVersion: "0.99.0", tz: "Europe/Berlin", obsidianBin: "/Applications/Other Obsidian.app/Contents/MacOS/Obsidian" };
 	return { runId, root, name, log, seen, deps, opts, calls: run.calls, syncCalls, obsidianCalls, proc, emergency, removedSync, lines };
 }
 
@@ -225,6 +225,8 @@ describe("withRunEnvironment build order", () => {
 		assert.equal(options.keep, true);
 		assert.equal(options.session.rootPrefix, "tomo-live-walk-");
 		assert.equal(options.deps.emergency, w.emergency);
+		assert.equal(options.bin, "/Applications/Other Obsidian.app/Contents/MacOS/Obsidian");
+		assert.equal(options.minAppVersion, null);
 	});
 
 	it("creates the root 0700 directly under the real OS temp dir", async () => {
@@ -596,6 +598,14 @@ describe("withRunEnvironment safety (F2-AC6, F2-AC7)", () => {
 		const w = world();
 		for (const runId of ["../x", "a/b", "", "-x"]) {
 			await assert.rejects(withRunEnvironment(WALK, { ...w.opts, runId }, fnRecording(w), { deps: w.deps }), /run id/);
+		}
+		assert.deepEqual(w.log, []);
+	});
+
+	it("refuses an Obsidian binary that is not an absolute path before anything is made", async () => {
+		const w = world();
+		for (const obsidianBin of [undefined, "", "Obsidian"]) {
+			await assert.rejects(withRunEnvironment(WALK, { ...w.opts, obsidianBin }, fnRecording(w), { deps: w.deps }), /obsidianBin/);
 		}
 		assert.deepEqual(w.log, []);
 	});

@@ -1,4 +1,4 @@
-// version: 0.2.1
+// version: 0.2.2
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
 //   node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
@@ -17,6 +17,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { changedPaths, snapshotVault } from "../docs-shots/lib/hashi.mjs";
+import { hostFailure, resolveHost } from "../docs-shots/lib/host.mjs";
 import { defaultLayout, errorText, EXIT_FAIL, EXIT_HOST, EXIT_PASS, HostError, parseArgs } from "./lib/args.mjs";
 import { commandList, commandSnapshot } from "./lib/commands.mjs";
 import { createContainer } from "./lib/container.mjs";
@@ -55,7 +56,7 @@ function recordFor({ walk, runId, resultsDir, startedMs, login }, parts, deps) {
 }
 
 /** One run: owner state before (no folder exists yet if it fails), own results folder, the environment, owner state after. Resolves `{verdict, exitCode, record}`. */
-async function runOnce(walk, { keep, login, golden, layout, tomoVersion, deps, seams }) {
+async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidianBin, deps, seams }) {
 	const startedMs = deps.now();
 	const stamp = utcStamp(startedMs);
 	const runId = `${stamp}-${seams.newRunSuffix()}`;
@@ -73,7 +74,7 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, deps, s
 	let kept = null;
 	let hostError = null;
 	try {
-		const outcome = await seams.withRunEnvironment(walk, { runId, golden: layout.golden, reviewSetupFrom: layout.reviewSetupFrom, login, tomoVersion, keep }, async (env) => {
+		const outcome = await seams.withRunEnvironment(walk, { runId, golden: layout.golden, reviewSetupFrom: layout.reviewSetupFrom, login, tomoVersion, obsidianBin, keep }, async (env) => {
 			const vaultBefore = await snapshotVault(env.paths.vault);
 			let turnNumber = 0;
 			const container = {
@@ -146,7 +147,10 @@ async function reportLoginAbort(walk, error, { layout, tomoVersion, deps }) {
 }
 
 async function commandRun(args, layout, deps, seams) {
-	if (deps.platform !== "darwin") throw new HostError(`live walks run on macOS only (platform ${deps.platform})`);
+	// Docker is checked by checkImage below: a docker that cannot start or answer exits 2 there.
+	const host = resolveHost({ platform: deps.platform, nodeVersion: deps.nodeVersion, env: deps.env, exists: deps.exists });
+	const wrongHost = hostFailure(host);
+	if (wrongHost !== null) throw new HostError(`live walk cannot run here; missing: ${wrongHost.missing.join("; ")}.`);
 	const walk = loadWalkByName(layout, args.walk);
 	await assertResultsIgnored(layout, deps);
 	await seams.checkImage(deps);
@@ -169,7 +173,7 @@ async function commandRun(args, layout, deps, seams) {
 	const tally = { [VERDICTS.pass]: 0, [VERDICTS.fail]: 0, [VERDICTS.aborted]: 0 };
 	let exitCode = EXIT_PASS;
 	for (let n = 1; n <= args.runs; n += 1) {
-		const outcome = await runOnce(walk, { keep: args.keep, login, golden, layout, tomoVersion, deps, seams });
+		const outcome = await runOnce(walk, { keep: args.keep, login, golden, layout, tomoVersion, obsidianBin: host.bin, deps, seams });
 		tally[outcome.verdict] += 1;
 		if (outcome.exitCode === EXIT_HOST) return EXIT_HOST;
 		if (outcome.exitCode !== EXIT_PASS) exitCode = EXIT_FAIL;

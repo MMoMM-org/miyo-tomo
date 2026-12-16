@@ -1,11 +1,11 @@
-// version: 0.3.1
+// version: 0.3.2
 // deps.mjs — the one place that hands the live-walk runner its real world
 // (processes, Obsidian, files, clock, env) and the one place that refuses to
 // do so inside a test run or CI (spec 049, F8-AC2). Every other module takes a
 // `deps` object, so tests pass `testDeps(...)` with fakes and a real docker,
 // op, Python or Obsidian can only start through `realDeps()`.
 import { spawn, spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -108,6 +108,8 @@ export function realDeps(env = process.env) {
 		env,
 		repoRoot: REPO_ROOT,
 		platform: process.platform,
+		nodeVersion: process.versions.node,
+		exists: existsSync,
 		now: Date.now,
 		stdout: (line) => console.log(line),
 		stderr: (line) => console.error(line),
@@ -139,6 +141,8 @@ export function testDeps(overrides = {}) {
 		env: {},
 		repoRoot: REPO_ROOT,
 		platform: "darwin",
+		nodeVersion: "22.0.0",
+		exists: notFakedSync("exists"),
 		now: () => 0,
 		stdout: () => {},
 		stderr: () => {},

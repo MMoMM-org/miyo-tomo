@@ -1,4 +1,4 @@
-// version: 0.1.3
+// version: 0.1.4
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -36,6 +36,7 @@ const WALK_DEF = {
 	end: END,
 	limits: { max_turns: 8, max_cost_usd: 6.0, turn_timeout_s: 1500 },
 };
+const DEFAULT_OBSIDIAN_BIN = "/Applications/Obsidian.app/Contents/MacOS/Obsidian";
 const NOW = Date.UTC(2026, 11, 15, 16, 0, 12);
 const IMAGE_LABELS = JSON.stringify({ "tomo.voice_enabled": "false", "tomo.has_socat": "true" });
 
@@ -155,6 +156,8 @@ function harness(world, { proc = hostProcess(), env, login = tokenLogin, extra =
 		},
 		withRunEnvironment: env.withRunEnvironment,
 		newRunSuffix: () => `r${(suffix += 1)}`,
+		nodeVersion: "22.11.0",
+		exists: (file) => file === DEFAULT_OBSIDIAN_BIN,
 		...extra,
 	});
 	return { deps, out, err, loginCalls };
@@ -237,6 +240,51 @@ test("a host that is not macOS exits 2", async () => {
 	const world = await makeWorld();
 	const h = harness(world, { env: fakeEnvironment(world, { turns: [] }), extra: { platform: "linux" } });
 	assert.equal(await run(["run", WALK], h.deps), 2);
+});
+
+/** A run on a host that lacks something: exit 2, the item named, and nothing started (no git, docker, owner-state hash, login, results folder). */
+async function assertHostRefused(extra, pattern) {
+	const world = await makeWorld();
+	const proc = hostProcess();
+	const env = fakeEnvironment(world, { turns: SPIKE() });
+	const h = harness(world, { proc, env, extra });
+	assert.equal(await run(["run", WALK], h.deps), 2);
+	assert.match(h.err.join("\n"), pattern);
+	assert.deepEqual(proc.calls, [], "the host check comes before every process, the owner-state hash included");
+	assert.equal(h.loginCalls.length, 0);
+	assert.equal(env.calls.length, 0);
+	assert.deepEqual(resultDirs(world), []);
+}
+
+test("a host without a Node version exits 2 before anything starts", async () => {
+	await assertHostRefused({ nodeVersion: "" }, /Node 22 or newer \(this is unknown\)/);
+});
+
+test("a Node older than 22 exits 2 before anything starts", async () => {
+	await assertHostRefused({ nodeVersion: "20.18.0" }, /Node 22 or newer \(this is 20\.18\.0\)/);
+});
+
+test("a missing Obsidian exits 2 before anything starts, naming the path and OBSIDIAN_BIN", async () => {
+	await assertHostRefused({ exists: () => false }, /Obsidian at \/Applications\/Obsidian\.app\/Contents\/MacOS\/Obsidian \(set OBSIDIAN_BIN/);
+});
+
+test("OBSIDIAN_BIN is honoured: checked for existence and passed to the environment", async () => {
+	const world = await makeWorld();
+	const bin = path.join(world.top, "Obsidian Beta");
+	const checked = [];
+	const env = fakeEnvironment(world, { turns: SPIKE() });
+	const h = harness(world, { env, extra: { env: { ...world.env, OBSIDIAN_BIN: bin }, exists: (file) => (checked.push(file), file === bin) } });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	assert.deepEqual(checked, [bin]);
+	assert.equal(env.calls[0].obsidianBin, bin);
+});
+
+test("without OBSIDIAN_BIN the default Obsidian path goes to the environment", async () => {
+	const world = await makeWorld();
+	const env = fakeEnvironment(world, { turns: SPIKE() });
+	const h = harness(world, { env });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	assert.equal(env.calls[0].obsidianBin, DEFAULT_OBSIDIAN_BIN);
 });
 
 // ---- a passing run -----------------------------------------------------------

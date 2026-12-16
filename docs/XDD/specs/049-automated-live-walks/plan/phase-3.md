@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: Node orchestrator"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 3
 ---
@@ -149,7 +149,7 @@ This phase delivers the runnable command: preparing the environment, the turn lo
      - The ignore precondition `[ref: PRD/F8-AC3]`.
      - Repeat runs `[ref: PRD/F12-AC1]`.
 
-- [ ] **T3.7 Phase validation** `[activity: validate]`
+- [x] **T3.7 Phase validation** `[activity: validate]`
 
   - Run `node --test tests/live_walk/*.test.mjs tests/docs_shots/*.test.mjs` and `./venv/bin/python -m pytest tests/`, and confirm that ruff is clean.
   - A dry run with test deps plays the spike traces end to end. The result: a report with the verdict line, the costs 0.1275 / 0.2141 / 0.3415 and no secret hit.

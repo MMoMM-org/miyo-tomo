@@ -1,4 +1,4 @@
-// version: 0.1.3
+// version: 0.1.4
 // container.test.mjs — pins container.mjs (spec 049 T3.2): the walk's own
 // `docker run` list keeps parity with the launcher template (ADR-2), the image
 // is only inspected and never built (F2-AC4), a turn's token travels by name
@@ -241,6 +241,17 @@ describe("checkImage", () => {
 			assert.ok(error instanceof ImageCheckError);
 			assert.equal(error.exitCode, 2);
 			assert.match(error.message, /miyo-tomo:latest/);
+			return true;
+		});
+	});
+
+	it("exits 2 when the docker daemon does not answer, naming both causes and quoting no stderr", async () => {
+		const proc = fakeProcess([{ code: 1, stderr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" }]);
+		await assert.rejects(createContainer(depsWith(proc.run), CONFIG).checkImage(), (error) => {
+			assert.ok(error instanceof ImageCheckError);
+			assert.equal(error.exitCode, 2);
+			assert.match(error.message, /docker image inspect miyo-tomo:latest failed \(exit 1\): the image is missing or Docker is not running/);
+			assert.ok(!error.message.includes("docker.sock"));
 			return true;
 		});
 	});

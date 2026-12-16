@@ -1,4 +1,4 @@
-// version: 0.2.0
+// version: 0.2.1
 // container.mjs — the live walk's one door to Docker (spec 049, ADR-2). It
 // keeps its own `docker run` argument list instead of calling begin-tomo.sh,
 // so a walk never triggers the launcher's prompt, notify bridge or image
@@ -135,7 +135,7 @@ export function createContainer(deps, config) {
 	async function checkImage() {
 		const result = await docker(["image", "inspect", "--format", "{{json .Config.Labels}}", IMAGE_NAME]);
 		if (result.spawnError) throw new ImageCheckError(`docker could not start (${result.spawnError}); image ${IMAGE_NAME} not checked`);
-		if (result.code !== 0) throw new ImageCheckError(`image ${IMAGE_NAME} is missing; start Tomo once with begin-tomo.sh to build it`);
+		if (result.code !== 0) throw new ImageCheckError(`docker image inspect ${IMAGE_NAME} failed (exit ${result.code}): the image is missing or Docker is not running; start Docker, then start Tomo once with begin-tomo.sh to build the image`);
 		let labels;
 		try {
 			labels = JSON.parse(result.stdout);

@@ -1,7 +1,7 @@
 ---
 title: "Automated live walks"
 status: approved
-version: "1.1"
+version: "1.2"
 ---
 
 # Solution Design Document
@@ -497,7 +497,9 @@ Refused (exit 2): a vault grader without `--vault`, a `vault_*` type not in the 
  "changed_vault_files": [], "transcripts": [], "kept": null, "teardown_errors": [], "results": "…"}
 ```
 
-- `abort_text` is the full question text of an unexpected-question abort (F4-AC4), else null.
+- `abort_text` is null or the text of a behaviour abort, verbatim (F4-AC4). It is the turn's whole result text for an unexpected question, a turn with no question and no end line, and a last turn without the end line. For "option matched N times" it is the last line only. `report.mjs` takes it from the dialogue's `abort.text`.
+- `failures` lists every finding that made the verdict FAIL, for example `check failed: <name>`, `secret in results: <file> (<kind>)`, `owner state changed: <paths>` and `teardown failed: <step>: <message>`.
+- `teardown_errors` lists the teardown steps that failed, each as `{"step", "message"}`. `step` is one of `container`, `obsidian`, `credentials` and `folders`; `environment.mjs` exports them as `TEARDOWN_STEPS`.
 - `owner_state.after` is null and `owner_state.error` is set when the second hash failed.
 - `secrets` is null until the scan has run; `secrets.error` is set when the scan could not see everything.
 
@@ -599,10 +601,10 @@ for attempt in range(3):
 ```javascript
 // tests/live_walk/dialogue.test.mjs
 test('an unexpected question aborts as behaviour with the full text', async () => {
-  const exec = fakeExec([turnResult('Before I start…\n1 Continue · 2 Start over · 3 Discard · 4 Abort')]);
-  const run = await playWalk(walk([{ send: '/review 2026-W36' }, { expect: '^Review document written', answer: { free: 'x' } }]), { exec });
-  assert.equal(run.verdict, 'ABORTED'); assert.equal(run.abort_kind, 'behaviour');
-  assert.match(run.abort_reason, /unexpected question/); assert.match(run.abort_text, /4 Abort/);
+  const text = 'Before I start…\n1 Continue · 2 Start over · 3 Discard · 4 Abort';
+  const run = await play(walk([{ send: '/review 2026-W36' }, { expect: '^Review document written', answer: { free: 'x' } }]), fakeContainer([turn(text)]));
+  assert.equal(run.abort.kind, 'behaviour');
+  assert.match(run.abort.reason, /unexpected question/); assert.equal(run.abort.text, text); // run.json: abort_text
 });
 ```
 
@@ -613,7 +615,8 @@ test('an unexpected question aborts as behaviour with the full text', async () =
 #### Primary Flow: `walk.mjs run review-weekly-cold`
 
 1. **Preconditions** (exit 2 on failure, before anything is created):
-   - The host checks: macOS, Node, Obsidian (`OBSIDIAN_BIN` when set), Docker.
+   - The host checks, first of all, with docs-shots' `resolveHost` and `hostFailure`: macOS, Node 22 or newer, and the Obsidian binary (`OBSIDIAN_BIN` when set, else `/Applications/Obsidian.app/Contents/MacOS/Obsidian`). They run before any process starts: no git, docker, login, owner-state hash or results folder. On a failure the command exits 2 with `live walk cannot run here; missing: <items>.`. The items are joined by `; `: `a macOS host (this is <platform>)`, `Obsidian at <bin> (set OBSIDIAN_BIN for another path)`, `Node 22 or newer (this is <version|unknown>)`. Live walks set no minimum Obsidian version. The resolved binary goes to the environment as `obsidianBin`.
+   - Docker is checked by the image check: a docker that cannot start, or a `docker image inspect` that exits non-zero, exits 2. The latter says `docker image inspect miyo-tomo:latest failed (exit <code>): the image is missing or Docker is not running`, and never quotes docker's stderr.
    - The image exists with the labels `tomo.voice_enabled` and `tomo.has_socat`.
    - `git check-ignore tomo-tmp/live-walks/x` passes.
    - No `PYTEST_CURRENT_TEST`, `NODE_TEST_CONTEXT` or `CI` is set. This is checked inside the real dependency factory.
@@ -630,7 +633,7 @@ test('an unexpected question aborts as behaviour with the full text', async () =
 4. **Environment** (`environment.mjs`):
    1. Create the temp root `realpath($TMPDIR)/tomo-live-walk-<runid>` (0700) and register it with the emergency cleanup. The guard checks it at registration.
    2. `prepare-vault`: copy the golden folder, write the seeds, mint a key into Kado's `apiKeys[0].id`, and set the port to `freePort()`, excluding 23026, 23027 and 23030. `server.host` stays `127.0.0.1`.
-   3. `withObsidian` starts Obsidian on the copy.
+   3. `withObsidian` starts Obsidian on the copy, with `bin` set to the `obsidianBin` option of `withRunEnvironment` (required, an absolute path, from step 1) and no minimum version.
    4. `probe`: wait until Kado answers on the port, one test write in `100 Inbox` succeeds and is removed again, and the owner's ports refuse the minted key.
    5. `install`: refuses first if the name `live-walk-<runid>` is already in the owner's registry (only read). Then `install-tomo.sh --non-interactive`, with these settings:
       - Instance location: `--instance-location <root>/instance-root`.
@@ -656,6 +659,8 @@ test('an unexpected question aborts as behaviour with the full text', async () =
    - Obsidian quits.
    - `home/.claude/.credentials.json` is removed in every case.
    - The temp root is removed unless `--keep` is set.
+
+   A failed step is recorded as `{step, message}` and the remaining steps still run. When the environment rejects, with the run's own error or with a host error (exit 2), it sets the same list on the error as `error.teardownErrors`, without wrapping the error, so `walk.mjs` sees teardown failures on every path.
 10. **Owner state again.** `hash-state` runs a second time. A difference turns the verdict into FAIL (F2-AC5).
 11. **Exit.** The driver exits with the verdict.
 
@@ -691,7 +696,7 @@ sequenceDiagram
 
 | Error | Detected by | Verdict | Cleanup |
 |---|---|---|---|
-| Wrong arguments, invalid walk, host unfit (not macOS; Node or Obsidian missing, Obsidian being `OBSIDIAN_BIN` when set), image missing or wrong labels, results area not ignored, test or CI context | `walk.mjs`, `definition.mjs`, deps factory | exit 2, no run | nothing was created |
+| Wrong arguments, invalid walk, host unfit (not macOS; Node missing or older than 22; Obsidian missing, Obsidian being `OBSIDIAN_BIN` when set), image missing or wrong labels, Docker not running, results area not ignored, test or CI context | `walk.mjs`, `definition.mjs`, deps factory | exit 2, no run | nothing was created |
 | Golden folder missing | `walk.mjs` | exit 2 with "run snapshot first" | none |
 | Owner state cannot be hashed before the run | `walk.mjs` | exit 2 | nothing was created |
 | Token unlock fails or is cancelled, fallback not allowed | `login.mjs` | ABORTED(harness) | none; one results folder with an ABORTED(harness) report, owner state not checked |
@@ -707,8 +712,8 @@ sequenceDiagram
 | Secret found in results | `scan-secrets` | FAIL | teardown; results kept for the owner to inspect and delete |
 | Secret scan cannot read a file or folder (exit 2) | `scan-secrets` | FAIL | teardown; results kept |
 | Owner state changed, or cannot be hashed after the run | `walk.mjs` | FAIL, with paths or the error | none possible; report names what changed |
-| Unexpected error inside the run | `walk.mjs` | ABORTED(harness), "run error" | teardown |
-| A teardown step fails | `environment.mjs` | FAIL for credentials removal or container stop; otherwise listed under `teardown:` | the remaining steps still run |
+| Unexpected error inside the run | `walk.mjs` | ABORTED(harness), "run error"; FAIL when the teardown failed to remove the credentials or stop the container | teardown |
+| A teardown step fails | `environment.mjs` | FAIL for credentials removal or container stop, on every path: `teardown failed: <step>: <message>` in `failures` and `✗ teardown: <step>: <message>` in the report; a failed Obsidian quit or folder removal is only listed as `teardown: <step>: <message>` | the remaining steps still run; after a host error the exit stays 2, and stderr and `report.md` name the teardown failure |
 | Ctrl-C or SIGTERM | emergency cleanup | no verdict (interrupted) | Obsidian killed; registered dirs removed; `docker stop` by label |
 
 A secret hit, a scan exit 2, a changed or unhashed owner state, or a failed credentials removal or container stop gives FAIL even when the run aborted.
@@ -789,6 +794,8 @@ Results: <repo>/tomo-tmp/live-walks/20261215T160012Z-review-weekly-cold
 ```
 
 Costs have 4 decimals and seconds 1 decimal; a turn line shows the text sent (an option number, not its label); vault actions are listed after the turns. `Results:` prints the absolute path.
+
+An abort adds `abort: <reason>` after the checks. When the abort has a text (`abort_text`), `report.md` follows that line with `abort text:` and the text verbatim, each line indented by four spaces, so no line of it can read as a verdict. The terminal prints only `abort text: in report.md` there.
 
 ### System-Wide Patterns
 

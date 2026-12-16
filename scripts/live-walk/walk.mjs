@@ -1,4 +1,4 @@
-// version: 0.2.0
+// version: 0.2.1
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
 //   node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
@@ -81,8 +81,8 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, deps, s
 					const answer = await env.container.turn(text, options);
 					turnNumber += 1;
 					await writeTurnFile(resultsDir, turnNumber, answer, deps);
-					const facts = classifyTurn(turnNumber, Array.isArray(answer?.events) ? answer.events : [], Boolean(answer?.timedOut), walk.limits, answer ?? {});
-					deps.stdout(turnLine({ n: turnNumber, sent: text, duration_s: facts.durationS ?? null, cost_usd: facts.cost ?? 0 }));
+					const turnFacts = classifyTurn(turnNumber, Array.isArray(answer?.events) ? answer.events : [], Boolean(answer?.timedOut), walk.limits, answer ?? {});
+					deps.stdout(turnLine({ n: turnNumber, sent: text, duration_s: turnFacts.durationS ?? null, cost_usd: turnFacts.cost ?? 0 }));
 					return answer;
 				},
 			};

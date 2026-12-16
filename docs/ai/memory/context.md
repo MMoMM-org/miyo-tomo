@@ -1,42 +1,23 @@
 # Context — Tomo
-<!-- Current sprint focus, active work, known blockers. Updated: 2026-06-30 -->
+<!-- Current sprint focus, active work, known blockers. Updated: 2026-12-16 -->
 <!-- This file is short-lived — prune entries older than 2 weeks via /memory-cleanup -->
 
-## Status (2026-06-30)
+## Status (2026-12-16)
 
-No active blockers. Operational, performance/cost, and deferred-review items are
-tracked at their canonical homes — GitHub issues + `docs/XDD/backlog.md`.
-**GitHub is the source of truth for status.** Resolved/relocated detail lives in
-`archive/2026-06/context.md`.
+No active blockers. **GitHub is the source of truth for status**: issues, epics #16–#26,
+and `docs/XDD/backlog.md`. Older context lives in `archive/2026-06/context.md` and in git history.
 
-Recently shipped (this session): Tomo themes + install/update seeding (PR #103/#104),
-statusline pill redesign with theme-colored pills + `~/.claude/tomo-statusline.conf`
-hot-reload selection (PR #105). All merged to main.
+Recently shipped: spec 049 automated live walks (#289, PR #293). One command per live check:
+`node scripts/live-walk/walk.mjs run <walk>`. Before that: specs 045–048 (`/review` weekly/monthly,
+template sections, chunked read, docs pictures).
 
-## Current focus — MVP-Polish
+## Current focus (agreed order, 2026-12-16)
 
-Working the **MVP-Polish** milestone open issues on branch `feat/mvp-polish`.
-Goal: harden the core `/inbox` flow to "done".
+1. **D-08** (epic #25): extract `moc_proposal_parser.py` from `tomo/scripts/suggestion-parser.py`.
+   The file is now 3280 LOC; the epic still says 1397. Check whether the eval gate applies before merging.
+2. **Spec 049 open gap:** an abort after the first turn file but before the scan leaves the turn
+   files unscanned (`secret scan: not run`). See the spec 049 close-out.
 
-**Standalone issues:**
-- ~~**#28** (F-36) — New-section proposal~~ — CLOSED 2026-06-30. Already shipped in
-  spec 022 (PR #75); was "Implemented but never closed". Verified via full suite +
-  recorded 022/023 live walks; 2 rotted resolver tests un-rotted in `15a821d`.
-- ~~**#29** (F-30) — LLM insertion-point resolution~~ — CLOSED 2026-06-30, same as #28.
-- **#33** (F-42) — Suggestions document UX pass — IN PROGRESS (Phase 1). Branch
-  `feat/suggestions-ux-pass`. **Spec 027 PRD + SDD complete** (5 ADRs, 3 user-confirmed);
-  PLAN + implementation pending. Phase 1 = source-model unification (`origin`→`source`,
-  single keep/delete decision, voice source = {m4a+transcript} set, hard-cutover wire rename
-  with `schema_version` 1→2). Phase 2 (deferred) = broader checkbox/visual/clustering UX.
-  See `docs/XDD/specs/027-suggestions-source-model/`. Downstream: hashi#41 (lockstep apply).
+Parked: **#286** Backup/config space inside the vault. New owner issue with no plan yet; start it with `/brainstorm`.
 
-Note: #28/#29 downstream apply-support stays open in miyo-tomo-hashi (#42/#43).
-
-**Epics:**
-- **#17** — MOC Intelligence (Mental Squeeze Point + matching)
-- **#18** — Inbox Analysis Quality
-- **#19** — Suggestions Doc UX
-- **#22** — Inbox Orchestration Robustness
-- **#24** — Performance & Cost
-
-Pick the next issue with `gh issue view <N>`; read its body + linked specs before planning.
+Note: the board (Project #3) cannot be read with the bot token `gh` uses here, so `/pickup` falls back to `gh issue list`.

@@ -12,9 +12,11 @@ A real run costs model time. Start it yourself, from a host terminal that is not
 - Docker running, and the Tomo image built. Start Tomo once with `begin-tomo.sh` to build it. The command never builds the image.
 - The repo's Python environment at `./venv/bin/python`. Set `LIVE_WALK_PYTHON` to use another Python.
 - For the token login: the 1Password command line tool (`op`), signed in.
+- A repo dev instance at `tomo-instance/` whose `config/vault-config.yaml` holds the `review:` block. Each run copies the review setup from it, read only. Without it the run stops at the install step.
 - A golden copy of your test vault (see below).
+- Optional: a sibling `Hashi/` checkout. When it exists, the check of the delivered instruction set also uses Hashi's own vendored schema.
 
-On a machine that cannot run a walk, the command exits with 2 and prints `live walk cannot run here; missing: …` with every missing item.
+If the platform, Node version or Obsidian binary is wrong, the command exits with 2 and prints `live walk cannot run here; missing: …` naming each of them. A missing image, golden copy or unignored results area also exits 2, each with its own message.
 
 ## One-time setup
 
@@ -35,11 +37,10 @@ Without that file the run uses the fallback login. The installer copies your Cla
 Every run starts from one prepared copy of your test vault, never from the vault itself.
 
 ```bash
-node scripts/live-walk/walk.mjs snapshot                       # copy the default test vault
-node scripts/live-walk/walk.mjs snapshot --source <folder>     # copy another vault
+node scripts/live-walk/walk.mjs snapshot --source <folder>     # copy your test vault
 ```
 
-- `--source <folder>` is the vault to copy. Without it, the test vault set in `lib/args.mjs` is used.
+- `--source <folder>` is the vault to copy. It must be an absolute path; a relative one exits with 2. Pass it on every snapshot.
 
 The copy goes to `~/.tomo/live-walk/golden`, with a manifest `golden.json` next to it. The command refuses a destination that is not empty: remove an old golden folder yourself first. It keeps only Kado, Hashi, Templater and Linter from the plugins, leaves out caches, logs, trash, archives and old review documents, replaces Kado's keys with a placeholder and switches Hashi's bridge off. A search for the source's secrets runs over the copy, and a hit refuses the snapshot.
 
@@ -164,11 +165,11 @@ Files that must never reach the results (credentials, `.claude.json`, `.mcp.json
 
 ## What to quote in a close-out
 
-Quote the verdict line and the results path, and nothing else from the run. For example:
+Quote the verdict line and the results path relative to the repo root. Quote nothing else from the run. The printed `Results:` line is absolute and holds a local path, so cut it down to the part inside the repo. For example:
 
 ```text
 PASS <walk>  <n> turns  $<cost>  <minutes> min
-Results: tomo-tmp/live-walks/<UTC time>-<walk>
+tomo-tmp/live-walks/<UTC time>-<walk>
 ```
 
 Never paste transcript content, turn files or vault text into a close-out, an issue or a pull request. They are the run's private material.

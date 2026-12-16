@@ -44,9 +44,19 @@ README_FACTS = {
     "walk file format": r"^## The walk file",
     "grader format": r"^## The graders",
     "graders same format as evals": r"same format as the eval graders",
+    "OBSIDIAN_BIN": r"`OBSIDIAN_BIN`",
+    "LIVE_WALK_PYTHON": r"`LIVE_WALK_PYTHON`",
+    "review setup instance": r"`tomo-instance/`.*`config/vault-config\.yaml`.*`review:`",
+    "optional Hashi schema": r"^- Optional: .*`Hashi/`.*schema",
+    "host message scope": r"^If the platform, Node version or Obsidian binary is wrong",
+    "other exit 2 messages": r"A missing image, golden copy or unignored results area also exits 2",
+    "source must be absolute": r"`--source <folder>` .*absolute",
+    "close-out relative path": r"relative to the repo root",
+    "close-out nothing else": r"Quote nothing else from the run",
 }
 
 SCRIPTS_CLAUDE_FACTS = {
+    "own Kado never on owner ports": r"Its own Kado never listens on 23026, 23027 or 23030",
     "live-walk/ entry": r"^- `live-walk/` ",
     "lib/live_walk.py entry": r"^- `lib/live_walk\.py` ",
     "lib/grader_eval.py entry": r"^- `lib/grader_eval\.py` ",
@@ -134,3 +144,22 @@ def test_each_evals_fact_can_fail():
     text = EVALS_README.read_text(encoding="utf-8")
     for name, pattern in EVALS_FACTS.items():
         assert name in missing(_without_matching_lines(text, pattern), EVALS_FACTS), name
+
+
+def test_readme_env_names_exist_in_the_code():
+    code = "".join(p.read_text(encoding="utf-8") for p in (REPO / "scripts" / "live-walk").rglob("*.mjs"))
+    for name in ("OBSIDIAN_BIN", "LIVE_WALK_PYTHON"):
+        assert name in code, f"{name} is no longer in the code"
+        assert f"`{name}`" in README.read_text(encoding="utf-8")
+
+
+def test_readme_ref_path_is_the_one_login_reads():
+    login = (REPO / "scripts" / "live-walk" / "lib" / "login.mjs").read_text(encoding="utf-8")
+    parts = re.search(r'DEFAULT_REF_RELATIVE = path\.join\(([^)]*)\)', login).group(1)
+    ref = "~/" + "/".join(re.findall(r'"([^"]+)"', parts))
+    assert ref == "~/.tomo/live-walk/claude-token.ref"
+    assert f"`{ref}`" in README.read_text(encoding="utf-8")
+
+
+def test_scripts_claude_does_not_claim_it_never_touches_the_ports():
+    assert "never touches ports" not in " ".join(SCRIPTS_CLAUDE.read_text(encoding="utf-8").split())

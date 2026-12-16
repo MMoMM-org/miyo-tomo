@@ -55,8 +55,9 @@ Contents:
   in its own temp root (vault copy, Kado, Obsidian profile, instance,
   home, container) and in its own folder under `tomo-tmp/live-walks/`;
   it hashes the owner's registry, `tomo-instance/`, `tomo-home/` and the
-  test vault before and after, and fails when one differs. It never
-  touches ports 23026, 23027 or 23030. Its Python half is
+  test vault before and after, and fails when one differs.
+  Its own Kado never listens on 23026, 23027 or 23030; the only contact with the owner's Kado ports is one `tools/list` probe that must be refused.
+  Its Python half is
   `lib/live_walk.py`. How to run it: `live-walk/README.md`.
 - `lib/docs_demo.py` — renders the demo documents behind the docs
   pictures through Tomo's own renderers under a frozen clock (spec 048).

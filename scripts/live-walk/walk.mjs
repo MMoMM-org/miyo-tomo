@@ -1,4 +1,4 @@
-// version: 0.2.4
+// version: 0.2.5
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
 //   node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
@@ -74,31 +74,43 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 	let teardownErrors = [];
 	let kept = null;
 	let hostError = null;
+	// Set by the scan inside fn on either path; a throw inside fn would otherwise lose it.
+	let secrets = null;
+	/** Everything inside the environment: dialogue, checks, copies, report so far, secret scan. */
+	async function walkInside(env) {
+		const vaultBefore = await snapshotVault(env.paths.vault);
+		let turnNumber = 0;
+		const container = {
+			turn: async (text, options) => {
+				const answer = await env.container.turn(text, options);
+				turnNumber += 1;
+				await writeTurnFile(resultsDir, turnNumber, answer, deps);
+				const turnFacts = classifyTurn(turnNumber, Array.isArray(answer?.events) ? answer.events : [], Boolean(answer?.timedOut), walk.limits, answer ?? {});
+				deps.stdout(turnLine({ n: turnNumber, sent: text, duration_s: turnFacts.durationS ?? null, cost_usd: turnFacts.cost ?? 0 }));
+				return answer;
+			},
+		};
+		const python = (subcommand, args) => callHelper(subcommand, args, { deps });
+		const run = await seams.playWalk(walk, { container, python, limits: walk.limits, kado: env.kado, newSessionId: seams.newSessionId });
+		const checks = await gradeRun(walk, run, { resultsDir, layout, vault: env.paths.vault, deps });
+		const changedFiles = changedPaths(vaultBefore, await snapshotVault(env.paths.vault));
+		await deps.fs.writeFile(path.join(resultsDir, "changed-files.txt"), changedFiles.map((file) => `${file}\n`).join(""), { mode: 0o600 });
+		const transcripts = await copyTranscripts(env.paths.home, resultsDir, deps);
+		const versions = await readVersions(layout, env.paths.vault, run.turns, deps);
+		// The report so far goes into the results before the scan, so the scan sees it too.
+		await writeReport(recordFor(facts, { abort: run.abort, run, checks, versions, changedFiles, transcripts }, deps), deps);
+		secrets = await scanResults(resultsDir, env.kado.keyFile, login, deps);
+		return { run, checks, changedFiles, transcripts, versions, secrets };
+	}
 	try {
 		const outcome = await seams.withRunEnvironment(walk, { runId, golden: layout.golden, reviewSetupFrom: layout.reviewSetupFrom, login, tomoVersion, obsidianBin, keep }, async (env) => {
-			const vaultBefore = await snapshotVault(env.paths.vault);
-			let turnNumber = 0;
-			const container = {
-				turn: async (text, options) => {
-					const answer = await env.container.turn(text, options);
-					turnNumber += 1;
-					await writeTurnFile(resultsDir, turnNumber, answer, deps);
-					const turnFacts = classifyTurn(turnNumber, Array.isArray(answer?.events) ? answer.events : [], Boolean(answer?.timedOut), walk.limits, answer ?? {});
-					deps.stdout(turnLine({ n: turnNumber, sent: text, duration_s: turnFacts.durationS ?? null, cost_usd: turnFacts.cost ?? 0 }));
-					return answer;
-				},
-			};
-			const python = (subcommand, args) => callHelper(subcommand, args, { deps });
-			const run = await seams.playWalk(walk, { container, python, limits: walk.limits, kado: env.kado, newSessionId: seams.newSessionId });
-			const checks = await gradeRun(walk, run, { resultsDir, layout, vault: env.paths.vault, deps });
-			const changedFiles = changedPaths(vaultBefore, await snapshotVault(env.paths.vault));
-			await deps.fs.writeFile(path.join(resultsDir, "changed-files.txt"), changedFiles.map((file) => `${file}\n`).join(""), { mode: 0o600 });
-			const transcripts = await copyTranscripts(env.paths.home, resultsDir, deps);
-			const versions = await readVersions(layout, env.paths.vault, run.turns, deps);
-			// The report so far goes into the results before the scan, so the scan sees it too.
-			await writeReport(recordFor(facts, { abort: run.abort, run, checks, versions, changedFiles, transcripts }, deps), deps);
-			const secrets = await scanResults(resultsDir, env.kado.keyFile, login, deps);
-			return { run, checks, changedFiles, transcripts, versions, secrets };
+			try {
+				return await walkInside(env);
+			} catch (error) {
+				// Turn files may already be in the results: scan them while the key file still exists, then rethrow unchanged.
+				secrets = await scanResults(resultsDir, env.kado.keyFile, login, deps);
+				throw error;
+			}
 		}, { deps });
 		inside = outcome.result;
 		envAbort = outcome.abort;
@@ -123,6 +135,7 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 	const versions = inside?.versions ?? (await readVersions(layout, null, [], deps));
 	const record = recordFor(facts, {
 		...(inside ?? {}),
+		secrets,
 		abort: envAbort ?? inside?.run?.abort ?? (hostError ? { kind: "harness", reason: errorText(hostError) } : null),
 		ownerState,
 		versions,

@@ -1,4 +1,4 @@
-// version: 0.1.7
+// version: 0.1.8
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -699,6 +699,66 @@ test("a run error with only an Obsidian quit failure stays ABORTED(harness), the
 	const report = readResult(world, resultDirs(world)[0], "report.md");
 	assert.equal(report.split("\n")[0], `ABORTED(harness) ${WALK}`);
 	assert.ok(report.split("\n").includes("teardown: obsidian: Obsidian did not quit"));
+});
+
+/**
+ * A run that throws inside the environment after its first turn file is in
+ * the results: the dialogue plays one turn, then throws. The secret scan must
+ * still run over what is already there, before teardown removes the key file.
+ */
+async function runThrowingAfterFirstTurn(scanAnswer) {
+	const world = await makeWorld();
+	const events = [];
+	const py = scanAnswer ? { "scan-secrets": scanAnswer } : {};
+	const proc = hostProcess({ py, events });
+	const env = fakeEnvironment(world, { turns: SPIKE(), events });
+	const throwingWalk = async (walk, { container }) => {
+		await container.turn("/review 2026-W36", {});
+		throw new Error("dialogue bug after turn 1");
+	};
+	const h = harness(world, { proc, env, extra: { playWalk: throwingWalk } });
+	const code = await run(["run", WALK], h.deps);
+	const dir = resultDirs(world)[0];
+	return { world, dir, code, events, proc, h, record: JSON.parse(readResult(world, dir, "run.json")), report: readResult(world, dir, "report.md") };
+}
+
+test("a throw after the first turn file: the scan still runs, clean, ABORTED(harness) with the error kept", async () => {
+	const { world, dir, code, events, proc, record, report, h } = await runThrowingAfterFirstTurn(null);
+	assert.equal(code, 1);
+	assert.ok(existsSync(path.join(world.layout.resultsRoot, dir, "turns", "turn-1.jsonl")));
+	assert.deepEqual(events, ["hash-state", "scan-secrets", "hash-state"]);
+	const scan = proc.calls.find((c) => c.args[1] === "scan-secrets");
+	assert.equal(scan.args[scan.args.indexOf("--key-file") + 1], path.join(world.top, "run-20261215T160012Z-r1", "key"));
+	assert.equal(record.verdict, "ABORTED");
+	assert.equal(record.abort_kind, "harness");
+	assert.match(record.abort_reason, /run error: dialogue bug after turn 1/);
+	assert.deepEqual(record.secrets, { clean: true, hits: [], error: null });
+	assert.equal(report.split("\n")[0], `ABORTED(harness) ${WALK}`);
+	assert.match(report, /run error: dialogue bug after turn 1/);
+	assert.ok(report.split("\n").includes("no secret in results"));
+	assert.ok(!report.includes("secret scan: not run"));
+	for (const text of [report, readResult(world, dir, "run.json"), h.out.join("\n"), h.err.join("\n")]) assert.ok(!text.includes("fake-token-value-for-tests"));
+});
+
+test("a throw after the first turn file with a scan hit is FAIL with the file named, the error kept", async () => {
+	const hit = () => ({ code: 0, stdout: JSON.stringify({ clean: false, hits: [{ file: "turns/turn-1.jsonl", kind: "minted_key" }] }) });
+	const { code, record, report } = await runThrowingAfterFirstTurn(hit);
+	assert.equal(code, 1);
+	assert.equal(record.verdict, "FAIL");
+	assert.deepEqual(record.secrets.hits, [{ file: "turns/turn-1.jsonl", kind: "minted_key" }]);
+	assert.equal(report.split("\n")[0], `FAIL ${WALK}`);
+	assert.match(report, /secret in results: turns\/turn-1\.jsonl \(minted_key\)/);
+	assert.match(report, /run error: dialogue bug after turn 1/);
+});
+
+test("a throw after the first turn file with a refused scan (exit 2) is FAIL, the error kept", async () => {
+	const refused = () => ({ code: 2, stdout: JSON.stringify({ ok: false, error: "cannot read turns/turn-1.jsonl" }) });
+	const { code, record, report } = await runThrowingAfterFirstTurn(refused);
+	assert.equal(code, 1);
+	assert.equal(record.verdict, "FAIL");
+	assert.equal(record.secrets.error, "cannot read turns/turn-1.jsonl");
+	assert.match(report, /secret scan could not see everything: cannot read turns\/turn-1\.jsonl/);
+	assert.match(report, /run error: dialogue bug after turn 1/);
 });
 
 test("a host error whose teardown failed to remove the credentials stays exit 2; stderr and report.md name the step", async () => {

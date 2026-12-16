@@ -86,7 +86,7 @@ This phase delivers the first real walk, the documentation, and the live proof t
   4. **Validate:** pytest.
   5. **Success:** a new maintainer can set up and run a walk from the README alone `[ref: PRD/Feature 2, Feature 3]`.
 
-- [ ] **T4.3 Live validation (owner-run)** `[activity: validate]`
+- [x] **T4.3 Live validation (owner-run)** `[activity: validate]`
 
   1. **Prime:** the PRD Success Metrics. Confirm with the owner before starting: the live check costs model time and needs Touch ID and a host terminal.
   2. **Test:** the owner runs these in a host terminal:

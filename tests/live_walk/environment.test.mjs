@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.2.0
 // environment.test.mjs — pins environment.mjs (spec 049 T3.5, SDD Runtime
 // View steps 4, 5, 9 and the Error Handling table; PRD F2-AC6, F2-AC7,
 // F3-AC4, F11-AC1/AC2): the build order, the abort kind and teardown of each
@@ -16,7 +16,9 @@ import { afterEach, describe, it } from "node:test";
 import { createEmergencyCleanup } from "../../scripts/docs-shots/lib/emergency.mjs";
 import { RUN_LABEL } from "../../scripts/live-walk/lib/container.mjs";
 import { testDeps } from "../../scripts/live-walk/lib/deps.mjs";
-import { FORBIDDEN_KADO_PORTS, withRunEnvironment } from "../../scripts/live-walk/lib/environment.mjs";
+import { createFolderRegistry, FORBIDDEN_KADO_PORTS, OWNER_KADO_PORTS, withRunEnvironment } from "../../scripts/live-walk/lib/environment.mjs";
+import { LIVE_WALK_SESSION } from "../../scripts/live-walk/lib/session-options.mjs";
+import { planSession } from "../../scripts/docs-shots/lib/session.mjs";
 import { TOKEN_ENV } from "../../scripts/live-walk/lib/login.mjs";
 import { routedProcess } from "./fakes.mjs";
 
@@ -256,6 +258,7 @@ describe("withRunEnvironment build order", () => {
 
 describe("withRunEnvironment Kado port", () => {
 	it("skips the owner ports and privileged ports freePort answers", async () => {
+		assert.deepEqual([...OWNER_KADO_PORTS], [23026, 23027]);
 		assert.deepEqual([...FORBIDDEN_KADO_PORTS].sort(), [23026, 23027, 23030]);
 		const w = world({ ports: [23026, 23030, 80, 23027, KADO_PORT] });
 		await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
@@ -407,6 +410,17 @@ describe("withRunEnvironment teardown", () => {
 		assert.deepEqual(stop.args, ["stop", "cid1"]);
 	});
 
+	it("rethrows a falsy value fn throws instead of swallowing it", async () => {
+		const w = world();
+		await assert.rejects(
+			withRunEnvironment(WALK, w.opts, async () => {
+				throw undefined;
+			}, { deps: w.deps }),
+			(error) => error === undefined,
+		);
+		assert.equal(existsSync(w.root), false);
+	});
+
 	it("still tears down in order when fn throws, then rethrows", async () => {
 		const w = world();
 		await assert.rejects(
@@ -475,12 +489,47 @@ describe("withRunEnvironment emergency (Ctrl-C / SIGTERM)", () => {
 			w.proc.emit("SIGINT");
 		}, { deps: w.deps });
 		const [ps, stop] = w.syncCalls;
+		assert.equal(w.syncCalls.length, 2);
 		assert.deepEqual(ps.args, ["ps", "-q", "--filter", `label=${RUN_LABEL}=${w.runId}`]);
 		assert.deepEqual(stop.args, ["stop", "cid1"]);
 		assert.deepEqual(w.removedSync, [w.root]);
 		assert.deepEqual(w.proc.kills, [{ pid: 4242, signal: "SIGINT" }]);
-		const sigint = w.log.indexOf("sync docker ps");
-		assert.deepEqual(w.log.slice(sigint, sigint + 3), ["sync docker ps", "sync docker stop", "sync rm credentials"]);
+		const sigint = w.log.indexOf("sync rm credentials");
+		assert.deepEqual(w.log.slice(sigint, sigint + 3), ["sync rm credentials", "sync docker ps", "sync docker stop"]);
+	});
+
+	it("on SIGINT before the container starts (during the probe) runs no docker, removes the credentials and the root", async () => {
+		let w = null;
+		const probe = () => {
+			w.proc.emit("SIGINT");
+			return pyAnswer({ ok: true, ready: true, write_ok: true, owner_refused: { 23026: true, 23027: true }, owner_status: {} });
+		};
+		w = world({ python: { probe } });
+		await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
+		assert.ok(w.log.indexOf("sync rm credentials") > w.log.indexOf("python probe"));
+		assert.deepEqual(w.syncCalls, []);
+		assert.deepEqual(w.removedSync, [w.root]);
+		assert.equal(existsSync(w.root), false);
+	});
+
+	it("removes the credentials even when the synchronous docker stop throws, and stops the container even when the removal throws", async () => {
+		const w = world();
+		w.opts.keep = true;
+		w.deps.runProcessSync = () => {
+			w.log.push("sync docker threw");
+			throw new Error("docker hung");
+		};
+		await withRunEnvironment(WALK, w.opts, async () => w.proc.emit("SIGINT"), { deps: w.deps });
+		assert.deepEqual(w.log.filter((l) => l.startsWith("sync")), ["sync rm credentials", "sync docker threw"]);
+		assert.equal(existsSync(path.join(w.root, "home", ".claude", ".credentials.json")), false);
+
+		const v = world();
+		v.deps.removeFileSync = () => {
+			v.log.push("sync rm threw");
+			throw new Error("EACCES");
+		};
+		await withRunEnvironment(WALK, v.opts, async () => v.proc.emit("SIGINT"), { deps: v.deps });
+		assert.deepEqual(v.log.filter((l) => l.startsWith("sync")), ["sync rm threw", "sync docker ps", "sync docker stop"]);
 	});
 
 	it("is registered only while the run lives, and with keep registers the profile, not the root", async () => {
@@ -549,5 +598,22 @@ describe("withRunEnvironment safety (F2-AC6, F2-AC7)", () => {
 			await assert.rejects(withRunEnvironment(WALK, { ...w.opts, runId }, fnRecording(w), { deps: w.deps }), /run id/);
 		}
 		assert.deepEqual(w.log, []);
+	});
+});
+
+describe("createFolderRegistry (the register-time guard)", () => {
+	it("refuses a folder that is not the run's root or a listed child, and keeps it out of the list", () => {
+		const runRoot = path.join(TMP, `tomo-live-walk-reg-${process.pid}-${Date.now()}`);
+		const foreign = path.join(TMP, `tomo-live-walk-other-${process.pid}-${Date.now()}`);
+		for (const dir of [runRoot, path.join(runRoot, "vault"), path.join(runRoot, "unlisted"), foreign]) mkdirSync(dir, { recursive: true });
+		created.push(runRoot, foreign);
+		const registry = createFolderRegistry(planSession(runRoot, LIVE_WALK_SESSION), TMP);
+		for (const dir of [foreign, path.join(runRoot, "unlisted"), TMP, `${runRoot}/vault/../..`]) {
+			assert.throws(() => registry.register(dir), /Refusing to delete/, dir);
+		}
+		assert.deepEqual(registry.dirs, []);
+		registry.register(path.join(runRoot, "vault"));
+		registry.register(runRoot);
+		assert.deepEqual(registry.dirs, [path.join(runRoot, "vault"), runRoot]);
 	});
 });

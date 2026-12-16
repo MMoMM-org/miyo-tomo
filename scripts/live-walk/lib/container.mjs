@@ -1,4 +1,4 @@
-// version: 0.1.2
+// version: 0.2.0
 // container.mjs — the live walk's one door to Docker (spec 049, ADR-2). It
 // keeps its own `docker run` argument list instead of calling begin-tomo.sh,
 // so a walk never triggers the launcher's prompt, notify bridge or image
@@ -6,6 +6,7 @@
 // inspects the existing image, runs one detached container per run under the
 // exact label `tomo.live-walk=<runid>`, plays one `claude -p` turn per call
 // with the token passed by name, and kills the run container on a turn timeout.
+// stopByLabelSync is the same label stop, synchronous, for a signal handler.
 
 /** The image begin-tomo.sh builds; the walk uses it as it is. */
 export const IMAGE_NAME = "miyo-tomo:latest";
@@ -19,10 +20,12 @@ const CONTAINER_HOME = "/home/coder";
 const EXIT_PRECONDITION = 2;
 const DOCKER_CALL_TIMEOUT_MS = 60_000;
 const KILL_TIMEOUT_MS = 30_000;
+/** Per call inside a signal handler: bounded so a hung daemon cannot hold the exit long. */
+const SYNC_CALL_TIMEOUT_MS = 20_000;
 const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** From the driver's env, the docker CLI needs only these to find its daemon. */
-const DOCKER_ENV_NAMES = ["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY"];
+export const DOCKER_ENV_NAMES = Object.freeze(["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY"]);
 
 /** The image is missing or stale: the walk exits 2 before anything is created. */
 export class ImageCheckError extends Error {
@@ -90,12 +93,30 @@ export function parseStreamJson(stdout) {
 	return events;
 }
 
-function dockerEnv(env) {
+/** The part of `env` the docker CLI needs (DOCKER_ENV_NAMES, set and non-empty); nothing else. */
+export function dockerEnv(env) {
 	const picked = {};
 	for (const name of DOCKER_ENV_NAMES) {
 		if (typeof env[name] === "string" && env[name] !== "") picked[name] = env[name];
 	}
 	return picked;
+}
+
+const labelFilter = (runId) => ["--filter", `label=${RUN_LABEL}=${runId}`];
+
+/**
+ * Stops every container with this run's exact label, synchronously through
+ * `deps.runProcessSync`, for the emergency cleanup in a signal handler.
+ * Best effort: a failed or timed-out listing stops nothing. Throws only on
+ * a bad run id or when runProcessSync itself throws.
+ */
+export function stopByLabelSync(deps, runId) {
+	assertRunId(runId);
+	const env = dockerEnv(deps.env);
+	const listed = deps.runProcessSync({ command: "docker", args: ["ps", "-q", ...labelFilter(runId)], env, timeoutMs: SYNC_CALL_TIMEOUT_MS });
+	if (listed.code !== 0) return;
+	const ids = listed.stdout.split("\n").map((id) => id.trim()).filter(Boolean);
+	if (ids.length > 0) deps.runProcessSync({ command: "docker", args: ["stop", ...ids], env, timeoutMs: SYNC_CALL_TIMEOUT_MS });
 }
 
 /**
@@ -187,7 +208,7 @@ export function createContainer(deps, config) {
 
 	/** Stops every container carrying this run's exact label, and no other. */
 	async function stop() {
-		const listed = await docker(["ps", "-q", "--filter", `label=${RUN_LABEL}=${config.runId}`]);
+		const listed = await docker(["ps", "-q", ...labelFilter(config.runId)]);
 		if (listed.code !== 0) throw new ContainerError(`docker ps failed (${listed.spawnError ?? listed.code})`, listed.stderr);
 		const ids = listed.stdout.split("\n").map((id) => id.trim()).filter(Boolean);
 		if (ids.length === 0) return;

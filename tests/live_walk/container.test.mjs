@@ -1,4 +1,4 @@
-// version: 0.1.2
+// version: 0.1.3
 // container.test.mjs — pins container.mjs (spec 049 T3.2): the walk's own
 // `docker run` list keeps parity with the launcher template (ADR-2), the image
 // is only inspected and never built (F2-AC4), a turn's token travels by name
@@ -13,11 +13,14 @@ import { fileURLToPath } from "node:url";
 import {
 	ContainerError,
 	createContainer,
+	DOCKER_ENV_NAMES,
+	dockerEnv,
 	IMAGE_NAME,
 	ImageCheckError,
 	parseStreamJson,
 	RUN_LABEL,
 	runArgs,
+	stopByLabelSync,
 } from "../../scripts/live-walk/lib/container.mjs";
 import { testDeps } from "../../scripts/live-walk/lib/deps.mjs";
 import { fakeProcess } from "./fakes.mjs";
@@ -478,5 +481,50 @@ describe("F2-AC4: the module spawns only docker", () => {
 		assert.equal(proc.calls.length, 7);
 		assert.deepEqual([...new Set(proc.calls.map((c) => c.command))], ["docker"]);
 		assert.ok(!proc.calls.some((c) => c.args.includes("build") || c.args.includes("tag")));
+	});
+});
+
+describe("stopByLabelSync (the emergency stop)", () => {
+	const RUN = "20261216T120000Z-r1";
+	const syncFake = (answers) => {
+		const calls = [];
+		const run = (call) => {
+			calls.push(call);
+			return { code: 0, stdout: "", stderr: "", timedOut: false, ...answers.shift() };
+		};
+		return { run, calls };
+	};
+	const env = { PATH: "/usr/bin", HOME: "/Users/someone", DOCKER_HOST: "unix:///x", SECRET: "nope", CLAUDE_CODE_OAUTH_TOKEN: "nope" };
+
+	it("lists by this run's exact label and stops only the ids listed, with the docker env only", () => {
+		const fake = syncFake([{ stdout: "c1\nc2\n" }, {}]);
+		stopByLabelSync(testDeps({ env, runProcessSync: fake.run }), RUN);
+		assert.deepEqual(fake.calls.map((c) => c.args), [["ps", "-q", "--filter", `label=${RUN_LABEL}=${RUN}`], ["stop", "c1", "c2"]]);
+		for (const call of fake.calls) {
+			assert.equal(call.command, "docker");
+			assert.deepEqual(call.env, { PATH: "/usr/bin", HOME: "/Users/someone", DOCKER_HOST: "unix:///x" });
+			assert.ok(call.timeoutMs > 0);
+		}
+	});
+
+	it("stops nothing when nothing carries the label or the listing fails", () => {
+		for (const answer of [{ stdout: "" }, { code: 1, stdout: "c9\n" }, { code: null, timedOut: true, stdout: "c9\n" }]) {
+			const fake = syncFake([answer]);
+			stopByLabelSync(testDeps({ env, runProcessSync: fake.run }), RUN);
+			assert.equal(fake.calls.length, 1, JSON.stringify(answer));
+		}
+	});
+
+	it("refuses a run id that is not one plain name", () => {
+		const fake = syncFake([]);
+		assert.throws(() => stopByLabelSync(testDeps({ env, runProcessSync: fake.run }), "a b"), /run id/);
+		assert.equal(fake.calls.length, 0);
+	});
+});
+
+describe("dockerEnv", () => {
+	it("keeps only the docker CLI's names, set and non-empty", () => {
+		assert.ok(DOCKER_ENV_NAMES.includes("DOCKER_HOST"));
+		assert.deepEqual(dockerEnv({ PATH: "/bin", DOCKER_CONTEXT: "", TOKEN: "x" }), { PATH: "/bin" });
 	});
 });

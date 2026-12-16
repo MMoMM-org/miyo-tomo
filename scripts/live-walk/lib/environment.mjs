@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.2.0
 // environment.mjs — builds one live walk's throw-away world and always takes
 // it down again (spec 049 T3.5, SDD Runtime View steps 4, 5 and 9). It exists
 // so that every walk runs on its own vault copy, Kado, Obsidian profile, Tomo
@@ -15,23 +15,22 @@
 import path from "node:path";
 
 import { assertRemovable, planSession, realTmpBase, writeProfile } from "../../docs-shots/lib/session.mjs";
-import { createContainer, RUN_LABEL } from "./container.mjs";
+import { createContainer, stopByLabelSync } from "./container.mjs";
 import { installLoginArgs, removeCredentials, TOKEN_ENV } from "./login.mjs";
 import { callHelper } from "./python.mjs";
 import { LIVE_WALK_SESSION } from "./session-options.mjs";
 
-/** The owner's Kado ports and Hashi's port: a run's Kado never listens on them. */
-export const FORBIDDEN_KADO_PORTS = Object.freeze([23026, 23027, 23030]);
-/** The owner's Kado ports the probe checks refuse the run's key. */
-const OWNER_KADO_PORTS = "23026,23027";
+/** The owner's Kado ports; the probe checks that they refuse the run's key. */
+export const OWNER_KADO_PORTS = Object.freeze([23026, 23027]);
+/** Hashi's port on the owner's machine. */
+const HASHI_PORT = 23030;
+/** A run's Kado never listens on these. */
+export const FORBIDDEN_KADO_PORTS = Object.freeze([...OWNER_KADO_PORTS, HASHI_PORT]);
 const LOWEST_PORT = 1024;
 const HIGHEST_PORT = 65535;
 const PORT_TRIES = 8;
 const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const EXIT_PRECONDITION = 2;
-const SYNC_DOCKER_TIMEOUT_MS = 20_000;
-/** As in container.mjs: from the driver's env, the docker CLI needs only these. */
-const DOCKER_ENV_NAMES = ["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY"];
 
 /** A setup step that failed: the run ends ABORTED(harness). */
 class SetupAbort extends Error {
@@ -60,16 +59,21 @@ async function pickKadoPort(deps) {
 	throw new SetupAbort("port", `no usable Kado port after ${PORT_TRIES} tries (never below ${LOWEST_PORT} or ${FORBIDDEN_KADO_PORTS.join(", ")})`);
 }
 
-function dockerEnv(env) {
-	return Object.fromEntries(DOCKER_ENV_NAMES.filter((name) => typeof env[name] === "string" && env[name] !== "").map((name) => [name, env[name]]));
-}
-
-/** Inside a signal handler: stop every container with this run's exact label, synchronously. Best effort. */
-function stopByLabelSync(deps, runId) {
-	const env = dockerEnv(deps.env);
-	const listed = deps.runProcessSync({ command: "docker", args: ["ps", "-q", "--filter", `label=${RUN_LABEL}=${runId}`], env, timeoutMs: SYNC_DOCKER_TIMEOUT_MS });
-	const ids = listed.code === 0 ? listed.stdout.split("\n").map((id) => id.trim()).filter(Boolean) : [];
-	if (ids.length > 0) deps.runProcessSync({ command: "docker", args: ["stop", ...ids], env, timeoutMs: SYNC_DOCKER_TIMEOUT_MS });
+/**
+ * The folders a run may remove: `register(dir)` checks `dir` with the shared
+ * removal guard (the run's root or a listed child, real paths) and adds it
+ * to `dirs`, or throws and adds nothing. Teardown and the emergency cleanup
+ * remove only `dirs`.
+ */
+export function createFolderRegistry(session, tmpBase) {
+	const dirs = [];
+	return {
+		dirs,
+		register(dir) {
+			assertRemovable(dir, session, tmpBase, LIVE_WALK_SESSION);
+			dirs.push(dir);
+		},
+	};
 }
 
 function describeProbe(answer) {
@@ -141,16 +145,15 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 
 	const teardownErrors = [];
 	let containerAttempted = false;
-	// The guard checks each folder when it is registered; teardown and the emergency handler remove only these.
-	const registered = [];
-	const register = (dir) => {
-		assertRemovable(dir, session, tmpBase, LIVE_WALK_SESSION);
-		registered.push(dir);
-	};
+	const { dirs: registered, register } = createFolderRegistry(session, tmpBase);
 	const unregister = deps.emergency.register({
+		// Credentials first: with keep this removal is their only protection, and a hung docker must not skip it.
 		kill: () => {
-			if (containerAttempted) stopByLabelSync(deps, runId);
-			deps.removeFileSync(credentials);
+			try {
+				deps.removeFileSync(credentials);
+			} finally {
+				if (containerAttempted) stopByLabelSync(deps, runId);
+			}
 		},
 		dirs: registered,
 	});
@@ -184,7 +187,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 		deps.stdout(`kept for inspection: instance ${kept.instance}`);
 		deps.stdout(`kept for inspection: home ${kept.home}`);
 	}
-	if (outcome.fnError) throw outcome.fnError;
+	if ("fnError" in outcome) throw outcome.fnError;
 	if (outcome.hostError) throw outcome.hostError;
 	return { result: outcome.result ?? null, abort: outcome.abort ?? null, kept, teardownErrors };
 
@@ -226,7 +229,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 		try {
 			let stage = "probe";
 			try {
-				const probed = await callHelper("probe", ["--port", String(port), "--key-file", keyFile, "--owner-ports", OWNER_KADO_PORTS], { deps });
+				const probed = await callHelper("probe", ["--port", String(port), "--key-file", keyFile, "--owner-ports", OWNER_KADO_PORTS.join(",")], { deps });
 				if (probed.ok !== true) throw new SetupAbort("probe", describeProbe(probed));
 
 				stage = "install";

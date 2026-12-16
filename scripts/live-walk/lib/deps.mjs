@@ -1,4 +1,4 @@
-// version: 0.3.0
+// version: 0.3.1
 // deps.mjs — the one place that hands the live-walk runner its real world
 // (processes, Obsidian, files, clock, env) and the one place that refuses to
 // do so inside a test run or CI (spec 049, F8-AC2). Every other module takes a
@@ -77,7 +77,9 @@ export function spawnProcess({ command, args = [], env = {}, timeoutMs, cwd, kil
 /**
  * The synchronous twin of spawnProcess for the emergency cleanup, which runs
  * inside a signal handler and cannot wait for a promise. Returns `{code,
- * stdout, stderr, timedOut}`; never throws.
+ * stdout, stderr, timedOut}`; a command that cannot start answers code null.
+ * Never throws once the arguments are valid; a missing, non-finite or
+ * non-positive `timeoutMs` throws a TypeError before anything starts.
  */
 export function spawnProcessSync({ command, args = [], env = {}, timeoutMs }) {
 	if (!isPositiveMs(timeoutMs)) throw new TypeError(`spawnProcessSync: timeoutMs must be a positive finite number of ms (got ${timeoutMs})`);

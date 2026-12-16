@@ -1,4 +1,4 @@
-// version: 0.2.1
+// version: 0.2.2
 // environment.mjs — builds one live walk's throw-away world and always takes
 // it down again (spec 049 T3.5, SDD Runtime View steps 4, 5 and 9). It exists
 // so that every walk runs on its own vault copy, Kado, Obsidian profile, Tomo
@@ -31,6 +31,10 @@ const HIGHEST_PORT = 65535;
 const PORT_TRIES = 8;
 const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const EXIT_PRECONDITION = 2;
+
+/** The teardown steps a `teardownErrors` entry names; report.mjs keys the verdict on them. */
+export const TEARDOWN_STEPS = Object.freeze({ container: "container", obsidian: "obsidian", credentials: "credentials", folders: "folders" });
+const teardownError = (step, message) => ({ step, message });
 
 /** A setup step that failed: the run ends ABORTED(harness). */
 class SetupAbort extends Error {
@@ -113,8 +117,8 @@ function checkOptions(opts) {
  * Resolves `{result, abort, kept, teardownErrors}`: `result` is fn's value;
  * `abort` is null or `{kind: 'harness', stage, reason}` for a failed setup
  * step (fn is then not called); `kept` is `{vault, instance, home}` with
- * `keep`, else null; `teardownErrors` lists teardown steps that failed (the
- * rest still ran). Rejects, after the teardown, with fn's own error or with
+ * `keep`, else null; `teardownErrors` lists the teardown steps that failed
+ * as `{step, message}` with `step` one of TEARDOWN_STEPS (the rest still ran). Rejects, after the teardown, with fn's own error or with
  * a setup error that carries `exitCode` 2 (a host problem). A bad `opts` is
  * a caller bug and throws before anything is made.
  */
@@ -169,13 +173,13 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 		try {
 			await removeCredentials(home, { deps });
 		} catch (error) {
-			teardownErrors.push(`credentials removal: ${error.message}`);
+			teardownErrors.push(teardownError(TEARDOWN_STEPS.credentials, `credentials removal: ${error.message}`));
 		}
 		for (const dir of registered) {
 			try {
 				await deps.fs.rm(dir, { recursive: true, force: true });
 			} catch (error) {
-				teardownErrors.push(`removing ${dir}: ${error.message}`);
+				teardownErrors.push(teardownError(TEARDOWN_STEPS.folders, `removing ${dir}: ${error.message}`));
 			}
 		}
 		unregister();
@@ -219,7 +223,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 			);
 		} catch (error) {
 			// After the inside ran, only Obsidian's quit or profile removal can fail here.
-			if (inside !== null) teardownErrors.push(`Obsidian quit: ${error.message}`);
+			if (inside !== null) teardownErrors.push(teardownError(TEARDOWN_STEPS.obsidian, error.message));
 			else return setupOutcome(error, "obsidian");
 		}
 		return inside;
@@ -273,7 +277,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 				try {
 					await container.stop();
 				} catch (error) {
-					teardownErrors.push(`container stop: ${error.message}`);
+					teardownErrors.push(teardownError(TEARDOWN_STEPS.container, `container stop: ${error.message}`));
 				}
 			}
 		}

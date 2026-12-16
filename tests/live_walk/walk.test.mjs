@@ -1,4 +1,4 @@
-// version: 0.1.4
+// version: 0.1.5
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -72,11 +72,11 @@ async function makeWorld({ walkDef = WALK_DEF, golden = true } = {}) {
  * manifests), home (transcripts plus the files that must never be copied) and
  * a key file, calls fn, then marks the teardown in `events`.
  */
-function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite = true } = {}) {
+function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite = true, teardownErrors = [] } = {}) {
 	const calls = [];
 	async function withRunEnvironment(walk, opts, fn) {
 		calls.push(opts);
-		if (abort) return { result: null, abort, kept: null, teardownErrors: [] };
+		if (abort) return { result: null, abort, kept: null, teardownErrors };
 		const root = path.join(world.top, `run-${opts.runId}`);
 		const vault = path.join(root, "vault");
 		const home = path.join(root, "home");
@@ -103,7 +103,7 @@ function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite =
 		const env = { runId: opts.runId, container, kado: { port: 41234, keyFile }, paths: { root, vault, instance: path.join(root, "instance"), home }, login: opts.login.mode, obsidian: { appVersion: "1.9.0" } };
 		const result = await fn(env);
 		events.push("teardown");
-		return { result, abort: null, kept: null, teardownErrors: [] };
+		return { result, abort: null, kept: null, teardownErrors };
 	}
 	return { withRunEnvironment, calls };
 }
@@ -474,6 +474,55 @@ test("a first owner-state hash that fails exits 2 and leaves no results folder",
 	assert.equal(env.calls.length, 0);
 	assert.deepEqual(resultDirs(world), []);
 	assert.match(h.err.join("\n"), /owner state could not be hashed before the run/);
+});
+
+// ---- teardown ----------------------------------------------------------------
+
+/** A passing walk whose environment reports `teardownErrors`; resolves the exit code, run.json, report.md and the terminal. */
+async function runWithTeardownErrors(teardownErrors, { abort = null } = {}) {
+	const world = await makeWorld();
+	const h = harness(world, { env: fakeEnvironment(world, { turns: SPIKE(), teardownErrors, abort }) });
+	const code = await run(["run", WALK], h.deps);
+	const dir = resultDirs(world)[0];
+	return { code, record: JSON.parse(readResult(world, dir, "run.json")), report: readResult(world, dir, "report.md"), out: h.out };
+}
+
+test("a failed credentials removal turns PASS into FAIL with the step named, exit 1", async () => {
+	const { code, record, report, out } = await runWithTeardownErrors([{ step: "credentials", message: "EPERM: operation not permitted" }]);
+	assert.equal(code, 1);
+	assert.equal(record.verdict, "FAIL");
+	assert.deepEqual(record.failures, ["teardown failed: credentials: EPERM: operation not permitted"]);
+	assert.deepEqual(record.teardown_errors, [{ step: "credentials", message: "EPERM: operation not permitted" }]);
+	assert.equal(report.split("\n")[0], `FAIL ${WALK}`);
+	assert.ok(report.split("\n").includes("✗ teardown: credentials: EPERM: operation not permitted"), report);
+	assert.ok(out.includes("✗ teardown: credentials: EPERM: operation not permitted"));
+});
+
+test("a failed container stop turns PASS into FAIL with the step named", async () => {
+	const { code, record, report } = await runWithTeardownErrors([{ step: "container", message: "docker stop failed (exit 1)" }]);
+	assert.equal(code, 1);
+	assert.equal(record.verdict, "FAIL");
+	assert.deepEqual(record.failures, ["teardown failed: container: docker stop failed (exit 1)"]);
+	assert.ok(report.split("\n").includes("✗ teardown: container: docker stop failed (exit 1)"), report);
+});
+
+test("a failed Obsidian quit or folder removal keeps PASS and is listed under teardown:", async () => {
+	const errors = [{ step: "obsidian", message: "Obsidian did not quit" }, { step: "folders", message: "removing /tmp/x: EBUSY" }];
+	const { code, record, report } = await runWithTeardownErrors(errors);
+	assert.equal(code, 0);
+	assert.equal(record.verdict, "PASS");
+	assert.deepEqual(record.failures, []);
+	const lines = report.split("\n");
+	assert.ok(lines.includes("teardown: obsidian: Obsidian did not quit"), report);
+	assert.ok(lines.includes("teardown: folders: removing /tmp/x: EBUSY"), report);
+});
+
+test("a failed credentials removal is FAIL even when the run aborted", async () => {
+	const { code, record } = await runWithTeardownErrors([{ step: "credentials", message: "EPERM" }], { abort: { kind: "harness", stage: "probe", reason: "probe: Kado did not answer" } });
+	assert.equal(code, 1);
+	assert.equal(record.verdict, "FAIL");
+	assert.equal(record.abort_kind, "harness");
+	assert.deepEqual(record.failures, ["teardown failed: credentials: EPERM"]);
 });
 
 test("a failed grader is FAIL, exit 1", async () => {

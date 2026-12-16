@@ -1,4 +1,4 @@
-// version: 0.2.1
+// version: 0.2.2
 // environment.test.mjs — pins environment.mjs (spec 049 T3.5, SDD Runtime
 // View steps 4, 5, 9 and the Error Handling table; PRD F2-AC6, F2-AC7,
 // F3-AC4, F11-AC1/AC2): the build order, the abort kind and teardown of each
@@ -441,9 +441,51 @@ describe("withRunEnvironment teardown", () => {
 		const out = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
 		assert.deepEqual(out.result, { verdict: "PASS" });
 		assert.equal(out.teardownErrors.length, 1);
-		assert.match(out.teardownErrors[0], /docker stop/);
+		assert.equal(out.teardownErrors[0].step, "container");
+		assert.match(out.teardownErrors[0].message, /docker stop/);
 		assert.deepEqual(w.log.slice(-3), ["obsidian quit", "rm credentials", "rm root"]);
 		assert.equal(existsSync(w.root), false);
+	});
+
+	/** `w.deps.fs.rm` that throws for the paths `fails` picks, and removes everything else. */
+	const failingRm = (w, fails) => {
+		const rm = w.deps.fs.rm;
+		w.deps.fs.rm = async (p, options) => {
+			if (fails(p)) {
+				w.log.push(`rm failed ${path.basename(p)}`);
+				throw new Error(`EPERM: operation not permitted, rm '${p}'`);
+			}
+			return rm(p, options);
+		};
+	};
+
+	it("tags a failed credentials removal with step 'credentials' and still removes the root", async () => {
+		const w = world();
+		failingRm(w, (p) => p.endsWith(".credentials.json"));
+		const out = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
+		assert.deepEqual(out.teardownErrors.map((e) => e.step), ["credentials"]);
+		assert.match(out.teardownErrors[0].message, /EPERM/);
+		assert.equal(existsSync(w.root), false);
+	});
+
+	it("tags a failed folder removal with step 'folders'", async () => {
+		const w = world();
+		failingRm(w, (p) => p === w.root);
+		const out = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
+		assert.deepEqual(out.teardownErrors.map((e) => e.step), ["folders"]);
+		assert.ok(out.teardownErrors[0].message.includes(w.root));
+	});
+
+	it("tags a failed Obsidian quit with step 'obsidian', after fn ran", async () => {
+		const w = world();
+		const withObsidian = w.deps.withObsidian;
+		w.deps.withObsidian = async (...args) => {
+			await withObsidian(...args);
+			throw new Error("Obsidian did not quit");
+		};
+		const out = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
+		assert.deepEqual(out.result, { verdict: "PASS" });
+		assert.deepEqual(out.teardownErrors, [{ step: "obsidian", message: "Obsidian did not quit" }]);
 	});
 
 	it("removes only folders the guard accepted at registration", async () => {

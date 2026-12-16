@@ -1,4 +1,4 @@
-// version: 0.1.2
+// version: 0.1.3
 // report.mjs — turns one live walk's outcome into its verdict, its
 // `report.md` and its machine twin `run.json`, and stores what the run left
 // behind in a new results folder (spec 049 T3.6, PRD F7, SDD "Run record").
@@ -17,6 +17,10 @@ export const FORBIDDEN_RESULT_NAMES = Object.freeze([".credentials.json", ".clau
 const TRANSCRIPT_EXTENSION = ".jsonl";
 /** The session transcripts, relative to the run home. */
 export const TRANSCRIPT_SOURCE = path.join(".claude", "projects");
+
+/** Teardown steps whose failure leaves a secret or a running container behind: the run is a FAIL. */
+const FAILING_TEARDOWN_STEPS = Object.freeze(["credentials", "container"]);
+const failsRun = (error) => FAILING_TEARDOWN_STEPS.includes(error?.step);
 
 const PASS_MARK = "✓";
 const FAIL_MARK = "✗";
@@ -127,15 +131,17 @@ export function changedOwnerPaths(before, after) {
 /**
  * The verdict of a run: `{verdict, failures}`. An abort gives ABORTED unless
  * one of the findings that are failures in any run is present: a secret hit,
- * a scan that could not run, a changed or unhashed owner state. Without an
- * abort, any failed check is a FAIL too.
+ * a scan that could not run, a changed or unhashed owner state, a failed
+ * credentials removal or container stop. Without an abort, any failed check
+ * is a FAIL too. Other teardown errors never change the verdict.
  */
-export function decideVerdict({ abort, checks = [], secrets, ownerState }) {
+export function decideVerdict({ abort, checks = [], secrets, ownerState, teardownErrors = [] }) {
 	const findings = [];
 	if (secrets?.error) findings.push(`secret scan could not see everything: ${secrets.error}`);
 	for (const hit of secrets?.hits ?? []) findings.push(`secret in results: ${hit.file} (${hit.kind})`);
 	if (ownerState?.error) findings.push(`owner state not checked: ${ownerState.error}`);
 	else if (ownerState && ownerState.unchanged === false) findings.push(`owner state changed: ${ownerState.changed.join(", ")}`);
+	for (const error of teardownErrors.filter(failsRun)) findings.push(`teardown failed: ${error.step}: ${error.message}`);
 	if (findings.length > 0) return { verdict: VERDICTS.fail, failures: [...findings, ...failedChecks(checks)] };
 	if (abort) return { verdict: VERDICTS.aborted, failures: [] };
 	const failed = failedChecks(checks);
@@ -234,7 +240,7 @@ function findingLines(record, abortText) {
 	const v = record.versions;
 	lines.push(`versions: tomo ${v.tomo}  kado ${v.kado}  hashi ${v.hashi}  claude ${v.claude}`);
 	if (record.kept) lines.push(`kept: vault ${record.kept.vault}  instance ${record.kept.instance}  home ${record.kept.home}`);
-	for (const error of record.teardown_errors) lines.push(`teardown: ${error}`);
+	for (const error of record.teardown_errors) lines.push(`${failsRun(error) ? `${FAIL_MARK} ` : ""}teardown: ${error.step}: ${error.message}`);
 	return lines;
 }
 

@@ -1,4 +1,4 @@
-// version: 0.1.5
+// version: 0.1.6
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -636,6 +636,60 @@ test("a host error from the environment exits 2 after the owner state check", as
 	assert.equal(await run(["run", WALK], h.deps), 2);
 	assert.deepEqual(events, ["hash-state", "hash-state"]);
 	assert.match(h.err.join("\n"), /image vanished/);
+});
+
+/** An environment that rejects with `error` after its teardown, the way withRunEnvironment does. */
+const rejectingEnvironment = (error) => ({
+	calls: [],
+	withRunEnvironment: async () => {
+		throw error;
+	},
+});
+
+test("a run error whose teardown failed to remove the credentials is FAIL with the step named, exit 1", async () => {
+	const world = await makeWorld();
+	const error = Object.assign(new Error("dialogue bug"), { teardownErrors: [{ step: "credentials", message: "EPERM" }] });
+	const h = harness(world, { env: rejectingEnvironment(error) });
+	assert.equal(await run(["run", WALK], h.deps), 1);
+	const dir = resultDirs(world)[0];
+	const record = JSON.parse(readResult(world, dir, "run.json"));
+	assert.equal(record.verdict, "FAIL");
+	assert.equal(record.abort_kind, "harness");
+	assert.match(record.abort_reason, /run error: dialogue bug/);
+	assert.deepEqual(record.failures, ["teardown failed: credentials: EPERM"]);
+	assert.deepEqual(record.teardown_errors, [{ step: "credentials", message: "EPERM" }]);
+	assert.ok(readResult(world, dir, "report.md").split("\n").includes("✗ teardown: credentials: EPERM"));
+});
+
+test("a run error whose teardown failed to stop the container is FAIL", async () => {
+	const world = await makeWorld();
+	const error = Object.assign(new Error("dialogue bug"), { teardownErrors: [{ step: "container", message: "container stop: docker stop failed (exit 1)" }] });
+	const h = harness(world, { env: rejectingEnvironment(error) });
+	assert.equal(await run(["run", WALK], h.deps), 1);
+	assert.equal(JSON.parse(readResult(world, resultDirs(world)[0], "run.json")).verdict, "FAIL");
+});
+
+test("a run error with only an Obsidian quit failure stays ABORTED(harness), the error listed", async () => {
+	const world = await makeWorld();
+	const error = Object.assign(new Error("dialogue bug"), { teardownErrors: [{ step: "obsidian", message: "Obsidian did not quit" }] });
+	const h = harness(world, { env: rejectingEnvironment(error) });
+	assert.equal(await run(["run", WALK], h.deps), 1);
+	const report = readResult(world, resultDirs(world)[0], "report.md");
+	assert.equal(report.split("\n")[0], `ABORTED(harness) ${WALK}`);
+	assert.ok(report.split("\n").includes("teardown: obsidian: Obsidian did not quit"));
+});
+
+test("a host error whose teardown failed to remove the credentials stays exit 2; stderr and report.md name the step", async () => {
+	const world = await makeWorld();
+	const error = Object.assign(new Error("image vanished"), { exitCode: 2, teardownErrors: [{ step: "credentials", message: "EPERM" }] });
+	const h = harness(world, { env: rejectingEnvironment(error) });
+	assert.equal(await run(["run", WALK], h.deps), 2);
+	const err = h.err.join("\n");
+	assert.match(err, /image vanished/);
+	assert.match(err, /teardown failed: credentials: EPERM/);
+	const dir = resultDirs(world)[0];
+	assert.ok(readResult(world, dir, "report.md").split("\n").includes("✗ teardown: credentials: EPERM"));
+	assert.deepEqual(JSON.parse(readResult(world, dir, "run.json")).teardown_errors, [{ step: "credentials", message: "EPERM" }]);
 });
 
 test("a login that cannot be had: ABORTED(harness) report, exit 1, no environment", async () => {

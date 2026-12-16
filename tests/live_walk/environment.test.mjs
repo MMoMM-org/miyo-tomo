@@ -1,4 +1,4 @@
-// version: 0.2.2
+// version: 0.2.3
 // environment.test.mjs — pins environment.mjs (spec 049 T3.5, SDD Runtime
 // View steps 4, 5, 9 and the Error Handling table; PRD F2-AC6, F2-AC7,
 // F3-AC4, F11-AC1/AC2): the build order, the abort kind and teardown of each
@@ -486,6 +486,38 @@ describe("withRunEnvironment teardown", () => {
 		const out = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
 		assert.deepEqual(out.result, { verdict: "PASS" });
 		assert.deepEqual(out.teardownErrors, [{ step: "obsidian", message: "Obsidian did not quit" }]);
+	});
+
+	it("attaches the teardown errors to fn's own error, without wrapping it", async () => {
+		const w = world();
+		failingRm(w, (p) => p.endsWith(".credentials.json"));
+		const thrown = new Error("dialogue bug");
+		const caught = await withRunEnvironment(WALK, w.opts, async () => {
+			throw thrown;
+		}, { deps: w.deps }).catch((error) => error);
+		assert.equal(caught, thrown);
+		assert.deepEqual(caught.teardownErrors.map((e) => e.step), ["credentials"]);
+		assert.equal(existsSync(w.root), false);
+	});
+
+	it("attaches the teardown errors to a rethrown host error (exit code 2), without wrapping it", async () => {
+		const thrown = Object.assign(new Error("host unfit"), { exitCode: 2 });
+		const w = world({ python: { probe: () => {
+			throw thrown;
+		} } });
+		failingRm(w, (p) => p.endsWith(".credentials.json"));
+		const caught = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps }).catch((error) => error);
+		assert.equal(caught, thrown);
+		assert.equal(caught.exitCode, 2);
+		assert.deepEqual(caught.teardownErrors.map((e) => e.step), ["credentials"]);
+	});
+
+	it("a clean teardown attaches an empty list to fn's error", async () => {
+		const w = world();
+		const caught = await withRunEnvironment(WALK, w.opts, async () => {
+			throw new Error("dialogue bug");
+		}, { deps: w.deps }).catch((error) => error);
+		assert.deepEqual(caught.teardownErrors, []);
 	});
 
 	it("removes only folders the guard accepted at registration", async () => {

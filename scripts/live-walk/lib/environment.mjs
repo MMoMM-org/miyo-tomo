@@ -1,4 +1,4 @@
-// version: 0.2.2
+// version: 0.2.3
 // environment.mjs — builds one live walk's throw-away world and always takes
 // it down again (spec 049 T3.5, SDD Runtime View steps 4, 5 and 9). It exists
 // so that every walk runs on its own vault copy, Kado, Obsidian profile, Tomo
@@ -35,6 +35,12 @@ const EXIT_PRECONDITION = 2;
 /** The teardown steps a `teardownErrors` entry names; report.mjs keys the verdict on them. */
 export const TEARDOWN_STEPS = Object.freeze({ container: "container", obsidian: "obsidian", credentials: "credentials", folders: "folders" });
 const teardownError = (step, message) => ({ step, message });
+
+/** Sets `error.teardownErrors` on an object error, unwrapped, so the caller sees teardown failures on a rejection too; a thrown primitive passes as it is. */
+function withTeardownErrors(error, teardownErrors) {
+	if (error !== null && (typeof error === "object" || typeof error === "function")) error.teardownErrors = [...teardownErrors];
+	return error;
+}
 
 /** A setup step that failed: the run ends ABORTED(harness). */
 class SetupAbort extends Error {
@@ -118,8 +124,10 @@ function checkOptions(opts) {
  * `abort` is null or `{kind: 'harness', stage, reason}` for a failed setup
  * step (fn is then not called); `kept` is `{vault, instance, home}` with
  * `keep`, else null; `teardownErrors` lists the teardown steps that failed
- * as `{step, message}` with `step` one of TEARDOWN_STEPS (the rest still ran). Rejects, after the teardown, with fn's own error or with
- * a setup error that carries `exitCode` 2 (a host problem). A bad `opts` is
+ * as `{step, message}` with `step` one of TEARDOWN_STEPS (the rest still
+ * ran). Rejects, after the teardown, with fn's own error or with a setup
+ * error that carries `exitCode` 2 (a host problem); either carries the same
+ * list as `error.teardownErrors`. A bad `opts` is
  * a caller bug and throws before anything is made.
  */
 export async function withRunEnvironment(walk, opts, fn, { deps }) {
@@ -192,8 +200,8 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 		deps.stdout(`kept for inspection: instance ${kept.instance}`);
 		deps.stdout(`kept for inspection: home ${kept.home}`);
 	}
-	if ("fnError" in outcome) throw outcome.fnError;
-	if (outcome.hostError) throw outcome.hostError;
+	if ("fnError" in outcome) throw withTeardownErrors(outcome.fnError, teardownErrors);
+	if (outcome.hostError) throw withTeardownErrors(outcome.hostError, teardownErrors);
 	return { result: outcome.result ?? null, abort: outcome.abort ?? null, kept, teardownErrors };
 
 	async function build() {

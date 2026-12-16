@@ -1,4 +1,4 @@
-// version: 0.2.2
+// version: 0.2.3
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
 //   node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
@@ -32,6 +32,7 @@ import {
 	copyTranscripts,
 	createResultsDir,
 	renderTerminalTail,
+	teardownFailures,
 	turnLine,
 	utcStamp,
 	VERDICTS,
@@ -104,6 +105,8 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 		teardownErrors = outcome.teardownErrors ?? [];
 		kept = outcome.kept;
 	} catch (error) {
+		// The environment sets them on its rejection: a failed teardown must reach the verdict on this path too.
+		teardownErrors = Array.isArray(error?.teardownErrors) ? error.teardownErrors : [];
 		if (error?.exitCode === EXIT_HOST) hostError = error;
 		else envAbort = { kind: "harness", reason: `run error: ${errorText(error)}` };
 	}
@@ -130,6 +133,7 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 	for (const line of renderTerminalTail(record)) deps.stdout(line);
 	if (hostError) {
 		deps.stderr(errorText(hostError));
+		for (const failure of teardownFailures(teardownErrors)) deps.stderr(failure);
 		return { verdict: record.verdict, exitCode: EXIT_HOST, record };
 	}
 	return { verdict: record.verdict, exitCode: record.verdict === VERDICTS.pass ? EXIT_PASS : EXIT_FAIL, record };

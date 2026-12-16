@@ -1,4 +1,4 @@
-// version: 0.2.4
+// version: 0.2.5
 // environment.test.mjs — pins environment.mjs (spec 049 T3.5, SDD Runtime
 // View steps 4, 5, 9 and the Error Handling table; PRD F2-AC6, F2-AC7,
 // F3-AC4, F11-AC1/AC2): the build order, the abort kind and teardown of each
@@ -16,7 +16,7 @@ import { afterEach, describe, it } from "node:test";
 import { createEmergencyCleanup } from "../../scripts/docs-shots/lib/emergency.mjs";
 import { RUN_LABEL } from "../../scripts/live-walk/lib/container.mjs";
 import { testDeps } from "../../scripts/live-walk/lib/deps.mjs";
-import { createFolderRegistry, FORBIDDEN_KADO_PORTS, OWNER_KADO_PORTS, withRunEnvironment } from "../../scripts/live-walk/lib/environment.mjs";
+import { createFolderRegistry, FORBIDDEN_KADO_PORTS, OWNER_KADO_PORTS, runPaths, withRunEnvironment } from "../../scripts/live-walk/lib/environment.mjs";
 import { LIVE_WALK_SESSION } from "../../scripts/live-walk/lib/session-options.mjs";
 import { planSession } from "../../scripts/docs-shots/lib/session.mjs";
 import { TOKEN_ENV } from "../../scripts/live-walk/lib/login.mjs";
@@ -59,17 +59,19 @@ function world({ python = {}, docker = {}, obsidianFails = null, ports = [KADO_P
 	const seen = [];
 	const pythonDefaults = {
 		"prepare-vault": () => {
-			mkdirSync(path.join(root, "vault"));
-			writeFileSync(path.join(root, "key"), "kado_synthetic");
-			return pyAnswer({ ok: true, vault: path.join(root, "vault"), key_ref: path.join(root, "key"), port: KADO_PORT, seeded: [], seed_skipped: [] });
+			const { vault, keyFile } = runPaths(root, name);
+			mkdirSync(vault);
+			writeFileSync(keyFile, "kado_synthetic");
+			return pyAnswer({ ok: true, vault, key_ref: keyFile, port: KADO_PORT, seeded: [], seed_skipped: [] });
 		},
 		probe: () => pyAnswer({ ok: true, ready: true, write_ok: true, owner_refused: { 23026: true, 23027: true }, owner_status: {} }),
 		install: () => {
-			const instance = path.join(root, "instance-root", name);
+			const { instance, home, credentials } = runPaths(root, name);
 			mkdirSync(instance, { recursive: true });
-			mkdirSync(path.join(root, "home", ".claude"), { recursive: true });
-			writeFileSync(path.join(root, "home", ".claude", ".credentials.json"), "{}");
-			return pyAnswer({ ok: true, name, instance_path: instance, home: path.join(root, "home"), config_file: path.join(instance, "tomo-install.json"), port: KADO_PORT, login: "token" });
+			mkdirSync(path.dirname(credentials), { recursive: true });
+			writeFileSync(credentials, "{}");
+			// config_file as live_walk_install.Paths answers it: beside the instance, not inside it.
+			return pyAnswer({ ok: true, name, instance_path: instance, home, config_file: path.join(path.dirname(instance), "tomo-install.json"), port: KADO_PORT, login: "token" });
 		},
 	};
 	const dockerDefaults = { exec: { code: 0, stdout: "" }, run: { code: 0, stdout: "cid1\n" }, ps: { code: 0, stdout: "cid1\n" }, stop: { code: 0 } };
@@ -194,7 +196,7 @@ describe("withRunEnvironment build order", () => {
 		assert.deepEqual(env.paths, {
 			root: w.root,
 			vault: path.join(w.root, "vault"),
-			instance: path.join(w.root, "instance-root", w.name),
+			instance: path.join(w.root, "instance-root", w.name, "instance"),
 			home: path.join(w.root, "home"),
 		});
 		assert.equal(env.login, "token");
@@ -361,8 +363,8 @@ describe("withRunEnvironment setup failures (SDD Error Handling)", () => {
 			const install = (call) => {
 				const arg = (flag) => call.args[call.args.indexOf(flag) + 1];
 				const [root, name] = [arg("--root"), arg("--name")];
-				const instance = path.join(root, "instance-root", name);
-				return pyAnswer({ ok: true, name, instance_path: instance, home: path.join(root, "home"), port: KADO_PORT, login: "token", ...change });
+				const { instance, home } = runPaths(root, name);
+				return pyAnswer({ ok: true, name, instance_path: instance, home, port: KADO_PORT, login: "token", ...change });
 			};
 			const w = world({ python: { install } });
 			const out = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
@@ -570,7 +572,7 @@ describe("withRunEnvironment --keep (F11-AC1, F3-AC4)", () => {
 		const w = world();
 		w.opts.keep = true;
 		const out = await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
-		const instance = path.join(w.root, "instance-root", w.name);
+		const instance = path.join(w.root, "instance-root", w.name, "instance");
 		assert.deepEqual(out.kept, { vault: path.join(w.root, "vault"), instance, home: path.join(w.root, "home") });
 		assert.ok(existsSync(path.join(w.root, "vault")));
 		assert.ok(existsSync(instance));

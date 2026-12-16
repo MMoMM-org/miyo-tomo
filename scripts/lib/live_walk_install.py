@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """live_walk_install.py — `live_walk.py install`: the walk's own, unregistered Tomo instance (spec 049 T2.3, PRD F2-AC3, F3-AC2, F3-AC3, F8-AC4).
 
 Why this file exists: a live walk must run Tomo against its own vault copy and
@@ -14,6 +14,9 @@ Usage:
       --key-file <root>/key --review-block-from <vault-config.yaml> \
       --login token|fallback [--max-duration-s 12000]
   stdout: {"ok": true, "name", "instance_path", "home", "config_file", "port", "login"}
+  with instance_path = <root>/instance-root/<name>/instance (the installer's
+  layout), config_file = <root>/instance-root/<name>/tomo-install.json and
+  home = <root>/home.
 
 `<root>` is the run's temp root: an existing `tomo-live-walk-<runid>` folder
 directly under the real system temp folder. `--name` must be
@@ -25,8 +28,10 @@ What it does, in this order:
      port (outside 1024-65535, or 23026, 23027, 23030); a name the owner's
      registry (`$TOMO_REGISTRY_FILE`, else `~/.tomo/instances.json`, only read)
      already holds; an existing `<root>/home`, `<root>/registry.json` or
-     `<root>/instance-root/<name>`; a `--review-block-from` file without a
-     `review:` mapping, or naming a profile `tomo/profiles/` does not hold;
+     `<root>/instance-root/<name>` (the instance's parent folder, which holds
+     the instance at `instance/` and the config file); a
+     `--review-block-from` file without a `review:` mapping, or naming a
+     profile `tomo/profiles/` does not hold;
      `--login fallback` without a positive `--max-duration-s`;
   2. runs `scripts/install-tomo.sh --non-interactive` with
      `--instance-location <root>/instance-root`, `--instance-name <name>`,

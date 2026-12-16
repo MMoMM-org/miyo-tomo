@@ -1,4 +1,4 @@
-// version: 0.1.4
+// version: 0.1.5
 // container.test.mjs — pins container.mjs (spec 049 T3.2): the walk's own
 // `docker run` list keeps parity with the launcher template (ADR-2), the image
 // is only inspected and never built (F2-AC4), a turn's token travels by name
@@ -30,7 +30,7 @@ const TEMPLATE = path.join(REPO, "scripts/lib/begin-tomo.sh.template");
 
 const CONFIG = Object.freeze({
 	runId: "20261216T120000Z-r1",
-	instancePath: "/private/var/folders/xx/T/tomo-live-walk-r1/instance-root/live-walk-r1",
+	instancePath: "/private/var/folders/xx/T/tomo-live-walk-r1/instance-root/live-walk-r1/instance",
 	instanceName: "live-walk-r1",
 	homeDir: "/private/var/folders/xx/T/tomo-live-walk-r1/home",
 	tomoVersion: "0.99.0",

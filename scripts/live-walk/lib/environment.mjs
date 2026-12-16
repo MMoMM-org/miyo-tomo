@@ -1,4 +1,4 @@
-// version: 0.2.4
+// version: 0.2.5
 // environment.mjs — builds one live walk's throw-away world and always takes
 // it down again (spec 049 T3.5, SDD Runtime View steps 4, 5 and 9). It exists
 // so that every walk runs on its own vault copy, Kado, Obsidian profile, Tomo
@@ -109,6 +109,23 @@ function describeProbe(answer) {
 	return parts.join("; ");
 }
 
+/**
+ * The paths of run `name` under `root` that live_walk.py's helpers answer
+ * with: `vault` (prepare-vault's vault), `keyFile` (its key_ref), `instance`
+ * (install's instance_path), `home`, and `credentials` inside that home.
+ */
+export function runPaths(root, name) {
+	const home = path.join(root, "home");
+	return {
+		vault: planSession(root, LIVE_WALK_SESSION).vault,
+		keyFile: path.join(root, "key"),
+		// install-tomo.sh puts the instance one level down: <instance location>/<name>/instance.
+		instance: path.join(root, "instance-root", name, "instance"),
+		home,
+		credentials: path.join(home, ".claude", ".credentials.json"),
+	};
+}
+
 function checkOptions(opts) {
 	const { runId, golden, reviewSetupFrom, login, tomoVersion, obsidianBin } = opts ?? {};
 	if (typeof runId !== "string" || !RUN_ID_PATTERN.test(runId)) throw new Error(`environment: run id ${JSON.stringify(runId)} is not [A-Za-z0-9][A-Za-z0-9_.-]*`);
@@ -151,10 +168,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 	const root = path.join(tmpBase, `${LIVE_WALK_SESSION.rootPrefix}${runId}`);
 	const session = planSession(root, LIVE_WALK_SESSION);
 	const name = `live-walk-${runId}`;
-	const home = path.join(root, "home");
-	const instance = path.join(root, "instance-root", name);
-	const keyFile = path.join(root, "key");
-	const credentials = path.join(home, ".claude", ".credentials.json");
+	const { instance, home, keyFile, credentials } = runPaths(root, name);
 
 	try {
 		await deps.fs.mkdir(root, { mode: 0o700 });

@@ -1,4 +1,4 @@
-// version: 0.1.2
+// version: 0.1.3
 // dialogue.mjs — plays a validated walk turn by turn against a Tomo container
 // and decides, after every turn, whether the run goes on, has finished or
 // aborts, and of which kind (spec 049 T3.4, PRD F4/F5, SDD "Implementation
@@ -62,7 +62,7 @@ const sumCost = (usage) => Object.values(usage ?? {}).reduce((sum, model) => sum
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
 /** Why the docker exec gave no result event: its spawn error or its exit code, never its stderr. */
-function processCause({ spawnError, code } = {}) {
+function execCause({ spawnError, code } = {}) {
 	if (spawnError) return `: docker exec could not start (${messageOf(spawnError)})`;
 	if (typeof code === "number") return `: docker exec exited ${code}`;
 	return "";
@@ -70,16 +70,16 @@ function processCause({ spawnError, code } = {}) {
 
 /**
  * Classifies a finished turn: `{abort}` or `{resultText, cost, sessionCost, pending}`.
- * `process` carries the container's `killError`, `spawnError` and `code`;
+ * `exec` carries the container's `killError`, `spawnError` and `code`;
  * its stderr is never read, since it may hold anything.
  */
-export function classifyTurn(n, events, timedOut, limits, process = {}) {
+export function classifyTurn(n, events, timedOut, limits, exec = {}) {
 	if (timedOut) {
-		const kill = process.killError ? ` (container kill failed: ${messageOf(process.killError)})` : "";
+		const kill = exec.killError ? ` (container kill failed: ${messageOf(exec.killError)})` : "";
 		return { abort: { kind: "harness", reason: `turn ${n} exceeded ${limits.turn_timeout_s}s${kill}`, limit: "turn_timeout_s", value: limits.turn_timeout_s } };
 	}
 	const last = events.filter((e) => e?.type === "result").at(-1);
-	if (!last) return { abort: { kind: "harness", reason: `no result event (process died)${processCause(process)}` } };
+	if (!last) return { abort: { kind: "harness", reason: `no result event (process died)${execCause(exec)}` } };
 	if (last.is_error || last.api_error_status) {
 		return { abort: { kind: "model", reason: String(last.api_error_status ?? last.subtype ?? "is_error") } };
 	}

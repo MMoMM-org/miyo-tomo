@@ -33,9 +33,14 @@ must not leave work for the next session.
 
 A process file for the template (`config/note-processes/<stem>.md`) names where
 notes of that kind belong (F7-AC1); `concepts.atomic_note` is the general
-fallback. When `atomic_note` is a mapping with a `paths` list, the first entry is
-taken, the same reading the rest of Tomo applies to that key; an empty `paths`
-list counts as no path. A broken process file does not stop `new`:
+fallback. Its shape is read by `lib/folder_homes.atomic_roots`, the reader the
+MOC code uses too: a scalar, or a mapping with `path`, `base_path` or a `paths`
+list, in that order, and from `paths` the first entry. An empty `paths` list
+counts as no path. Until 0.3.2 the script read the shape itself and did not know
+`base_path`, so a vault-config written that way stopped `/note` with
+"concepts.atomic_note is not a relative vault folder". The profile's
+`concept_defaults` fallback that `atomic_roots` also offers is not used here:
+without a configured atomic-note path, `/note` still stops. A broken process file does not stop `new`:
 `read_process` reports the error and the atomic-note path is used, which is
 what the skill says in one line (F7-AC4).
 

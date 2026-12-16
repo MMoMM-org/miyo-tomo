@@ -21,3 +21,22 @@ export function fakeProcess(answers) {
 	}
 	return { run, calls };
 }
+
+/**
+ * A fake for the container's `turn(text, options)` (dialogue.mjs): answers
+ * each call with the next entry of `turns` (`{events, timedOut}`); an Error
+ * entry is thrown instead. Records every call (`{text, options}`) in `calls`.
+ * A call past the last entry throws, so an unexpected turn is loud.
+ */
+export function fakeContainer(turns) {
+	const queue = [...turns];
+	const calls = [];
+	async function turn(text, options) {
+		calls.push({ text, options });
+		if (queue.length === 0) throw new Error(`fakeContainer: no turn left for ${JSON.stringify(text)}`);
+		const next = queue.shift();
+		if (next instanceof Error) throw next;
+		return next;
+	}
+	return { turn, calls };
+}

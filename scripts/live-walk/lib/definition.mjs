@@ -1,4 +1,4 @@
-// version: 0.1.1
+// version: 0.1.2
 // definition.mjs — loads a walk file (scripts/live-walk/walks/<name>.json) and
 // validates it statically, so that a walk which could only fail, or could
 // write outside the inbox, is refused before a container, a vault copy or a
@@ -243,7 +243,8 @@ function validateAnswer(answer, field) {
 
 // ---- vault actions ---------------------------------------------------------
 
-function isInboxPath(target) {
+/** True when `target` lies strictly below the inbox folder (shared with the runtime tick check in dialogue.mjs). */
+export function isInboxPath(target) {
 	if (!isNonEmptyString(target)) return false;
 	if (target.includes("\\") || CONTROL_CHARACTER.test(target)) return false;
 	// An absolute path starts with an empty segment, refused below.

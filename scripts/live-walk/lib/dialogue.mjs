@@ -1,4 +1,4 @@
-// version: 0.1.3
+// version: 0.1.4
 // dialogue.mjs — plays a validated walk turn by turn against a Tomo container
 // and decides, after every turn, whether the run goes on, has finished or
 // aborts, and of which kind (spec 049 T3.4, PRD F4/F5, SDD "Implementation
@@ -37,6 +37,17 @@ const isQuestion = (text) => {
 	const line = lastLine(text).trim();
 	return parseOptions(line).length > 0 || line.endsWith("?");
 };
+
+/** True when the last line of `resultText` ends the pass an `expect_end_of_pass` step names. */
+export function matchesEndOfPass(step, resultText) {
+	return new RegExp(step.expect_end_of_pass).test(lastLine(resultText));
+}
+
+/** True when any line of `resultText` holds the walk's `end` line. */
+export function matchesEnd(walk, resultText) {
+	const end = new RegExp(walk.end);
+	return resultText.split("\n").some((line) => end.test(line));
+}
 
 /**
  * The answer to send for an `expect` step, or the abort it leads to.
@@ -214,7 +225,7 @@ export async function playWalk(walk, { container, python, limits, kado, newSessi
 			}
 			if (step.kind === "expect_end_of_pass") {
 				if (open === null) return stop({ kind: "harness", reason: `step ${index} expects the end of a pass but no turn is open` });
-				if (!new RegExp(step.expect_end_of_pass).test(lastLine(open))) return stop(unaccounted(open).abort);
+				if (!matchesEndOfPass(step, open)) return stop(unaccounted(open).abort);
 				open = null;
 				continue;
 			}
@@ -229,9 +240,8 @@ export async function playWalk(walk, { container, python, limits, kado, newSessi
 			const abort = name === "tick" ? await tick(step, index) : await runVaultAction(step.vault, index);
 			if (abort) return stop(abort);
 		}
-		const end = new RegExp(walk.end);
 		const lastText = state.turns.at(-1)?.result_text ?? "";
-		if (!lastText.split("\n").some((line) => end.test(line))) {
+		if (!matchesEnd(walk, lastText)) {
 			if (open !== null) return stop(unaccounted(open).abort);
 			return stop({ kind: "behaviour", reason: "turn ended without the end line", text: lastText });
 		}

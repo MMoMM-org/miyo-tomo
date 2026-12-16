@@ -415,3 +415,26 @@ def test_grader_regexes_stay_in_the_js_subset():
         grader = grader_eval.load_grader(path)
         for pattern in grader_eval.grader_regexes(grader):
             assert grader_eval.js_subset_violations(pattern) == [], path.name
+
+
+EVAL_GRADERS = REPO / "evals" / "review-no-stage-read" / "graders"
+COPIED = {
+    "no-stage-read-in-main": "1-no-stage-read-in-main",
+    "agent-calls-typed": "3-agent-calls-typed",
+    "agent-calls-foreground": "4-agent-calls-foreground",
+}
+
+
+def pattern_lines(path: Path) -> list[str]:
+    return [
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.lstrip().startswith(("pattern:", "input_match:"))
+    ]
+
+
+@pytest.mark.parametrize(("walk_name", "eval_name"), sorted(COPIED.items()))
+def test_copied_graders_keep_the_eval_patterns(walk_name, eval_name):
+    copied = pattern_lines(GRADERS / f"{walk_name}.md")
+    assert copied, walk_name
+    assert copied == pattern_lines(EVAL_GRADERS / f"{eval_name}.md")

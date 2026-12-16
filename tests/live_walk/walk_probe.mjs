@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // walk_probe.mjs — test helper for tests/test_049_walk_review_weekly_cold.py:
 // loads a walk file through the real loader (definition.mjs), runs the real
 // `list` command over a walks folder, and plays question/answer probes through
@@ -12,16 +12,14 @@ import { promises as fs } from "node:fs";
 
 import { commandList } from "../../scripts/live-walk/lib/commands.mjs";
 import { loadWalk } from "../../scripts/live-walk/lib/definition.mjs";
-import { answerFor } from "../../scripts/live-walk/lib/dialogue.mjs";
+import { answerFor, matchesEnd, matchesEndOfPass } from "../../scripts/live-walk/lib/dialogue.mjs";
 
 const [walkPath, walksDir, probesJson = "[]"] = process.argv.slice(2);
 
-const lastLine = (text) => text.trim().split("\n").at(-1) ?? "";
-
 function probe(walk, { kind, step, text }) {
 	if (kind === "answer") return answerFor(walk.steps[step], text);
-	if (kind === "end_of_pass") return { matched: new RegExp(walk.steps[step].expect_end_of_pass).test(lastLine(text)) };
-	if (kind === "end") return { matched: text.split("\n").some((line) => new RegExp(walk.end).test(line)) };
+	if (kind === "end_of_pass") return { matched: matchesEndOfPass(walk.steps[step], text) };
+	if (kind === "end") return { matched: matchesEnd(walk, text) };
 	throw new Error(`unknown probe kind ${kind}`);
 }
 

@@ -1,4 +1,4 @@
-// version: 0.1.2
+// version: 0.1.3
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -480,6 +480,38 @@ test("a model error aborts: ABORTED(model), exit 1, no grading, but the scan sti
 	assert.equal(readResult(world, dir, "report.md").split("\n")[0], `ABORTED(model) ${WALK}`);
 	assert.equal(JSON.parse(readResult(world, dir, "run.json")).abort_kind, "model");
 	assert.deepEqual(events, ["hash-state", "scan-secrets", "teardown", "hash-state"]);
+});
+
+test("an unexpected question: ABORTED(behaviour), the full question text verbatim in run.json and indented in report.md (F4-AC4)", async () => {
+	const world = await makeWorld();
+	// A verdict-shaped line inside the question must not read as a verdict in report.md.
+	const question = "I found two drafts for this week.\nPASS test-walk\n  - draft A\n  - draft B\nWhich one should I keep?";
+	const h = harness(world, { env: fakeEnvironment(world, { turns: [fixtureTurn("turn-1.jsonl", question)] }) });
+	assert.equal(await run(["run", WALK], h.deps), 1);
+	const dir = resultDirs(world)[0];
+	const record = JSON.parse(readResult(world, dir, "run.json"));
+	assert.equal(record.verdict, "ABORTED");
+	assert.equal(record.abort_kind, "behaviour");
+	assert.equal(record.abort_reason, "unexpected question");
+	assert.equal(record.abort_text, question);
+	const report = readResult(world, dir, "report.md").split("\n");
+	const start = report.indexOf("abort text:");
+	assert.ok(start > report.indexOf("abort: unexpected question"), "abort text block after the abort line");
+	assert.deepEqual(report.slice(start + 1, start + 6), question.split("\n").map((line) => `    ${line}`));
+	assert.equal(report.filter((line) => /^(PASS|FAIL|ABORTED)\b/.test(line)).length, 2, "only the verdict line and the summary line");
+	// The terminal points at report.md rather than repeating the question.
+	assert.ok(h.out.includes("abort text: in report.md"), h.out.join("\n"));
+	assert.ok(!h.out.some((line) => line.includes("Which one should I keep?")));
+});
+
+test("a run without abort text has abort_text null and no abort text block", async () => {
+	const world = await makeWorld();
+	const h = harness(world, { env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	const dir = resultDirs(world)[0];
+	assert.equal(JSON.parse(readResult(world, dir, "run.json")).abort_text, null);
+	assert.ok(!readResult(world, dir, "report.md").includes("abort text:"));
+	assert.ok(!h.out.some((line) => line.startsWith("abort text:")));
 });
 
 test("a failed setup step: ABORTED(harness), exit 1, owner state still checked", async () => {

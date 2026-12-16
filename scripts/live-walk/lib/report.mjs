@@ -1,4 +1,4 @@
-// version: 0.1.1
+// version: 0.1.2
 // report.mjs — turns one live walk's outcome into its verdict, its
 // `report.md` and its machine twin `run.json`, and stores what the run left
 // behind in a new results folder (spec 049 T3.6, PRD F7, SDD "Run record").
@@ -163,6 +163,7 @@ export function buildRunRecord(input) {
 		verdict,
 		abort_kind: abort?.kind ?? null,
 		abort_reason: abort ? abort.reason ?? abort.message ?? null : null,
+		abort_text: typeof abort?.text === "string" ? abort.text : null,
 		failures,
 		started_at: new Date(input.startedMs).toISOString(),
 		duration_s: Math.round((input.endedMs - input.startedMs) / 100) / 10,
@@ -204,12 +205,22 @@ export function summaryLine(record) {
 	return `${verdictLabel(record)} ${record.walk}  ${turns}  ${money(record.session_cost_usd)}  ${(record.duration_s / 60).toFixed(1)} min`;
 }
 
-/** Vault actions, checks, findings, versions and teardown notes: the part report.md and the terminal share. */
-function findingLines(record) {
+const ABORT_TEXT_INDENT = "    ";
+/** Each line of `text` indented, so that no line of it can start like a verdict or a finding line. */
+const indented = (text) => text.split("\n").map((line) => `${ABORT_TEXT_INDENT}${line}`);
+
+/**
+ * Vault actions, checks, findings, versions and teardown notes: the part
+ * report.md and the terminal share. `abortText(record)` gives the lines after
+ * the abort line when the record has an abort text: report.md holds the full
+ * text, the terminal a pointer to report.md.
+ */
+function findingLines(record, abortText) {
 	const lines = [];
 	for (const action of record.vault_actions) lines.push(`vault ${action.action} ${action.path ?? "(no path)"}  ${action.ok ? "ok" : "not ok"}`);
 	for (const check of record.graders) lines.push(`${check.passed ? PASS_MARK : FAIL_MARK} ${check.name}${!check.passed && check.detail ? ` — ${check.detail}` : ""}`);
 	if (record.abort_reason) lines.push(`abort: ${record.abort_reason}`);
+	if (typeof record.abort_text === "string") lines.push(...abortText(record));
 	if (record.secrets === null) lines.push("secret scan: not run");
 	else if (record.secrets.error) lines.push(`${FAIL_MARK} secret scan could not see everything: ${record.secrets.error}`);
 	else if (record.secrets.hits.length === 0) lines.push("no secret in results");
@@ -231,13 +242,13 @@ function findingLines(record) {
 export function renderReport(record) {
 	const lines = [`${verdictLabel(record)} ${record.walk}`, "", `run ${record.run_id}  login ${record.login ?? "none"}  started ${record.started_at}`, ""];
 	for (const turn of record.turns) lines.push(turnLine(turn));
-	lines.push("", ...findingLines(record), "", summaryLine(record), `Results: ${record.results}`);
+	lines.push("", ...findingLines(record, (r) => ["abort text:", ...indented(r.abort_text)]), "", summaryLine(record), `Results: ${record.results}`);
 	return `${lines.join("\n")}\n`;
 }
 
 /** What the terminal prints after the live turn lines: the findings, then the summary line, then `Results: <dir>`. */
 export function renderTerminalTail(record) {
-	return [...findingLines(record), summaryLine(record), `Results: ${record.results}`];
+	return [...findingLines(record, () => ["abort text: in report.md"]), summaryLine(record), `Results: ${record.results}`];
 }
 
 /** Writes `report.md` and `run.json` into the record's results folder (0600). */

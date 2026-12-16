@@ -1,4 +1,4 @@
-// version: 0.1.1
+// version: 0.1.2
 // container.mjs — the live walk's one door to Docker (spec 049, ADR-2). It
 // keeps its own `docker run` argument list instead of calling begin-tomo.sh,
 // so a walk never triggers the launcher's prompt, notify bridge or image
@@ -138,15 +138,21 @@ export function createContainer(deps, config) {
 	}
 
 	/**
-	 * One `claude -p` turn. Resolves `{events, timedOut, stdout, killError}`
-	 * and never throws on a docker failure. `stdout` is the raw stream, which
-	 * the caller stores as `turn-<n>.jsonl`. A turn that ran past `timeoutS`
-	 * has the run container killed; `killError` is a ContainerError when that
-	 * kill failed, else null.
+	 * One `claude -p` turn. Resolves `{events, timedOut, stdout, code,
+	 * spawnError, stderr, killError}` and never throws on a docker failure.
+	 * `stdout` is the raw stream, which the caller stores as `turn-<n>.jsonl`.
+	 * `code` and `spawnError` come from the `docker exec`, so a caller can name
+	 * the cause when no result event came. `stderr` is raw and may hold
+	 * secrets: callers must not log or report it unredacted; no message here
+	 * includes it. A turn that ran past `timeoutS` has the run container
+	 * killed; `killError` is a ContainerError when that kill failed, else null.
+	 * Rejects with ContainerError before spawning when `text` starts with "-".
 	 */
 	async function turn(text, { sessionId, resume, timeoutS } = {}) {
 		if (typeof sessionId !== "string" || !UUID_PATTERN.test(sessionId)) throw new Error(`container: session id ${JSON.stringify(sessionId)} is not a uuid`);
 		if (!Number.isFinite(timeoutS) || timeoutS <= 0) throw new Error("container: turn needs a positive timeoutS");
+		// After `-p`, claude would read such a text as a flag.
+		if (typeof text !== "string" || text.startsWith("-")) throw new ContainerError("container: turn text starts with '-' or is not a string");
 		const hasToken = typeof config.token === "string" && config.token !== "";
 		const args = [
 			"exec",
@@ -168,7 +174,15 @@ export function createContainer(deps, config) {
 				killError = new ContainerError(`docker kill ${name} failed (${how}) after the turn timed out`, kill.stderr);
 			}
 		}
-		return { events: parseStreamJson(result.stdout), timedOut: result.timedOut, stdout: result.stdout, killError };
+		return {
+			events: parseStreamJson(result.stdout),
+			timedOut: result.timedOut,
+			stdout: result.stdout,
+			code: result.code,
+			spawnError: result.spawnError,
+			stderr: result.stderr,
+			killError,
+		};
 	}
 
 	/** Stops every container carrying this run's exact label, and no other. */

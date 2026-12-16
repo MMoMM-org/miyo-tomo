@@ -1,4 +1,4 @@
-// version: 0.1.1
+// version: 0.1.2
 // container.test.mjs — pins container.mjs (spec 049 T3.2): the walk's own
 // `docker run` list keeps parity with the launcher template (ADR-2), the image
 // is only inspected and never built (F2-AC4), a turn's token travels by name
@@ -41,17 +41,19 @@ const depsWith = (run, env = { PATH: "/usr/bin:/bin", HOME: "/Users/someone" }) 
 
 // ── Template parsing ──────────────────────────────────────────────────────
 
-/** Shell words of one line, double quotes removed; `${X[@]}` array expansions are dropped. */
+/** Shell words of one line, double quotes removed; `${X[@]}` array expansions stay as one word. */
 function shellWords(line) {
 	const words = [];
 	const pattern = /"([^"]*)"|(\S+)/g;
 	for (const match of line.matchAll(pattern)) words.push(match[1] ?? match[2]);
-	return words.filter((word) => !/^\$\{[A-Z_]+\[@\]\}$/.test(word));
+	return words;
 }
 
-/** The argument words of the template's `docker run` block, `docker run` itself excluded. */
-function templateRunWords() {
-	const lines = readFileSync(TEMPLATE, "utf8").split("\n");
+const TEMPLATE_TEXT = readFileSync(TEMPLATE, "utf8");
+
+/** The argument words of the `docker run` block in `text`, `docker run` itself excluded. */
+function templateRunWords(text = TEMPLATE_TEXT) {
+	const lines = text.split("\n");
 	const start = lines.findIndex((line) => /^docker run /.test(line));
 	assert.notEqual(start, -1, "the template has a docker run block");
 	const block = [];
@@ -64,7 +66,7 @@ function templateRunWords() {
 
 /** The template's IMAGE_NAME assignment. */
 function templateImageName() {
-	const match = readFileSync(TEMPLATE, "utf8").match(/^IMAGE_NAME="([^"]+)"$/m);
+	const match = TEMPLATE_TEXT.match(/^IMAGE_NAME="([^"]+)"$/m);
 	assert.ok(match, "the template assigns IMAGE_NAME");
 	return match[1];
 }
@@ -115,6 +117,46 @@ const REQUIRED = [
 ];
 const hasPair = (pairs, [flag, value]) => pairs.some(([f, v]) => f === flag && v === value);
 
+/** Template items the walk leaves out on purpose, keyed by their shaped form, each with its reason. */
+const EXCLUDED = new Map([
+	["-it", "a walk runs detached with no terminal; turns are docker exec claude -p"],
+	["--name $CONTAINER_NAME", "the walk names its own per-run container tomo-live-walk-<runid>"],
+	["--label miyo.component=tomo", "MiYo tooling would take the run container for an owner Tomo container"],
+	["--label miyo.plugin-enabled=true", "MiYo tooling would take the run container for an owner Tomo container"],
+	["--label miyo.tomo.instance-name=<name>", "MiYo tooling would take the run container for an owner Tomo container"],
+	["--hostname $SANITIZED_HOSTNAME", "cosmetic prompt name; the walk keeps Docker's default"],
+	["${AUTH_FLAGS[@]}", "publishes port 10000 with -p; a walk publishes no port"],
+	["-e TERM=xterm-256color", "no terminal in a -p turn"],
+	["-e DEV_NOTIFY_PORT=$DEV_NOTIFY_PORT", "the notify bridge belongs to the launcher; a walk starts none"],
+	["${VOICE_MOUNT_FLAGS[@]}", "a walk runs without voice"],
+	["$IMAGE_NAME", "compared on its value by the image test"],
+	["${CMD[@]}", "the walk keeps the container alive with sleep infinity and runs claude via docker exec"],
+]);
+
+/** Flags that take no value in a docker run line. */
+const BOOLEAN_FLAGS = new Set(["-it", "-i", "-t", "-d", "--rm"]);
+
+/** `docker run` words → items: a flag with its value, a boolean flag, an array expansion or a positional word. */
+function runItems(words, shape) {
+	const items = [];
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i];
+		if (word.startsWith("-") && !BOOLEAN_FLAGS.has(word)) {
+			items.push(`${word} ${shape(words[i + 1] ?? "")}`);
+			i++;
+		} else {
+			items.push(shape(word));
+		}
+	}
+	return items;
+}
+
+/** Template items that are neither in the walk's argv nor in EXCLUDED: undecided drift. */
+function undecidedTemplateItems(text = TEMPLATE_TEXT) {
+	const walkItems = new Set(runItems(runArgs(CONFIG).slice(1), walkShape));
+	return runItems(templateRunWords(text), templateShape).filter((item) => !walkItems.has(item) && !EXCLUDED.has(item));
+}
+
 describe("runArgs: parity with the launcher template (ADR-2)", () => {
 	const templatePairs = flagPairs(templateRunWords()).map(([flag, value]) => [flag, templateShape(value)]);
 	const walkArgs = runArgs(CONFIG);
@@ -126,6 +168,25 @@ describe("runArgs: parity with the launcher template (ADR-2)", () => {
 			assert.ok(hasPair(walkPairs, required), `walk lacks ${required.join(" ")}`);
 		});
 	}
+
+	it("every item of the template's docker run block is in the walk's argv or excluded with a reason", () => {
+		assert.deepEqual(undecidedTemplateItems(), []);
+	});
+
+	it("a flag added to the template fails the drift check until someone decides", () => {
+		const anchor = '    -w "$INSTANCE_PATH" \\\n';
+		assert.ok(TEMPLATE_TEXT.includes(anchor), "the injection anchor exists");
+		const drifted = TEMPLATE_TEXT.replace(anchor, `${anchor}    --cap-add SYS_ADMIN \\\n    -e "NEW_SETTING=1" \\\n`);
+		assert.deepEqual(undecidedTemplateItems(drifted), ["--cap-add SYS_ADMIN", "-e NEW_SETTING=1"]);
+	});
+
+	it("every exclusion names an item the template still has, with a reason", () => {
+		const templateItems = new Set(runItems(templateRunWords(), templateShape));
+		for (const [item, reason] of EXCLUDED) {
+			assert.ok(templateItems.has(item), `stale exclusion: ${item}`);
+			assert.ok(reason.length > 0);
+		}
+	});
 
 	it("uses the template's image, as it is", () => {
 		assert.equal(IMAGE_NAME, templateImageName());
@@ -329,6 +390,40 @@ describe("turn", () => {
 		assert.equal(result.timedOut, true);
 		assert.equal(result.killError, null);
 		assert.deepEqual(result.events.map((e) => e.type), ["system"]);
+	});
+
+	it("returns the docker exec's code, spawnError and raw stderr, and keeps stderr out of every message", async () => {
+		const secretish = "stderr-text-with-fake-oauth-value-not-a-real-token";
+		const failed = fakeProcess([{ code: 137, stderr: secretish }, { code: 0 }]);
+		const died = await createContainer(depsWith(failed.run), CONFIG).turn("hi", { sessionId: SESSION, resume: false, timeoutS: 5 });
+		assert.equal(died.code, 137);
+		assert.equal(died.spawnError, null);
+		assert.equal(died.stderr, secretish);
+
+		const noDocker = fakeProcess([{ spawnError: "ENOENT" }]);
+		const missing = await createContainer(depsWith(noDocker.run), CONFIG).turn("hi", { sessionId: SESSION, resume: false, timeoutS: 5 });
+		assert.equal(missing.code, null);
+		assert.equal(missing.spawnError, "ENOENT");
+
+		const timedOut = fakeProcess([{ timedOut: true, stderr: secretish }, { code: 1, stderr: secretish }]);
+		const lines = [];
+		const deps = testDeps({ runProcess: timedOut.run, env: { PATH: "/usr/bin" }, stderr: (line) => lines.push(line), stdout: (line) => lines.push(line) });
+		const killed = await createContainer(deps, CONFIG).turn("hi", { sessionId: SESSION, resume: false, timeoutS: 5 });
+		assert.ok(!killed.killError.message.includes(secretish));
+		assert.ok(!lines.some((line) => line.includes(secretish)));
+	});
+
+	it("refuses a turn text that starts with '-' before spawning anything", async () => {
+		const proc = fakeProcess([]);
+		const box = createContainer(depsWith(proc.run), CONFIG);
+		for (const text of ["-h", "--dangerously-skip-permissions", "-"]) {
+			await assert.rejects(box.turn(text, { sessionId: SESSION, resume: false, timeoutS: 5 }), (error) => {
+				assert.ok(error instanceof ContainerError);
+				assert.match(error.message, /starts with '-'/);
+				return true;
+			});
+		}
+		assert.equal(proc.calls.length, 0);
 	});
 
 	it("a turn that ends in time kills nothing", async () => {

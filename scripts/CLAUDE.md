@@ -46,6 +46,18 @@ Contents:
   (`lib/*.mjs`), the picture registry `shots.json` and the demo input
   `demo/`. Its one network call is the Hashi release download for the
   Hashi preview picture. How to run it: `docs-shots/README.md`.
+- `live-walk/` — automated live walks of Tomo workflows (spec 049):
+  `node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]`,
+  `snapshot [--source <folder>]` and `list`. Node, not shell; macOS host
+  only, started by the owner in an unsandboxed host terminal (a real run
+  costs model time). Holds the command, its modules (`lib/*.mjs`) and the
+  walk files with their graders (`walks/`). Blast radius: a run works only
+  in its own temp root (vault copy, Kado, Obsidian profile, instance,
+  home, container) and in its own folder under `tomo-tmp/live-walks/`;
+  it hashes the owner's registry, `tomo-instance/`, `tomo-home/` and the
+  test vault before and after, and fails when one differs. It never
+  touches ports 23026, 23027 or 23030. Its Python half is
+  `lib/live_walk.py`. How to run it: `live-walk/README.md`.
 - `lib/docs_demo.py` — renders the demo documents behind the docs
   pictures through Tomo's own renderers under a frozen clock (spec 048).
   No Kado, no instance, no network. `build --out <dir>` writes the

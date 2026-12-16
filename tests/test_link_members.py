@@ -665,8 +665,10 @@ class TestLinkMemberMarker:
 
         assert LINK_MEMBER_MARKER == " — linked with "
         scripts = REPO_ROOT / "tomo" / "scripts"
+        # The suggestions-doc MOC walker moved to lib/moc_proposal_doc.py (D-08);
+        # it is the parser code that reads the marker.
         spec = importlib.util.spec_from_file_location(
-            "_sp_marker", scripts / "suggestion-parser.py"
+            "_moc_doc_marker", scripts / "lib" / "moc_proposal_doc.py"
         )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -675,6 +677,7 @@ class TestLinkMemberMarker:
         # No second copy of the text in the parsers or the renderer.
         for rel in (
             "suggestion-parser.py",
+            "lib/moc_proposal_doc.py",
             "moc-proposal-parser.py",
             "lib/squelch_persist.py",
             "suggestions-reducer.py",

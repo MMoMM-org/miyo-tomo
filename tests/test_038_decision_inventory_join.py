@@ -113,6 +113,21 @@ REPO_ROOT = TESTS_DIR.parent
 INVENTORY_PATH = REPO_ROOT / "tomo" / "schemas" / "suggestions-decision-inventory.json"
 WIRE_SCHEMA_PATH = REPO_ROOT / "tomo" / "schemas" / "suggestions-wire.schema.json"
 PARSER_PATH = REPO_ROOT / "tomo" / "scripts" / "suggestion-parser.py"
+# The markdown walkers left the parser for lib/ (D-08); the parser re-exports
+# them, so the literals it compares are read from all of these files.
+PARSER_SOURCES = (
+    PARSER_PATH,
+    *(
+        REPO_ROOT / "tomo" / "scripts" / "lib" / f"{name}.py"
+        for name in (
+            "suggestion_md",
+            "moc_proposal_doc",
+            "daily_updates_doc",
+            "tag_handler_doc",
+            "attachment_conflicts_doc",
+        )
+    ),
+)
 
 FLOOR_HARVESTED_LITERALS = 61
 FLOOR_SCHEMA_MARKED_FIELDS = 25
@@ -218,7 +233,7 @@ def _is_structural_marker(literal: str) -> bool:
 
 
 # True option synonyms: real words the parser compares against checkbox
-# DISPLAY TEXT (`"keep" in cb_text`, suggestion-parser.py:1718-1719) to
+# DISPLAY TEXT (`"keep" in cb_text`, lib/moc_proposal_doc.py:758) to
 # resolve which choice a control settled on. These name a CHOICE, never a
 # control someone toggles or retypes.
 _OPTION_SYNONYM_LITERALS = {"keep", "preserve", "behalten", "related"}
@@ -230,7 +245,7 @@ def _is_option_synonym(literal: str) -> bool:
 
 # Internal non-wire field keys: the parser's own field-line vocabulary,
 # compared via `key in (...)` against the field's KEY, not its value
-# (suggestion-parser.py:848, :1164). "other sections in this moc" lives here
+# (suggestion-parser.py:849, lib/moc_proposal_doc.py:170). "other sections in this moc" lives here
 # rather than with the option synonyms above — the source only ever compares
 # it as a field-line key ("**Other sections in this MOC:**"), the same shape
 # as "placement", never against checkbox display text the way "keep" is.
@@ -418,9 +433,16 @@ def inventory_rows() -> list[dict]:
     return doc["decisions"]
 
 
+def _harvest_parser_sources() -> set[str]:
+    harvested: set[str] = set()
+    for path in PARSER_SOURCES:
+        harvested |= _harvest_control_literals(path.read_text(encoding="utf-8"))
+    return harvested
+
+
 @pytest.fixture(scope="module")
 def harvested_literals() -> set[str]:
-    return _harvest_control_literals(PARSER_PATH.read_text(encoding="utf-8"))
+    return _harvest_parser_sources()
 
 
 # ---------------------------------------------------------------------------
@@ -513,7 +535,7 @@ def test_injection_b_unmapped_harvested_literal_fails(inventory_rows: list[dict]
         "swallow it, pick a literal that still isn't, rather than loosen "
         "the pin"
     )
-    injected = _harvest_control_literals(PARSER_PATH.read_text(encoding="utf-8"))
+    injected = _harvest_parser_sources()
     injected.add(injected_literal)
     with pytest.raises(AssertionError, match=re.escape("no row and no justified absence")):
         _assert_parser_side_join(injected, inventory_rows)

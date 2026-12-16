@@ -1573,3 +1573,28 @@ input here either), and `parse_moc_proposal_doc`. The last matters for the
 CLI's moc-proposal branch: a `ConfirmedMOCProposal` built from an extension
 would carry the MOC's name as a title to create. `squelch_persist` needs no
 change: it hashes `enumerate_all − accepted`, and an extension is in neither.
+
+## The Markdown Walkers Live in `lib/`, the Parser Re-Exports Them (D-08, epic #25, v0.45.0)
+
+WHY: the file had grown to 3280 lines, far past the ~300–500 LOC guidance of
+Constitution L2. Four section walkers were self-contained, each depending only
+on a handful of shared line primitives. They moved out:
+`lib/moc_proposal_doc.py`, `lib/daily_updates_doc.py`, `lib/tag_handler_doc.py`
+and `lib/attachment_conflicts_doc.py`, with the primitives in `lib/suggestion_md.py`.
+The parser keeps `main()`, the section parser, the wire builders and the
+section item-key binding: about 1750 lines.
+
+WHY re-export instead of updating every caller: `main()`, `lib/squelch_persist.py`
+and about 80 test files reach these functions as attributes of the parser
+module. Re-exporting each moved name keeps all of them working unchanged, and
+the move changes no behaviour. The parser output over all 48 Markdown
+fixtures in `tests/` was compared byte for byte before and after.
+
+WHY the primitives moved too: a module under `lib/` cannot import from the
+hyphenated `suggestion-parser.py`. Anything a walker uses has to live below it.
+
+Two tests read the parser's source rather than calling it, and now read the
+moved modules as well: the spec 038 literal harvest (`PARSER_SOURCES`, same 63
+literals as before) and the ADR-7 marker test in `tests/test_link_members.py`.
+The rationale sections above still describe the moved functions. Only their
+file changed.

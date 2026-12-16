@@ -66,7 +66,7 @@ Must/Should items are standalone issues; **☐ #N** means the item is a Could-ch
 | D-05 | ☑ #25 | Done 2026-06-30 — WHY-docs for 6 skills created at `docs/tomo/dot_claude/skills/` |
 | D-06 | ☑ #25 | Done 2026-06-30 — post-018 deprecation banners added to 7 stale reference docs |
 | D-07 | **#42** | `instruction-render.py` 1870 LOC refactor |
-| D-08 | ☐ #25 | `suggestion-parser.py` 3246 LOC refactor (+72 from spec 039); seam: markdown walkers vs `build_from_wire*` — see "RECORD — spec 039 net line counts" |
+| D-08 | ☑ #25 | Done 2026-12-16 — `suggestion-parser.py` 3280 → 1755 LOC: markdown walkers moved to `lib/{suggestion_md,moc_proposal_doc,daily_updates_doc,tag_handler_doc,attachment_conflicts_doc}.py`, re-exported by the parser (v0.45.0) |
 | D-10 | **#41** | Documentation refresh (docs/ tree, coverage, screenshots) |
 | D-11 | ~~#39~~ | **Done (2026-07-02)** — `cleanup-tomo.sh` v0.3 registry-aware: `registry-only` (deregister, you delete the folder) vs `--delete-disk --force`; interactive r/d/N; non-interactive defaults to registry-only; `--instance`/`--list`; hardened path guard. |
 | D-12 | ☐ #23 | `move-tomo.sh` / instance-relocate helper |

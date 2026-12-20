@@ -88,4 +88,4 @@ taught agents a check that no longer fires, and Kado's text can name the user's 
 (spec 050 CON-4). The example catches `KadoConflictError` and branches on
 `lib.kado_conflict.cause_of` and `retries`, the one shared rule every Tomo script uses.
 `KadoConcurrencyError` is gone from the examples: since spec 050 Phase 1 the client never
-raises it (it is removed in T3.3).
+raised it, and T3.3 removed it.

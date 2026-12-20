@@ -573,7 +573,7 @@ reason on the exception. `review_kado_conflict.is_conflict` is that
 Before spec 050 the client raised a plain `KadoToolError`, and the script
 parsed the JSON after the client's prefix, compared `code` with
 `CONFLICT`, fell back to the exact token `"code":"CONFLICT"` for a payload
-wrapped in prose, and treated the client's `KadoConcurrencyError` as a
+wrapped in prose, and treated the client's `KadoConcurrencyError` (removed in spec 050) as a
 conflict too. An even earlier version matched the loose substrings
 `CONFLICT` or `mismatch`, which reported a `VALIDATION_ERROR` saying what
 mismatched as `doc-changed` and sent the user into a resume that failed the
@@ -794,7 +794,8 @@ budget.
 
 `review-instructions.py` stood at 630 lines against the constitution's L2
 band. The helpers that need no `Run` — Kado's refused guard (`tool_error_payload`,
-`tool_error_code`, `is_conflict`, `conflict_reason`) and the #258 record and
+`tool_error_code`, `is_conflict`, `conflict_reason`; all but `is_conflict` removed
+in spec 050, see docs/tomo/scripts/lib/review_kado_conflict.md) and the #258 record and
 resume (`plan_record`, `replan_differs`, `resume_refusal`,
 `report_delivered_plan`), with the two path shapers `delivery_paths` and
 `public_paths` — moved to `lib/review_delivery.py` as public names. They take

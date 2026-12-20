@@ -37,7 +37,7 @@ only source (P6 live walk, owner decision 2026-11-13), and the exact
 `"code":"CONFLICT"` token was the fallback for an unparseable payload. With
 the client parsing the code and the reason once, a second parser here
 could only drift from it. `KadoConcurrencyError` is no longer a conflict
-here: the client never raises it (spec 050 Phase 2), and T3.3 removes it.
+here: the client never raised it (spec 050 Phase 2), and T3.3 removed it.
 
 ## WHY Four Names, Not Kado's Five Causes (Spec 050 ADR-3)
 

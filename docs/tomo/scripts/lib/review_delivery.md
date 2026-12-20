@@ -176,7 +176,7 @@ like any instruction set, so Hashi lists them and finds nothing to apply
 They moved out of `review-instructions.py` (630 lines) because none of them
 needs the script's `Run`: each takes the plan, the meta, the problems or the
 exception it reads. `tool_error_payload`, `tool_error_code`, `is_conflict` and
-`conflict_reason` read a `KadoError` the delivery caught — the module imports
+`conflict_reason` (all but `is_conflict` removed in spec 050) read a `KadoError` the delivery caught — the module imports
 the exception classes only, it makes no Kado call. `plan_record`,
 `replan_differs`, `resume_refusal` and `report_delivered_plan` are the
 `delivered_plan` record of `meta.json` and what a resumed run does with it

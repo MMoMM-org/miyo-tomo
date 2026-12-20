@@ -139,6 +139,7 @@ carries `.code` (Kado's error code when the text is a JSON object with a string
 `code`, else `None`) so callers can tell codes apart without parsing `str()`.
 `str(exc)` keeps the form `"<tool> returned an error: <text>"`.
 
-`KadoConcurrencyError` and the `write_frontmatter` promotion stay until their
-callers move to `KadoConflictError` (spec 050, T3.3); after that they are
-removed.
+`KadoConcurrencyError` and the `write_frontmatter` promotion were removed in
+spec 050 (T3.3), once every caller had moved to `KadoConflictError`.
+`write_frontmatter` now lets any `KadoToolError` from `_call_tool` through
+untouched, so there is one conflict class.

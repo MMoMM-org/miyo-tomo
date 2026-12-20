@@ -5,7 +5,7 @@
 
 ## Files
 - [general.md](general.md) — conventions, style, naming [updated: 2026-10-13]
-- [tools.md](tools.md) — CI, build, local dev [updated: 2026-11-01]
+- [tools.md](tools.md) — CI, build, local dev [updated: 2026-12-20]
 - [domain.md](domain.md) — business rules, data models [updated: 2026-10-24]
 - [decisions.md](decisions.md) — architecture choices [updated: 2026-09-04]
 - [context.md](context.md) — current focus [updated: 2026-12-16]

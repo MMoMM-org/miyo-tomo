@@ -1594,6 +1594,14 @@ def test_deliver_instructions_md_carries_no_templater_hint(inst, capsys, vault):
     assert "Templater" not in vault.text(md)
 
 
+def test_deliver_instructions_md_carries_empty_sources(inst, capsys, vault):
+    """Hashi's cleanup after a full apply needs tomo.sources; /note has no upstream doc (Hashi #212)."""
+    stem = _ready(inst, capsys, vault)
+    _, _, _, md = _paths(inst, stem)
+    assert _deliver(capsys, stem)[0] == 0
+    assert _tomo(vault, md)["sources"] == []
+
+
 def test_deliver_recorded_step_with_absent_target_is_not_rewritten(inst, capsys, vault):
     """Hashi may already have moved the note away; a second copy would be a duplicate."""
     stem = _ready(inst, capsys, vault)

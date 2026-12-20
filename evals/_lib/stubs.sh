@@ -34,10 +34,10 @@
 #                        "  - " items, summary; exit 1), all stderr, stdout empty;
 #                        <exc> = tomo/scripts/lib/kado_client.py:33-34,699-700 (503
 #                        after _MAX_RETRIES=4 retries)
-#   state flip success   tomo/scripts/state-promoter.py _cli_flip :181-211 (flip_state
-#                        :87-129): exit 0, prints nothing
-#   state flip rejected  tomo/scripts/state-promoter.py flip_state :108-114 (stderr
-#                        lifecycle.transition_rejected line), _cli_flip :211 (exit 1)
+#   state flip success   tomo/scripts/state-promoter.py _cli_flip (flip_state,
+#                        _write_state, _retry_after_conflict): exit 0, prints nothing
+#   state flip rejected  tomo/scripts/state-promoter.py flip_state (stderr
+#                        lifecycle.transition_rejected line), _cli_flip (exit 1)
 #   routing plan         tomo/schemas/routing-plan.schema.json
 # The conductor's argv comes from tomo/dot_claude/agents/synthesis-conductor.md
 # Steps 1-3; the stubs accept any argv and only log it.

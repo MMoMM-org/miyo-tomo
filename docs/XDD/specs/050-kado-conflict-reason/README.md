@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-20 |
-| **Current Phase** | Ready |
+| **Current Phase** | Implemented |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
 | **Last Updated** | 2026-12-20 |
@@ -14,7 +14,7 @@
 
 | Document | Status | Notes |
 |----------|--------|-------|
-| requirements.md | completed | F1–F4 Must, F5 Should, F6 Could; 24 criteria |
+| requirements.md | completed | F1–F4 Must, F5 Should; 22 criteria (v1.1, F6 moved to Won't Have by ADR-4) |
 | solution.md | completed | ADR-1 to ADR-5 confirmed; 1 new module; all 22 criteria owned |
 | plan/ | completed | Incremental tier; 4 phases, 14 tasks (10 deliverables + 4 phase validations) |
 
@@ -39,6 +39,7 @@
 | 2026-12-20 | Model tier: hard | Classifier recommended hard (adr_count=5; high_risks=1; novel_pattern=false). Accepted. |
 | 2026-12-20 | Plan approved, spec Ready | 4 phases: client + reader, callers (4 parallel), /review, docs + close-out. All 22 criteria traced to tasks. |
 | 2026-12-20 | /review drop on `open-unsaved`: say the sentence and stop, no immediate rerun (owner, during T3.2) | An immediate rerun gives the user no time to save, so it fails again almost always. The next /review offers Drop again. `changed-since-read` keeps its one rerun. Deviates from the plan's T3.2 drop bullet. |
+| 2026-12-20 | Implementation complete | Branch feat/304-kado-conflict-reason, close-out 5971a277: 22/22 criteria traced (13605 passed), 40-mutation sweep, 11 gap tests. Versions: kado_client 0.18.0, kado_conflict 0.1.0 (new), state-promoter 0.3.0, kado-write-file 0.5.0, review-instructions 0.7.1, review-doc 0.12.1, periodic-review SKILL 0.5.1 / pass2 0.2.2, kado-write-patterns 0.2.1. Live check not run (owner-optional). PR closes #304. |
 
 ## Context
 

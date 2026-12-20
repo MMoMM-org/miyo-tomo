@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: Docs and final validation"
-status: pending
+status: completed
 version: "1.0"
 phase: 4
 ---
@@ -30,7 +30,7 @@ phase: 4
 
 This phase tells users what Tomo needs and what each conflict means, and proves the whole spec end to end.
 
-- [ ] **T4.1 User docs and backlog** `[activity: docs-prose]`
+- [x] **T4.1 User docs and backlog** `[activity: docs-prose]`
 
   1. **Prime:** `README.md` (requirements and platform), `docs/troubleshooting.md` (banner, line 3), `docs/vault-compatibility.md` (55-64), `docs/workflows/review.md` (125), `docs/XDD/backlog.md`. `[ref: PRD/F5-AC1, F5-AC2]`
   2. **Test:** a reader test against the PRD:
@@ -48,7 +48,7 @@ This phase tells users what Tomo needs and what each conflict means, and proves 
      - Minimum version stated `[ref: PRD/F5-AC1]`.
      - Causes and actions documented `[ref: PRD/F5-AC2]`.
 
-- [ ] **T4.2 Final validation and close-out** `[activity: validate]`
+- [x] **T4.2 Final validation and close-out** `[activity: validate]`
 
   - **Quality gate, run in full and read whole:** `rg -n "unsaved changes|updated in the background|mismatch|already exists|expectedModified" tomo/scripts scripts/lib`. No hit may be used to classify a conflict `[ref: PRD/F1-AC1]`.
   - **One pytest invocation:** `pytest tests -q --ignore=tests/ide_bridge` green, with ruff clean.

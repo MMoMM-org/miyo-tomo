@@ -1,6 +1,9 @@
 #!/bin/bash
 # render-launcher.sh — Sourceable lib: substitute 5 placeholders in begin-tomo.sh.template.
-# version: 0.1.0
+# version: 0.2.0
+
+# Host port of Tomo's own notify-bridge. Not 9999: that is Kouzou's launchd bridge.
+TOMO_DEV_NOTIFY_PORT="9998"
 
 # render_launcher <template> <dst> <instance_name> <instance_path> <home_dir> <repo_root> <dev_notify_port>
 #

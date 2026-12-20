@@ -257,13 +257,12 @@ def test_conflict_exits_4_and_names_the_cause(reason, tmp_path, monkeypatch, cap
 def test_validation_error_mentioning_mismatch_exits_1(tmp_path, monkeypatch, capsys):
     local = tmp_path / "a.md"
     local.write_text("content")
-    try:
+    with pytest.raises(KadoToolError) as raised:
         _parse_rpc_response(error_body(json.dumps({
             "code": "VALIDATION_ERROR",
             "message": "expectedModified mismatch: value is not an integer",
         })), "kado-write")
-    except KadoToolError as caught:
-        exc = caught
+    exc = raised.value
     assert not isinstance(exc, KadoConflictError)
 
     rc = _run(monkeypatch, ["--vault", "100 Inbox/note.md", "--local", str(local)],

@@ -6,7 +6,7 @@ model: sonnet
 effort: low
 ---
 # Kado Write Patterns
-# version: 0.2.0
+# version: 0.2.1
 
 ## Write a .md Note
 
@@ -211,6 +211,9 @@ except KadoConflictError as exc:
     except KadoConflictError as again:
         print(f"conflict ({cause_of(again)}) on {path} after one retry", file=sys.stderr)
         sys.exit(4)
+    except KadoError as e:
+        print(f"kado-write failed for {path}: {type(e).__name__}", file=sys.stderr)
+        sys.exit(1)
 except KadoError as e:
     print(f"kado-write failed for {path}: {type(e).__name__}", file=sys.stderr)
     sys.exit(1)

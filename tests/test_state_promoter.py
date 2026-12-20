@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """test_state_promoter.py — T3.2 (F-47 Phase 3): state-promoter.py check_tick + flip_state.
 
 Covers:
@@ -343,6 +343,25 @@ class TestFlipState:
         assert info.value.reason == "modified-mismatch"
         assert client.write_frontmatter.call_count == 2
 
+    @pytest.mark.parametrize("second, cause", [
+        ("editor-unsaved", "editor-unsaved"),
+        (None, "unknown"),
+    ])
+    def test_persistent_reason_is_second_refusals_cause(self, second, cause):
+        """The second refusal's cause, whatever it is, names the persistent conflict."""
+        mod = get_mod()
+        client = self._make_client()
+        client.write_frontmatter.side_effect = [
+            conflict_error("modified-mismatch"),
+            conflict_error(second),
+        ]
+        client.read_frontmatter.return_value = self._reread("pending-approval")
+
+        with pytest.raises(mod.PersistentConflictError) as info:
+            self._flip(client)
+        assert info.value.reason == cause
+        assert client.write_frontmatter.call_count == 2
+
     @pytest.mark.parametrize("reason", ["editor-unsaved", "already-exists", "modified-required"])
     def test_non_retried_conflict_is_raised_without_retry(self, reason):
         """F2-AC2: any other cause → no re-read, no second write, the conflict propagates."""
@@ -499,6 +518,19 @@ class TestCLIFlipConflict:
         assert client.write_frontmatter.call_count == 2
         assert err.strip() == (
             "state-promoter: persistent conflict (modified-mismatch) on inbox/x.md"
+        )
+        _assert_no_kado_text(err)
+
+    def test_second_refusal_of_other_cause_exits_2_naming_it(self, capsys):
+        exit_code, client = _run_cli_flip([
+            conflict_error("modified-mismatch"),
+            conflict_error("editor-unsaved"),
+        ])
+        err = capsys.readouterr().err
+        assert exit_code == 2
+        assert client.write_frontmatter.call_count == 2
+        assert err.strip() == (
+            "state-promoter: persistent conflict (editor-unsaved) on inbox/x.md"
         )
         _assert_no_kado_text(err)
 

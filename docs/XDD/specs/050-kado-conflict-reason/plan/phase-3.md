@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: /review names the cause"
-status: pending
+status: completed
 version: "1.0"
 phase: 3
 ---
@@ -32,7 +32,7 @@ phase: 3
 
 This phase gives the reviewer a sentence and choices that fit the cause, at every `/review` step that writes.
 
-- [ ] **T3.1 /review scripts report `conflict`** `[activity: backend-api]`
+- [x] **T3.1 /review scripts report `conflict`** `[activity: backend-api]`
 
   1. **Prime:**
      - `tomo/scripts/lib/review_kado_conflict.py`, `review_instructions_deliver.py` (39-77), `review-instructions.py` (docstring 25-60; drop 150-180), `review-doc.py` (docstring 45-70; 255-259; 465-490), `review_discard.py` (40-70), `staged_delivery.py` (DeliveryStop).
@@ -67,7 +67,7 @@ This phase gives the reviewer a sentence and choices that fit the cause, at ever
      - Old stages resume `[ref: PRD/F4-AC6]`.
      - Non-refused output unchanged `[ref: PRD/F4-AC7]`.
 
-- [ ] **T3.2 /review prose: sentence and choices per conflict** `[activity: docs-prose]`
+- [x] **T3.2 /review prose: sentence and choices per conflict** `[activity: docs-prose]`
 
   1. **Prime:**
      - `tomo/dot_claude/skills/periodic-review/reference/pass2.md` (75-105) and `periodic-review/SKILL.md` (44-56, 155-166).
@@ -93,7 +93,7 @@ This phase gives the reviewer a sentence and choices that fit the cause, at ever
      - Changed since read `[ref: PRD/F4-AC4]`.
      - Guard missing `[ref: PRD/F4-AC5]`.
 
-- [ ] **T3.3 Remove `KadoConcurrencyError` and the text promotion** `[activity: backend-api]`
+- [x] **T3.3 Remove `KadoConcurrencyError` and the text promotion** `[activity: backend-api]`
 
   1. **Prime:** `rg -n "KadoConcurrencyError" tomo scripts tests`. `[ref: SDD/ADR-1]`
   2. **Test:**
@@ -106,6 +106,6 @@ This phase gives the reviewer a sentence and choices that fit the cause, at ever
   4. **Validate:** `rg -n "KadoConcurrencyError" tomo scripts tests` is empty (spec docs aside). Full suite green. ruff clean.
   5. **Success:** one conflict class `[ref: SDD/ADR-1]`.
 
-- [ ] **T3.4 Phase Validation** `[activity: validate]`
+- [x] **T3.4 Phase Validation** `[activity: validate]`
 
   Full suite and ruff. Compare the `review-instructions.py` and `review-doc.py` docstring contracts with the actual outputs. Commit.

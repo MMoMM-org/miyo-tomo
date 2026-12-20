@@ -38,6 +38,7 @@
 | 2026-12-20 | Decomposition tier: Incremental | Classifier recommended Incremental (feature_count=4 Must; 22 criteria; 1 new component kado_conflict.py). Accepted. |
 | 2026-12-20 | Model tier: hard | Classifier recommended hard (adr_count=5; high_risks=1; novel_pattern=false). Accepted. |
 | 2026-12-20 | Plan approved, spec Ready | 4 phases: client + reader, callers (4 parallel), /review, docs + close-out. All 22 criteria traced to tasks. |
+| 2026-12-20 | /review drop on `open-unsaved`: say the sentence and stop, no immediate rerun (owner, during T3.2) | An immediate rerun gives the user no time to save, so it fails again almost always. The next /review offers Drop again. `changed-since-read` keeps its one rerun. Deviates from the plan's T3.2 drop bullet. |
 
 ## Context
 

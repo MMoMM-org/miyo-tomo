@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: Retry callers and the write script"
-status: pending
+status: completed
 version: "1.0"
 phase: 2
 ---
@@ -30,7 +30,7 @@ phase: 2
 
 This phase makes every non-/review conflict site act on the cause, and fixes the state-flip crash.
 
-- [ ] **T2.1 state-promoter recovers by cause** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.1 state-promoter recovers by cause** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `tomo/scripts/state-promoter.py` (95-211), `tests/test_state_promoter.py` (307, 337), `tomo/dot_claude/agents/synthesis-conductor.md:195-200` (read only), `tomo/dot_claude/skills/tomo-lifecycle-states/SKILL.md:40-50`. `[ref: SDD/traced table]`
   2. **Test:** with `conflict_error(...)` from the helper:
@@ -48,7 +48,7 @@ This phase makes every non-/review conflict site act on the cause, and fixes the
      - No retry for the other causes `[ref: PRD/F2-AC2]`.
      - Output names only `[ref: PRD/F1-AC5]`.
 
-- [ ] **T2.2 kado-write-file conflict exit, and the agent guidance** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.2 kado-write-file conflict exit, and the agent guidance** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `tomo/scripts/kado-write-file.py` (39-79, 185-205), `tests/test_kado_write_file.py` (216-270), `tomo/dot_claude/skills/kado-write-patterns/SKILL.md` (60-67, 77, 103, 178-200). `[ref: SDD/Internal API Changes; kado-write-file]`
   2. **Test:**
@@ -68,7 +68,7 @@ This phase makes every non-/review conflict site act on the cause, and fixes the
      - Guidance lists every exit `[ref: PRD/F3-AC3]`.
      - The example uses the cause `[ref: PRD/F5-AC3]`.
 
-- [ ] **T2.3 Live-walk harness stops on causes a retry cannot fix** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.3 Live-walk harness stops on causes a retry cannot fix** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `scripts/lib/live_walk_kado.py` (89-171 FakeKado, 246-257 `_delete_note`, 342-366 `_update`), and `tests/test_live_walk_kado.py` (291-560). `[ref: SDD/traced table]`
   2. **Test:**
@@ -89,7 +89,7 @@ This phase makes every non-/review conflict site act on the cause, and fixes the
      - Retried causes keep the retry `[ref: PRD/F2-AC3]`.
      - The other causes stop at once `[ref: PRD/F2-AC4]`.
 
-- [ ] **T2.4 strip-tomo-frontmatter moves to the typed conflict** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.4 strip-tomo-frontmatter moves to the typed conflict** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `scripts/strip-tomo-frontmatter.py` (40-60, 155-190) and its tests, if any (`rg -l strip-tomo-frontmatter tests`). `[ref: SDD/Components; responsibility matrix, last row]`
   2. **Test:**
@@ -100,6 +100,6 @@ This phase makes every non-/review conflict site act on the cause, and fixes the
   4. **Validate:** RED proof. ruff clean.
   5. **Success:** no `KadoConcurrencyError` use left in `scripts/` `[ref: SDD/ADR-1]`.
 
-- [ ] **T2.5 Phase Validation** `[activity: validate]`
+- [x] **T2.5 Phase Validation** `[activity: validate]`
 
   Full suite and ruff. `rg -n "KadoConcurrencyError" tomo/scripts scripts` lists only `kado_client.py` and `review_kado_conflict.py`, which go in T3.3. Commit.

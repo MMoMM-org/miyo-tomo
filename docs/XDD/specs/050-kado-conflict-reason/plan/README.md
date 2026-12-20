@@ -131,7 +131,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 > **Tracking Principle**: Track logical units that produce verifiable outcomes. The TDD cycle is the method, not separate tracked items.
 
 - [x] [Phase 1: Client and shared cause reader](phase-1.md)
-- [ ] [Phase 2: Retry callers and the write script](phase-2.md)
+- [x] [Phase 2: Retry callers and the write script](phase-2.md)
 - [ ] [Phase 3: /review names the cause](phase-3.md)
 - [ ] [Phase 4: Docs and final validation](phase-4.md)
 

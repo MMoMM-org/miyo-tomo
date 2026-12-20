@@ -1,6 +1,6 @@
 # Troubleshooting
 
-> A note that moved before Hashi applied the set, a note with two frontmatter blocks, or a write refused because the note is "open with unsaved changes" usually comes from a template or a vault plugin. See [Vault Compatibility](vault-compatibility.md).
+> A note that moved before Hashi applied the set, a note with two frontmatter blocks, or a write refused because the note is open with unsaved changes usually comes from a template or a vault plugin. See [Vault Compatibility](vault-compatibility.md). What each refused write means: [Blocked Writes (Kado Conflicts)](#blocked-writes-kado-conflicts).
 
 ## Authentication
 
@@ -52,6 +52,24 @@
 **Cause:** `/note` needs read access to your template folder, and your Kado API key does not have it. An empty result from Kado can mean the folder is empty or that the key is not permitted to read it.
 
 **Solution:** Either grant the key read access to the template folder in Kado, or do not use `/note`.
+
+### Blocked Writes (Kado Conflicts)
+
+**Symptom:** a write to your vault is refused, and Tomo tells you why in its own words. Kado refuses a write instead of overwriting something you have not seen, and with Kado 1.5.0 or newer it names the cause. Nothing was overwritten in any of these cases.
+
+| Cause | What it means | What you do |
+|-------|---------------|-------------|
+| Changed since read | The note changed after Tomo read it, for example you or a plugin edited it | Retry. Tomo reads the note again first |
+| Heading moved | A heading Tomo writes under moved after Tomo read the note | The same as changed since read: Retry |
+| Open with unsaved changes | The note is open in Obsidian and has changes that are not saved yet | Save it (Cmd+S) or close it, or wait about two seconds for Obsidian's auto-save, then Retry |
+| Name already taken | A note with that name already exists | Retrying unchanged fails again. Decide in Obsidian what happens to the existing note; in `/review`, choose Drop |
+| Required check missing | Tomo wrote without the check Kado requires | Nothing to fix in your vault. This is a Tomo problem: please [report it](https://github.com/MMoMM-org/miyo-tomo/issues) |
+
+With a Kado older than 1.5.0 Tomo cannot tell the causes apart and treats every refusal as changed since read. Update Kado to 1.5.0 or newer.
+
+When you drop a review and its document is open with unsaved changes, Tomo stops instead of trying again. Save or close the document, then run `/review` again and choose Drop.
+
+A plugin that stamps open notes causes "open with unsaved changes" even when you typed nothing; see [Vault Compatibility](vault-compatibility.md#plugins-that-stamp-open-notes).
 
 ## Tomo Context (IDE Bridge)
 

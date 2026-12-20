@@ -54,14 +54,16 @@ To check: deliver a review that creates a new note. The note stays in the inbox 
 
 ## Plugins that stamp open notes
 
-**What you see:** a delivery stops with `doc-changed` and reason `open-unsaved`, or another Tomo write is refused because the note is "open in the editor with unsaved changes".
+**What you see:** a delivery stops and Tomo says the document is open in Obsidian with unsaved changes, or another Tomo write is refused for the same reason.
 
 **Why:** plugins such as **update-time-on-edit** or the **Linter** write a timestamp (for example `Updated:`) into a note that is open in the editor, without saving it. Kado refuses to write a note that has unsaved changes in the editor, so it never overwrites what you typed. A stamp counts as such a change, even when you typed nothing.
 
 **What to do:**
 
-- Save (Cmd+S) or close the note, then choose **Retry**. A retried delivery writes only the steps that are still open; it does not plan again.
+- Save (Cmd+S) or close the note, or wait about two seconds for Obsidian's auto-save, then choose **Retry**. A retried delivery writes only the steps that are still open; it does not plan again.
 - To avoid it, exclude your inbox folder in the plugin's settings. For update-time-on-edit, add the inbox folder to its ignored folders. Then the stamp is not written into Tomo's documents while they are open.
+
+Other reasons Kado refuses a write, and what to do for each: [Troubleshooting → Blocked Writes (Kado Conflicts)](troubleshooting.md#blocked-writes-kado-conflicts).
 
 ## Checked items are crossed out
 

@@ -96,7 +96,7 @@ OAuth re-auth: run `claude login` inside the container. Port 10000 (the OAuth ca
 
 - Docker
 - Git, jq
-- [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) v0.5.0+ running and accessible (default: `127.0.0.1:23026`)
+- [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) v1.5.0+ running and accessible (default: `127.0.0.1:23026`). From 1.5.0 Kado says why it refused a write, so Tomo can tell you what to do; see [Blocked Writes (Kado Conflicts)](docs/troubleshooting.md#blocked-writes-kado-conflicts)
 - Python 3 (for host-side scripts)
 
 ### Kado API Key Configuration

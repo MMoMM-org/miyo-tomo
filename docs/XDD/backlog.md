@@ -2775,3 +2775,30 @@ prose line should go; until then `tests/test_read_shared_ctx.py` lists it in
 `tests/test_backup_restore_instance.py` compares names after NFC normalization. Anything that lists the
 folder and compares names as strings (or a case/normalization-sensitive filesystem) would miss the file.
 Decide whether restore should normalize names to NFC, or document the behaviour. Found by spec 044 T2.7.
+
+## OPEN — cause-specific conflict messages outside `/review` (spec 050, #304)
+
+**Won't Have of spec [`050-kado-conflict-reason`](specs/050-kado-conflict-reason/README.md).** Since spec 050 every Kado
+CONFLICT raises `KadoConflictError` with `.reason`, and `/review` says one sentence per cause
+(`periodic-review/reference/pass2.md`, "Conflict sentences"). `/note`, `/inbox` Pass 1 and Pass 2,
+`garden-auditor` and `moc-architect` still give today's generic failure report, so a user there is not
+told to save the note, wait for auto-save, or report a missing guard. `synthesis-conductor.md` and
+`suggest-handling` are behind the eval gate (CLAUDE.md): their messages need a full-suite GREEN from
+`scripts/run-evals.sh` and are a separate change. Reuse the `/review` sentences, never Kado's message.
+
+## OPEN — "not found" and FORBIDDEN are still detected by message text (spec 050, #304)
+
+**Won't Have of spec 050.** `_parse_rpc_response` (`tomo/scripts/lib/kado_client.py`) now reads
+CONFLICT from the parsed JSON `code`, but still raises `KadoNotFoundError` when the error text contains
+"not found", and `review_previous.py` marks a key refused when the error text contains the quoted
+`"FORBIDDEN"`. Both are the substring pattern spec 050 removed for CONFLICT. Fix: branch on
+`KadoToolError.code` (added by spec 050) for Kado's not-found and forbidden codes, with a test per code that
+sends a message without the old wording.
+
+## OPEN — no warning when Kado is older than 1.5.0 (spec 050 ADR-4, #304)
+
+**Won't Have of spec 050** (former PRD Feature 6, dropped by ADR-4). Before Kado 1.5.0 a CONFLICT
+carries no `reason`, and Tomo treats it as changed-since-read; the user docs state 1.5.0 as the
+minimum (README, `docs/installation.md`, troubleshooting "Blocked Writes"). Warning at start needs
+Kado's version, and the client sends no MCP `initialize`, so reading it needs a new handshake.
+Revisit when another feature needs the handshake.

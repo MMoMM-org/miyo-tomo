@@ -7,7 +7,7 @@
 - Docker installed and running
 - Git, jq
 - Python 3
-- [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) v0.5.0+ running and accessible on `127.0.0.1:23026` (the Kado default)
+- [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) v1.5.0+ running and accessible on `127.0.0.1:23026` (the Kado default). From 1.5.0 Kado says why it refused a write; see [Blocked Writes (Kado Conflicts)](troubleshooting.md#blocked-writes-kado-conflicts)
 
 ## Install
 

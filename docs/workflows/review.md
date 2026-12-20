@@ -122,7 +122,7 @@ A review stays open until its instruction set is applied. The next `/review` lis
 
 A bare `/review` starts no new period while a review is listed. Name a period, such as `/review 2026-W13`, to start one anyway.
 
-If a document is open in Obsidian with unsaved changes, Tomo stops and asks you to save it (Cmd+S) or close it first. A plugin that stamps notes on edit can cause this; see [Vault Compatibility](../vault-compatibility.md#plugins-that-stamp-open-notes).
+If a document is open in Obsidian with unsaved changes, Tomo stops and asks you to save it (Cmd+S) or close it, or to wait about two seconds for Obsidian's auto-save. A plugin that stamps notes on edit can cause this; see [Vault Compatibility](../vault-compatibility.md#plugins-that-stamp-open-notes). When this happens while you drop a review, run `/review` again afterwards and choose Drop. Every reason a write can be refused, and what you do for each: [Troubleshooting → Blocked Writes (Kado Conflicts)](../troubleshooting.md#blocked-writes-kado-conflicts).
 
 ## Where your journal content rests
 

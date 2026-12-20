@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_kado_client_frontmatter.py — Unit tests for KadoClient.write_frontmatter
 and KadoClient.search_by_frontmatter.
 
@@ -23,11 +23,15 @@ LIB_DIR = REPO_ROOT / "tomo" / "scripts" / "lib"
 
 sys.path.insert(0, str(LIB_DIR.parent))  # so `import lib.kado_client` works
 
+from lib import kado_client  # noqa: E402
 from lib.kado_client import (  # noqa: E402
-    KadoConcurrencyError,
     KadoClient,
+    KadoConflictError,
     KadoToolError,
 )
+
+sys.path.insert(0, str(TESTS_DIR))
+from kado_conflict_payloads import conflict_error  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -137,71 +141,39 @@ def test_write_frontmatter_expected_modified_absent_when_not_provided():
 
 
 # ---------------------------------------------------------------------------
-# write_frontmatter — concurrency error mapping
+# write_frontmatter — tool errors pass through untouched (spec 050, ADR-1)
 # ---------------------------------------------------------------------------
 
 
-def test_write_frontmatter_concurrency_error_raises_KadoConcurrencyError():
-    """KadoConcurrencyError is raised when Kado signals an expectedModified mismatch."""
+@pytest.mark.parametrize("make_error", [
+    # Message holds both old promotion tokens: an unchanged pass-through
+    # proves no text promotion is left in write_frontmatter.
+    lambda: conflict_error(
+        "modified-mismatch", message="expectedModified mismatch: expected 1, got 2"),
+    lambda: KadoToolError("kado-write returned an error: expectedModified mismatch"),
+], ids=["conflict", "plain-tool-error"])
+def test_write_frontmatter_lets_tool_errors_through_untouched(make_error):
+    """write_frontmatter re-raises the very exception _call_tool raised."""
     client = _make_client()
+    raised = make_error()
 
     def fake_call_tool(tool_name: str, arguments: dict) -> dict:
-        raise KadoToolError(
-            "kado-write returned an error: expectedModified mismatch: "
-            "expected 1716300000000, got 1716300001000"
-        )
-
-    client._call_tool = fake_call_tool  # type: ignore[method-assign]
-
-    with pytest.raises(KadoConcurrencyError) as exc_info:
-        client.write_frontmatter(
-            "100 Inbox/note.md",
-            {"tomo": {"state": "approved"}},
-            expected_modified=1716300000000,
-        )
-
-    assert "expectedModified" in str(exc_info.value)
-
-
-def test_write_frontmatter_non_concurrency_tool_error_propagates_as_KadoToolError():
-    """Non-concurrency KadoToolError from _call_tool propagates unchanged."""
-    client = _make_client()
-
-    def fake_call_tool(tool_name: str, arguments: dict) -> dict:
-        raise KadoToolError("kado-write returned an error: path not allowed")
-
-    client._call_tool = fake_call_tool  # type: ignore[method-assign]
-
-    with pytest.raises(KadoToolError) as exc_info:
-        client.write_frontmatter("Notes/blocked.md", {"x": 1})
-
-    # Must NOT be promoted to KadoConcurrencyError
-    assert type(exc_info.value) is KadoToolError
-
-
-def test_write_frontmatter_validation_error_mentioning_expectedModified_propagates_as_KadoToolError():
-    """KadoToolError whose message mentions 'expectedModified' as a field name (not a
-    mismatch) must NOT be promoted to KadoConcurrencyError."""
-    client = _make_client()
-
-    def fake_call_tool(tool_name: str, arguments: dict) -> dict:
-        raise KadoToolError(
-            "kado-write returned an error: expectedModified must be an integer"
-        )
+        raise raised
 
     client._call_tool = fake_call_tool  # type: ignore[method-assign]
 
     with pytest.raises(KadoToolError) as exc_info:
         client.write_frontmatter(
-            "100 Inbox/note.md",
-            {"tomo": {"state": "approved"}},
-            expected_modified=1716300000000,
-        )
+            "100 Inbox/note.md", {"tomo": {"state": "approved"}}, expected_modified=1)
 
-    # Validation error mentions the field name but NOT "mismatch" —
-    # must remain a KadoToolError, not be promoted to KadoConcurrencyError.
-    assert type(exc_info.value) is KadoToolError
-    assert "expectedModified" in str(exc_info.value)
+    assert exc_info.value is raised
+    assert type(exc_info.value) is type(raised)
+
+
+def test_kado_client_has_one_conflict_class():
+    """KadoConflictError is the only conflict class; the old one is gone."""
+    assert not hasattr(kado_client, "KadoConcurrencyError")
+    assert issubclass(KadoConflictError, KadoToolError)
 
 
 # ---------------------------------------------------------------------------
@@ -369,13 +341,3 @@ def test_search_by_frontmatter_path_prefix_and_modified_after_combined():
     filt = captured["args"].get("filter", {})
     assert filt.get("path") == "200 Notes/"
     assert filt.get("modifiedAfter") == 1716200000000
-
-
-# ---------------------------------------------------------------------------
-# KadoConcurrencyError — inheritance
-# ---------------------------------------------------------------------------
-
-
-def test_KadoConcurrencyError_is_subclass_of_KadoToolError():
-    """KadoConcurrencyError must inherit from KadoToolError for catch-all handling."""
-    assert issubclass(KadoConcurrencyError, KadoToolError)

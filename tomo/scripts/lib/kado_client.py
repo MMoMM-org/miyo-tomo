@@ -1,4 +1,4 @@
-# version: 0.17.0
+# version: 0.18.0
 """kado_client.py — Lightweight MCP client for Kado's StreamableHTTP transport.
 
 Communicates with the Kado MCP server via JSON-RPC 2.0 over HTTP POST /mcp.
@@ -82,10 +82,6 @@ class KadoRateLimitError(KadoError):
     def __init__(self, message: str, status: int):
         super().__init__(message)
         self.status = status
-
-
-class KadoConcurrencyError(KadoToolError):
-    """Raised when a kado-write operation=frontmatter fails optimistic-concurrency check (expectedModified mismatch)."""
 
 
 # ── Call accounting ───────────────────────────────────────────────────────────
@@ -485,8 +481,8 @@ class KadoClient:
 
         Raises
         ------
-        KadoConcurrencyError  — expectedModified mismatch.
-        KadoToolError         — other tool-level errors.
+        KadoConflictError  — Kado refused the write (CONFLICT; ``.reason`` says why).
+        KadoToolError      — other tool-level errors.
         """
         args: dict = {
             "operation": "frontmatter",
@@ -503,13 +499,7 @@ class KadoClient:
         }
         if expected_modified is not None:
             args["expectedModified"] = expected_modified
-        try:
-            return self._call_tool("kado-write", args)
-        except KadoToolError as exc:
-            msg = str(exc)
-            if "expectedModified" in msg and "mismatch" in msg:
-                raise KadoConcurrencyError(msg) from exc
-            raise
+        return self._call_tool("kado-write", args)
 
     def graph(self, operation: str, path: str, limit: int | None = None) -> list[dict]:
         """Link-graph walk from one note → its ``nodes`` list.

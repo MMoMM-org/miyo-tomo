@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.11
+# version: 0.2.12
 """test_note_instructions.py — Behavioural tests for note-instructions.py (spec 044 T2.5, T2.6).
 
 deliver (T2.6): order note → JSON → MD → source mark, a failure stops every
@@ -883,7 +883,7 @@ def test_stage_still_rejects_other_invisible_characters(inst, capsys, bad, flag)
 
 import note_fake_vault as nfv  # noqa: E402
 from lib.doc_frontmatter import build_tomo_block  # noqa: E402
-from lib.kado_client import KadoConcurrencyError, KadoConflictError  # noqa: E402
+from lib.kado_client import KadoConflictError  # noqa: E402
 
 TITLE = "Design review"
 DEST = "Atlas/Meetings"
@@ -1339,7 +1339,7 @@ def test_deliver_without_source_marks_nothing(inst, capsys, vault):
 
 def test_deliver_source_changed_before_mark_fails_and_resume_retries(inst, capsys, vault):
     stem = _ready(inst, capsys, vault)
-    vault.fail[("write_frontmatter", SOURCE)] = KadoConcurrencyError("expectedModified mismatch")
+    vault.fail[("write_frontmatter", SOURCE)] = nfv.conflict_error("modified-mismatch")
     rc, _, out, _, _ = _deliver(capsys, stem)
     assert rc == 1 and out["step"] == "source_mark"
     vault.fail.clear()

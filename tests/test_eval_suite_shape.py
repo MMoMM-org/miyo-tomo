@@ -334,8 +334,8 @@ def test_upload_stub_without_render_fails_like_the_real_script(tmp_path):
 
 def test_state_promoter_stub_flip_is_silent_like_the_real_script(tmp_path):
     stage(tmp_path)
-    # state-promoter.py flip_state :87-129, _handle_concurrency_retry, _cli_flip
-    # :181-211 — success returns 0 and prints nothing: the only prints on the
+    # state-promoter.py flip_state, _write_state, _retry_after_conflict,
+    # _cli_flip — success returns 0 and prints nothing: the only prints on the
     # flip path are these error/rejection lines, all on stderr. A new print
     # (a success line) changes the pinned set.
     source = (SCRIPTS / "state-promoter.py").read_text(encoding="utf-8")
@@ -354,12 +354,14 @@ def test_state_promoter_stub_flip_is_silent_like_the_real_script(tmp_path):
     assert leads("flip_state") == [
         "state-promoter.flip_state: lifecycle.transition_rejected doc_type=",
     ]
-    assert leads("_handle_concurrency_retry") == []
+    assert leads("_write_state") == []
+    assert leads("_retry_after_conflict") == []
     assert leads("_cli_flip") == [
         "Usage: state-promoter.py flip <path> <doc_type> <from_state> <to_state> "
         "<run_id> [expected_modified]",
+        "state-promoter: conflict (",
         "state-promoter: expected_modified must be an integer, got ",
-        "state-promoter: persistent concurrency conflict on ",
+        "state-promoter: persistent conflict (",
     ]
     assert "return 0 if success else 1" in ast.get_source_segment(source, funcs["_cli_flip"])
     r = run_stub(

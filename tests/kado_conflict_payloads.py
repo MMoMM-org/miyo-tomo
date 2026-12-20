@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """kado_conflict_payloads.py — the one way tests build a Kado conflict.
 
 Every test conflict is Kado's real JSON-RPC error body (as of Kado 1.5.0) fed
@@ -48,19 +48,25 @@ def error_body(text: str, req_id: int = 1) -> str:
         "isError": True, "content": [{"type": "text", "text": text}]}})
 
 
-def conflict_text(reason) -> str:
-    """Kado's CONFLICT payload text; ``reason=None`` leaves the key out (Kado <= 1.4)."""
+def conflict_text(reason, message: str | None = None) -> str:
+    """Kado's CONFLICT payload text; ``reason=None`` leaves the key out (Kado <= 1.4).
+
+    ``message`` overrides Kado's text for ``reason`` (default: Kado's own, or the
+    modified-mismatch text for a reason Kado does not send).
+    """
     payload: dict = {"code": "CONFLICT"}
     if reason is not None:
         payload["reason"] = reason
-    payload["message"] = KADO_MESSAGES.get(reason, KADO_MESSAGES["modified-mismatch"])
+    if message is None:
+        message = KADO_MESSAGES.get(reason, KADO_MESSAGES["modified-mismatch"])
+    payload["message"] = message
     payload["_hints"] = [{"why": "ignored by Tomo"}]
     return json.dumps(payload)
 
 
-def conflict_body(reason, req_id: int = 1) -> str:
+def conflict_body(reason, req_id: int = 1, message: str | None = None) -> str:
     """The full JSON-RPC body Kado answers a conflicting write with."""
-    return error_body(conflict_text(reason), req_id)
+    return error_body(conflict_text(reason, message), req_id)
 
 
 def sse_frame(body: str) -> str:
@@ -68,10 +74,10 @@ def sse_frame(body: str) -> str:
     return f"event: message\ndata: {body}\n\n"
 
 
-def conflict_error(reason, tool: str = "kado-write") -> KadoConflictError:
+def conflict_error(reason, tool: str = "kado-write", message: str | None = None) -> KadoConflictError:
     """A KadoConflictError produced by the real _parse_rpc_response from Kado's payload."""
     try:
-        _parse_rpc_response(conflict_body(reason), tool)
+        _parse_rpc_response(conflict_body(reason, message=message), tool)
     except KadoConflictError as exc:
         return exc
     raise AssertionError("_parse_rpc_response did not raise KadoConflictError")

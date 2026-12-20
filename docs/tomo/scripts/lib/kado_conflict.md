@@ -7,8 +7,9 @@
 
 ## WHY a Module of Its Own
 
-Five callers decide what to do on a Kado `CONFLICT`: the state promoter, the
-live walk, `/review` and the write helpers behind them. If each one read
+Five callers decide what to do on a Kado `CONFLICT`: the /review scripts,
+`state-promoter`, `kado-write-file`, `strip-tomo-frontmatter` and
+`live_walk_kado`. If each one read
 `exc.reason` and kept its own list of retryable values, the lists would drift
 the first time Kado adds a cause. One reader (`cause_of`) and one retry rule
 (`retries`) keep that decision in a single place (PRD F1-AC1).
@@ -45,5 +46,7 @@ Owner decision, 2026-12-20. Kado's `message` is prose for humans and is not a
 contract: it can be reworded or translated in any release. Parsing it would
 couple Tomo's retry decisions to sentences Kado never promised to keep. A
 missing or unknown `reason` therefore means `unknown`, and `unknown` is handled
-as changed-since-read. The tests build every conflict from Kado's real message
-texts to prove no decision reads them.
+as changed-since-read. `tests/test_kado_conflict.py` proves `cause_of` ignores
+the message: a conflict with no reason but Kado's editor-unsaved message is
+`unknown` and retries, and a conflict with reason `modified-mismatch` but the
+editor-unsaved message is `modified-mismatch`.

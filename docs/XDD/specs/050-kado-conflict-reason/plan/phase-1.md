@@ -1,6 +1,6 @@
 ---
 title: "Phase 1: Client and shared cause reader"
-status: pending
+status: completed
 version: "1.0"
 phase: 1
 ---
@@ -31,7 +31,7 @@ phase: 1
 
 This phase gives every caller a typed conflict with Kado's cause, and the one place that interprets it.
 
-- [ ] **T1.1 Typed conflict in the client, and the test payload helper** `[activity: backend-api]`
+- [x] **T1.1 Typed conflict in the client, and the test payload helper** `[activity: backend-api]`
 
   1. **Prime:** read `tomo/scripts/lib/kado_client.py`: exceptions (40-76), `_parse_rpc_response` (920-974), `write_frontmatter` (447-500). Read the Kado payload shape and the messages as of 1.5.0 (SDD External APIs; research report). Read `tests/test_kado_client_frontmatter.py`. `[ref: SDD/ADR-1]` `[ref: SDD/Internal API Changes; kado_client.py]`
   2. **Test:** write `tests/kado_conflict_payloads.py` (`KADO_MESSAGES`, `conflict_body(reason)`, `conflict_error(reason, tool)`) and `tests/test_kado_client_conflict.py`:
@@ -54,7 +54,7 @@ This phase gives every caller a typed conflict with Kado's cause, and the one pl
      - The client exposes conflict and cause on every write method `[ref: PRD/F1-AC4]`.
      - Non-conflicts are never conflicts `[ref: PRD/F1-AC3]`.
 
-- [ ] **T1.2 Shared cause reader `kado_conflict.py`** `[activity: backend-api]`
+- [x] **T1.2 Shared cause reader `kado_conflict.py`** `[activity: backend-api]`
 
   1. **Prime:** `[ref: SDD/Internal API Changes; kado_conflict.py]` `[ref: SDD/Implementation Examples; traced table]`
   2. **Test:** `tests/test_kado_conflict.py`:
@@ -71,6 +71,6 @@ This phase gives every caller a typed conflict with Kado's cause, and the one pl
      - One reader of the cause `[ref: PRD/F1-AC1]`.
      - Missing or unknown values are treated as changed since read `[ref: PRD/F1-AC2]`.
 
-- [ ] **T1.3 Phase Validation** `[activity: validate]`
+- [x] **T1.3 Phase Validation** `[activity: validate]`
 
   Run the full suite (`pytest tests -q --ignore=tests/ide_bridge`) and ruff. Every existing test is still green, because `KadoConcurrencyError` is untouched. Commit.

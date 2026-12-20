@@ -6,7 +6,7 @@ model: sonnet
 effort: low
 ---
 # Kado Write Patterns
-# version: 0.1.1
+# version: 0.2.0
 
 ## Write a .md Note
 
@@ -58,13 +58,20 @@ python3 scripts/kado-write-file.py --no-overwrite \
   --vault "100 Inbox/my-view.base"
 ```
 
-Exit codes:
+## kado-write-file.py Exit Codes
+
 - `0` — written successfully
-- `1` — Kado error
-- `2` — I/O or argument error
+- `1` — Kado error → surface the stderr line to the user; do not retry
+- `2` — I/O or argument error → fix the input or arguments, then re-run
 - `3` — vault path already exists; stdout: `EXISTS:<vault-path>`
+- `4` — Kado conflict; stderr: `error: kado-write operation=<op>: conflict (<cause>) on the vault path`
 
 On exit 3 → warn the user and AskUserQuestion (overwrite / rename / cancel). To overwrite, re-run without `--no-overwrite`.
+
+On exit 4 → read `<cause>` from the stderr line:
+- `modified-mismatch`, `heading-moved` or `unknown` → re-read the vault note, rebuild the content from it, re-run the write ONCE. A second exit 4 → report the path and cause to the user and stop.
+- `editor-unsaved` → tell the user to save or close the note in Obsidian; re-run only after they confirm.
+- `already-exists` or `modified-required` → report the path and cause to the user; do not retry.
 
 ## Update Note Frontmatter
 
@@ -74,7 +81,7 @@ Write a script to `tomo-tmp/update_fm.py` then run it:
 # tomo-tmp/update_fm.py
 import sys
 sys.path.insert(0, 'scripts')
-from lib.kado_client import KadoClient, KadoConcurrencyError
+from lib.kado_client import KadoClient
 
 client = KadoClient()
 result = client.write_frontmatter(
@@ -100,7 +107,7 @@ result = client.write_frontmatter(
 )
 ```
 
-`KadoConcurrencyError` → surface to user; retry after re-reading the note.
+On `KadoConflictError` → branch on the cause as in Error Handling below.
 
 ## Render a .md Template (token-render.py)
 
@@ -175,7 +182,11 @@ Write a script to `tomo-tmp/write_safe.py` then run it:
 # tomo-tmp/write_safe.py
 import sys
 sys.path.insert(0, 'scripts')
-from lib.kado_client import KadoClient, KadoError, KadoConnectionError, KadoConcurrencyError
+from lib.kado_client import KadoClient, KadoConflictError, KadoConnectionError, KadoError
+from lib.kado_conflict import cause_of, retries
+
+path = "100 Inbox/note.md"
+fields = {"tomo.state": "done"}
 
 try:
     client = KadoClient()
@@ -183,18 +194,32 @@ except KadoConnectionError:
     print("Kado unreachable", file=sys.stderr)
     sys.exit(1)
 
+
+def write(modified):
+    return client.write_frontmatter(path, fields, mode="merge", expected_modified=modified)
+
+
 try:
-    result = client.write_frontmatter(path, {"tomo.state": "done"}, mode="merge")
-except KadoConcurrencyError:
-    print(f"concurrency conflict on {path} — re-read and retry", file=sys.stderr)
-    sys.exit(1)
+    result = write(client.read_note(path)["modified"])
+except KadoConflictError as exc:
+    cause = cause_of(exc)
+    if not retries(cause):
+        print(f"conflict ({cause}) on {path}", file=sys.stderr)
+        sys.exit(4)
+    try:
+        result = write(client.read_note(path)["modified"])
+    except KadoConflictError as again:
+        print(f"conflict ({cause_of(again)}) on {path} after one retry", file=sys.stderr)
+        sys.exit(4)
 except KadoError as e:
-    print(f"kado-write failed for {path}: {e}", file=sys.stderr)
+    print(f"kado-write failed for {path}: {type(e).__name__}", file=sys.stderr)
     sys.exit(1)
 ```
+
+Never match on the exception's message text — branch on `cause_of(exc)` only.
 
 ```bash
 python3 tomo-tmp/write_safe.py
 ```
 
-For `kado-write-file.py` errors use exit codes (0/1/2/3 — see Collision Check section). Do not redirect stderr to stdout or the exit-code signal is lost.
+For `kado-write-file.py` errors use exit codes (0/1/2/3/4 — see kado-write-file.py Exit Codes). Do not redirect stderr to stdout or the exit-code signal is lost.

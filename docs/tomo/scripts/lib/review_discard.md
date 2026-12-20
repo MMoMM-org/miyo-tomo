@@ -57,11 +57,13 @@ codes are closed (`REASONS`):
   between). Nothing to mark.
 - `not-a-review` — see above.
 - `doc-changed` — `review_kado_conflict.is_conflict`: the client's
-  `KadoConcurrencyError` or a tool error whose code is `CONFLICT`. Its
-  `conflict` is `review_kado_conflict.conflict_reason`
-  (`open-unsaved`, `changed-since-read`, `unknown`), the same reading the
-  delivery's `doc-changed` uses, so the skill can tell the user to save
-  (Cmd+S) or close the document.
+  `KadoConflictError`, raised for every CONFLICT Kado sends. Its
+  `conflict` is `review_kado_conflict.conflict_name` (`open-unsaved`,
+  `changed-since-read`, `name-taken`, `guard-missing`; spec 050 ADR-3),
+  the same name every `/review` conflict stop carries, so the skill says
+  the cause in one sentence. Kado never sends `editor-unsaved` on a
+  frontmatter write, so `open-unsaved` does not occur here in practice; the
+  table still applies and no special case is needed (PRD F4 edge case).
 - `kado-failed` — any other Kado failure, on the read or the merge, with
   `error` from `review_kado_conflict.error_of`: the class name and Kado's
   closed uppercase code, never the message (a message can carry the

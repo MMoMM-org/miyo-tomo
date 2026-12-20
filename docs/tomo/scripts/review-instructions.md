@@ -560,71 +560,74 @@ valid, the resume re-reads and marks. Any other failure on the mark is
 `kado-write-failed`, resumable the same way. A document already marked (the
 write landed, the record did not) is recorded without a second write.
 
-### WHY the Refused Guard Is Recognised by Kado's Error Code
+### WHY a Conflict Is Recognised by the Client's Class (Spec 050)
 
-`KadoClient.write_note` never raises `KadoConcurrencyError` — only
-`write_frontmatter` does. A refused guard on a note write arrives as a plain
-`KadoToolError` whose text is the client's `kado-write returned an error: `
-followed by Kado's MCP error payload, a JSON object with `code` and
-`message`. The live refusal of the write guard is, verbatim:
+Kado sends `code: CONFLICT` for every refused write: the write guard (the
+file's `modified` is not the `expectedModified` the write carried), a note
+open and dirty in an editor, a moved heading, a name already taken, and a
+missing `expectedModified`. Since Kado 1.5.0 each carries a closed
+`reason`; the client raises `KadoConflictError` for all of them, with the
+reason on the exception. `review_kado_conflict.is_conflict` is that
+`isinstance` check and nothing else.
 
-```
-kado-write returned an error: {"code":"CONFLICT","message":"File was updated in the background. Re-read before retrying."}
-```
+Before spec 050 the client raised a plain `KadoToolError`, and the script
+parsed the JSON after the client's prefix, compared `code` with
+`CONFLICT`, fell back to the exact token `"code":"CONFLICT"` for a payload
+wrapped in prose, and treated the client's `KadoConcurrencyError` as a
+conflict too. An even earlier version matched the loose substrings
+`CONFLICT` or `mismatch`, which reported a `VALIDATION_ERROR` saying what
+mismatched as `doc-changed` and sent the user into a resume that failed the
+same way. The class check keeps that lesson: a tool error whose message
+merely says "CONFLICT" or "mismatch" is never a conflict (PRD F1-AC3).
 
-Kado sends `code: CONFLICT` for two causes: the write guard (the file's
-`modified` is not the `expectedModified` the write carried) and the refusal
-to write a note that is open and dirty in an editor. Both mean the same
-thing for the review — the user is or was editing the document, so the
-delivered text is not the text in the vault; the honest next step for both
-is "save, then resume", which re-reads and marks. Both therefore map to
-`doc-changed`, and the stop names which one it was in `reason`.
+On the mark every conflict is `doc-changed`: the delivered set landed and
+stays valid; what is left is the mark, and the stop's `conflict` says why
+it was refused.
 
-### WHY the `doc-changed` Stop Carries a `reason` (P6 live walk)
+### WHY Every Conflict Stop Carries a `conflict` (Spec 050 ADR-3, P6 Live Walk)
 
-Owner decision 2026-11-13. The live walk on `tomo-instance` stopped twice
-at `doc_mark` with `doc-changed` while nothing had been saved: the review
-document was open in Obsidian and the `update-time-on-edit` plugin had
+Owner decision 2026-11-13, P6 live walk: `/review` stopped twice at
+`doc_mark` with `doc-changed` while nothing had been saved. The review
+document was open in Obsidian, and the `update-time-on-edit` plugin had
 changed `Updated:` in the editor buffer without saving it, so Kado's
-dirty-editor guard refused the write (`src/obsidian/note-adapter.ts`
-`conflictEditorError`); a live read proved Kado's `modified` equalled the
-on-disk mtime, so the write guard was not it. The script dropped Kado's
-message, and the skill — which only knew "edited or open with unsaved
-edits" — could not tell the user the one thing that helped: save (Cmd+S) or
-close the note, then Resume. Kado offers no structured sub-code (its hint
-says "the file changed" for both), so the only source is the message text.
+dirty-editor guard refused the write. The skill only knew "edited or open
+with unsaved edits" and could not tell the user the one thing that helped:
+save (Cmd+S) or close the note, then Resume. Kado then sent no structured
+cause, so a `reason` name was read from Kado's message text.
 
-`conflict_reason` (lib/review_kado_conflict.py) reads it and answers a name: `open-unsaved` when the
-message carries Kado's editor phrase ("open in the editor with unsaved
-changes"), `changed-since-read` for the write guard's phrase ("updated in
-the background") and for the client's `KadoConcurrencyError` (the client
-raises it for the same guard on frontmatter writes), `unknown` for a
-CONFLICT with neither — a payload the token fallback recognised but could
-not parse, or a message Kado changes one day. The classification is next to
-`tool_error_code` because both read the same payload; the message is read
-once there and never travels further. The skill branches on `open-unsaved`
-only; the other two keep the earlier wording, since "save and run `/review`
-again" is right for both and the user cannot act differently on `unknown`.
-The stop puts the reason name on stdout and nothing else: Kado's message
-names the document's path, and the script's contract is that stdout and
-stderr carry problem classes only (never a path, never note text). A
-`kado-write-failed` stop carries no `reason` — a 503 has no conflict to
-explain, and a key that is sometimes absent is a key the skill would read
-blind. The reason is not kept in `meta.json`: the next `/review` lists the
-stem as `failed-delivery` and Resume retries the mark, which refuses again
-with a fresh reason if the note is still dirty.
+Spec 050 replaces that with Kado's own `reason`, translated by
+`review_kado_conflict.conflict_name` into four names (`open-unsaved`,
+`changed-since-read`, `name-taken`, `guard-missing`; the table is in
+`docs/tomo/scripts/lib/review_kado_conflict.md`). The field is named
+`conflict`, the same key `review-doc.py discard` already used, and it is on
+every `stopped` output a conflict caused, not only the mark's: a set step
+(`kado-write-failed`), both writes of `drop`, and `review-doc.py`'s
+`write`, `replace --confirm` and `discard` (PRD F4-AC1). The problem names
+stay as they were (`doc-changed`, `kado-write-failed`, `set-changed`); only
+the added field tells the cause, so the prose branches once per step and
+the outputs of a step that was not refused are byte-for-byte what they
+were (PRD F4-AC7).
 
-The classification parses the JSON after the client's prefix and compares
-`code` with `CONFLICT`. When the payload is not parseable JSON (Kado wraps
-it in prose one day), the exact token `"code":"CONFLICT"` is the fallback —
-the token `JSON.stringify` emits, no spaces. An earlier version matched the
-loose substrings `CONFLICT` or `mismatch` anywhere in the text: `mismatch`
-appears nowhere on Kado's note-write path, but it does appear in other
-error messages (a `VALIDATION_ERROR` whose message says what mismatched),
-and such a failure would have been reported as `doc-changed` — telling the
-user to save and resume when the resume would fail the same way. The
-`KadoConcurrencyError` branch stays, so a client that one day raises it on
-note writes too is classified the same.
+The set steps reach the cause two ways. `_overwrite_step` and
+`_mark_document` hold the exception and set the stop's name themselves. A
+fresh set step goes through `StagedDelivery.deliver_step` (shared with
+`/note`, which never sets a name); its stop is raised `from` the Kado
+error, so `write_steps` names it from `__cause__`, and `StagedDelivery`
+stays unchanged.
+
+The stop puts the name on stdout and nothing else: Kado's message names
+the document's path, and the script's contract is that stdout and stderr
+carry problem classes only (PRD F1-AC5). A failure that is not a conflict
+carries no `conflict`: a 503 has nothing to explain, and a key the skill
+would have to read blind is worse than an absent one.
+
+The name is not kept in `meta.json`. It is computed at the stop
+(`DeliveryStop.reason`) and only printed; the next `/review` lists the stem
+as `failed-delivery`, and Resume retries the step, which is refused again
+with a fresh name if the cause is still there. So a stage stopped by a
+Tomo version before spec 050 holds no older name (`open-unsaved`,
+`changed-since-read`, `unknown`) and resumes like any other (PRD F4-AC6,
+Rule 3).
 
 ### WHY the Kado Stop Mapping Is One Helper
 
@@ -728,7 +731,8 @@ Hashi may write `applied` between `drop`'s read and its write — the user
 runs Hashi and `/review` in the same minute. The set JSON is therefore
 written with `expected_modified` set to the `modified` the read returned,
 the same guard the document mark uses. A refused guard (Kado's `CONFLICT`,
-recognised by `is_conflict` exactly as on the mark) is `set-changed`:
+recognised by `is_conflict` exactly as on the mark, its `conflict` named
+as on the mark) is `set-changed`:
 `status: stopped`, nothing written, the stage and the meta unchanged,
 resumable by running `drop` again — the second run reads the set as it is
 now and refuses or withdraws on what it finds. Any other failure stays
@@ -737,9 +741,9 @@ one frontmatter read just before it (`review_state.md_modified`), none when
 absent: Kado's write guard refuses an overwrite without `expectedModified`
 whether or not anyone else touched the file (F-R3b-2, spec 047 walk R3b; the
 earlier "not guarded, a read would cost a call" held only against a fake
-without the guard). A refused guard there stays `kado-write-failed`, not
-`set-changed`: the set JSON is already withdrawn, and the second `drop`
-completes it as any failed MD write. A set absent on the read is written
+without the guard). A refused guard there stays `kado-write-failed` (with its
+`conflict`), not `set-changed`: the set JSON is already withdrawn, and the
+second `drop` completes it as any failed MD write. A set absent on the read is written
 without a guard, as before.
 
 ## WHY `--place-anchor` Exists
@@ -799,8 +803,11 @@ script's `Run`, so the lib has no import back into the script. The script
 keeps the context of one run, the Kado reads, the four subcommands and the
 argparse wiring. The reason of a `doc-changed` stop is read from
 `DeliveryStop.reason` (declared in `lib/staged_delivery.py`, `None` unless the
-mark set it), so the stop's output no longer tests the status as well.
-Nothing the script prints changed; the delivery tests run unchanged.
+mark set it). Nothing the script prints changed; the delivery tests run
+unchanged. Spec 050 replaced the four guard readers with `is_conflict`,
+`conflict_name` and `conflict_of`, and since then a set step sets the same attribute, so the stop's
+output tests the status for `doc-changed` and prints the attribute as
+`conflict` on its own.
 
 ## WHY the Target Reads, the Flags and the Guard Reading Live in Libs (spec 046 T6.2)
 

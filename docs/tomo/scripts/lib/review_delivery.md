@@ -192,6 +192,8 @@ Spec 046 T6.2 made that split along the cleaner seam: the guard reading
 and their constants) depends on nothing else here and has one caller, so it
 moved unchanged to `lib/review_kado_conflict.py`; the resume record stays,
 since it shares the step names and `ReviewMeta` with the rest of the module.
+Spec 050 later replaced the guard reading there with `is_conflict`,
+`conflict_name` and `conflict_of` (docs/tomo/scripts/lib/review_kado_conflict.md).
 Spec 046 T5.5 adds `sections` and `choices_given` to the record
 (`plan_record(..., choices_given)`), the section comparison to
 `replan_differs` and `choices-needed` to `resume_refusal`; the per-section

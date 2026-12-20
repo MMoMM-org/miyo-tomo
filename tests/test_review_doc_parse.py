@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.9
+# version: 0.4.0
 """test_review_doc_parse.py — lib/review_doc_parse.py and review-doc.py parse / replace
 (spec 045 T3.7, PRD F5-AC1, F5-AC6, F6-AC1, Business Rules 1-3 and 7, Edge Cases,
 SDD ENTITY ApprovedReview / ReviewDeliveryMeta, item identity).
@@ -64,7 +64,8 @@ sys.path.insert(0, str(TESTS_DIR))
 from review_fake_vault import ReviewFakeVault  # noqa: E402
 from lib import review_doc as rd  # noqa: E402
 from lib import review_doc_parse as rdp  # noqa: E402
-from lib.kado_client import KadoAuthError, KadoConnectionError, KadoToolError  # noqa: E402
+from lib.kado_client import KadoAuthError, KadoConflictError, KadoConnectionError, KadoToolError  # noqa: E402
+from kado_conflict_payloads import KADO_MESSAGES, conflict_error  # noqa: E402
 from test_review_doc import GOOD, INBOX, MARKER, SCRIPT_PATH, WEEKLY, _config, _doc_input, stage, week_read  # noqa: E402
 
 STEM = "2026-W13_review"
@@ -883,18 +884,15 @@ def test_replace_confirm_and_abort_are_exclusive_and_replace_needs_a_stage(mod, 
 
 # ---------------------------------------------------------------- F-R3b-1: Kado's write guard on replace
 
-CONFLICT_TEXT = 'kado-write returned an error: {"code":"CONFLICT","message":"File was updated in the background."}'
-
-
 def test_the_fake_refuses_an_overwrite_the_way_kados_write_guard_does():
     fake = ReviewFakeVault({DOC_PATH: "old\n"})
     for method, data in (("write_note", "new\n"), ("write_file", b"new\n")):
-        with pytest.raises(KadoToolError) as missing:
+        with pytest.raises(KadoConflictError) as missing:
             getattr(fake, method)(DOC_PATH, data)
-        assert '"code":"CONFLICT"' in str(missing.value)
-        with pytest.raises(KadoToolError) as stale:
+        assert missing.value.reason == "modified-required"
+        with pytest.raises(KadoConflictError) as stale:
             getattr(fake, method)(DOC_PATH, data, expected_modified=fake.modified[DOC_PATH] + 1)
-        assert '"code":"CONFLICT"' in str(stale.value)
+        assert stale.value.reason == "modified-mismatch"
         assert fake.files[DOC_PATH] == "old\n" and fake.writes == []
     before = fake.read_frontmatter(DOC_PATH)["modified"]
     fake.write_note(DOC_PATH, "new\n", expected_modified=before)
@@ -934,23 +932,66 @@ def test_replace_confirm_over_a_document_changed_after_the_check_is_stopped_with
     fake.write_note = record_then_write
     code, out, _ = _run(mod, monkeypatch, capsys, ["replace", "--stem", STEM, "--confirm"], fake)
     assert code == 0 and out["status"] == "stopped" and out["problems"] == ["kado-write-failed"]
-    assert out["error"] == {"kind": "KadoToolError", "code": "CONFLICT"}
+    assert out["error"] == {"kind": "KadoConflictError", "code": "CONFLICT"}
+    assert out["conflict"] == "changed-since-read"
     # the stale-stamp path, not a missing stamp (which Kado refuses with CONFLICT too)
     assert sent == [(DOC_PATH, stamp_read)] and fake.modified[DOC_PATH] == stamp_read + 1
     assert fake.text(DOC_PATH) == text
 
 
 @pytest.mark.parametrize("error, expected", [
-    (CONFLICT_TEXT, {"kind": "KadoToolError", "code": "CONFLICT"}),
-    ('kado-write returned an error: {"code":"FORBIDDEN","message":"denied"}', {"kind": "KadoToolError", "code": "FORBIDDEN"}),
-    ("kado-write returned an error: denied", {"kind": "KadoToolError"}),
-    ('kado-write returned an error: {"code":"Secret Note Text","message":"x"}', {"kind": "KadoToolError"}),
-    ('kado-write returned an error: {"code":7,"message":"x"}', {"kind": "KadoToolError"}),
-])
+    (conflict_error("modified-mismatch"), {"kind": "KadoConflictError", "code": "CONFLICT"}),
+    (KadoToolError('kado-write returned an error: {"code":"FORBIDDEN","message":"denied"}', code="FORBIDDEN"),
+     {"kind": "KadoToolError", "code": "FORBIDDEN"}),
+    (KadoToolError("kado-write returned an error: denied"), {"kind": "KadoToolError"}),
+    (KadoToolError('kado-write returned an error: {"code":"Secret Note Text","message":"x"}', code="Secret Note Text"),
+     {"kind": "KadoToolError"}),
+    (KadoToolError('kado-write returned an error: {"code":7,"message":"x"}'), {"kind": "KadoToolError"}),
+], ids=["conflict", "forbidden", "no-code", "free-text-code", "number-code"])
 def test_a_stopped_write_reports_only_the_closed_uppercase_code(mod, instance, monkeypatch, capsys, error, expected):
+    """The `error` of a stopped write; a write that was not refused by a conflict has no `conflict` (PRD F4-AC7)."""
     stem, path = stage(instance, week_read(), GOOD)
     fake = ReviewFakeVault({f"{WEEKLY}2026-W13.md": "# W13\n"})
-    fake.fail[("write_note", DOC_PATH)] = KadoToolError(error)
+    fake.fail[("write_note", DOC_PATH)] = error
     code, out, _ = _run(mod, monkeypatch, capsys, ["write", "--stem", stem, "--proposals", str(path)], fake)
     assert code == 0 and out["status"] == "stopped" and out["error"] == expected
+    assert ("conflict" in out) is (expected["kind"] == "KadoConflictError"), out
+    assert set(out) - {"conflict"} == {"status", "stem", "target", "target_exists", "problems", "error", "calls"}
     assert "denied" not in json.dumps(out) and "background" not in json.dumps(out)
+
+
+WRITE_CONFLICTS = {
+    "editor-unsaved": "open-unsaved",
+    "modified-mismatch": "changed-since-read",
+    "heading-moved": "changed-since-read",
+    "already-exists": "name-taken",
+    "modified-required": "guard-missing",
+    None: "changed-since-read",
+}
+
+
+@pytest.mark.parametrize("reason", list(WRITE_CONFLICTS))
+def test_a_write_refused_by_a_conflict_names_it(mod, instance, monkeypatch, capsys, reason):
+    """Spec 050 T3.1, PRD F4-AC1, F1-AC5: `write` keeps `kado-write-failed` and `error {kind, code}` and adds the
+    cause's name; nothing of Kado's message reaches stdout."""
+    stem, path = stage(instance, week_read(), GOOD)
+    fake = ReviewFakeVault({f"{WEEKLY}2026-W13.md": "# W13\n"})
+    fake.fail[("write_note", DOC_PATH)] = conflict_error(reason)
+    code, out, _ = _run(mod, monkeypatch, capsys, ["write", "--stem", stem, "--proposals", str(path)], fake)
+    assert code == 0 and out["status"] == "stopped" and out["problems"] == ["kado-write-failed"]
+    assert out["error"] == {"kind": "KadoConflictError", "code": "CONFLICT"}
+    assert out["conflict"] == WRITE_CONFLICTS[reason], out
+    printed = json.dumps(out)
+    for text in KADO_MESSAGES.values():
+        assert text[:20] not in printed
+
+
+@pytest.mark.parametrize("reason", list(WRITE_CONFLICTS))
+def test_a_replace_confirm_refused_by_a_conflict_names_it(mod, instance, monkeypatch, capsys, reason):
+    fake, text, _, _ = _review_exists(mod, monkeypatch, capsys, instance)
+    fake.fail[("write_note", DOC_PATH)] = conflict_error(reason)
+    code, out, _ = _run(mod, monkeypatch, capsys, ["replace", "--stem", STEM, "--confirm"], fake)
+    assert code == 0 and out["status"] == "stopped" and out["problems"] == ["kado-write-failed"]
+    assert out["error"] == {"kind": "KadoConflictError", "code": "CONFLICT"}
+    assert out["conflict"] == WRITE_CONFLICTS[reason], out
+    assert fake.text(DOC_PATH) == text

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.4.0
 """note_fake_vault.py — one in-memory vault behind note-instructions.py deliver
 and triage's frontmatter buckets (spec 044 T2.6).
 
@@ -18,12 +18,14 @@ It fails the way lib.kado_client.KadoClient does: an absent path raises
 KadoNotFoundError (frontmatter writes included); a note read or frontmatter
 read of a non-.md path raises KadoToolError (Kado's VALIDATION_ERROR);
 path_exists probes .md through read_frontmatter and every other path through
-read_file; write_frontmatter honours mode merge|replace and raises
-KadoConcurrencyError on a stale expected_modified. write_note and write_file
-over an existing path hold to Kado's write guard (core/concurrency-guard): no
-expected_modified, or one that is not the path's `modified`, raises
-KadoToolError with Kado's CONFLICT payload and writes nothing; an absent path
-is created without one.
+read_file; write_frontmatter honours mode merge|replace and raises Kado's
+modified-mismatch conflict on a stale expected_modified. write_note and
+write_file over an existing path hold to Kado's write guard
+(core/concurrency-guard): no expected_modified raises the modified-required
+conflict, one that is not the path's `modified` the modified-mismatch
+conflict, and nothing is written; an absent path is created without one.
+Every conflict is a KadoConflictError built by
+kado_conflict_payloads.conflict_error (spec 050).
 `modified[path] = None` makes the reads omit `modified`.
 """
 from __future__ import annotations
@@ -39,14 +41,12 @@ SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from lib.kado_client import (  # noqa: E402
-    KadoConcurrencyError, KadoNotFoundError, KadoToolError,
+    KadoNotFoundError, KadoToolError,
 )
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kado_conflict_payloads import conflict_error  # noqa: E402
 
 FRONTMATTER_MODES = ("merge", "replace")
-GUARD_MISSING = ('kado-write returned an error: {"code":"CONFLICT","message":"expectedModified is required '
-                 'when updating an existing file. Read the file first to get the current modified timestamp."}')
-GUARD_STALE = ('kado-write returned an error: {"code":"CONFLICT",'
-               '"message":"File was updated in the background. Re-read before retrying."}')
 
 
 class Killed(BaseException):
@@ -188,9 +188,9 @@ class NoteFakeVault:
         if path not in self.files:
             return
         if expected_modified is None:
-            raise KadoToolError(GUARD_MISSING)
+            raise conflict_error("modified-required")
         if expected_modified != self.modified.get(path, 1):
-            raise KadoToolError(GUARD_STALE)
+            raise conflict_error("modified-mismatch")
 
     def write_note(self, path, content, expected_modified=None):
         self._call("write_note", path)
@@ -211,7 +211,7 @@ class NoteFakeVault:
             raise KadoToolError("kado-write returned an error: VALIDATION_ERROR mode")
         self._need(path)
         if expected_modified is not None and expected_modified != self.modified.get(path, 1):
-            raise KadoConcurrencyError("kado-write returned an error: expectedModified mismatch")
+            raise conflict_error("modified-mismatch")
         self.merges.append({"path": path, "frontmatter": copy.deepcopy(frontmatter),
                             "mode": mode, "expected_modified": expected_modified})
         current, body = split_frontmatter(self.text(path))

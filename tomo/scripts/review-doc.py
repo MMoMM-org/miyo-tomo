@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-doc.py — The review document of /review in the inbox: write it, parse it back, replace or discard it.
-# version: 0.11.4
+# version: 0.12.0
 """The review document of /review: write (Pass 1), parse (Pass 2), replace (start over), discard (spec 045, PRD F4-F6;
 spec 047 walk F-R5-2).
 
@@ -50,7 +50,9 @@ Output: one JSON object on stdout, ASCII-escaped.
            errors? [pointers, or "<pointer>: <error>" for a section or carried check, or
            "carried-missing (<id>)"]
          | status stopped, problems [kado-write-failed] with error {kind, code?} (code: Kado's uppercase error
-           code, e.g. CONFLICT, only when one is parsable), or error {kind kado-unreachable|kado-auth, detail}
+           code, e.g. CONFLICT, only when one is parsable) and conflict? open-unsaved|changed-since-read|
+           name-taken|guard-missing (only when Kado refused the write with a conflict), or error
+           {kind kado-unreachable|kado-auth, detail}
     parse: status ok, stem, doc_path, approved, nothing_to_deliver,
            items {group: [{id?, origin tomo|user, kept, edited}]},
            counts {kept, unticked, deleted, added},
@@ -65,7 +67,7 @@ Output: one JSON object on stdout, ASCII-escaped.
            | --abort: status aborted, stem
     discard: status discarded, stem, doc_path
            | status stopped, stem, doc_path?, reason doc-missing | not-a-review | doc-changed | kado-failed,
-             conflict? open-unsaved|changed-since-read|unknown (doc-changed only),
+             conflict? open-unsaved|changed-since-read|name-taken|guard-missing (doc-changed only),
              error? {kind, code?} (kado-failed only: the class name, or modified-missing)
 
 Rules:
@@ -408,7 +410,7 @@ def render_and_write(args: argparse.Namespace, *, allow_overwrite_review: bool) 
         vault.client.write_note(doc_path, text, expected_modified=modified if state == TOMO_REVIEW else None)
     except KadoError as exc:
         return {"status": "stopped", "stem": args.stem, "target": target, "target_exists": exists,
-                "problems": ["kado-write-failed"], "error": write_error(exc),
+                "problems": ["kado-write-failed"], "error": write_error(exc), **rkc.conflict_of(exc),
                 "calls": vault.client.call_count}
     _write_meta(stage, inp, counts, doc_path, text)
     _drop_stage_content(stage, proposals_path)

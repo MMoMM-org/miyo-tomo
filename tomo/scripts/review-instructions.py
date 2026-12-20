@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-instructions.py — Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
-# version: 0.6.2
+# version: 0.7.0
 """Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
 
 ``preview`` builds the plan from the approved document and the target note as they are now and prints it; nothing is
@@ -28,23 +28,26 @@ Output: one JSON object on stdout, ASCII-escaped.
            | status refused, stem, problems [<refusing>|set-exists|set-withdrawn|replan-differs|anchor-needed|
              choices-needed|name-taken], exists_path?, step?, headings? (anchor-needed only), SECTIONS?
            | status stopped, stem, step, failed_step, paths, problems [doc-changed|kado-write-failed],
-             reason? open-unsaved|changed-since-read|unknown (doc-changed only)
+             conflict? open-unsaved|changed-since-read|name-taken|guard-missing
     drop:    status withdrawn, stem, paths {set_json, set_md, note?} | status dropped, stem, removed
            | status refused, stem, problems [already-applied]
-           | status stopped, stem, problems [set-changed|kado-write-failed], error {kind}
+           | status stopped, stem, problems [set-changed|kado-write-failed], error {kind},
+             conflict? open-unsaved|changed-since-read|name-taken|guard-missing
     status:  state (one of lib/review_state.STATES, or null for a withdrawn review), stem
     every subcommand: status not-found, stem, doc_path? | status refused, stem, problems [setup-missing|
              setup-invalid|inbox-not-configured], errors? | status stopped, stem, error {kind, detail}
 
 Rules: a refusing problem means nothing is written; a second set for the stem is refused (set-exists) unless
     an action of the set at the path is applied — then deliver writes over it, the set JSON under the modified
-    the probe read, the MD under its own modified read just before it (Kado's CONFLICT on either is
+    the probe read, the MD under its own modified read just before it (a conflict on either is
     kado-write-failed, resumable); an emptied set on a begun delivery is
     a drop that did not finish (set-withdrawn, before set-exists) — drop completes it, deliver never resumes over
     it; done steps are skipped on resume, a step in flight is compared or uploaded; the document mark is last — a
-    refused guard (Kado's CONFLICT, or KadoConcurrencyError) is doc-changed with failed_step doc_mark, any other
-    write failure kado-write-failed, both resumable; reason names why: open-unsaved (Kado's dirty-editor
-    message), changed-since-read (the guard's message, or KadoConcurrencyError), unknown — never Kado's message;
+    conflict (KadoConflictError) is doc-changed with failed_step doc_mark, any other write failure
+    kado-write-failed, both resumable; every stop a conflict caused, at any step, carries conflict, the name of
+    Kado's reason: open-unsaved (editor-unsaved), changed-since-read (modified-mismatch, heading-moved, a missing
+    or unknown reason), name-taken (already-exists), guard-missing (modified-required) — never Kado's message;
+    a stop without a conflict carries no conflict;
     a resumed output reports the recorded delivered_plan (mode, target, place; target_appeared against the
     recorded mode), the rebuilt plan without a record; on a delivery still open (begun, doc_mark undone, not
     withdrawn, no set-withdrawn, no set-exists) whose stage holds payloads.json the undone steps upload the stored
@@ -58,9 +61,10 @@ Rules: a refusing problem means nothing is written; a second set for the stem is
     A stop of a section whose block holds lines refuses until a choice answers it; a choice no plan took refuses
     choice-invalid; a malformed or doubled choice exits 2; a plan without an action is nothing-to-deliver.
     drop refuses already-applied on any applied action (no partial withdrawal); its set read answers absent only
-    on NOT_FOUND, any other Kado failure stops the run; a refused guard on the set write is set-changed; the
+    on NOT_FOUND, any other Kado failure stops the run; a conflict on the set write is set-changed; the
     withdrawn MD is written under its own modified read just before it (none when absent), and any failure of
-    that read or write, a refused guard included, is kado-write-failed — a second drop completes it.
+    that read or write, a conflict included, is kado-write-failed — a second drop completes it; a conflict on
+    either write adds its conflict name.
     Nothing of the document or a note reaches stdout except preview's section_md and sections.lines, a moved
     block's sections.block_at.heading and the headings list; stderr names problem classes only.
 
@@ -165,13 +169,13 @@ def drop(args: argparse.Namespace) -> dict:
     except KadoError as exc:
         return {"status": "stopped", "stem": args.stem,
                 "problems": [SET_CHANGED if rkc.is_conflict(exc) else KADO_WRITE_FAILED],
-                "error": {"kind": type(exc).__name__}}
+                "error": {"kind": type(exc).__name__}, **rkc.conflict_of(exc)}
     try:
         vault.client.write_note(paths[rdl.SET_MD], rdl.withdrawn_md(args.stem, meta, profile, files),
                                 expected_modified=rs.md_modified(vault, paths[rdl.SET_MD]))
     except KadoError as exc:
         return {"status": "stopped", "stem": args.stem, "problems": [KADO_WRITE_FAILED],
-                "error": {"kind": type(exc).__name__}}
+                "error": {"kind": type(exc).__name__}, **rkc.conflict_of(exc)}
     meta.data["withdrawn"] = True
     meta.failed_step = ""
     rdl.save_meta(stage, meta)

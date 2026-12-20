@@ -1,5 +1,5 @@
 # review_discard.py — mark an open /review document discarded through Kado: one read, one guarded merge.
-# version: 0.1.0
+# version: 0.2.0
 """The Kado half of ``review-doc.py discard`` (spec 047 walk F-R5-2).
 
 ``discard(client, doc_path)`` reads the document's frontmatter with its
@@ -9,8 +9,8 @@ with that ``modified`` as ``expected_modified``. The file, its body and every
 other key stay as they are; nothing is deleted. It returns None when the mark
 landed, else the closed stop reason as a dict: ``{"reason": "doc-missing"}``
 (NOT_FOUND on the read or the merge), ``{"reason": "not-a-review"}``,
-``{"reason": "doc-changed", "conflict": open-unsaved|changed-since-read|unknown}``
-(``review_kado_conflict.is_conflict``), ``{"reason": "kado-failed", "error":
+``{"reason": "doc-changed", "conflict": open-unsaved|changed-since-read|name-taken|guard-missing}``
+(``review_kado_conflict.is_conflict``, the name ``conflict_name``), ``{"reason": "kado-failed", "error":
 {kind, code?}}`` for any other Kado failure (``review_kado_conflict.error_of``:
 the class name and Kado's uppercase code, never its message), also with kind
 ``modified-missing`` when the read reported no ``modified`` to guard the merge
@@ -63,6 +63,6 @@ def discard(client, doc_path: str) -> Optional[dict]:
         return {"reason": DOC_MISSING}
     except KadoError as exc:
         if rkc.is_conflict(exc):
-            return {"reason": DOC_CHANGED, "conflict": rkc.conflict_reason(exc)}
+            return {"reason": DOC_CHANGED, **rkc.conflict_of(exc)}
         return {"reason": KADO_FAILED, "error": rkc.error_of(exc)}
     return None

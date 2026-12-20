@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.2
+# version: 0.3.3
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -435,7 +435,7 @@ def _payloads(meta, note_text: str, actions: list[dict]) -> dict:
     return {"note": note_text,
             "instructions_json": json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
             "instructions_md": merge_tomo_block_into_markdown(
-                md, stable_block("instructions", "pending-apply", meta))}
+                md, stable_block("instructions", "pending-apply", meta, sources=[]))}
 
 
 def _staged_delivery(client, stage: Path, meta) -> StagedDelivery:

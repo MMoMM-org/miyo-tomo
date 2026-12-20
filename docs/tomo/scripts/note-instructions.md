@@ -334,6 +334,19 @@ that the marked source is orphaned. The source mark is not compared, so it is
 `build_tomo_block("source", "captured", run_id)` as `mark-captured.py` writes
 it (ADR-3).
 
+## WHY the MD Peer Carries `sources: []`
+
+Hashi's opt-in "Clean up after full apply" (Hashi ADR-018 §4) reads
+`tomo.sources` as the record of what the set came from, and refuses to clean
+up a set without the key, because it cannot tell whether an approved
+suggestions doc still exists. A `/note` set has no upstream suggestions doc,
+and its own `delete_source` action already removes the inbox item. So `deliver`
+passes `sources=[]` to `stable_block`, like the `/review` empty-period
+instructions doc. `doc-frontmatter.schema.json` allows an empty array. Triage's
+`compute_coverage` and `detect_drift` read `tomo.get("sources") or []`, so an
+empty list counts exactly like a missing key. `instructions-diff` does not read
+`tomo.sources` at all (Hashi #212).
+
 ## WHY the MD Peer Has No Templater Hint
 
 `render_instructions_md` adds "After moving: run `Templater: Replace Templates

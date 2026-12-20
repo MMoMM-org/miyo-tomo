@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.2.0
 """test_review_deliver_report.py — what a `deliver` stop and a resume tell the skill (spec 045 P6 live-walk fix,
-owner decision 2026-11-13; PRD F5-AC10, F6-AC4; SDD Error Handling `doc-changed`).
+owner decision 2026-11-13; PRD F5-AC10, F6-AC4; SDD Error Handling `doc-changed`; spec 050 T3.1, ADR-3, PRD F4-AC1,
+F1-AC5, F4-AC6, F4-AC7).
 
 Split out of test_review_deliver.py (its fixtures and helpers are imported) to keep that file from growing. Pinned
 here, on `review-instructions.py` against the guarded fake:
 
-A. a `doc-changed` stop carries a `reason`: `open-unsaved` for Kado's dirty-editor refusal (the document is open in
-   Obsidian with unsaved changes — the live walk met it through a plugin stamping `Updated:` in the editor buffer),
-   `changed-since-read` for Kado's mtime guard and for the client's `KadoConcurrencyError`, `unknown` for a CONFLICT
-   with neither message; a `kado-write-failed` stop carries no `reason`; and nothing of Kado's message — the path in
-   it least of all — reaches stdout or stderr, only the reason name.
+A. every stop a conflict caused carries `conflict`, the Tomo name of Kado's cause (spec 050 ADR-3): on the mark
+   (`doc-changed`) and on a fresh set step (`kado-write-failed`, through StagedDelivery.deliver_step); a stop that is
+   not a conflict carries neither `conflict` nor `reason`, with exactly the keys it had before; nothing of Kado's
+   message — the path in it least of all — reaches stdout or stderr, only the name; a stage stopped before spec 050
+   (its meta.json as such a version stored it, even one holding an older cause name) resumes and completes. Every
+   conflict is built by tests/kado_conflict_payloads.conflict_error.
 B. a resume reports the plan the delivery wrote — `mode`, `target`, `place`, recorded in `meta.json` with the first
    step's in-flight mark — not the re-plan against the vault as it is now; `target_appeared` on a resume compares the
    Pass 1 mode with the recorded mode; a delivery that began before the record existed falls back to the re-plan.
@@ -19,9 +21,10 @@ B. a resume reports the plan the delivery wrote — `mode`, `target`, `place`, r
    scans every working file for it) — a resume then reports the rebuilt plan's anchor for that one field; the record
    keeps `anchor_picked: true` instead, and a resume without the pick is refused (tests/test_review_deliver_resume.py).
 
-Mechanisms a mutation falsifies: `lib/review_delivery.conflict_reason` answering one name for every conflict flips
-`test_doc_changed_names_why_kado_refused_the_mark`; the stop carrying the reason on every problem flips
-`test_kado_write_failed_carries_no_reason`; putting Kado's message on stdout flips the leak assertions; recording the
+Mechanisms a mutation falsifies: dropping `conflict` from `_stop_output` or the name from `_mark_document` flips
+`test_doc_changed_names_why_kado_refused_the_mark`; dropping the name of a fresh set step in `write_steps` flips
+`test_a_fresh_set_step_refused_by_a_conflict_names_it`; the stop carrying `conflict` on a non-conflict flips
+`test_a_stop_that_is_no_conflict_is_unchanged`; putting Kado's message on stdout flips the leak assertions; recording the
 plan after the loop instead of before the first mark flips `test_the_plan_is_recorded_with_the_first_in_flight_mark`;
 reporting the re-plan flips `test_resume_reports_the_recorded_plan_not_the_replan`; reporting the record when none
 exists flips `test_resume_without_a_record_reports_the_replan`.
@@ -39,31 +42,34 @@ if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
 from review_deliver_helpers import (  # noqa: E402,F401 — puts tomo/scripts on the path; doc_mod, ins, instance are fixtures
-    DOC, GUARD_REFUSED, NEW_NOTE, NOTE, OWN, SET_JSON, SET_MD, STEM, TARGET, meta_of,
+    DOC, NEW_NOTE, NOTE, OWN, SET_JSON, SET_MD, STEM, TARGET, meta_of,
     prepared, ready, run, set_json_of, vault, writes, doc_mod, ins, instance,
 )
 from note_fake_vault import Killed  # noqa: E402
-from lib.kado_client import KadoConcurrencyError, KadoError, KadoToolError  # noqa: E402
+from lib.kado_client import KadoError, KadoToolError  # noqa: E402
+from kado_conflict_payloads import KADO_MESSAGES, conflict_error  # noqa: E402
 
-EDITOR_TEXT = "is open in the editor with unsaved changes. Re-read it and retry"
-# Kado's dirty-editor refusal (src/obsidian/note-adapter.ts conflictEditorError), code CONFLICT, the path in the message
-OPEN_UNSAVED = ('kado-write returned an error: {"code":"CONFLICT","message":"File ' + DOC + ' ' + EDITOR_TEXT
-                + ' \\u2014 the next read will include the user\'s latest edits once Obsidian auto-saves '
-                '(\\u22482 s after the last keystroke).","hints":["the file changed"]}')
 PLACE = {"anchor": OWN, "placement": "before", "level": 2}
 
+# Kado's reason (None: Kado <= 1.4 sent none) -> the Tomo name of the SDD table (ADR-3)
 CONFLICTS = {
-    "editor-open-unsaved": (KadoToolError(OPEN_UNSAVED), "open-unsaved"),
-    "mtime-guard": (KadoToolError(GUARD_REFUSED), "changed-since-read"),
-    "client-concurrency-error": (KadoConcurrencyError("kado-write returned an error: expectedModified mismatch"),
-                                 "changed-since-read"),
-    "conflict-other-message": (KadoToolError('kado-write returned an error: {"code":"CONFLICT",'
-                                             '"message":"File is locked by another process."}'), "unknown"),
-    "conflict-without-message": (KadoToolError('kado-write returned an error: {"code":"CONFLICT"}'), "unknown"),
-    "conflict-token-in-prose": (KadoToolError('kado-write returned an error: refused: {"code":"CONFLICT",'
-                                              '"message":"File was updated in the background."} (see log)'),
-                                "unknown"),
+    "editor-unsaved": "open-unsaved",
+    "modified-mismatch": "changed-since-read",
+    "heading-moved": "changed-since-read",
+    "already-exists": "name-taken",
+    "modified-required": "guard-missing",
+    None: "changed-since-read",
+    "new-thing": "changed-since-read",
 }
+# words of Kado's messages that must never reach stdout or stderr; DOC because the editor message names it
+LEAKS = ("unsaved changes", "updated in the background", "expectedModified", "moved since", "already exists",
+         "auto-saves", "Inbox/2026-W51", DOC, "2026-W13 Review")
+STOPPED_KEYS = {"status", "stem", "step", "failed_step", "paths", "problems"}
+
+
+def _no_leak(stdout: str, stderr: str) -> None:
+    for leak in LEAKS:
+        assert leak not in stdout and leak not in stderr, (leak, stdout, stderr)
 
 
 def _raw(ins, monkeypatch, capsys, argv, fake):
@@ -76,44 +82,97 @@ def _raw(ins, monkeypatch, capsys, argv, fake):
 
 # ---------------------------------------------------------------- A. the reason on a doc-changed stop
 
-@pytest.mark.parametrize("conflict", list(CONFLICTS))
-def test_doc_changed_names_why_kado_refused_the_mark(doc_mod, ins, instance, monkeypatch, capsys, conflict):
-    exc, reason = CONFLICTS[conflict]
+@pytest.mark.parametrize("reason", list(CONFLICTS))
+def test_doc_changed_names_why_kado_refused_the_mark(doc_mod, ins, instance, monkeypatch, capsys, reason):
     fake = prepared(doc_mod, instance, monkeypatch, capsys, vault())
-    fake.fail[("write_note", DOC)] = exc
+    fake.fail[("write_note", DOC)] = conflict_error(reason)
     out, stdout, stderr = _raw(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
     assert out["status"] == "stopped" and out["problems"] == ["doc-changed"] and out["failed_step"] == "doc_mark"
-    assert out["reason"] == reason, out
+    assert out["conflict"] == CONFLICTS[reason] and "reason" not in out, out
+    assert set(out) == STOPPED_KEYS | {"conflict"}, out
     assert out["paths"] == {"set_json": SET_JSON, "set_md": SET_MD}
-    # Kado's message and the document's path stay off both streams: the skill reads the reason name only
-    for leak in (EDITOR_TEXT, "updated in the background", "mismatch", "locked", DOC, "2026-W13 Review"):
-        assert leak not in stdout and leak not in stderr, (leak, stdout, stderr)
-    assert stderr == f"review-instructions: delivery failed at doc_mark ({type(exc).__name__})\n"
-    assert meta_of(instance)["failed_step"] == "doc_mark" and "reason" not in meta_of(instance)
+    # Kado's message and the document's path stay off both streams: the skill reads the name only
+    _no_leak(stdout, stderr)
+    assert stderr == "review-instructions: delivery failed at doc_mark (KadoConflictError)\n"
+    meta = meta_of(instance)
+    assert meta["failed_step"] == "doc_mark" and "reason" not in meta and "conflict" not in meta
     fake.fail.clear()
     _, out, _ = run(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
-    assert out["status"] == "resumed" and "reason" not in out
+    assert out["status"] == "resumed" and "reason" not in out and "conflict" not in out
     assert meta_of(instance)["steps_done"] == ["set_json", "set_md", "doc_mark"]
+
+
+@pytest.mark.parametrize("step,call,path", [("set_json", "write_file", SET_JSON), ("set_md", "write_note", SET_MD)])
+@pytest.mark.parametrize("reason", list(CONFLICTS))
+def test_a_fresh_set_step_refused_by_a_conflict_names_it(doc_mod, ins, instance, monkeypatch, capsys, step, call,
+                                                         path, reason):
+    """A first delivery's set step (StagedDelivery.deliver_step): `kado-write-failed` with the cause's name."""
+    fake = prepared(doc_mod, instance, monkeypatch, capsys, vault())
+    fake.fail[(call, path)] = conflict_error(reason)
+    out, stdout, stderr = _raw(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
+    assert out["status"] == "stopped" and out["problems"] == ["kado-write-failed"] and out["failed_step"] == step
+    assert out["conflict"] == CONFLICTS[reason] and set(out) == STOPPED_KEYS | {"conflict"}, out
+    _no_leak(stdout, stderr)
+    assert "conflict" not in meta_of(instance)
+    fake.fail.clear()
+    _, out, _ = run(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
+    assert out["status"] == "resumed" and "conflict" not in out
+    assert meta_of(instance)["steps_done"] == ["set_json", "set_md", "doc_mark"]
+
+
+def test_no_kado_message_reaches_the_output_whatever_it_says(doc_mod, ins, instance, monkeypatch, capsys):
+    """The editor refusal carrying every message Kado has: only the name `open-unsaved` is printed."""
+    fake = prepared(doc_mod, instance, monkeypatch, capsys, vault())
+    fake.fail[("write_note", DOC)] = conflict_error("editor-unsaved", message=" ".join(KADO_MESSAGES.values()))
+    out, stdout, stderr = _raw(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
+    assert out["conflict"] == "open-unsaved"
+    _no_leak(stdout, stderr)
 
 
 FAILURES = {
     "doc-mark-503": (("write_note", DOC), KadoError("503 after retries")),
     "doc-mark-validation-error": (("write_note", DOC), KadoToolError(
-        'kado-write returned an error: {"code":"VALIDATION_ERROR","message":"frontmatter mismatch: expected a mapping"}')),
+        'kado-write returned an error: {"code":"VALIDATION_ERROR","message":"frontmatter mismatch: expected a mapping"}',
+        code="VALIDATION_ERROR")),
     "doc-mark-conflict-named-in-the-message-only": (("write_note", DOC), KadoToolError(
-        'kado-write returned an error: {"code":"IO_ERROR","message":"CONFLICT while writing"}')),
+        'kado-write returned an error: {"code":"IO_ERROR","message":"CONFLICT while writing"}', code="IO_ERROR")),
+    "set-json-503": (("write_file", SET_JSON), KadoError("503")),
     "set-md-503": (("write_note", SET_MD), KadoError("503")),
 }
 
 
 @pytest.mark.parametrize("failure", list(FAILURES))
-def test_kado_write_failed_carries_no_reason(doc_mod, ins, instance, monkeypatch, capsys, failure):
+def test_a_stop_that_is_no_conflict_is_unchanged(doc_mod, ins, instance, monkeypatch, capsys, failure):
+    """PRD F4-AC7: a write that was not refused by a conflict reports the keys it reported before spec 050."""
     target, exc = FAILURES[failure]
     fake = prepared(doc_mod, instance, monkeypatch, capsys, vault())
     fake.fail[target] = exc
     _, out, _ = run(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
     assert out["status"] == "stopped" and out["problems"] == ["kado-write-failed"], out
-    assert "reason" not in out, out
+    assert set(out) == STOPPED_KEYS, out
+
+
+# ---------------------------------------------------------------- A2. a stage stopped before spec 050
+
+@pytest.mark.parametrize("stored", [None, "open-unsaved", "changed-since-read", "unknown"],
+                         ids=["as-stored", "old-open-unsaved", "old-changed-since-read", "old-unknown"])
+def test_a_stage_stopped_before_spec_050_resumes_and_completes(doc_mod, ins, instance, monkeypatch, capsys, stored):
+    """PRD F4-AC6, Rule 3: a pre-050 /review stopped at the mark stored no cause name in meta.json (`as-stored`, the
+    fixture written as that version wrote it); a meta.json that holds one of the older names under `reason` is read
+    all the same. Either resumes, marks the document and completes."""
+    fake = prepared(doc_mod, instance, monkeypatch, capsys, vault())
+    fake.fail[("write_note", DOC)] = conflict_error("editor-unsaved")   # the meta.json a conflict stop leaves
+    run(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
+    meta_path = instance / "tomo-tmp" / "review" / STEM / "meta.json"
+    stored_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    assert stored_meta["failed_step"] == "doc_mark" and stored_meta["steps_done"] == ["set_json", "set_md"]
+    if stored is not None:
+        stored_meta["reason"] = stored
+    meta_path.write_text(json.dumps(stored_meta, indent=2), encoding="utf-8")
+    fake.fail.clear()
+    _, out, err = run(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
+    assert out["status"] == "resumed" and err == "" and "conflict" not in out, out
+    assert meta_of(instance)["steps_done"] == ["set_json", "set_md", "doc_mark"]
 
 
 # ---------------------------------------------------------------- B. a resume reports the plan it wrote

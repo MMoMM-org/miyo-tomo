@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, Agent
 argument-hint: "a period (2026-W13, W13, 2026-03, 2026-Q1), month, quarter, setup, an @-picked periodic note, or nothing"
 ---
 # Periodic Review
-# version: 0.4.0
+# version: 0.5.1
 
 Review one finished week, month or quarter with the user: Pass 1 writes a review document to the inbox, Pass 2 turns the edited document into an instruction set. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/review/confirmed-<kind>.json` yourself; the review agents of step 5 write their own files (the digests, `carryover.json`, `proposals.json`), and every other change goes through the scripts below.
 
@@ -47,8 +47,9 @@ Handle every entry of `open_reviews` before the new request, in the order listed
 - `open` without `new_read` and without `read_staged` → ask `1 Continue · 2 Start over · 3 Discard · 4 Abort`. Continue → step 6 with the entry's `stem`. Start over → step 4 with the entry's `period` and `kind` (the `write` there refuses with `review-exists` and step 5 asks before replacing). Discard → the Discard line below. Abort → say in one line that the document stays as it is and end the run: no further entry, not the new request.
 - `open` with `new_read` → say that a newer read of the period is staged whose document was not written, and that replacing the document with it discards the user's edits in it; ask `1 Replace with the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`. Replace with the new read → Read `<language>` and `<section heading>` as step 5 defines them, then run `python3 scripts/review-doc.py replace --stem <stem> --confirm` with the entry's `stem` and branch on its `status` by the list of step 5's `write`, `replaced` as `written`. Continue, Start over, Discard and Abort → as for `open` without `new_read` and without `read_staged`.
 - `open` with `read_staged` → say in one line that a newer read of the period was interrupted before its document was written; ask `1 Resume the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`. Resume the new read → step 4 with the entry's `period` and `kind`, without `--fresh`, then step 5 (its `write` refuses with `review-exists` and step 5 asks before replacing). Continue, Start over, Discard and Abort → as at an `open` entry without `new_read` and without `read_staged`.
-- Discard at an `open` entry → run `python3 scripts/review-doc.py discard --stem <stem> --doc-path "<doc_path>"` with the entry's `stem` and `doc_path`, and branch on its `status`. `discarded` → say in one line that the document was marked discarded, stays in the inbox for the user to delete, and is no longer listed; then go on with the next entry. `stopped` → say in one line by `reason`, then end the run: no further entry, not the new request; nothing was marked and the read stays:
-  - `doc-changed` → the document was edited, or is open in Obsidian with unsaved changes: the user saves it (Cmd+S) or closes it first, then runs `/review` again.
+- Discard at an `open` entry → run `python3 scripts/review-doc.py discard --stem <stem> --doc-path "<doc_path>"` with the entry's `stem` and `doc_path`, and branch on its `status`. `discarded` → say in one line that the document was marked discarded, stays in the inbox for the user to delete, and is no longer listed; then go on with the next entry. `stopped` → say in one line by `reason`, and for `doc-changed` by its `conflict`, then end the run: no further entry, not the new request; nothing was marked and the read stays:
+  - `doc-changed` with `conflict` `name-taken` or `guard-missing` → the sentence of `conflict` (Conflict sentences of `reference/pass2.md`; Read it).
+  - `doc-changed` otherwise → the sentence of `conflict` (Conflict sentences of `reference/pass2.md`; Read it), then that the user runs `/review` again.
   - `doc-missing` → no review document was found at `doc_path`.
   - `not-a-review` → the note at `doc_path` is not Tomo's review document.
   - `kado-failed` → Kado refused or failed the mark; show `error` verbatim.
@@ -157,7 +158,7 @@ python3 scripts/review-doc.py write --stem <stem> --proposals tomo-tmp/review/<s
 ```
 
 Branch on `status` first:
-- `stopped` → the stopped rule; `problems` `kado-write-failed` → say nothing was written and stop.
+- `stopped` → the stopped rule; `problems` `kado-write-failed` → say nothing was written and, with `conflict`, the sentence of `conflict` (Conflict sentences of `reference/pass2.md`; Read it); stop.
 - `refused` with `proposals-invalid` → show `errors` verbatim, dispatch `review-proposer` once more by its template with the line `errors: <errors>` added last, `<errors>` the `errors` of `write` verbatim as JSON, and rerun `write`; a second `proposals-invalid` → show it and stop; no document is written. On the Replace path of step 1, where no `plan` ran in this session, run `python3 scripts/review-digest.py plan --stem <stem>` before that dispatch, branch a `refused` by the `refused` lines of `plan` above, and build the proposer from the `proposer` of its output.
 - `refused` with `condense-incomplete` → run this step again from `plan`, once: a new `plan` with its own rounds and at most two `check` calls; a second `condense-incomplete` → show it and stop.
 - `refused` with `read-stale` → the `read-stale` line of `plan` above.

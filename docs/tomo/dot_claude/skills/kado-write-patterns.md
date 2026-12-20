@@ -64,3 +64,28 @@ WHY: Applying `sanitize_stem` to the full filename including the extension would
 full-string call with `.` variants can mangle unexpectedly). The invariant is: sanitize the stem
 (`artifact`), then append the extension (`.base`) separately. The skill's section states this
 explicitly because it is the observed failure mode.
+
+## Why the Skill Lists Every Exit Code of kado-write-file.py (spec 050, F3-AC3)
+
+WHY: An agent only acts on exits it has been told about. The skill listed 0-3, so the conflict
+exit 4 the script already returned was treated as an unknown failure. The list now holds 0-4
+and gives the action for each; the meaning of each code lives in
+`docs/tomo/scripts/kado-write-file.md`.
+
+## Why Exit 4 Retries Once, and Only for Some Causes
+
+WHY: The script prints `conflict (<cause>)` on stderr. `modified-mismatch`, `heading-moved`
+and `unknown` mean the note changed since it was read, so a fresh read and one retry can
+succeed (`kado_conflict.retries`). `editor-unsaved` needs the user to save or close the note,
+`already-exists` needs a different name and `modified-required` needs a guard, so retrying
+those writes the same refusal again; the agent reports them instead. One retry, not a loop:
+a second conflict in a row means someone else is editing the note, and the user decides.
+
+## Why the Frontmatter Example Branches on cause_of, Not the Message
+
+WHY: Kado 1.5.0 changed its conflict wording, so any example that matched message text
+taught agents a check that no longer fires, and Kado's text can name the user's note path
+(spec 050 CON-4). The example catches `KadoConflictError` and branches on
+`lib.kado_conflict.cause_of` and `retries`, the one shared rule every Tomo script uses.
+`KadoConcurrencyError` is gone from the examples: since spec 050 Phase 1 the client never
+raised it, and T3.3 removed it.

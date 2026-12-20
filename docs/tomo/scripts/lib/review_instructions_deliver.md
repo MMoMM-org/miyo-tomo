@@ -33,3 +33,18 @@ Kado refuses an overwrite of an existing file without `expectedModified`
 (CONFLICT), and the delivery's probe reads only the set JSON, so the MD over
 an earlier run's set costs one frontmatter read for its stamp
 (`review_state.md_modified`) right before the write (F-R3b-2).
+
+## WHY Every Step Names the Conflict That Stopped It (Spec 050 T3.1)
+
+PRD F4-AC1 asks for the cause at every step that can meet a conflict, the
+set writes included. `_mark_document` and `_overwrite_step` hold the
+exception and pass the stop through `_named`, which puts
+`review_kado_conflict.conflict_name` on `DeliveryStop.reason`. A fresh set
+step (and a new note) goes through `StagedDelivery.deliver_step`, which is
+shared with `/note`; `_deliver_step` catches its stop and names it from
+`__cause__` (the stop is raised `from` the Kado error), so the shared
+class stays unchanged and `/note` never sees a name. `_stop_output` keeps
+the problem (`doc-changed` for the mark, `kado-write-failed` for the
+others) and prints the name as `conflict`. The full rationale is in
+`docs/tomo/scripts/review-instructions.md`, "WHY Every Conflict Stop
+Carries a `conflict`".

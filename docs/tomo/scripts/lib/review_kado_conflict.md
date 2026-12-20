@@ -1,10 +1,11 @@
 # WHY: lib/review_kado_conflict.py
 
 > Rationale for decisions in `tomo/scripts/lib/review_kado_conflict.py`.
-> The module reads a `KadoError` a `/review` delivery caught: whether Kado
-> refused the write guard and why, as a name (spec 045 ADR-11, P6 live
-> walk; split out of `lib/review_delivery.py` at spec 046 T6.2). It imports
-> the exception classes only; no Kado call.
+> The module reads a `KadoError` a `/review` write caught: whether Kado
+> refused it with a conflict, the conflict's Tomo name, and the error's
+> class and code for a script's output (spec 045 ADR-11; split out of
+> `lib/review_delivery.py` at spec 046 T6.2; spec 050 ADR-3). It imports the
+> exception classes and `lib/kado_conflict` only; no Kado call.
 
 ## WHY a Module of Its Own (spec 046 T6.2)
 
@@ -19,25 +20,51 @@ under its current module, so moving it would have meant re-exports or an
 import back into `review_delivery`. The functions and their constants
 moved unchanged; the delivery report tests run unchanged.
 
-## WHY the Code Decides, and the Message Only Names the Reason
+## WHY the Class Decides, and Kado's Reason Names the Cause (Spec 050)
 
-`is_conflict` is true for the client's `KadoConcurrencyError` and for a
-tool error whose payload `code` is `CONFLICT` — the JSON field, or the
-exact token `"code":"CONFLICT"` (no spaces, as `JSON.stringify` emits it)
-when the payload is not JSON. A message that merely says "CONFLICT" is an
-ordinary write failure: an earlier version matched loose substrings
-(`CONFLICT`, `mismatch`) anywhere in the text, which would report a
-`VALIDATION_ERROR` as `doc-changed` and send the user into a resume that
-fails the same way (docs/tomo/scripts/review-instructions.md, "WHY the
-Refused Guard Is Recognised by Kado's Error Code").
+Since Kado 1.5.0 every CONFLICT carries a closed `reason`, and the client
+raises `KadoConflictError` (with `.reason`) for every CONFLICT and sets
+`.code` on every `KadoToolError`. `is_conflict` is therefore one
+`isinstance` check, and `error_of` takes the code from `exc.code`; nothing
+in this module parses the error text any more. The cause comes from
+`lib/kado_conflict.cause_of`, the one reader of Kado's reason, so `/review`
+and the scripts of Phase 2 can never disagree on what a reason means.
 
-`conflict_reason` reads the message only once the code said "conflict",
-and returns a name, never the message: `open-unsaved` for Kado's
-dirty-editor refusal (`EDITOR_PHRASE`), `changed-since-read` for the write
-guard (`GUARD_PHRASE`) and for `KadoConcurrencyError`, `unknown` for any
-other. Kado's message can carry the note's path; stdout carries the name
-only (docs/tomo/scripts/review-instructions.md, "WHY the `doc-changed` Stop
-Carries a `reason`").
+Removed with this: `tool_error_payload`, `tool_error_code`,
+`conflict_reason`, `EDITOR_PHRASE`, `GUARD_PHRASE` and `UNKNOWN_CONFLICT`.
+They existed because Kado sent no structured cause: the message was the
+only source (P6 live walk, owner decision 2026-11-13), and the exact
+`"code":"CONFLICT"` token was the fallback for an unparseable payload. With
+the client parsing the code and the reason once, a second parser here
+could only drift from it. `KadoConcurrencyError` is no longer a conflict
+here: the client never raised it (spec 050 Phase 2), and T3.3 removed it.
+
+## WHY Four Names, Not Kado's Five Causes (Spec 050 ADR-3)
+
+`conflict_name` translates the cause into one of four Tomo names, one per
+row of the PRD's cause table, so the `/review` prose branches once per
+step and never learns Kado's vocabulary:
+
+| Kado cause | Tomo name | PRD F4 row |
+|---|---|---|
+| `editor-unsaved` | `open-unsaved` | open with unsaved changes: save or close, then Retry |
+| `modified-mismatch`, `heading-moved`, unknown | `changed-since-read` | changed since read: Retry reads it again |
+| `already-exists` | `name-taken` | name taken: retrying unchanged fails again |
+| `modified-required` | `guard-missing` | guard missing: a Tomo problem to report |
+
+`heading-moved` and an unknown cause share the `changed-since-read` row
+because both are resolved the same way: a fresh read. An unknown cause is
+a newer Kado reason, a missing one (Kado 1.4 and older) or an empty one;
+`kado_conflict.retries` treats it as retryable for the same reason.
+
+The names are the only thing that reaches stdout. Kado's message names the
+note's path and can change with any Kado release, so no name is ever
+derived from it (PRD F1-AC5, CON-4).
+
+The older names `open-unsaved`, `changed-since-read` and `unknown` were
+never stored in `meta.json` (the stop's name is computed at the stop and
+only printed), so no stored stage carries one: a stage stopped before
+spec 050 resumes like any other (PRD F4-AC6, Rule 3).
 
 ## WHY `error_of` Lives Here (Spec 047 Walk F-R5-2)
 

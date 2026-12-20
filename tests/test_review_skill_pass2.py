@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.11
+# version: 0.1.12
 """test_review_skill_pass2.py — spec 045 T5.2 / P5: the Pass 2 steps of the periodic-review skill.
 
 Continue (`parse`), preview, deliver and drop: every refusing problem of lib/review_delivery.REFUSING
@@ -307,14 +307,7 @@ def test_deliver_branches_on_status_then_problems_or_failed_step():
             "that set in Hashi, or deletes it in Obsidian (with `step` `set_json` also the readable instructions "
             "beside it), then runs `/review` and chooses Resume; stop. `set-exists` or `set-withdrawn` → as in step 7. `replan-differs`, `anchor-needed` or `choices-needed` "
             "→ the lines below. Any other → the step 7 lines; nothing was written.") in text
-    assert ("- `stopped` → `doc-changed` → `reason` `open-unsaved` → say the document is open in Obsidian with "
-            "unsaved changes (a plugin that stamps the note on edit can cause that): the user saves it (Cmd+S) or "
-            "closes it first; the payloads in `paths` already written count as done. `reason` `changed-since-read` "
-            "or `unknown` → say the document was edited, or is open with unsaved edits, since the preview: the user "
-            "saves it first; the payloads in `paths` already written count as done. `kado-write-failed` → say Kado "
-            "refused or failed at `failed_step`; nothing more was written. Then ask `1 Retry · 2 Drop · 3 Abort`. "
-            "Retry → rerun `deliver --stem <stem>` and branch on it by this list. Drop → step 9 with `<stem>`. "
-            "Abort → stop; the next `/review` offers Resume or Drop.") in text
+    # the `stopped` lines, one per conflict name: tests/test_050_t3_2_review_conflict_prose.py
 
 
 def test_drop_reports_withdrawn_dropped_already_applied_and_set_changed():
@@ -325,15 +318,15 @@ def test_drop_reports_withdrawn_dropped_already_applied_and_set_changed():
     assert "- `dropped` → say only the stage was removed (`removed`); nothing was in the inbox." in text
     assert ("- `already-applied` → say Hashi already applied an action of this review, so nothing is withdrawn "
             "and nothing more is delivered; stop.") in text
-    assert ("- `set-changed` → say the set changed between read and write; run `drop` once more.") in text
+    # `set-changed` and the rerun by `conflict`: tests/test_050_t3_2_review_conflict_prose.py
 
 
 def test_drop_kado_write_failed_names_the_partial_withdrawal_and_reruns_once():
     text = _section("9. Drop a failed delivery")
     assert ("- `kado-write-failed` → say the withdrawal may be partly written (the set may already hold nothing "
-            "for Hashi while the readable file still lists the actions) and nothing else changed; run `drop` once "
-            "more. A second `kado-write-failed` → show it, say the next `/review` lists this review again and "
-            "offers Drop, and stop.") in text
+            "for Hashi while the readable file still lists the actions) and nothing else changed.") in text
+    assert ("then run `drop` once more. A second `stopped` → show it, say the next `/review` lists this review "
+            "again and offers Drop, and stop.") in text
     assert "nothing was withdrawn; stop" not in text
 
 

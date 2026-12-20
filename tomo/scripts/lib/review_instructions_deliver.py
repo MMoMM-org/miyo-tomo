@@ -1,11 +1,12 @@
 # review_instructions_deliver.py — the write side of review-instructions deliver: steps, resume, document mark.
-# version: 0.1.2
+# version: 0.2.0
 """Delivery of one ``Run`` (split out of ``review-instructions.py`` at spec 046 T6.4, constitution L2 file size).
 
 ``deliver_run`` decides between the resume with stored payloads, a refusal and a fresh delivery, then
 ``write_steps`` uploads the undone steps in order through ``lib/staged_delivery`` and marks the document last.
-A set written over an earlier run's applied set goes through ``_overwrite_step``. The Kado client is the run's
-(``run.vault.client``); nothing here constructs one.
+A set written over an earlier run's applied set goes through ``_overwrite_step``. A step Kado refused with a
+conflict stops with the conflict's name (``review_kado_conflict.conflict_name``) on ``DeliveryStop.reason``, printed
+as ``conflict``. The Kado client is the run's (``run.vault.client``); nothing here constructs one.
 
 Design notes: docs/tomo/scripts/lib/review_instructions_deliver.md
 """
@@ -34,6 +35,13 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _named(stop: DeliveryStop, exc: Optional[BaseException]) -> DeliveryStop:
+    """``stop`` with the conflict's name as its reason when ``exc`` is a conflict Kado refused the step with."""
+    if isinstance(exc, KadoError) and rkc.is_conflict(exc):
+        stop.reason = rkc.conflict_name(exc)
+    return stop
+
+
 def _mark_document(run: Run, delivery: StagedDelivery) -> None:
     """The last step: one guarded write of the marked document, unless it already carries the mark."""
     if rdl.DOC_MARK in run.meta.steps_done:
@@ -47,9 +55,9 @@ def _mark_document(run: Run, delivery: StagedDelivery) -> None:
     try:
         run.vault.client.write_note(run.read.doc_path, marked, expected_modified=run.read.modified)
     except KadoError as exc:
-        stop = delivery.fail(rdl.DOC_MARK, exc)
+        stop = _named(delivery.fail(rdl.DOC_MARK, exc), exc)
         if rkc.is_conflict(exc):
-            stop.status, stop.reason = DOC_CHANGED, rkc.conflict_reason(exc)
+            stop.status = DOC_CHANGED
         raise stop from exc
     delivery.record(rdl.DOC_MARK)
 
@@ -70,8 +78,16 @@ def _overwrite_step(run: Run, delivery: StagedDelivery, step: str, payload: str,
         else:
             run.vault.client.write_note(path, payload, expected_modified=rs.md_modified(run.vault, path))
     except KadoError as exc:
-        raise delivery.fail(step, exc) from exc
+        raise _named(delivery.fail(step, exc), exc) from exc
     delivery.record(step)
+
+
+def _deliver_step(delivery: StagedDelivery, step: str, payload: str) -> None:
+    """``StagedDelivery.deliver_step``; its stop carries the name of the conflict it was raised from."""
+    try:
+        delivery.deliver_step(step, payload)
+    except DeliveryStop as stop:
+        raise _named(stop, stop.__cause__)
 
 
 def _stop_output(run: Run, stop: DeliveryStop, paths: Dict[str, str]) -> dict:
@@ -82,8 +98,10 @@ def _stop_output(run: Run, stop: DeliveryStop, paths: Dict[str, str]) -> dict:
                 "step": stop.step}
     stopped = {"status": "stopped", "stem": run.stem, "step": stop.step, "failed_step": run.meta.failed_step,
                "paths": rdl.public_paths(paths), "problems": [KADO_WRITE_FAILED]}
+    if stop.status == DOC_CHANGED:
+        stopped["problems"] = [DOC_CHANGED]
     if stop.reason is not None:
-        stopped["problems"], stopped["reason"] = [DOC_CHANGED], stop.reason
+        stopped["conflict"] = stop.reason
     return stopped
 
 
@@ -99,7 +117,7 @@ def write_steps(run: Run, paths: Dict[str, str], payloads: Dict[str, str], set_d
             if replaces_set and step != rdl.NOTE:
                 _overwrite_step(run, delivery, step, payloads[step], set_doc)
             else:
-                delivery.deliver_step(step, payloads[step])
+                _deliver_step(delivery, step, payloads[step])
         _mark_document(run, delivery)
     except DeliveryStop as stop:
         return _stop_output(run, stop, paths)

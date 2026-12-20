@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.4.0
 """review_deliver_helpers.py — the shared fixtures, constants and helpers of the review-instructions delivery tests.
 
 Moved out of test_review_deliver.py (#260) so test_review_deliver.py, test_review_deliver_report.py,
@@ -29,9 +29,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(TESTS_DIR))
 
 from review_fake_vault import ReviewFakeVault  # noqa: E402
-from lib.kado_client import (  # noqa: E402
-    KadoToolError,
-)
+from kado_conflict_payloads import conflict_error  # noqa: E402
 from test_review_doc import INBOX, MARKER, WEEKLY, _config, item, proposals, stage, week_read  # noqa: E402
 
 DOC_SCRIPT = SCRIPTS_DIR / "review-doc.py"
@@ -53,9 +51,6 @@ SET_MD = f"{INBOX}{STEM}_instructions.md"
 NEW_NOTE = f"{INBOX}2026-W13.md"
 TARGET = f"{WEEKLY}2026-W13.md"
 OWN = "In my own words"
-# the live refusal of Kado's write guard, as KadoClient.write_note raises it (a plain KadoToolError)
-GUARD_REFUSED = ('kado-write returned an error: {"code":"CONFLICT",'
-                 '"message":"File was updated in the background. Re-read before retrying."}')
 NOTE = f"# 2026-W13\n\n## Woche\ntext der Woche\n\n## {OWN}\nmeine Worte\n"
 REVIEW_MARKER = "%% tomo-review 2026-W13 %%"
 LANDED = f"# 2026-W13\n\n## Tomo Review\n{REVIEW_MARKER}\n### Erledigt\n- alt\n\n## {OWN}\nmeine Worte\n"
@@ -68,8 +63,8 @@ PROPS = proposals(done=[item(f"Woche aufgeräumt {MARKER}", "2026-03-24", "2026-
 # ---------------------------------------------------------------- fakes and fixtures
 
 class GuardedVault(ReviewFakeVault):
-    """The fake plus Kado's guard on a note write (refused exactly as production sees it) and a hook
-    run after a write lands."""
+    """The fake plus Kado's guard on a note write (refused as Kado's modified-mismatch conflict, built through the
+    client's real parser) and a hook run after a write lands."""
 
     def __init__(self, files=None):
         super().__init__(files)
@@ -81,7 +76,7 @@ class GuardedVault(ReviewFakeVault):
         self.note_guards.append((path, expected_modified))
         if expected_modified is not None and path in self.files and expected_modified != self.modified.get(path):
             self._call("write_note", path)
-            raise KadoToolError(GUARD_REFUSED)
+            raise conflict_error("modified-mismatch")
         out = super().write_note(path, content, expected_modified)
         self._after(path)
         return out
@@ -90,7 +85,7 @@ class GuardedVault(ReviewFakeVault):
         self.guards.append((path, expected_modified))
         if expected_modified is not None and path in self.files and expected_modified != self.modified.get(path):
             self._call("write_file", path)
-            raise KadoToolError(GUARD_REFUSED)
+            raise conflict_error("modified-mismatch")
         out = super().write_file(path, data, expected_modified)
         self._after(path)
         return out

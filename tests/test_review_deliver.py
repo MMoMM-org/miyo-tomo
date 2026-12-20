@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.13
+# version: 0.3.0
 """test_review_deliver.py — review-instructions.py preview, deliver, drop, status (spec 045 T4.2, T4.3, T4.4;
 PRD F5-AC1, F5-AC2, F5-AC8 to F5-AC11, F6-AC2, F6-AC4; SDD Internal API Changes, Error Handling,
 ADR-3, ADR-11, ADR-13) and the shared document reader lib/review_doc_read.py.
@@ -14,10 +14,10 @@ Templater hint, the problems and the note's headings for a place problem; `deliv
 unapproved document, any refusing problem and a second set for the same stem with nothing
 written; writes (note,) `<stem>_instructions.json`, `<stem>_instructions.md` in that order through
 `inbox_path()` and marks the document `approved` with "delivered" on its first line as the LAST
-step, guarded by `expected_modified`; a guard refusal — the plain `KadoToolError` production sees,
-carrying Kado's `{"code":"CONFLICT",...}` payload, or the client's `KadoConcurrencyError` — is
-`doc-changed` with `failed_step: doc_mark`, while a tool error of another code is
-`kado-write-failed` even when its message says "mismatch"; a failed Kado write is
+step, guarded by `expected_modified`; a guard refusal — the client's `KadoConflictError`, built by
+tests/kado_conflict_payloads.conflict_error through the real parser (spec 050) — is `doc-changed` with
+`failed_step: doc_mark`, while a tool error of another class is `kado-write-failed` even when its text
+says "CONFLICT" or "mismatch"; a failed Kado write is
 `kado-write-failed`; a delivery interrupted at any step (a Kado error, a kill, a landed-but-unrecorded
 upload) resumes without a duplicate write; a target that appeared since Pass 1 turns new-note into
 insert; `--place-anchor` lands at the user's heading; `drop` after any started delivery — a partial
@@ -31,8 +31,9 @@ answered by `status`), target-missing and withdrawn (`state: null`, never listed
 probe stops `status`. T4.4: `drop` reads the set JSON first (one `read_file`) and refuses
 `already-applied` when any action carries `applied: true` — nothing written, meta and set unchanged;
 an absent set (NOT_FOUND) or an unreadable one withdraws; a failed read stops by kind; the set JSON is
-rewritten under `expected_modified` from that read, and Kado's CONFLICT on it is `set-changed`,
-resumable by a second `drop`. P5: a `drop` whose MD write failed (set emptied, meta unmarked) is listed
+rewritten under `expected_modified` from that read, and Kado's CONFLICT on it is `set-changed`
+with its `conflict` name (spec 050), resumable by a second `drop`; a conflict on the withdrawn MD is
+`kado-write-failed` with its name; a drop that fails without a conflict carries no `conflict`. P5: a `drop` whose MD write failed (set emptied, meta unmarked) is listed
 again as `failed-delivery` by `status` and `start`; `deliver` on the emptied set refuses `set-withdrawn`
 and writes nothing; a second `drop` completes the withdrawal under the guard. All data is synthetic.
 """
@@ -54,7 +55,6 @@ from review_deliver_helpers import (  # noqa: E402,F401 — puts tomo/scripts on
     NEW_NOTE,
     TARGET,
     OWN,
-    GUARD_REFUSED,
     NOTE,
     REVIEW_MARKER,
     RENAMED,
@@ -80,8 +80,9 @@ from lib import review_doc_parse as rdp  # noqa: E402
 from lib import review_doc_read as rdr  # noqa: E402
 from lib import review_state as rs  # noqa: E402
 from lib.kado_client import (  # noqa: E402
-    KadoAuthError, KadoConcurrencyError, KadoConnectionError, KadoError, KadoToolError,
+    KadoAuthError, KadoConnectionError, KadoError, KadoToolError,
 )
+from kado_conflict_payloads import conflict_error  # noqa: E402
 from test_review_doc import INBOX, MARKER  # noqa: E402
 
 
@@ -445,7 +446,8 @@ def test_deliver_doc_changed_stops_at_doc_mark_and_resumes_after_saving(doc_mod,
     fake.after_write[SET_MD] = lambda: fake._bump(DOC)      # the user saves during the delivery
     _, out, err = run(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
     assert out["status"] == "stopped" and out["problems"] == ["doc-changed"] and out["failed_step"] == "doc_mark"
-    assert err == "review-instructions: delivery failed at doc_mark (KadoToolError)\n"
+    assert out["conflict"] == "changed-since-read"
+    assert err == "review-instructions: delivery failed at doc_mark (KadoConflictError)\n"
     assert split_frontmatter(fake.text(DOC))[0]["tomo"]["state"] == "pending-approval"
     assert meta_of(instance)["steps_done"] == ["set_json", "set_md"]
     _, out, _ = run(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
@@ -459,17 +461,17 @@ def test_deliver_doc_changed_stops_at_doc_mark_and_resumes_after_saving(doc_mod,
 
 
 CONFLICT_REFUSALS = {
-    "kado-conflict-json": (KadoToolError(GUARD_REFUSED), "doc-changed"),
-    "kado-conflict-in-prose": (KadoToolError('kado-write returned an error: refused: {"code":"CONFLICT",'
-                                             '"message":"File was updated in the background."} (see log)'),
-                               "doc-changed"),
-    "client-concurrency-error": (KadoConcurrencyError("kado-write returned an error: expectedModified mismatch"),
-                                 "doc-changed"),
+    "kado-conflict": (conflict_error("modified-mismatch"), "doc-changed"),
+    "kado-conflict-without-reason": (conflict_error(None), "doc-changed"),
+    "conflict-text-without-the-class": (KadoToolError('kado-write returned an error: {"code":"CONFLICT",'
+                                                      '"message":"File was updated in the background."}'),
+                                        "kado-write-failed"),
     "validation-error-saying-mismatch": (KadoToolError('kado-write returned an error: {"code":"VALIDATION_ERROR",'
-                                                       '"message":"frontmatter mismatch: expected a mapping"}'),
+                                                       '"message":"frontmatter mismatch: expected a mapping"}',
+                                                       code="VALIDATION_ERROR"),
                                          "kado-write-failed"),
     "conflict-named-in-the-message-only": (KadoToolError('kado-write returned an error: {"code":"IO_ERROR",'
-                                                         '"message":"CONFLICT while writing"}'),
+                                                         '"message":"CONFLICT while writing"}', code="IO_ERROR"),
                                            "kado-write-failed"),
 }
 
@@ -477,14 +479,15 @@ CONFLICT_REFUSALS = {
 @pytest.mark.parametrize("refusal", list(CONFLICT_REFUSALS))
 def test_deliver_doc_mark_refusal_is_doc_changed_only_for_kados_conflict_code(doc_mod, ins, instance, monkeypatch,
                                                                               capsys, refusal):
-    """Falsifies a substring match: a VALIDATION_ERROR saying "mismatch", or an IO_ERROR whose message says
-    CONFLICT, is kado-write-failed; only code CONFLICT (JSON or the exact token) and the client's
-    KadoConcurrencyError are doc-changed. Every outcome is resumable."""
+    """Falsifies a text match: a VALIDATION_ERROR saying "mismatch", an IO_ERROR whose message says CONFLICT, or
+    a tool error whose text carries Kado's CONFLICT payload but whose class is not the client's
+    KadoConflictError is kado-write-failed; only KadoConflictError is doc-changed. Every outcome is resumable."""
     exc, problem = CONFLICT_REFUSALS[refusal]
     fake = prepared(doc_mod, instance, monkeypatch, capsys, vault())
     fake.fail[("write_note", DOC)] = exc
     _, out, err = run(ins, monkeypatch, capsys, ["deliver", "--stem", STEM], fake)
     assert out["status"] == "stopped" and out["problems"] == [problem] and out["failed_step"] == "doc_mark"
+    assert ("conflict" in out) is (problem == "doc-changed"), out
     assert out["step"] == "doc_mark" and out["paths"] == {"set_json": SET_JSON, "set_md": SET_MD}
     assert err == f"review-instructions: delivery failed at doc_mark ({type(exc).__name__})\n"
     assert meta_of(instance)["steps_done"] == ["set_json", "set_md"] and meta_of(instance)["failed_step"] == "doc_mark"
@@ -629,7 +632,8 @@ def test_drop_kado_failure_is_stopped_and_keeps_the_stage(doc_mod, ins, instance
     fake.fail.clear()
     fake.fail[("write_file", SET_JSON)] = KadoError("503")
     _, out, err = run(ins, monkeypatch, capsys, ["drop", "--stem", STEM], fake)
-    assert out["status"] == "stopped" and out["problems"] == ["kado-write-failed"]
+    assert out == {"status": "stopped", "stem": STEM, "problems": ["kado-write-failed"],
+                   "error": {"kind": "KadoError"}}, out
     assert err == "" and meta_of(instance)["withdrawn"] is False
 
 
@@ -799,7 +803,7 @@ def test_drop_over_an_md_changed_after_its_stamp_was_read_stops_and_a_second_dro
     monkeypatch.setattr(fake, "read_frontmatter", read_then_bump)
     _, out, err = cli("drop", "--stem", STEM)
     assert err == "" and out == {"status": "stopped", "stem": STEM, "problems": ["kado-write-failed"],
-                                 "error": {"kind": "KadoToolError"}}, out
+                                 "error": {"kind": "KadoConflictError"}, "conflict": "changed-since-read"}, out
     assert set_json_of(fake)["actions"] == [] and "delete these files" not in fake.text(SET_MD)
     assert meta_of(instance)["withdrawn"] is False
     monkeypatch.setattr(fake, "read_frontmatter", original)
@@ -877,7 +881,8 @@ def test_drop_set_changed_under_the_guard_is_stopped_and_resumable(doc_mod, ins,
     hashi_writes_after_the_read(fake, between)
     code, out, err = cli("drop", "--stem", STEM)
     assert code == 0 and err == ""
-    assert out["status"] == "stopped" and out["stem"] == STEM and out["problems"] == ["set-changed"]
+    assert out == {"status": "stopped", "stem": STEM, "problems": ["set-changed"],
+                   "error": {"kind": "KadoConflictError"}, "conflict": "changed-since-read"}, out
     assert fake.guards == [(SET_JSON, seen)] and fake.writes == []
     assert [e for e in fake.events if e[0] == "write_note"] == []
     assert meta_of(instance) == meta_before and meta_before["withdrawn"] is False
@@ -1010,3 +1015,34 @@ def test_cli_exit_codes_and_a_bare_class_name_on_stderr(doc_mod, ins, instance, 
     assert ins.main(["--profiles-dir", "profiles", "deliver", "--stem", STEM]) == 1
     out, err = capsys.readouterr()
     assert out == "" and err == "RuntimeError\n"
+
+
+# ---------------------------------------------------------------- spec 050: drop names the conflict
+
+DROP_CONFLICTS = {
+    "editor-unsaved": "open-unsaved",
+    "modified-mismatch": "changed-since-read",
+    "heading-moved": "changed-since-read",
+    "already-exists": "name-taken",
+    "modified-required": "guard-missing",
+    None: "changed-since-read",
+}
+
+
+@pytest.mark.parametrize("call,path,problem", [("write_file", SET_JSON, "set-changed"),
+                                               ("write_note", SET_MD, "kado-write-failed")],
+                         ids=["set-json", "set-md"])
+@pytest.mark.parametrize("reason", list(DROP_CONFLICTS))
+def test_drop_refused_by_a_conflict_names_it(doc_mod, ins, instance, monkeypatch, capsys, call, path, problem,
+                                             reason):
+    """Spec 050 T3.1, PRD F4-AC1, F1-AC5: either write of `drop` refused by a conflict keeps its problem and
+    `error {kind}` and adds the cause's name; nothing of Kado's message is printed; a second drop completes."""
+    cli, fake = delivered(doc_mod, ins, instance, monkeypatch, capsys)
+    fake.fail[(call, path)] = conflict_error(reason)
+    code, out, err = cli("drop", "--stem", STEM)
+    assert code == 0 and err == ""
+    assert out == {"status": "stopped", "stem": STEM, "problems": [problem], "error": {"kind": "KadoConflictError"},
+                   "conflict": DROP_CONFLICTS[reason]}, out
+    assert meta_of(instance)["withdrawn"] is False
+    fake.fail.clear()
+    assert cli("drop", "--stem", STEM)[1]["status"] == "withdrawn"

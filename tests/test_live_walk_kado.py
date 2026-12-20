@@ -2,13 +2,15 @@
 
 PRD F2-AC2 (the owner's Kados refuse the run's key), F4-AC6 (the tick yields an
 approved review document with something to deliver), F4-AC7 (a conflict is
-re-read and retried, Kado's rate limit is waited out).
+re-read and retried, Kado's rate limit is waited out); spec 050 F2-AC3/F2-AC4
+(only a conflict a fresh read can resolve is retried; the error names the cause).
 
 Kado is a fake: a threaded HTTP server on 127.0.0.1 and a free port that speaks
 the slice of Kado's MCP surface the module uses (tools/list, kado-read note,
 kado-write note with `expectedModified`, kado-delete note), answers in SSE
 frames like the real one, refuses unknown keys with 401, and can be told to
-answer 429 or to have "the user" edit a note just before the next write. The
+answer 429 or to have "the user" edit a note just before the next write.
+Every CONFLICT it answers is Kado's real body from `kado_conflict_payloads`. The
 owner ports are fakes or a closed port, never 23026/23027. The review document
 is rendered by Tomo's own `review_doc.render_document` and read back by
 `review_doc_parse.parse_document`.
@@ -35,6 +37,8 @@ sys.path.insert(0, str(REPO / "tomo" / "scripts"))
 import live_walk_kado as lwk  # noqa: E402
 from live_walk_common import Refusal  # noqa: E402
 
+from kado_conflict_payloads import KADO_MESSAGES, conflict_body  # noqa: E402
+
 from lib import review_doc as rd  # noqa: E402
 from lib import review_doc_parse as rdp  # noqa: E402
 from lib import review_sections as rs  # noqa: E402
@@ -56,8 +60,10 @@ class FakeKado:
         self.rate_limit_next = 0                          # answer the next n requests with 429
         self.edit_before_write = 0                        # the user edits the note before the next n writes
         self.refuse_status = 401                          # the HTTP status for a key it does not accept
-        self.fail_write: tuple | None = None              # (code, message, lands): kado-write answers this error
+        self.fail_write: tuple | None = None              # (result, lands): kado-write answers this error result
         self.conflict_every_delete = False                # "the user" edits the note before every delete
+        self.conflict_writes: list = []                   # kado-write answers a CONFLICT with each reason in turn
+        self.conflict_deletes: list = []                  # kado-delete answers a CONFLICT with each reason in turn
         self._clock = 1_000
         self._lock = threading.Lock()
         fake = self
@@ -135,6 +141,11 @@ class FakeKado:
             payload["reason"] = reason
         return {"content": [{"type": "text", "text": json.dumps(payload)}], "isError": True}
 
+    @staticmethod
+    def conflict(reason) -> dict:
+        """Kado's real CONFLICT tool result for ``reason`` (None leaves the reason out)."""
+        return json.loads(conflict_body(reason))["result"]
+
     def call(self, tool: str, args: dict) -> dict:
         path = args.get("path", "")
         note = self.notes.get(path)
@@ -143,10 +154,14 @@ class FakeKado:
                 return self.error("NOT_FOUND", f"Note not found: {path}")
             return self.ok({"path": path, **note, "size": len(note["content"])})
         if tool == "kado-write" and self.fail_write is not None:
-            code, message, lands = self.fail_write
+            result, lands = self.fail_write
             if lands:
                 self.notes[path] = {"content": args["content"], "created": self.tick(), "modified": self._clock}
-            return self.error(code, message)
+            return result
+        if tool == "kado-write" and self.conflict_writes:
+            return self.conflict(self.conflict_writes.pop(0))
+        if tool == "kado-delete" and self.conflict_deletes:
+            return self.conflict(self.conflict_deletes.pop(0))
         if tool == "kado-write":
             expected = args.get("expectedModified")
             if note is not None and self.edit_before_write > 0:
@@ -154,9 +169,9 @@ class FakeKado:
                 note["content"] += "the user typed this\n"
                 note["modified"] = self.tick()
             if note is not None and expected is None:
-                return self.error("CONFLICT", "File exists; expectedModified is required", "modified-required")
+                return self.conflict("modified-required")
             if note is not None and expected != note["modified"]:
-                return self.error("CONFLICT", "The file was updated in the background", "modified-mismatch")
+                return self.conflict("modified-mismatch")
             if note is None and expected is not None:
                 return self.error("NOT_FOUND", f"Note not found: {path}")
             created = note["created"] if note else self.tick()
@@ -168,7 +183,7 @@ class FakeKado:
             if note is None:
                 return self.error("NOT_FOUND", f"Note not found: {path}")
             if args.get("expectedModified") != note["modified"]:
-                return self.error("CONFLICT", "The file was updated in the background", "modified-mismatch")
+                return self.conflict("modified-mismatch")
             del self.notes[path]
             return self.ok({"path": path})
         return self.error("VALIDATION_ERROR", f"unknown tool {tool}")
@@ -306,9 +321,10 @@ def test_probe_test_note_is_removed_even_when_the_delete_conflicts_once(kado):
 
 # ---------------------------------------------------------------- probe failure branches
 
-@pytest.mark.parametrize("code", ["FORBIDDEN", "CONFLICT"])
-def test_a_refused_probe_write_is_reported_and_leaves_no_note(kado, code):
-    kado.fail_write = (code, "refused by the fake", False)
+@pytest.mark.parametrize("code, result", [("FORBIDDEN", FakeKado.error("FORBIDDEN", "refused by the fake")),
+                                          ("CONFLICT", FakeKado.conflict("editor-unsaved"))])
+def test_a_refused_probe_write_is_reported_and_leaves_no_note(kado, code, result):
+    kado.fail_write = (result, False)
     out = lwk.probe(kado.port, KEY, [closed_port()])
     assert out["ok"] is False and out["ready"] is True and out["write_ok"] is False
     assert out["error"]["step"] == "write" and out["error"]["code"] == code
@@ -316,7 +332,7 @@ def test_a_refused_probe_write_is_reported_and_leaves_no_note(kado, code):
 
 
 def test_a_probe_write_that_lands_but_answers_an_error_is_cleaned_up(kado):
-    kado.fail_write = ("INTERNAL_ERROR", "wrote, then failed to answer", True)
+    kado.fail_write = (FakeKado.error("INTERNAL_ERROR", "wrote, then failed to answer"), True)
     out = lwk.probe(kado.port, KEY, [closed_port()])
     assert out["write_ok"] is False and out["error"]["step"] == "write"
     assert len(kado.tool_calls("kado-delete")) == 1 and kado.notes == {}
@@ -326,7 +342,8 @@ def test_a_probe_delete_that_always_conflicts_fails_after_three_attempts(kado):
     kado.conflict_every_delete = True
     out = lwk.probe(kado.port, KEY, [closed_port()])
     assert out["ok"] is False and out["write_ok"] is False
-    assert out["error"]["step"] == "delete" and out["error"]["code"] == "CONFLICT"
+    assert out["error"] == {"step": "delete", "kind": "KadoConflictError", "code": "CONFLICT",
+                            "cause": "modified-mismatch"}
     assert len(kado.tool_calls("kado-delete")) == lwk.CONFLICT_ATTEMPTS == 3
 
 
@@ -508,7 +525,7 @@ def test_a_conflict_on_every_attempt_fails_after_three(kado):
     out = lwk.vault_action(kado.port, KEY, {"tick": {"path": DOC, "approve": True, "sections": "first-with-items",
                                                      "items": 1}})
     assert out["ok"] is False and out["attempts"] == 3 and out["conflict_retries"] == 2
-    assert out["error"]["code"] == "CONFLICT"
+    assert out["error"] == {"kind": "KadoConflictError", "code": "CONFLICT", "cause": "modified-mismatch"}
     assert len(kado.tool_calls("kado-write")) == 3
 
 
@@ -518,6 +535,73 @@ def test_a_429_is_waited_out_by_the_client(kado):
     assert out["ok"] is True
     assert [c[0] for c in kado.calls] == ["429", "429", "tools/call"]
     assert kado.notes["100 Inbox/new.md"]["content"] == "# New\n"
+
+
+# ---------------------------------------------------------------- conflict causes (spec 050 F2-AC3, F2-AC4)
+
+RETRIED = [("modified-mismatch", "modified-mismatch"), ("heading-moved", "heading-moved"),
+           (None, "unknown"), ("new-thing", "unknown"), (42, "unknown")]
+STOPPED = ["editor-unsaved", "already-exists", "modified-required"]
+TICK = {"tick": {"path": DOC, "approve": True, "sections": "first-with-items", "items": 1}}
+
+
+def conflict_error(cause: str) -> dict:
+    return {"kind": "KadoConflictError", "code": "CONFLICT", "cause": cause}
+
+
+def assert_no_kado_message(out: dict) -> None:
+    text = json.dumps(out)
+    assert "message" not in text
+    assert not [m for m in KADO_MESSAGES.values() if m in text or json.dumps(m)[1:-1] in text]
+
+
+@pytest.mark.parametrize("reason, cause", RETRIED)
+def test_a_write_conflict_a_read_can_resolve_is_retried_at_most_three_times(kado, reason, cause):
+    kado.put(DOC, rendered_review()[0])
+    kado.conflict_writes = [reason] * 10
+    out = lwk.vault_action(kado.port, KEY, TICK)
+    assert out["ok"] is False and out["attempts"] == 3 and out["conflict_retries"] == 2
+    assert out["error"] == conflict_error(cause)
+    assert len(kado.tool_calls("kado-read")) == 3 and len(kado.tool_calls("kado-write")) == 3
+    assert_no_kado_message(out)
+
+
+@pytest.mark.parametrize("reason, cause", RETRIED)
+def test_a_write_conflict_a_read_can_resolve_succeeds_on_the_retry(kado, reason, cause):
+    kado.put(DOC, rendered_review()[0])
+    kado.conflict_writes = [reason]
+    out = lwk.vault_action(kado.port, KEY, TICK)
+    assert out["ok"] is True and out["attempts"] == 2 and out["conflict_retries"] == 1 and "error" not in out
+
+
+@pytest.mark.parametrize("reason", STOPPED)
+@pytest.mark.parametrize("action", [TICK, {"replace": {"path": DOC, "find": "Approved", "with": "Approved"}}])
+def test_a_write_conflict_a_read_cannot_resolve_stops_at_once(kado, reason, action):
+    kado.put(DOC, rendered_review()[0])
+    kado.conflict_writes = [reason] * 10
+    out = lwk.vault_action(kado.port, KEY, action)
+    assert out["ok"] is False and out["attempts"] == 1 and out["conflict_retries"] == 0
+    assert out["error"] == conflict_error(reason)
+    assert len(kado.tool_calls("kado-read")) == 1 and len(kado.tool_calls("kado-write")) == 1
+    assert_no_kado_message(out)
+
+
+@pytest.mark.parametrize("reason, cause", RETRIED)
+def test_a_delete_conflict_a_read_can_resolve_is_retried_at_most_three_times(kado, reason, cause):
+    kado.conflict_deletes = [reason] * 10
+    out = lwk.probe(kado.port, KEY, [closed_port()])
+    assert out["write_ok"] is False and out["error"] == {"step": "delete", **conflict_error(cause)}
+    assert len(kado.tool_calls("kado-delete")) == 3 and len(kado.tool_calls("kado-read")) == 2
+    assert_no_kado_message(out)
+
+
+@pytest.mark.parametrize("reason", STOPPED)
+def test_a_delete_conflict_a_read_cannot_resolve_stops_at_once(kado, reason):
+    kado.conflict_deletes = [reason] * 10
+    out = lwk.probe(kado.port, KEY, [closed_port()])
+    assert out["write_ok"] is False and out["error"] == {"step": "delete", **conflict_error(reason)}
+    assert len(kado.tool_calls("kado-delete")) == 1 and kado.tool_calls("kado-read") == []
+    assert_no_kado_message(out)
 
 
 # ---------------------------------------------------------------- create, replace, the inbox rule
@@ -532,6 +616,7 @@ def test_create_over_an_existing_note_fails_without_overwriting(kado):
     kado.put("100 Inbox/extra.md", "mine\n")
     out = lwk.vault_action(kado.port, KEY, {"create": {"path": "100 Inbox/extra.md", "content": "theirs\n"}})
     assert out["ok"] is False and kado.notes["100 Inbox/extra.md"]["content"] == "mine\n"
+    assert out["error"]["cause"] == "modified-required"
 
 
 def test_replace_changes_the_literal_text_in_the_inbox(kado):

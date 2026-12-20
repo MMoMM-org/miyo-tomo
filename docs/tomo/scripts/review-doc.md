@@ -136,6 +136,23 @@ path is unchanged.
 `discard` shares, so a failed write and a failed mark name the error the
 same way.
 
+Since spec 050 (ADR-3, PRD F4-AC1) a `write` or `replace --confirm` that
+Kado refused with a conflict adds `conflict` to its `kado-write-failed`
+stop: one of the four names of `review_kado_conflict.conflict_name`
+(`open-unsaved`, `changed-since-read`, `name-taken`, `guard-missing`), so
+the skill can say the cause in one sentence. The problem stays
+`kado-write-failed` and `error` stays `{kind, code}`; a failure that is not
+a conflict carries no `conflict`, and its output is what it was before
+(PRD F4-AC7). The name comes from Kado's reason, never its message.
+
+The docstring contract lists every key a stopped `write` carries (`stem`,
+`target`, `target_exists`, `problems`, `error`, `conflict?`, `calls`; a stop
+of Kado's reads carries `stem` too), and
+marks `conflict` on a `discard` `doc-changed` as always present: a
+`doc-changed` stop exists only because Kado refused the merge with a
+conflict, so it always has a name. The contract is what the T3.4 check
+compares with the outputs, so a key left out of it reads as a drift.
+
 ## WHY the Script Does the Kado Calls and the Lib Does Not
 
 `lib/review_doc.py` is pure: it checks and renders. The script owns the

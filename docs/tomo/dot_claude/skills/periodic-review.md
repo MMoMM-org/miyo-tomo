@@ -871,7 +871,9 @@ nothing was marked and the stage is kept, so the run ends as at an Abort and the
 next `/review` offers the entry again. The `doc-changed` line tells the user to
 save (Cmd+S) or close the document, the wording the deliver stop uses for an
 open note; the other reasons are said as they are, and `kado-failed` shows
-`error` (class name and code only) verbatim.
+`error` (class name and code only) verbatim. Since spec 050 the `doc-changed`
+line says the sentence of its `conflict` instead (see "Why Every Conflict
+Stop Is Said by Its `conflict` Name").
 
 ## Why Pass 2 Is `parse`, Then `preview`, and Deliver Is a Plain-Text Question (F5-AC1, F5-AC2)
 
@@ -1134,6 +1136,55 @@ describe a delivery the script never made, so the next `deliver` or `drop` acts 
 owner's wording was "anything under `tomo-tmp/`". The line excludes the two files the skill's top paragraph tells
 the model to write, so the two imperatives cannot contradict each other.
 
+### Why Every Conflict Stop Is Said by Its `conflict` Name (Spec 050 T3.2)
+
+WHY: spec 050 (issue #304) gave every `stopped` output a conflict caused the field `conflict`, one of four Tomo
+names: `open-unsaved`, `changed-since-read`, `name-taken`, `guard-missing` (spec 050 ADR-3;
+docs/tomo/scripts/review-instructions.md, "WHY Every Conflict Stop Carries a `conflict`"). It replaced deliver's
+`reason`, which knew only `open-unsaved`, `changed-since-read` and `unknown`, and only at the document mark. The
+two sections above describe that earlier `reason` branch; since spec 050 the skill reads `conflict` instead, and
+the Retry / Drop / Abort question of the section above stands for every name that can be retried.
+
+- **One sentence per name, kept once in `reference/pass2.md`, "Conflict sentences".** The PRD's Feature 4 table
+  gives one sentence per cause, and it is the same sentence at every step (deliver, drop, discard, write,
+  replace). Kept once, each step only says which sentence and which choices follow it, so the four sentences
+  cannot drift apart per step, and each prose pin matches once. They live in `pass2.md`, not in `SKILL.md`'s
+  Rules, because `SKILL.md` sits at the skill-size limit (a body over about 17,000 bytes loses its last steps
+  after a compaction); the two `SKILL.md` steps that can meet a conflict (the Discard line of step 1, the
+  `write` / `replace` stop of step 5) say to Read it. Such a stop is rare, so the extra Read costs nothing on
+  the normal path.
+- **Never Kado's message (PRD Rule 2).** The script prints only the name; Kado's message names a vault path,
+  and stdout carries problem classes only.
+- **The open-unsaved sentence names the two-second wait.** Obsidian saves an open note about two seconds after
+  the last change, so a plugin that stamps the note on edit (the live walk of 2026-11-13) clears itself without
+  the user typing anything. Save (Cmd+S) or close stays first, the action that always works (PRD F4-AC2).
+  The sentence ends with the wait and names no next action: the shared sentence is said at steps with different
+  next actions, and drop never retries it. Each step adds its own: deliver's question offers Retry right after
+  it (F4-AC2's "before Retry"), drop says the next `/review` offers Drop, discard says to run `/review` again.
+  A first draft ended the sentence "then tries again", which told the user at drop to retry what Tomo would not
+  retry (Phase 3 drift check, W1).
+- **No Retry for `name-taken` and `guard-missing` (PRD F4-AC3, F4-AC5).** A name taken is still taken on a
+  rerun, and a write without its guard is a Tomo defect a rerun repeats; offering Retry would send the user
+  round a loop that cannot end. Deliver asks `1 Drop · 2 Abort` for them. Drop does not run `drop` again for
+  them and stops with the next `/review` offering Drop. Discard does not say "run `/review` again" for them.
+  Write and replace had no Retry to remove (PRD Rule 1: a step without Drop keeps its own choices).
+- **`changed-since-read` covers every other value.** The script already maps heading-moved, an unknown reason
+  and a missing one to `changed-since-read`. A `conflict` value the skill does not know (a later script, or a
+  stage written by an older Tomo; PRD Rule 3) is said by the same sentence: re-reading is the safe answer to a
+  cause nobody named, and `meta.json` never stored a name, so no older name reaches the skill from a stage
+  (T3.1, F4-AC6).
+- **Drop reruns once, never for `open-unsaved`.** Before, `set-changed` said "run `drop` once more" with no limit
+  and `kado-write-failed` stopped after the second attempt. Both now share one rerun and the same stop for
+  `changed-since-read`, an unlisted name and a stop without `conflict`: a rerun reads the set again, so it can
+  succeed at once. For `open-unsaved` drop says the save-or-close sentence and stops, and the next `/review`
+  offers Drop again (the owner's decision in the T3.2 review): an immediate rerun gives the user no time to save,
+  so it fails again almost always.
+- **The Discard lead-in names both keys.** Discard's `stopped` line is said by `reason`, and for `doc-changed`
+  by its `conflict`; the lead-in says so, so it never sends the model back to `reason` alone for a conflict.
+- **"The document" in the set steps.** At a deliver set step or in drop the file Kado refused is the instruction
+  set, not the review document. The sentence keeps the PRD's word "document": the user acts on the note
+  Obsidian has open, and `failed_step` names the step.
+
 ### Why a `resumed` Report Is the Plan the Delivery Wrote (Phase 6 Live Walk)
 
 WHY: the skill repeats `target`, `place` and the `target_appeared` line from the `deliver` output as what Tomo did.
@@ -1176,13 +1227,15 @@ delivery left, a lone new note included, so the user can delete them in Obsidian
 only the stage. The skill reports `status: withdrawn` with the `paths`, or `dropped` with `removed`. `already-applied`
 is refused: Hashi applied an action, so the set is the vault's history now and nothing is withdrawn and nothing more
 is delivered (the skill says so and offers nothing). `set-changed` means the set was edited between read and write;
-the skill runs drop once more. A withdrawn review — one whose `meta.json` says so — is never listed again.
+the skill runs drop once more (since spec 050 once per run and never for an `open-unsaved` conflict: see "Why Every
+Conflict Stop Is Said by Its `conflict` Name", bullet "Drop reruns once, never for `open-unsaved`"). A withdrawn review — one whose `meta.json` says so — is never listed again.
 
 `kado-write-failed` from `drop` is not "nothing was withdrawn" (the first draft of the skill said that; T5.2 fix
 round): `drop` writes the withdrawn set JSON first and the readable MD second, and marks `meta.json` only after
 both. A failure on the second write leaves the set already empty — nothing for Hashi to apply — while the MD in
 the inbox still lists the actions and the stage still says a delivery failed. The skill therefore says the
-withdrawal may be partly written and nothing else changed, and runs `drop` once more in the same turn: a rerun
+withdrawal may be partly written and nothing else changed, and runs `drop` once more in the same turn (since spec
+050 not for an `open-unsaved`, `name-taken` or `guard-missing` conflict, which stop at once): a rerun
 reads the empty set back (not applied), rewrites it under the guard and writes the MD, then marks the stage. Once,
 not until it works: a Kado that refuses every write would loop. The second failure is shown, the skill says the
 next `/review` lists the review again and offers Drop, and the run stops; the user sees both inbox files in

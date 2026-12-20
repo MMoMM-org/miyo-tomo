@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.2.0
 """test_review_deliver_rerun.py — a rerun of a period writes its set over the first run's fully applied set
 (spec 045 T6.1 fix round; owner decision 2026-11-12; PRD F6-AC2, F6-AC3; SDD Error Handling `set-exists`).
 
@@ -18,7 +18,8 @@ Mechanisms a mutation falsifies: `review_state.any_applied` answering True for a
 False for a fully applied one, flips `test_deliver_refuses_a_set_that_is_not_fully_applied` or
 `test_deliver_writes_the_new_set_over_a_fully_applied_one`; the overwrite path going through the loop's
 `deliver_step` fails the latter with `name-taken`; a resume that forgets `set_replaced` fails
-`test_resume_after_the_set_json_landed_overwrites_the_old_md_and_keeps_its_own_set`.
+`test_resume_after_the_set_json_landed_overwrites_the_old_md_and_keeps_its_own_set`; `_overwrite_step` not naming
+the conflict that refused it (spec 050 T3.1, PRD F4-AC1) fails `test_an_overwrite_refused_by_a_conflict_names_it`.
 """
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ from review_deliver_helpers import (  # noqa: E402,F401 — puts tomo/scripts on
     doc_mod, ins, instance,
 )
 from lib.kado_client import KadoError  # noqa: E402
+from kado_conflict_payloads import conflict_error  # noqa: E402
 
 OLD_MD = "---\ntomo:\n  doc_type: instructions\n---\n# old readable instructions\n- [x] Applied\n"
 
@@ -106,7 +108,8 @@ def test_deliver_over_an_applied_set_that_hashi_rewrote_meanwhile_stops_resumabl
     monkeypatch.setattr(fake, "read_file", read_then_bump)
     _, out, err = cli("deliver", "--stem", STEM)
     assert out["status"] == "stopped" and out["problems"] == ["kado-write-failed"] and out["failed_step"] == "set_json"
-    assert err == "review-instructions: delivery failed at set_json (KadoToolError)\n"
+    assert out["conflict"] == "changed-since-read", out
+    assert err == "review-instructions: delivery failed at set_json (KadoConflictError)\n"
     assert set_json_of(fake)["actions"][0]["applied"] is True, "the old set is untouched"
     monkeypatch.setattr(fake, "read_file", original)
     _, out, _ = cli("deliver", "--stem", STEM)
@@ -180,11 +183,49 @@ def test_redelivery_over_an_md_changed_after_its_stamp_was_read_stops_resumably(
     monkeypatch.setattr(fake, "read_frontmatter", read_then_bump)
     _, out, err = cli("deliver", "--stem", STEM)
     assert out["status"] == "stopped" and out["problems"] == ["kado-write-failed"], out
-    assert out["failed_step"] == "set_md" and "reason" not in out
-    assert err == "review-instructions: delivery failed at set_md (KadoToolError)\n"
+    assert out["failed_step"] == "set_md" and "reason" not in out and out["conflict"] == "changed-since-read"
+    assert err == "review-instructions: delivery failed at set_md (KadoConflictError)\n"
     assert "old readable instructions" in fake.text(SET_MD), "the old MD is untouched"
     assert meta_of(instance)["steps_done"] == ["set_json"]
     monkeypatch.setattr(fake, "read_frontmatter", original)
     _, out, _ = cli("deliver", "--stem", STEM)
     assert out["status"] == "resumed" and meta_of(instance)["steps_done"] == ["set_json", "set_md", "doc_mark"]
     assert "### I01" in fake.text(SET_MD)
+
+
+# ---------------------------------------------------------------- spec 050: the overwrite names the conflict
+
+OVERWRITE_CONFLICTS = {
+    "editor-unsaved": "open-unsaved",
+    "modified-mismatch": "changed-since-read",
+    "heading-moved": "changed-since-read",
+    "already-exists": "name-taken",
+    "modified-required": "guard-missing",
+    None: "changed-since-read",
+}
+STOPPED_KEYS = {"status", "stem", "step", "failed_step", "paths", "problems"}
+
+
+@pytest.mark.parametrize("step,call,path", [("set_json", "write_file", SET_JSON), ("set_md", "write_note", SET_MD)])
+@pytest.mark.parametrize("reason", list(OVERWRITE_CONFLICTS))
+def test_an_overwrite_refused_by_a_conflict_names_it(doc_mod, ins, instance, monkeypatch, capsys, step, call, path,
+                                                     reason):
+    """A set written over the finished set of an earlier run (`_overwrite_step`): `kado-write-failed` plus the
+    cause's name; a resume lands."""
+    cli, fake = _rerun(doc_mod, ins, instance, monkeypatch, capsys, True)
+    fake.fail[(call, path)] = conflict_error(reason)
+    _, out, _ = cli("deliver", "--stem", STEM)
+    assert out["status"] == "stopped" and out["problems"] == ["kado-write-failed"] and out["failed_step"] == step
+    assert out["conflict"] == OVERWRITE_CONFLICTS[reason] and set(out) == STOPPED_KEYS | {"conflict"}, out
+    fake.fail.clear()
+    _, out, _ = cli("deliver", "--stem", STEM)
+    assert out["status"] == "resumed" and "conflict" not in out
+    assert meta_of(instance)["steps_done"] == ["set_json", "set_md", "doc_mark"]
+
+
+def test_an_overwrite_that_fails_without_a_conflict_is_unchanged(doc_mod, ins, instance, monkeypatch, capsys):
+    """PRD F4-AC7: a 503 on the overwrite reports the keys it reported before spec 050."""
+    cli, fake = _rerun(doc_mod, ins, instance, monkeypatch, capsys, True)
+    fake.fail[("write_file", SET_JSON)] = KadoError("503")
+    _, out, _ = cli("deliver", "--stem", STEM)
+    assert out["problems"] == ["kado-write-failed"] and set(out) == STOPPED_KEYS, out

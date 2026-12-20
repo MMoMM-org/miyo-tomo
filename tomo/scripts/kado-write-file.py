@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.5.0
 """kado-write-file.py — Upload a local file to the vault via Kado.
 
 Auto-selects the Kado write operation by target extension:
@@ -40,8 +40,11 @@ Exit codes:
   2 — I/O or argument error
   3 — --no-overwrite: vault path already exists; no write performed.
       stdout: EXISTS:<vault-path>  (T4.2 reads this exact contract — do not change)
-  4 — optimistic-concurrency conflict: the vault path changed since the guard read
-      (expectedModified mismatch). Retry.
+  4 — Kado refused the write with a CONFLICT of any cause.
+      stderr: error: kado-write operation=<op>: conflict (<cause>) on the vault path
+      <cause> is one of modified-mismatch, heading-moved, editor-unsaved,
+      already-exists, modified-required, or unknown (lib.kado_conflict.cause_of).
+      Kado's message text is never printed.
 
 --no-overwrite works for all extensions: KadoClient.path_exists() routes the
 existence probe by extension (.md via read_frontmatter, non-.md via read_file),
@@ -60,23 +63,11 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 from lib.kado_client import (  # noqa: E402
     KadoClient,
-    KadoConcurrencyError,
+    KadoConflictError,
     KadoError,
     KadoNotFoundError,
 )
-
-
-def _is_concurrency_conflict(exc: KadoError) -> bool:
-    """True iff a write error is an optimistic-concurrency conflict.
-
-    write_note/write_file raise the generic KadoToolError (not KadoConcurrencyError)
-    on a mismatch — the tool-level message carries the signature. Detect both the
-    typed exception and the message signature write_frontmatter uses.
-    """
-    if isinstance(exc, KadoConcurrencyError):
-        return True
-    msg = str(exc).lower()
-    return "expectedmodified" in msg and "mismatch" in msg
+from lib.kado_conflict import cause_of  # noqa: E402
 
 
 def _resolve_expected_modified(
@@ -190,14 +181,13 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
+    except KadoConflictError as exc:
+        print(
+            f"error: kado-write operation={op}: conflict ({cause_of(exc)}) on the vault path",
+            file=sys.stderr,
+        )
+        return 4
     except KadoError as exc:
-        if _is_concurrency_conflict(exc):
-            print(
-                f"error: kado-write operation={op}: vault path changed since read "
-                f"(expectedModified mismatch) — retry: {exc}",
-                file=sys.stderr,
-            )
-            return 4
         print(f"error: kado-write operation={op} failed: {exc}", file=sys.stderr)
         return 1
 

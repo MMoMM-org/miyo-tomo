@@ -1,7 +1,15 @@
 # Periodic Review — Pass 2
-# version: 0.1.0
+# version: 0.2.2
 
 Steps 6 to 9 of the periodic-review skill (`SKILL.md` beside `reference/`). Its Rules apply.
+
+## Conflict sentences
+
+A `stopped` output with `conflict` is said by the sentence of its name, never by Kado's message; each step names the choices that follow it:
+- `open-unsaved` → the document is open in Obsidian with unsaved changes; the user saves it (Cmd+S) or closes it, or waits about two seconds for Obsidian's auto-save.
+- `changed-since-read`, or a name not listed here → the document changed since Tomo read it; trying again reads it again first.
+- `name-taken` → a note with this name already exists; trying again unchanged fails again.
+- `guard-missing` → Tomo wrote without the required check, and nothing was overwritten; this is a Tomo problem, please report it.
 
 ## 6. Continue an open review
 
@@ -82,7 +90,13 @@ Add `--place-anchor "<heading>"` when a heading was chosen in step 7, and the se
   - `replan-differs` → say the vault changed since the stopped delivery: the target note or its place is not what the first attempt wrote for; nothing more was written, and Resume would refuse again. Ask `1 Drop · 2 Abort`; Drop → step 9 with `<stem>`, Abort → stop.
   - `anchor-needed` → say the stopped delivery used a chosen heading that is asked again: print `headings` as a numbered list and ask: Which number, or 0 Abort? A number → rerun `preview` of step 7 with that heading as `--place-anchor`, keep it for this step and branch on the rerun by the step 7 list. 0 → stop.
   - `choices-needed` → say the stopped delivery was begun with section choices that are asked again: rerun `preview` of step 7 and branch by its list.
-- `stopped` → `doc-changed` → `reason` `open-unsaved` → say the document is open in Obsidian with unsaved changes (a plugin that stamps the note on edit can cause that): the user saves it (Cmd+S) or closes it first; the payloads in `paths` already written count as done. `reason` `changed-since-read` or `unknown` → say the document was edited, or is open with unsaved edits, since the preview: the user saves it first; the payloads in `paths` already written count as done. `kado-write-failed` → say Kado refused or failed at `failed_step`; nothing more was written. Then ask `1 Retry · 2 Drop · 3 Abort`. Retry → rerun `deliver --stem <stem>` and branch on it by this list. Drop → step 9 with `<stem>`. Abort → stop; the next `/review` offers Resume or Drop.
+- `stopped` → the payloads in `paths` already written count as done. Then by `conflict`:
+  - `conflict` `open-unsaved` → say the sentence of `conflict` (Conflict sentences); ask `1 Retry · 2 Drop · 3 Abort`.
+  - `conflict` `changed-since-read` or a name not listed there → say the sentence of `conflict` (Conflict sentences); ask `1 Retry · 2 Drop · 3 Abort`.
+  - `conflict` `name-taken` → say the sentence of `conflict` (Conflict sentences); ask `1 Drop · 2 Abort`.
+  - `conflict` `guard-missing` → say the sentence of `conflict` (Conflict sentences); ask `1 Drop · 2 Abort`.
+  - no `conflict` → say Kado refused or failed at `failed_step`; nothing more was written. Ask `1 Retry · 2 Drop · 3 Abort`.
+  - Retry → rerun `deliver --stem <stem>` and branch on it by this list. Drop → step 9 with `<stem>`. Abort → stop; the next `/review` offers Resume or Drop.
 - `not-found` → as in step 6.
 
 ## 9. Drop a failed delivery
@@ -97,7 +111,10 @@ Branch on `status` first:
 - `refused` → one line per problem:
   - `already-applied` → say Hashi already applied an action of this review, so nothing is withdrawn and nothing more is delivered; stop.
   - `setup-missing`, `setup-invalid` or `inbox-not-configured` → as the `refused` line of step 7: show `problems` and `errors` verbatim and stop.
-- `stopped` → one line per problem:
-  - `set-changed` → say the set changed between read and write; run `drop` once more.
-  - `kado-write-failed` → say the withdrawal may be partly written (the set may already hold nothing for Hashi while the readable file still lists the actions) and nothing else changed; run `drop` once more. A second `kado-write-failed` → show it, say the next `/review` lists this review again and offers Drop, and stop.
+- `stopped` → one line per problem, then one line by `conflict`:
+  - `set-changed` → say the set changed between read and write.
+  - `kado-write-failed` → say the withdrawal may be partly written (the set may already hold nothing for Hashi while the readable file still lists the actions) and nothing else changed.
+  - `conflict` `changed-since-read` or a name not listed there, or no `conflict` → say the sentence of `conflict` (Conflict sentences) when set, then run `drop` once more. A second `stopped` → show it, say the next `/review` lists this review again and offers Drop, and stop.
+  - `conflict` `open-unsaved` → say the sentence of `conflict` (Conflict sentences); never run `drop` again; say the next `/review` lists this review again and offers Drop, and stop.
+  - `conflict` `name-taken` or `guard-missing` → say the sentence of `conflict` (Conflict sentences); never run `drop` again; say the next `/review` lists this review again and offers Drop, and stop.
 - `not-found` → as in step 6.

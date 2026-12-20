@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """live_walk_kado.py — `probe` and `vault-action`: the live walk's calls to the run's own Kado (spec 049 T2.4).
 
 Why this file exists: before a walk starts, the runner must know that the run's
@@ -17,7 +17,8 @@ probe --port P --key-file F --owner-ports 23026,23027
            REQUEST_TIMEOUT_S).
   write_ok a uniquely named note was written in `100 Inbox/` and deleted again
            (kado-delete with the `modified` of the write; a conflicting delete
-           re-reads and retries). The probe tries the delete whenever the
+           re-reads and retries when a fresh read can resolve the cause).
+           The probe tries the delete whenever the
            write may have landed.
   owner_refused  per owner port: one POST of the MCP `tools/list` method with
            the run's key — it reads no note and writes nothing. HTTP 401/403
@@ -47,7 +48,12 @@ vault-action --port P --key-file F --action '<json>'
     {"replace": {"path", "find", "with"}}  `find` is literal text; its first
         occurrence is replaced; absent text is `ok: false`.
   tick and replace read the note, write with `expectedModified`, and on a
-  CONFLICT re-read and re-apply, CONFLICT_ATTEMPTS writes in all.
+  CONFLICT whose cause `kado_conflict.retries` accepts (modified-mismatch,
+  heading-moved, unknown) re-read and re-apply, CONFLICT_ATTEMPTS writes in all.
+  Any other cause (editor-unsaved, already-exists, modified-required) stops at
+  once, with no further read and conflict_retries 0.
+  error is {kind, code?, cause?}: the class name, Kado's code, and for a
+  KadoConflictError the cause name; never Kado's message.
   Every path must lie strictly below `100 Inbox/` (is_inbox_path, the same rule
   as `scripts/live-walk/lib/definition.mjs`, pinned by a test that runs both);
   a tick's path comes from the model's trace, so it is checked here too.
@@ -85,8 +91,9 @@ _TOMO_SCRIPTS = str(REPO_ROOT / "tomo" / "scripts")
 if _TOMO_SCRIPTS not in sys.path:
     sys.path.insert(0, _TOMO_SCRIPTS)
 
-from lib.kado_client import KadoClient, KadoError  # noqa: E402
-from lib.review_kado_conflict import error_of, is_conflict  # noqa: E402
+from lib.kado_client import KadoClient, KadoConflictError, KadoError  # noqa: E402
+from lib.kado_conflict import cause_of, retries  # noqa: E402
+from lib.review_kado_conflict import error_of  # noqa: E402
 
 COMMANDS = ("probe", "vault-action")
 HOST = "127.0.0.1"
@@ -243,8 +250,21 @@ def _wait_ready(port: int, key: str) -> bool:
         time.sleep(READY_POLL_S)
 
 
+def _error_of(error: KadoError) -> dict:
+    """`error_of`, plus the cause name for a KadoConflictError."""
+    out = error_of(error)
+    if isinstance(error, KadoConflictError):
+        out["cause"] = cause_of(error)
+    return out
+
+
+def _retries(error: KadoError) -> bool:
+    """A conflict whose cause a fresh read can resolve."""
+    return isinstance(error, KadoConflictError) and retries(cause_of(error))
+
+
 def _delete_note(client: KadoClient, path: str, modified: Optional[int]) -> None:
-    """kado-delete with `expectedModified`; a conflict re-reads the note and tries again."""
+    """kado-delete with `expectedModified`; a retryable conflict re-reads the note and tries again."""
     for attempt in range(CONFLICT_ATTEMPTS):
         if modified is None or attempt > 0:
             modified = client.read_note(path)["modified"]
@@ -253,7 +273,7 @@ def _delete_note(client: KadoClient, path: str, modified: Optional[int]) -> None
             client._call_tool("kado-delete", {"operation": "note", "path": path, "expectedModified": modified})
             return
         except KadoError as error:
-            if not is_conflict(error) or attempt == CONFLICT_ATTEMPTS - 1:
+            if not _retries(error) or attempt == CONFLICT_ATTEMPTS - 1:
                 raise
 
 
@@ -265,11 +285,11 @@ def _probe_write(port: int, key: str) -> Tuple[bool, Optional[dict]]:
         written = client.write_note(path, "live walk probe: removed right away\n")
     except KadoError as error:
         _remove_if_present(client, path)
-        return False, {"step": "write", **error_of(error)}
+        return False, {"step": "write", **_error_of(error)}
     try:
         _delete_note(client, path, written.get("modified") if isinstance(written, dict) else None)
     except KadoError as error:
-        return False, {"step": "delete", **error_of(error)}
+        return False, {"step": "delete", **_error_of(error)}
     return True, None
 
 
@@ -340,7 +360,7 @@ def _edit(name: str, body: dict) -> Callable[[str], Tuple[str, dict]]:
 
 
 def _update(client: KadoClient, path: str, edit: Callable[[str], Tuple[str, dict]]) -> dict:
-    """Read, edit, write with `expectedModified`; a CONFLICT re-reads and re-applies the edit."""
+    """Read, edit, write with `expectedModified`; a retryable CONFLICT re-reads and re-applies the edit."""
     out: dict = {"ok": False, "path": path, "attempts": 0, "conflict_retries": 0}
     for attempt in range(CONFLICT_ATTEMPTS):
         try:
@@ -349,17 +369,16 @@ def _update(client: KadoClient, path: str, edit: Callable[[str], Tuple[str, dict
         except TickError as error:
             return {**out, "error": {"kind": "TickError", "message": str(error)}}
         except KadoError as error:
-            return {**out, "error": error_of(error)}
+            return {**out, "error": _error_of(error)}
         out["attempts"] = attempt + 1
         try:
             client.write_note(path, new, expected_modified=note["modified"])
         except KadoError as error:
-            if is_conflict(error):
-                out["error"] = error_of(error)
-                if attempt < CONFLICT_ATTEMPTS - 1:
-                    out["conflict_retries"] += 1
+            out["error"] = _error_of(error)
+            if _retries(error) and attempt < CONFLICT_ATTEMPTS - 1:
+                out["conflict_retries"] += 1
                 continue
-            return {**out, "error": error_of(error)}
+            return out
         out.pop("error", None)
         return {**out, "ok": True, **({"ticked": detail} if detail else {})}
     return out
@@ -374,7 +393,7 @@ def vault_action(port: int, key: str, action: object) -> dict:
         try:
             client.write_note(path, body["content"])
         except KadoError as error:
-            return {**out, "error": error_of(error)}
+            return {**out, "error": _error_of(error)}
         return {**out, "ok": True}
     return _update(client, path, _edit(name, body))
 

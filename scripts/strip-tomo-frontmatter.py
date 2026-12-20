@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # strip-tomo-frontmatter.py — surgical removal of the `tomo:` block from note(s).
-# version: 0.3.0
+# version: 0.4.0
 """Strip the `tomo:` frontmatter block from one or more vault notes via Kado.
 
 Dev-only tool for resetting inbox state between test runs.
@@ -24,7 +24,9 @@ Behavior per path:
   3. Otherwise: pop the `tomo` key, write back via kado-write
      operation=frontmatter mode=replace with the remaining keys, guarded by
      optimistic concurrency (`expectedModified` from the read).
-  4. On concurrency mismatch: retry once after a fresh read.
+  4. On a Kado conflict whose cause kado_conflict.retries() accepts
+     (modified-mismatch, heading-moved, unknown): retry once after a fresh
+     read. Any other conflict is an error naming the cause.
 
 Exits 0 on full success (every target either clean or successfully stripped).
 Exits 1 if any path fails. Per-path status printed to stderr.
@@ -45,11 +47,12 @@ sys.path.insert(0, str(REPO_ROOT / "tomo" / "scripts" / "lib"))
 
 from kado_client import (  # noqa: E402
     KadoClient,
-    KadoConcurrencyError,
+    KadoConflictError,
     KadoError,
     KadoNotFoundError,
     _extract_from_mcp_json,
 )
+from kado_conflict import cause_of, retries  # noqa: E402
 
 
 def _resolve_inbox_path() -> str | None:
@@ -139,6 +142,11 @@ def collect_paths(args: argparse.Namespace, client: KadoClient) -> list[str]:
     return out
 
 
+def _conflict_status(stage: str, exc: KadoConflictError) -> str:
+    """Error status for a conflict: class, Kado's code and cause, never its message."""
+    return f"error:{stage} — {type(exc).__name__} {exc.code} ({cause_of(exc)})"
+
+
 def strip_one(client: KadoClient, path: str, dry_run: bool) -> str:
     """Return one of: 'stripped', 'clean', 'missing', 'error:<msg>'."""
     try:
@@ -167,8 +175,9 @@ def strip_one(client: KadoClient, path: str, dry_run: bool) -> str:
             mode="replace",
             expected_modified=expected_modified,
         )
-    except KadoConcurrencyError:
-        # Someone wrote between our read and our write. Re-read and retry once.
+    except KadoConflictError as exc:
+        if not retries(cause_of(exc)):
+            return _conflict_status("write_frontmatter", exc)
         try:
             result2 = client.read_frontmatter(path)
             fm2 = result2.get("content") or {}
@@ -181,6 +190,8 @@ def strip_one(client: KadoClient, path: str, dry_run: bool) -> str:
                 mode="replace",
                 expected_modified=result2.get("modified"),
             )
+        except KadoConflictError as retry_exc:
+            return _conflict_status("retry_failed", retry_exc)
         except KadoError as exc:
             return f"error:retry_failed — {exc}"
     except KadoError as exc:

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_046_t6_3_resume_stored_payloads.py — a resume of an open delivery uploads the payloads the first attempt
 built, never a re-plan (spec 046 T6.3 live walk 2026-11-18, owner decision; SDD amendment "Resume uploads the stored
 payloads"; docs/tomo/scripts/review-instructions.md "WHY a Resume Uploads the Stored Payloads").
 
-Live: a quarter review in new-note mode stopped at `doc_mark` (`doc-changed`, `open-unsaved`), something in Obsidian
+Live: a quarter review in new-note mode stopped at `doc_mark` (`doc-changed`, `open-unsaved`; since spec 050 the
+name is in `conflict`, the refusal built by tests/kado_conflict_payloads.conflict_error), something in Obsidian
 then moved a file onto the target path, and the resume rebuilt the plan against the changed vault and refused
 `place-missing` — although only the document mark was undone. On `review-instructions.py deliver` against the
 guarded fake (tests/review_deliver_helpers). Mechanisms a mutation falsifies:
@@ -49,13 +50,12 @@ from review_deliver_helpers import (  # noqa: E402,F401 — doc_mod, ins, instan
     ready, run, set_json_of, vault, writes, doc_mod, ins, instance,
 )
 from note_fake_vault import Killed  # noqa: E402
-from lib.kado_client import KadoError, KadoToolError  # noqa: E402
+from lib.kado_client import KadoError  # noqa: E402
+from kado_conflict_payloads import conflict_error  # noqa: E402
 
 __all__ = ["doc_mod", "ins", "instance"]            # fixtures, used by name
 
 PLACE = {"anchor": OWN, "placement": "before", "level": 2}
-OPEN_UNSAVED = ('kado-write returned an error: {"code":"CONFLICT","message":"File ' + DOC + ' is open in the '
-                'editor with unsaved changes. Re-read it and retry"}')
 ALL_STEPS = ["note", "set_json", "set_md", "doc_mark"]
 
 
@@ -81,10 +81,10 @@ def _clear(fake) -> None:
 
 
 def _stopped_at_the_mark(cli, fake, instance, steps):
-    fake.fail[("write_note", DOC)] = KadoToolError(OPEN_UNSAVED)
+    fake.fail[("write_note", DOC)] = conflict_error("editor-unsaved")
     _, out, _ = cli("deliver", "--stem", STEM)
     assert out["status"] == "stopped" and out["problems"] == ["doc-changed"], out
-    assert out["reason"] == "open-unsaved" and out["failed_step"] == "doc_mark", out
+    assert out["conflict"] == "open-unsaved" and out["failed_step"] == "doc_mark", out
     assert meta_of(instance)["steps_done"] == steps
     _clear(fake)
 

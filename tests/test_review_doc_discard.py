@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.2.0
 """test_review_doc_discard.py — review-doc.py discard: an open review is marked, never deleted (spec 047 walk F-R5-2).
 
 On tests/note_fake_vault (Kado's write guard and frontmatter merge) with a stage built by lib/review_stage.write:
@@ -8,8 +8,9 @@ On tests/note_fake_vault (Kado's write guard and frontmatter merge) with a stage
   the stage content and proposals.json are gone, meta.json and payloads.json stay (as replace --abort)
 - stopped doc-missing: no document at the path (or no path known); nothing written, the stage kept
 - stopped not-a-review: the note at the path is not Tomo's review document; nothing written, the stage kept
-- stopped doc-changed: a stale ``modified`` (the fake's own guard), KadoConcurrencyError, or Kado's dirty-editor
-  CONFLICT; ``conflict`` names the reason; the stage kept
+- stopped doc-changed: a stale ``modified`` (the fake's own guard) or any Kado conflict (built by
+  tests/kado_conflict_payloads.conflict_error); ``conflict`` is the Tomo name of the cause (spec 050 ADR-3), never
+  Kado's message; the stage kept
 - stopped kado-failed: any other Kado failure on the read or the merge; ``error`` is the class name (and Kado's
   code), never the message; the stage kept
 - discard of a stem that fails safe_stem is a usage error (exit 2)
@@ -32,7 +33,8 @@ if str(TESTS_DIR) not in sys.path:
 
 from note_fake_vault import NoteFakeVault, split_frontmatter  # noqa: E402
 import test_review_doc as trd  # noqa: E402
-from lib.kado_client import KadoAuthError, KadoConcurrencyError, KadoToolError  # noqa: E402
+from lib.kado_client import KadoAuthError, KadoToolError  # noqa: E402
+from kado_conflict_payloads import KADO_MESSAGES, conflict_error  # noqa: E402
 
 INBOX, MARKER = trd.INBOX, trd.MARKER
 
@@ -41,8 +43,6 @@ DOC = f"{INBOX}2026-W13 Review.md"
 BODY = f"\n# 2026-W13 Review\n\n- [ ] Approved\n\n## Done\n\n- [ ] edited by the user {MARKER} %%t1%%\n"
 DOC_TEXT = ("---\ntomo:\n  doc_type: review\n  state: pending-approval\n  run_id: r1\n  updated_at: x\n"
             "review_period: 2026-W13\nreview_kind: week\nreview_stem: 2026-W13_review\n---\n" + BODY)
-EDITOR_CONFLICT = ('kado-write returned an error: {"code":"CONFLICT","message":"The note is open in the editor '
-                   'with unsaved changes."}')
 
 
 @pytest.fixture
@@ -153,26 +153,36 @@ def test_discard_stops_on_a_stale_modified_and_keeps_the_stage(mod, instance, mo
     _kept(folder)
 
 
-@pytest.mark.parametrize("exc,conflict", [
-    (KadoConcurrencyError("kado-write returned an error: expectedModified mismatch"), "changed-since-read"),
-    (KadoToolError(EDITOR_CONFLICT), "open-unsaved"),
-], ids=["concurrency", "dirty-editor"])
-def test_discard_stops_on_a_kado_conflict_and_keeps_the_stage(mod, instance, monkeypatch, capsys, exc, conflict):
+@pytest.mark.parametrize("reason,conflict", [
+    ("editor-unsaved", "open-unsaved"),
+    ("modified-mismatch", "changed-since-read"),
+    ("heading-moved", "changed-since-read"),
+    ("already-exists", "name-taken"),
+    ("modified-required", "guard-missing"),
+    (None, "changed-since-read"),
+    ("new-thing", "changed-since-read"),
+])
+def test_discard_stops_on_a_kado_conflict_and_keeps_the_stage(mod, instance, monkeypatch, capsys, reason, conflict):
     folder = _staged(instance)
     fake = NoteFakeVault({DOC: DOC_TEXT})
-    fake.fail[("write_frontmatter", DOC)] = exc
+    fake.fail[("write_frontmatter", DOC)] = conflict_error(reason)
     code, out, _ = _discard(mod, monkeypatch, capsys, fake)
     assert code == 0 and out == {"status": "stopped", "stem": STEM, "doc_path": DOC, "reason": "doc-changed",
                                  "conflict": conflict}
+    for text in KADO_MESSAGES.values():
+        assert text[:20] not in json.dumps(out)
     assert fake.text(DOC) == DOC_TEXT
     _kept(folder)
 
 
 @pytest.mark.parametrize("method,exc,error", [
     ("read_frontmatter", KadoAuthError("401 private-detail"), {"kind": "KadoAuthError"}),
-    ("write_frontmatter", KadoToolError('kado-write returned an error: {"code":"FORBIDDEN","message":"private"}'),
+    ("write_frontmatter", KadoToolError('kado-write returned an error: {"code":"FORBIDDEN","message":"private"}',
+                                        code="FORBIDDEN"),
      {"kind": "KadoToolError", "code": "FORBIDDEN"}),
-], ids=["read-auth", "merge-denied"])
+    ("write_frontmatter", KadoToolError('kado-write returned an error: {"code":"CONFLICT","message":"private"}'),
+     {"kind": "KadoToolError"}),
+], ids=["read-auth", "merge-denied", "conflict-text-without-the-class"])
 def test_discard_stops_on_another_kado_failure_and_keeps_the_stage(mod, instance, monkeypatch, capsys,
                                                                   method, exc, error):
     folder = _staged(instance)

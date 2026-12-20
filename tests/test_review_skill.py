@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.28
+# version: 0.2.30
 """test_review_skill.py — spec 045 T5.2: the /review command shim, the periodic-review skill and the help entry;
 Pass 1 and the rules (the Pass 2 steps, the SDD rows and the CLI sweep are in the sibling files, P5 D8).
 
@@ -86,7 +86,7 @@ from review_skill_helpers import (
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.4.0")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.5.1")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -526,7 +526,8 @@ def test_write_refusals_each_have_their_branch():
     assert "a second `proposals-invalid` → show it and stop; no document is written." in text
     assert ("- `refused` with `doc-name-taken` → say `doc_path` is a note that is not Tomo's review document and "
             "nothing was overwritten; stop.") in text
-    assert "- `stopped` → the stopped rule; `problems` `kado-write-failed` → say nothing was written and stop." in text
+    assert ("- `stopped` → the stopped rule; `problems` `kado-write-failed` → say nothing was written and, with "
+            "`conflict`, the sentence of `conflict` (Conflict sentences of `reference/pass2.md`; Read it); stop.") in text
     assert ("- `refused` with any other problem (`read-missing`, `read-invalid`, `setup-missing`, `setup-invalid`, "
             "`inbox-not-configured`) → show `problems` and `errors` verbatim and stop.") in text
 

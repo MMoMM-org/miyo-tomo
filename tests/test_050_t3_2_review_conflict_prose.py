@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_050_t3_2_review_conflict_prose.py — the periodic-review skill says every conflict stop by its `conflict` name
 (spec 050 T3.2; PRD F4-AC2, F4-AC3, F4-AC4, F4-AC5; SDD User Interface & UX).
 
@@ -9,7 +9,8 @@ imperative in tomo/dot_claude/skills/periodic-review/{SKILL.md, reference/pass2.
   lib/review_kado_conflict.NAMES, never with Kado's message;
 - deliver (step 8) has one line per name: Retry for open-unsaved and changed-since-read, `1 Drop · 2 Abort` for
   name-taken and guard-missing; it no longer reads the retired `reason` key;
-- drop (step 9) reruns once for open-unsaved and changed-since-read, never for name-taken and guard-missing;
+- drop (step 9) reruns once for changed-since-read, never for open-unsaved (the user needs time to save),
+  name-taken and guard-missing;
 - discard (step 1) and write / replace (step 5) say the sentence; discard offers `/review` again only for the
   retryable names.
 
@@ -69,8 +70,11 @@ PINS = [
      "- `kado-write-failed` → say the withdrawal may be partly written (the set may already hold nothing for Hashi "
      "while the readable file still lists the actions) and nothing else changed."),
     (STEP9, "drop-rerun",
-     f"- `conflict` `open-unsaved`, `changed-since-read` or a name not listed there, or no `conflict` → say {SEE} "
+     f"- `conflict` `changed-since-read` or a name not listed there, or no `conflict` → say {SEE} "
      "when set, then run `drop` once more. A second `stopped` → show it, say the next `/review` lists this review "
+     "again and offers Drop, and stop."),
+    (STEP9, "drop-open-unsaved",
+     f"- `conflict` `open-unsaved` → say {SEE}; never run `drop` again; say the next `/review` lists this review "
      "again and offers Drop, and stop."),
     (STEP9, "drop-no-rerun",
      f"- `conflict` `name-taken` or `guard-missing` → say {SEE}; never run `drop` again; say the next `/review` "

@@ -1168,9 +1168,14 @@ the Retry / Drop / Abort question of the section above stands for every name tha
   stage written by an older Tomo; PRD Rule 3) is said by the same sentence: re-reading is the safe answer to a
   cause nobody named, and `meta.json` never stored a name, so no older name reaches the skill from a stage
   (T3.1, F4-AC6).
-- **Drop reruns once, for every problem.** Before, `set-changed` said "run `drop` once more" with no limit and
-  `kado-write-failed` stopped after the second attempt. Both now share one rerun and the same stop, so an
-  `open-unsaved` file that stays unsaved cannot loop.
+- **Drop reruns once, never for `open-unsaved`.** Before, `set-changed` said "run `drop` once more" with no limit
+  and `kado-write-failed` stopped after the second attempt. Both now share one rerun and the same stop for
+  `changed-since-read`, an unlisted name and a stop without `conflict`: a rerun reads the set again, so it can
+  succeed at once. For `open-unsaved` drop says the save-or-close sentence and stops, and the next `/review`
+  offers Drop again (the owner's decision in the T3.2 review): an immediate rerun gives the user no time to save,
+  so it fails again almost always.
+- **The Discard lead-in names both keys.** Discard's `stopped` line is said by `reason`, and for `doc-changed`
+  by its `conflict`; the lead-in says so, so it never sends the model back to `reason` alone for a conflict.
 - **"The document" in the set steps.** At a deliver set step or in drop the file Kado refused is the instruction
   set, not the review document. The sentence keeps the PRD's word "document": the user acts on the note
   Obsidian has open, and `failed_step` names the step.

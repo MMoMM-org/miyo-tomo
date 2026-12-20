@@ -1,5 +1,5 @@
 # Periodic Review — Pass 2
-# version: 0.2.0
+# version: 0.2.1
 
 Steps 6 to 9 of the periodic-review skill (`SKILL.md` beside `reference/`). Its Rules apply.
 
@@ -114,6 +114,7 @@ Branch on `status` first:
 - `stopped` → one line per problem, then one line by `conflict`:
   - `set-changed` → say the set changed between read and write.
   - `kado-write-failed` → say the withdrawal may be partly written (the set may already hold nothing for Hashi while the readable file still lists the actions) and nothing else changed.
-  - `conflict` `open-unsaved`, `changed-since-read` or a name not listed there, or no `conflict` → say the sentence of `conflict` (Conflict sentences) when set, then run `drop` once more. A second `stopped` → show it, say the next `/review` lists this review again and offers Drop, and stop.
+  - `conflict` `changed-since-read` or a name not listed there, or no `conflict` → say the sentence of `conflict` (Conflict sentences) when set, then run `drop` once more. A second `stopped` → show it, say the next `/review` lists this review again and offers Drop, and stop.
+  - `conflict` `open-unsaved` → say the sentence of `conflict` (Conflict sentences); never run `drop` again; say the next `/review` lists this review again and offers Drop, and stop.
   - `conflict` `name-taken` or `guard-missing` → say the sentence of `conflict` (Conflict sentences); never run `drop` again; say the next `/review` lists this review again and offers Drop, and stop.
 - `not-found` → as in step 6.

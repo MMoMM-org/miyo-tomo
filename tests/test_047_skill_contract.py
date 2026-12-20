@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.13
+# version: 0.1.14
 """test_047_skill_contract.py — the periodic-review skill's step 4 and step 5 on the stage (spec 047 T6.3; ADR-8,
 ADR-10; PRD F3-AC6, F3-AC8, F6-AC1, F6-AC2, F6-AC3, F6-AC4, F6-AC5, F6-AC6, F6-AC8).
 
@@ -73,8 +73,8 @@ def test_allowed_tools_add_agent():
 
 def test_each_skill_file_carries_its_version():
     versions = {p.name: re.findall(r"^# version: .*$", _text(p), re.MULTILINE) for p in SKILL_FILES}
-    assert versions == {"SKILL.md": ["# version: 0.5.0"], "setup.md": ["# version: 0.1.0"],
-                        "pass2.md": ["# version: 0.2.0"]}
+    assert versions == {"SKILL.md": ["# version: 0.5.1"], "setup.md": ["# version: 0.1.0"],
+                        "pass2.md": ["# version: 0.2.1"]}
 
 
 # ── the old read files are gone ─────────────────────────────────────────────
@@ -210,7 +210,7 @@ PINS = [
      "`discarded` → say in one line that the document was marked discarded, stays in the inbox for the user to "
      "delete, and is no longer listed; then go on with the next entry."),
     (STEP1, "discard-stopped",
-     "`stopped` → say in one line by `reason`, then end the run: no further entry, not the new request; nothing was "
+     "`stopped` → say in one line by `reason`, and for `doc-changed` by its `conflict`, then end the run: no further entry, not the new request; nothing was "
      "marked and the read stays:"),
     # the `doc-changed` lines, by `conflict`: tests/test_050_t3_2_review_conflict_prose.py
     (STEP1, "discard-doc-missing", "- `doc-missing` → no review document was found at `doc_path`."),

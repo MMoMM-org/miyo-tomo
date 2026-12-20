@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.11
+# version: 0.1.12
 """test_review_skill_contract.py — spec 045 T5.2 / P5: the SDD's Error Handling rows, the WHY document's
 option lines and the CLI-contract sweep over every skill that names a review script.
 
@@ -54,7 +54,7 @@ ERROR_HANDLING_ROWS = {
     "write proposals-invalid": "dispatch `review-proposer` once more by its template with the line `errors: <errors>` added last, `<errors>` the `errors` of `write` verbatim as JSON, and rerun `write`; a second `proposals-invalid` → show it and stop",
     "write doc-name-taken": "not Tomo's review document and nothing was overwritten",
     "write review-exists": "ask `1 Replace · 2 Keep it`",
-    "write / deliver / drop kado-write-failed": "`kado-write-failed` → say nothing was written and, with `conflict`",
+    "write / deliver / drop kado-write-failed": ("`kado-write-failed` → say nothing was written and, with `conflict`, the sentence of `conflict` (Conflict sentences of `reference/pass2.md`; Read it); stop."),
     "drop kado-write-failed after the set write": "say the withdrawal may be partly written",
     "parse not-found": "ask `1 Start over · 2 Abort`",
     "parse / preview not approved": "name the box `- [ ] Approved`",

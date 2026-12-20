@@ -5,10 +5,6 @@
 # The commit-message prefix makes Dependabot's pull request titles
 # Conventional Commits ("chore(deps): bump …"), which the required "PR title"
 # check asks of every pull request.
-#
-# CodeQL refuses to run when its init and analyze steps are on different
-# versions, so the codeql-action group bumps every github/codeql-action/* step
-# in one pull request.
 
 version: 2
 updates:
@@ -19,6 +15,9 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # One pull request for all of github/codeql-action: Dependabot reads its
+    # parts (init, analyze, …) as separate dependencies, and one of them merged
+    # alone leaves the CodeQL steps on two versions, which fails the analysis.
     groups:
       codeql-action:
         patterns:

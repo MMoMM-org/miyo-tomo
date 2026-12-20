@@ -808,7 +808,10 @@ mark set it). Nothing the script prints changed; the delivery tests run
 unchanged. Spec 050 replaced the four guard readers with `is_conflict`,
 `conflict_name` and `conflict_of`, and since then a set step sets the same attribute, so the stop's
 output tests the status for `doc-changed` and prints the attribute as
-`conflict` on its own.
+`conflict` on its own. A `doc-changed` stop therefore always carries
+`conflict` (the mark is `doc-changed` only for a conflict), while a
+`kado-write-failed` stop carries it only when a conflict refused the
+write; the docstring contract says so.
 
 ## WHY the Target Reads, the Flags and the Guard Reading Live in Libs (spec 046 T6.2)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-instructions.py — Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
-# version: 0.7.0
+# version: 0.7.1
 """Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
 
 ``preview`` builds the plan from the approved document and the target note as they are now and prints it; nothing is
@@ -28,7 +28,8 @@ Output: one JSON object on stdout, ASCII-escaped.
            | status refused, stem, problems [<refusing>|set-exists|set-withdrawn|replan-differs|anchor-needed|
              choices-needed|name-taken], exists_path?, step?, headings? (anchor-needed only), SECTIONS?
            | status stopped, stem, step, failed_step, paths, problems [doc-changed|kado-write-failed],
-             conflict? open-unsaved|changed-since-read|name-taken|guard-missing
+             conflict? open-unsaved|changed-since-read|name-taken|guard-missing (always with doc-changed;
+             with kado-write-failed only when a conflict refused the write)
     drop:    status withdrawn, stem, paths {set_json, set_md, note?} | status dropped, stem, removed
            | status refused, stem, problems [already-applied]
            | status stopped, stem, problems [set-changed|kado-write-failed], error {kind},

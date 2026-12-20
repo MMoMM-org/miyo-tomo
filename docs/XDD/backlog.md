@@ -101,6 +101,9 @@ Deferred-by-nature Could items kept in the backlog as an idea store; promote to 
 | R-47e | `/review`: `review-doc.py write` refuses on its own when every unit failed to condense (defence in depth; today the skill stops at `review-digest.py check`'s `nothing-condensed`) | Could | Found in the spec 047 T8.2 end-to-end tests (#270). |
 | R-47f | `/review`: a lone surrogate escape (`\ud800`) in a carryover item's text would likely raise `UnicodeEncodeError` when `review-digest.py` rewrites the settled `carryover.json` (`review_stage_codec.encode`, `ensure_ascii=False`); the digest measure is already surrogate-safe | Could | Found in the spec 047 T9.3 review of the digest-cap fix (#270). |
 | R-47g | `/review`: an applied review document of R2 (`100 Inbox/2026-03 Review.md`, valid `tomo.doc_type: review` frontmatter on disk at 12:57) read as not Tomo's at 13:24 (Kado `frontmatter` 1 ms, `doc-name-taken`); `start` at 13:17 had not listed it either. A missing path reads as `absent`, a present one as `tomo-review` again; cause unknown (Obsidian metadata cache, Hashi 0.33.3 installed 12:15, or a user edit), not reproduced. Safe: nothing was overwritten. Watch in the next runs; if it recurs, capture the frontmatter Kado returns | Could | Found in the spec 047 live walk R2b (#270). |
+| R-50a | Cause-specific Kado conflict messages in `/note`, `/inbox` Pass 1 and Pass 2, `garden-auditor` and `moc-architect` (today they give the generic failure report); reuse the `/review` Conflict sentences of `periodic-review/reference/pass2.md`, never Kado's message | Could | Spec 050 Won't Have (#304). `synthesis-conductor.md` and `suggest-handling` are behind the eval gate: a separate change with a full-suite GREEN from `scripts/run-evals.sh`. |
+| R-50b | Branch on `KadoToolError.code` for Kado's not-found and forbidden codes instead of message text: `_parse_rpc_response` still raises `KadoNotFoundError` on "not found" in the text, `review_previous.py` matches the quoted `"FORBIDDEN"` | Could | Spec 050 Won't Have (#304). The substring pattern spec 050 removed for CONFLICT; needs a test per code with a message lacking the old wording. |
+| R-50c | Warn when Kado is older than 1.5.0 (no `reason` on a CONFLICT, treated as changed-since-read) | Could | Spec 050 Won't Have (#304), former PRD Feature 6, ADR-4. The client sends no MCP `initialize`, so reading Kado's version needs a new handshake; the user docs state the 1.5.0 minimum. |
 
 ## Done (historical record)
 
@@ -2775,30 +2778,3 @@ prose line should go; until then `tests/test_read_shared_ctx.py` lists it in
 `tests/test_backup_restore_instance.py` compares names after NFC normalization. Anything that lists the
 folder and compares names as strings (or a case/normalization-sensitive filesystem) would miss the file.
 Decide whether restore should normalize names to NFC, or document the behaviour. Found by spec 044 T2.7.
-
-## OPEN — cause-specific conflict messages outside `/review` (spec 050, #304)
-
-**Won't Have of spec [`050-kado-conflict-reason`](specs/050-kado-conflict-reason/README.md).** Since spec 050 every Kado
-CONFLICT raises `KadoConflictError` with `.reason`, and `/review` says one sentence per cause
-(`periodic-review/reference/pass2.md`, "Conflict sentences"). `/note`, `/inbox` Pass 1 and Pass 2,
-`garden-auditor` and `moc-architect` still give today's generic failure report, so a user there is not
-told to save the note, wait for auto-save, or report a missing guard. `synthesis-conductor.md` and
-`suggest-handling` are behind the eval gate (CLAUDE.md): their messages need a full-suite GREEN from
-`scripts/run-evals.sh` and are a separate change. Reuse the `/review` sentences, never Kado's message.
-
-## OPEN — "not found" and FORBIDDEN are still detected by message text (spec 050, #304)
-
-**Won't Have of spec 050.** `_parse_rpc_response` (`tomo/scripts/lib/kado_client.py`) now reads
-CONFLICT from the parsed JSON `code`, but still raises `KadoNotFoundError` when the error text contains
-"not found", and `review_previous.py` marks a key refused when the error text contains the quoted
-`"FORBIDDEN"`. Both are the substring pattern spec 050 removed for CONFLICT. Fix: branch on
-`KadoToolError.code` (added by spec 050) for Kado's not-found and forbidden codes, with a test per code that
-sends a message without the old wording.
-
-## OPEN — no warning when Kado is older than 1.5.0 (spec 050 ADR-4, #304)
-
-**Won't Have of spec 050** (former PRD Feature 6, dropped by ADR-4). Before Kado 1.5.0 a CONFLICT
-carries no `reason`, and Tomo treats it as changed-since-read; the user docs state 1.5.0 as the
-minimum (README, `docs/installation.md`, troubleshooting "Blocked Writes"). Warning at start needs
-Kado's version, and the client sends no MCP `initialize`, so reading it needs a new handshake.
-Revisit when another feature needs the handshake.

@@ -67,7 +67,7 @@
 
 With a Kado older than 1.5.0 Tomo cannot tell the causes apart and treats every refusal as changed since read. Update Kado to 1.5.0 or newer.
 
-When you drop a review and its document is open with unsaved changes, Tomo stops instead of trying again. Save or close the document, then run `/review` again and choose Drop.
+When you drop a review and its document is open with unsaved changes, its name is already taken, or the required check is missing, Tomo stops instead of trying again. Do what the table says for that cause, then run `/review` again and choose Drop.
 
 A plugin that stamps open notes causes "open with unsaved changes" even when you typed nothing; see [Vault Compatibility](vault-compatibility.md#plugins-that-stamp-open-notes).
 

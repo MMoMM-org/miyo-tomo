@@ -1,4 +1,4 @@
-# version: 0.16.0
+# version: 0.17.0
 """kado_client.py — Lightweight MCP client for Kado's StreamableHTTP transport.
 
 Communicates with the Kado MCP server via JSON-RPC 2.0 over HTTP POST /mcp.
@@ -57,7 +57,19 @@ class KadoNotFoundError(KadoError):
 
 
 class KadoToolError(KadoError):
-    """Raised when the MCP tool returns isError: true."""
+    """Raised when the MCP tool returns isError: true; ``code`` is Kado's code or None."""
+
+    def __init__(self, message: str, code: str | None = None):
+        super().__init__(message)
+        self.code = code
+
+
+class KadoConflictError(KadoToolError):
+    """Raised on Kado's CONFLICT; ``reason`` is Kado's cause string or None."""
+
+    def __init__(self, message: str, reason: str | None = None):
+        super().__init__(message, code="CONFLICT")
+        self.reason = reason
 
 
 class KadoBudgetExhausted(KadoError):
@@ -917,6 +929,16 @@ def _unwrap_sse(raw: str) -> str:
     return raw
 
 
+def _error_code_reason(text: str) -> tuple:
+    """Kado's ``code`` and ``reason`` from a tool-error text; None unless a string."""
+    try:
+        payload = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return None, None
+    fields = (payload.get("code"), payload.get("reason")) if isinstance(payload, dict) else (None, None)
+    return tuple(v if isinstance(v, str) else None for v in fields)
+
+
 def _parse_rpc_response(raw: str, tool_name: str) -> dict:
     """Parse a JSON-RPC 2.0 response and extract the tool result.
 
@@ -926,7 +948,7 @@ def _parse_rpc_response(raw: str, tool_name: str) -> dict:
 
     Raises
     ------
-    KadoToolError   — MCP tool returned isError: true
+    KadoToolError   — MCP tool returned isError: true (KadoConflictError on code CONFLICT)
     KadoError       — malformed response or JSON-RPC level error
     """
     try:
@@ -949,9 +971,12 @@ def _parse_rpc_response(raw: str, tool_name: str) -> dict:
     if result.get("isError"):
         content = result.get("content", [])
         msg = content[0].get("text", "(no message)") if content else "(no message)"
+        code, reason = _error_code_reason(msg)
+        if code == "CONFLICT":
+            raise KadoConflictError(f"{tool_name} returned an error: {msg}", reason=reason)
         if "not found" in msg.lower():
             raise KadoNotFoundError(f"{tool_name}: {msg}")
-        raise KadoToolError(f"{tool_name} returned an error: {msg}")
+        raise KadoToolError(f"{tool_name} returned an error: {msg}", code=code)
 
     # Extract text payload
     content = result.get("content", [])

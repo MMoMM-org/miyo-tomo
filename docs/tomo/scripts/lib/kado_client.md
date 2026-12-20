@@ -109,3 +109,36 @@ repeated on every cursor page because Kado's cursor does not carry the filter
 — a page requested without it would return the unfiltered remainder. `None`
 (the default) omits the key, so every existing caller's request body is
 byte-for-byte unchanged.
+
+## `KadoConflictError` — a conflict is recognised by Kado's `code`, never its message
+
+WHY: Kado (≥ 1.5.0) answers every write conflict with a JSON error body
+`{"code": "CONFLICT", "reason": "<cause>", "message": "…"}` and documents the
+`message` as free text, not a contract: clients branch on `reason`. Matching
+message text had already failed silently — `write_frontmatter` promoted a
+`KadoToolError` to `KadoConcurrencyError` only when the text held both
+`expectedModified` and `mismatch`, and no Kado message ever did ("File was
+updated in the background. …"), so the promotion was dead code kept green by
+tests that fed it an invented text (spec 050, ADR-1).
+
+`_parse_rpc_response` therefore parses the tool-error text once. When it is a
+JSON object with `code == "CONFLICT"` it raises `KadoConflictError`, a
+`KadoToolError` subclass carrying `.code` and `.reason` (Kado's value
+verbatim, `None` when absent or not a string — older Kado sends none, and an
+unknown value is left to the caller's policy). Because it is raised inside the
+parser, every write method — `write_note`, `write_file`, `write_frontmatter`
+and a delete through `_call_tool` — raises the same typed conflict without
+per-method code.
+
+The check runs before the "not found" text heuristic, because a conflict
+message may itself contain "not found" and must not be misread as a missing
+note. It is never a substring test: a VALIDATION_ERROR whose message says
+"mismatch", an IO_ERROR "CONFLICT while writing" or a non-JSON text holding
+`"code":"CONFLICT"` stays a plain `KadoToolError`. Every `KadoToolError` now
+carries `.code` (Kado's error code when the text is a JSON object with a string
+`code`, else `None`) so callers can tell codes apart without parsing `str()`.
+`str(exc)` keeps the form `"<tool> returned an error: <text>"`.
+
+`KadoConcurrencyError` and the `write_frontmatter` promotion stay until their
+callers move to `KadoConflictError` (spec 050, T3.3); after that they are
+removed.

@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_kado_write_file.py — kado-write-file.py expectedModified auto-resolve (030).
 
 On overwrite, Kado requires the expectedModified optimistic-concurrency guard.
 kado-write-file.py auto-resolves it: fetch the target's current `modified` before
 the write (read_note for .md, read_file for other); NOT_FOUND → new file → no
-guard; an explicit --expected-modified skips the fetch. A concurrency conflict on
-write → a distinct exit code (4).
+guard; an explicit --expected-modified skips the fetch. Any Kado conflict on
+write → exit 4 naming the cause (spec 050, F3-AC1/AC2); conflicts are built by
+tests/kado_conflict_payloads.py through the real parser.
 
-Mocks verified against the real lib (KadoConcurrencyError < KadoToolError < KadoError;
+Mocks verified against the real lib (KadoConflictError < KadoToolError < KadoError;
 write_note/write_file signatures include expected_modified; read_note/read_file
 return {"modified": ...}; KadoNotFoundError on absent read).
 """
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -24,11 +26,21 @@ SCRIPT_PATH = REPO_ROOT / "tomo" / "scripts" / "kado-write-file.py"
 LIB_DIR = REPO_ROOT / "tomo" / "scripts" / "lib"
 
 sys.path.insert(0, str(LIB_DIR.parent))
+import pytest  # noqa: E402
+from kado_conflict_payloads import (  # noqa: E402
+    CONFLICT_REASONS,
+    KADO_MESSAGES,
+    conflict_error,
+    error_body,
+)
 from lib.kado_client import (  # noqa: E402
-    KadoConcurrencyError,
+    KadoConflictError,
     KadoError,
     KadoNotFoundError,
+    KadoToolError,
+    _parse_rpc_response,
 )
+from lib.kado_conflict import cause_of  # noqa: E402
 
 
 def _load_script():
@@ -210,45 +222,56 @@ def test_read_error_during_fetch_exits_1(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Concurrency conflict on write → distinct exit code 4
+# Any Kado conflict on write → exit 4, the cause named, no Kado message text
 # ---------------------------------------------------------------------------
 
-def test_concurrency_conflict_exits_4(tmp_path, monkeypatch, capsys):
-    local = tmp_path / "a.md"
-    local.write_text("content")
-    vault = "100 Inbox/note.md"
-
+def _conflicting_client(exc):
     class FakeClient:
         def read_note(self, path):
             return {"content": "old", "modified": 100}
 
         def write_note(self, path, content, expected_modified=None):
-            raise KadoConcurrencyError("expectedModified mismatch: expected 100, got 200")
+            raise exc
 
-    rc = _run(monkeypatch, ["--vault", vault, "--local", str(local)], FakeClient)
-    assert rc == 4
-    _, err = capsys.readouterr()
-    assert "retry" in err.lower()
+    return FakeClient
 
 
-def test_conflict_via_generic_tool_error_message_exits_4(tmp_path, monkeypatch, capsys):
-    # write_note/write_file raise a generic KadoError (KadoToolError) on mismatch —
-    # the message signature ("expectedModified" + "mismatch") must still map to 4.
+@pytest.mark.parametrize("reason", [*CONFLICT_REASONS, None])
+def test_conflict_exits_4_and_names_the_cause(reason, tmp_path, monkeypatch, capsys):
     local = tmp_path / "a.md"
     local.write_text("content")
-    vault = "100 Inbox/note.md"
+    exc = conflict_error(reason)
+    cause = cause_of(exc)
 
-    class FakeClient:
-        def read_note(self, path):
-            return {"content": "old", "modified": 100}
+    rc = _run(monkeypatch, ["--vault", "100 Inbox/note.md", "--local", str(local)],
+              _conflicting_client(exc))
 
-        def write_note(self, path, content, expected_modified=None):
-            raise KadoError("kado-write returned an error: expectedModified mismatch")
-
-    rc = _run(monkeypatch, ["--vault", vault, "--local", str(local)], FakeClient)
     assert rc == 4
     _, err = capsys.readouterr()
-    assert "retry" in err.lower()
+    assert f"conflict ({cause})" in err
+    assert (reason or "unknown") == cause
+    for message in KADO_MESSAGES.values():
+        assert message not in err
+
+
+def test_validation_error_mentioning_mismatch_exits_1(tmp_path, monkeypatch, capsys):
+    local = tmp_path / "a.md"
+    local.write_text("content")
+    try:
+        _parse_rpc_response(error_body(json.dumps({
+            "code": "VALIDATION_ERROR",
+            "message": "expectedModified mismatch: value is not an integer",
+        })), "kado-write")
+    except KadoToolError as caught:
+        exc = caught
+    assert not isinstance(exc, KadoConflictError)
+
+    rc = _run(monkeypatch, ["--vault", "100 Inbox/note.md", "--local", str(local)],
+              _conflicting_client(exc))
+
+    assert rc == 1
+    _, err = capsys.readouterr()
+    assert "conflict (" not in err
 
 
 # ---------------------------------------------------------------------------

@@ -1,12 +1,12 @@
 # Periodic Review — Pass 2
-# version: 0.2.1
+# version: 0.2.2
 
 Steps 6 to 9 of the periodic-review skill (`SKILL.md` beside `reference/`). Its Rules apply.
 
 ## Conflict sentences
 
 A `stopped` output with `conflict` is said by the sentence of its name, never by Kado's message; each step names the choices that follow it:
-- `open-unsaved` → the document is open in Obsidian with unsaved changes; the user saves it (Cmd+S) or closes it, or waits about two seconds for Obsidian's auto-save, then tries again.
+- `open-unsaved` → the document is open in Obsidian with unsaved changes; the user saves it (Cmd+S) or closes it, or waits about two seconds for Obsidian's auto-save.
 - `changed-since-read`, or a name not listed here → the document changed since Tomo read it; trying again reads it again first.
 - `name-taken` → a note with this name already exists; trying again unchanged fails again.
 - `guard-missing` → Tomo wrote without the required check, and nothing was overwritten; this is a Tomo problem, please report it.

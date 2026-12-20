@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.14
+# version: 0.1.15
 """test_047_skill_contract.py — the periodic-review skill's step 4 and step 5 on the stage (spec 047 T6.3; ADR-8,
 ADR-10; PRD F3-AC6, F3-AC8, F6-AC1, F6-AC2, F6-AC3, F6-AC4, F6-AC5, F6-AC6, F6-AC8).
 
@@ -74,7 +74,7 @@ def test_allowed_tools_add_agent():
 def test_each_skill_file_carries_its_version():
     versions = {p.name: re.findall(r"^# version: .*$", _text(p), re.MULTILINE) for p in SKILL_FILES}
     assert versions == {"SKILL.md": ["# version: 0.5.1"], "setup.md": ["# version: 0.1.0"],
-                        "pass2.md": ["# version: 0.2.1"]}
+                        "pass2.md": ["# version: 0.2.2"]}
 
 
 # ── the old read files are gone ─────────────────────────────────────────────

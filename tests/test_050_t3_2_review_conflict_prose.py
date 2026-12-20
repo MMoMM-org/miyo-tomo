@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_050_t3_2_review_conflict_prose.py — the periodic-review skill says every conflict stop by its `conflict` name
 (spec 050 T3.2; PRD F4-AC2, F4-AC3, F4-AC4, F4-AC5; SDD User Interface & UX).
 
@@ -37,7 +37,7 @@ SEE = "the sentence of `conflict` (Conflict sentences)"
 
 SENTENCES = {
     "open-unsaved": ("- `open-unsaved` → the document is open in Obsidian with unsaved changes; the user saves it "
-                     "(Cmd+S) or closes it, or waits about two seconds for Obsidian's auto-save, then tries again."),
+                     "(Cmd+S) or closes it, or waits about two seconds for Obsidian's auto-save."),
     "changed-since-read": ("- `changed-since-read`, or a name not listed here → the document changed since Tomo read "
                            "it; trying again reads it again first."),
     "name-taken": "- `name-taken` → a note with this name already exists; trying again unchanged fails again.",
@@ -120,6 +120,15 @@ def test_retry_is_never_offered_for_name_taken_or_guard_missing():
         line = text.split(f"- `conflict` `{name}` → ", 1)[1].split(" - ", 1)[0]
         assert "Drop" in line and "Retry" not in line, name
     assert "Retry" not in SENTENCES["name-taken"] + SENTENCES["guard-missing"]
+
+
+def test_the_open_unsaved_sentence_names_no_next_action():
+    """Drop never retries open-unsaved, so the shared sentence must not tell the user to try again (W1)."""
+    sentence = _section(CONFLICTS).split("- `open-unsaved` → ", 1)[1].split(" - ", 1)[0]
+    assert "again" not in sentence and "Retry" not in sentence, sentence
+    deliver = _section(STEP8)
+    after = deliver.split("- `conflict` `open-unsaved` → ", 1)[1].split(" - ", 1)[0]
+    assert "`1 Retry · 2 Drop · 3 Abort`" in after      # F4-AC2: the wait comes before Retry
 
 
 def test_deliver_no_longer_reads_the_retired_reason_key():

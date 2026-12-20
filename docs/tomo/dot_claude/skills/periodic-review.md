@@ -1158,6 +1158,11 @@ the Retry / Drop / Abort question of the section above stands for every name tha
 - **The open-unsaved sentence names the two-second wait.** Obsidian saves an open note about two seconds after
   the last change, so a plugin that stamps the note on edit (the live walk of 2026-11-13) clears itself without
   the user typing anything. Save (Cmd+S) or close stays first, the action that always works (PRD F4-AC2).
+  The sentence ends with the wait and names no next action: the shared sentence is said at steps with different
+  next actions, and drop never retries it. Each step adds its own: deliver's question offers Retry right after
+  it (F4-AC2's "before Retry"), drop says the next `/review` offers Drop, discard says to run `/review` again.
+  A first draft ended the sentence "then tries again", which told the user at drop to retry what Tomo would not
+  retry (Phase 3 drift check, W1).
 - **No Retry for `name-taken` and `guard-missing` (PRD F4-AC3, F4-AC5).** A name taken is still taken on a
   rerun, and a write without its guard is a Tomo defect a rerun repeats; offering Retry would send the user
   round a loop that cannot end. Deliver asks `1 Drop · 2 Abort` for them. Drop does not run `drop` again for
@@ -1222,13 +1227,15 @@ delivery left, a lone new note included, so the user can delete them in Obsidian
 only the stage. The skill reports `status: withdrawn` with the `paths`, or `dropped` with `removed`. `already-applied`
 is refused: Hashi applied an action, so the set is the vault's history now and nothing is withdrawn and nothing more
 is delivered (the skill says so and offers nothing). `set-changed` means the set was edited between read and write;
-the skill runs drop once more. A withdrawn review — one whose `meta.json` says so — is never listed again.
+the skill runs drop once more (since spec 050 once per run and never for an `open-unsaved` conflict: see "Why Every
+Conflict Stop Is Said by Its `conflict` Name", bullet "Drop reruns once, never for `open-unsaved`"). A withdrawn review — one whose `meta.json` says so — is never listed again.
 
 `kado-write-failed` from `drop` is not "nothing was withdrawn" (the first draft of the skill said that; T5.2 fix
 round): `drop` writes the withdrawn set JSON first and the readable MD second, and marks `meta.json` only after
 both. A failure on the second write leaves the set already empty — nothing for Hashi to apply — while the MD in
 the inbox still lists the actions and the stage still says a delivery failed. The skill therefore says the
-withdrawal may be partly written and nothing else changed, and runs `drop` once more in the same turn: a rerun
+withdrawal may be partly written and nothing else changed, and runs `drop` once more in the same turn (since spec
+050 not for an `open-unsaved`, `name-taken` or `guard-missing` conflict, which stop at once): a rerun
 reads the empty set back (not applied), rewrites it under the guard and writes the MD, then marks the stage. Once,
 not until it works: a Kado that refuses every write would loop. The second failure is shown, the skill says the
 next `/review` lists the review again and offers Drop, and the run stops; the user sees both inbox files in

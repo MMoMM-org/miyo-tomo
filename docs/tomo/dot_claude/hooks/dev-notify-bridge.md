@@ -68,3 +68,30 @@ approach for their own host-session hook rather than the reverse.
 `# version:` header (`scripts/update-tomo.sh:399`). Bumping the header is what
 makes an existing instance receive a change — there is no launcher or template
 version gating it.
+
+## Port 9998 And A Loopback-Only Bridge (v0.3.1)
+
+WHY 9998 and not 9999: since 2026-11-25 Kouzou's own notify bridge runs as a
+launchd service (`org.miyo.notify-bridge`) on 127.0.0.1:9999. `begin-tomo.sh`
+starts `scripts/notify-bridge.js` only when nothing answers `/health` on its
+port, so with 9999 Tomo quietly used Kouzou's bridge whenever Kouzou's
+service was installed. Tomo must work without Kouzou, so the owner decided
+that Tomo keeps its own bridge on its own port (Kouzou handoff 2026-11-25).
+The port is one constant, `TOMO_DEV_NOTIFY_PORT` in
+`scripts/lib/render-launcher.sh`, which `install-tomo.sh` and `update-tomo.sh`
+both source. The hook's `:-9998` is only the fallback for a container started
+without `DEV_NOTIFY_PORT`, and `notify-bridge.js` has the same default.
+
+WHY the bridge listens on 127.0.0.1 and no longer on 0.0.0.0: on 0.0.0.0 any
+machine on the LAN could post notifications to the host. OrbStack forwards
+`host.docker.internal` to the Mac's loopback (Kouzou verified this on
+2026-11-25), and Docker Desktop for Mac does the same. Owner decision: loopback
+on every platform. Trade-off: on native Linux Docker,
+`--add-host host.docker.internal:host-gateway` resolves to the bridge gateway
+address, which a loopback-only listener does not accept, so notifications do
+not reach a native Linux host, although the README lists Linux as supported.
+The owner accepted this; the README says so below its platform table.
+
+WHY existing instances need the launcher bump (`begin-tomo.sh.template`
+0.20.1): the port is baked into the rendered launcher, and `update-tomo.sh`
+re-renders the launcher only when the template's version is newer.

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Notification hook — forwards Claude Code events to dev-notify-bridge on host.
 # dev-notify-bridge must be running on host (started by begin-tomo.sh).
-# version: 0.3.0
+# version: 0.3.1
 
 INPUT=$(cat)
 BASE_TITLE=$(echo "$INPUT" | jq -r '.title // "Tomo"')
@@ -23,8 +23,8 @@ else
   TITLE="[Tomo] ${BASE_TITLE}"
 fi
 
-# dev-notify-bridge listens on host port (default 9999, configurable via env)
-PORT="${DEV_NOTIFY_PORT:-9999}"
+# dev-notify-bridge listens on host port (default 9998, configurable via env)
+PORT="${DEV_NOTIFY_PORT:-9998}"
 
 # Build the body with jq, not string interpolation: $MESSAGE comes from Claude
 # and a double quote or backslash in it produces malformed JSON, which the

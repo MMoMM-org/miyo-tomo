@@ -1447,7 +1447,7 @@ fi
 
 # Failure here aborts under set -e before config + registry are written,
 # leaving the instance dir without a launcher — acceptable; no orphan risk.
-render_launcher "$LAUNCHER_TEMPLATE" "$LAUNCHER_PATH" "$INSTANCE_NAME" "$INSTANCE_PATH" "$HOME_DIR" "$REPO_ROOT" "9999"
+render_launcher "$LAUNCHER_TEMPLATE" "$LAUNCHER_PATH" "$INSTANCE_NAME" "$INSTANCE_PATH" "$HOME_DIR" "$REPO_ROOT" "$TOMO_DEV_NOTIFY_PORT"
 print_ok "begin-tomo.sh → $LAUNCHER_PATH"
 
 # update-tomo.sh convenience shim, rendered beside begin-tomo.sh so the instance
@@ -1455,7 +1455,7 @@ print_ok "begin-tomo.sh → $LAUNCHER_PATH"
 UPDATER_TEMPLATE="$REPO_ROOT/scripts/lib/update-tomo.sh.launcher.template"
 UPDATER_PATH="$INSTANCE_ROOT/update-tomo.sh"
 if [ -f "$UPDATER_TEMPLATE" ]; then
-    render_launcher "$UPDATER_TEMPLATE" "$UPDATER_PATH" "$INSTANCE_NAME" "$INSTANCE_PATH" "$HOME_DIR" "$REPO_ROOT" "9999"
+    render_launcher "$UPDATER_TEMPLATE" "$UPDATER_PATH" "$INSTANCE_NAME" "$INSTANCE_PATH" "$HOME_DIR" "$REPO_ROOT" "$TOMO_DEV_NOTIFY_PORT"
     print_ok "update-tomo.sh → $UPDATER_PATH"
 else
     print_warn "update-tomo.sh shim template missing: $UPDATER_TEMPLATE"

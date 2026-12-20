@@ -16,7 +16,7 @@ const http = require('node:http');
 const os = require('node:os');
 const { execFile } = require('node:child_process');
 
-const DEFAULT_PORT = 9999;
+const DEFAULT_PORT = 9998;
 const MAX_BODY_BYTES = 64 * 1024;
 const NOTIFIER_TIMEOUT_MS = 10_000;
 
@@ -198,9 +198,9 @@ function startBridge({ port = DEFAULT_PORT, verbose = false } = {}) {
     fail(err.code === 'EADDRINUSE' ? `Port ${port} is already in use` : err.message);
   });
 
-  // 0.0.0.0 is required: containers reach the host via host.docker.internal, which resolves
-  // to the host's gateway address, not loopback.
-  server.listen(port, '0.0.0.0', () => {
+  // Loopback only: the LAN must not reach the bridge. Docker on macOS forwards
+  // host.docker.internal to the host's loopback (why: docs/tomo/dot_claude/hooks/dev-notify-bridge.md).
+  server.listen(port, '127.0.0.1', () => {
     log(`Running on http://localhost:${port} (platform: ${os.platform()})`);
     log('Listening for POST /notify requests...');
   });

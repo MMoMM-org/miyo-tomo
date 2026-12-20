@@ -926,11 +926,11 @@ execute_one() {
             ;;
         launcher)
             # Render the template via the shared render_launcher lib (ADR-7 / D-09).
-            # DEV_NOTIFY_PORT is the constant 9999 (matches install-tomo.sh).
+            # DEV_NOTIFY_PORT is TOMO_DEV_NOTIFY_PORT from render-launcher.sh (shared with install-tomo.sh).
             # render_launcher handles atomic tmp→mv + chmod +x internally.
             if render_launcher "$src" "$dst" \
                     "$INSTANCE_NAME" "$INSTANCE_PATH" "$HOME_DIR" \
-                    "$REPO_ROOT" "9999"; then
+                    "$REPO_ROOT" "$TOMO_DEV_NOTIFY_PORT"; then
                 if [ "$status" = "create" ]; then
                     mark_did "created" "$label" "$detail"
                     DID_CREATED=$((DID_CREATED + 1))

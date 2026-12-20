@@ -212,6 +212,8 @@ extra tool call per pick.
 | Linux    | Supported |
 | Windows  | PRs welcome — not maintained by us |
 
+On native Linux Docker, desktop notifications from a Tomo session do not arrive: the host notify bridge listens on loopback only, and the container reaches the host through the Docker bridge gateway.
+
 ## Part of MiYo
 
 - **Kokoro** (心) — Architecture and decisions (private)

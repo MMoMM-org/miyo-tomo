@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_state_promoter.py — T3.2 (F-47 Phase 3): state-promoter.py check_tick + flip_state.
 
 Covers:
@@ -11,6 +11,9 @@ Covers:
 
 SDD §Implementation Examples lines 656-707 (flip_state walkthrough + retry-once pattern)
 SDD §Complex Logic lines 866-875 (sequential state-promotion algorithm step 5)
+
+Spec 050 (F2-AC1, F2-AC2, F1-AC5): a Kado conflict is recovered by its cause;
+every conflict is built through tests/kado_conflict_payloads.py.
 
 Spec: docs/XDD/specs/017-tomo-lifecycle-tags/
 """
@@ -28,6 +31,9 @@ REPO_ROOT = TESTS_DIR.parent
 SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
+sys.path.insert(0, str(TESTS_DIR))
+
+from kado_conflict_payloads import KADO_MESSAGES, conflict_error  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -65,19 +71,6 @@ def flip_state(client, path, doc_type, from_state, to_state, run_id,
         client, path, doc_type, from_state, to_state, run_id,
         expected_modified=expected_modified,
     )
-
-
-def KadoConcurrencyError():
-    """Return the KadoConcurrencyError class from the same module import the script uses.
-
-    state-promoter.py does `from lib.kado_client import KadoConcurrencyError`.
-    We must use the identical class object so `except KadoConcurrencyError` in the
-    script catches exceptions raised in tests — using a second module load would
-    produce a different class and the except clause would not trigger.
-    """
-    mod = get_mod()
-    # The module keeps the imported class as a module-level name
-    return mod.KadoConcurrencyError
 
 
 # ---------------------------------------------------------------------------
@@ -304,64 +297,64 @@ class TestFlipState:
         captured = capsys.readouterr()
         assert "transition_rejected" in captured.err or "REJECT" in captured.err
 
-    def test_retries_once_on_concurrency_error_idempotent(self):
-        """First write raises KadoConcurrencyError; re-read shows target state already reached.
+    @staticmethod
+    def _reread(state: str) -> dict:
+        return {"content": {"tomo": {"state": state, "updated_at": "t0"}}, "modified": 456}
 
-        Expected behaviour (SDD lines 691-696):
-          - write_frontmatter raises KadoConcurrencyError (1 call total)
-          - read_frontmatter called once to inspect current state
-          - current state == to_state → idempotent no-op, no raise
-        """
-        ConcurrencyError = KadoConcurrencyError()
-        client = self._make_client()
-        client.write_frontmatter.side_effect = ConcurrencyError("mismatch")
-        client.read_frontmatter.return_value = {
-            "content": {"tomo": {"state": "approved", "updated_at": "2026-05-21T00:00:00Z"}},
-            "modified": 456,
-        }
-
-        # Should not raise
-        flip_state(
-            client,
-            "inbox/x.md",
-            "suggestions",
-            "pending-approval",
-            "approved",
-            "run-r1",
-            expected_modified=100,
+    def _flip(self, client):
+        return flip_state(
+            client, "inbox/x.md", "suggestions", "pending-approval", "approved",
+            "run-r1", expected_modified=100,
         )
 
+    @pytest.mark.parametrize("reason", ["modified-mismatch", None, "new-thing", 42])
+    def test_retried_conflict_finds_target_state_no_second_write(self, reason):
+        """F2-AC1: a stale read whose re-read shows the target state → no second write."""
+        client = self._make_client()
+        client.write_frontmatter.side_effect = conflict_error(reason)
+        client.read_frontmatter.return_value = self._reread("approved")
+
+        assert self._flip(client) is True
         assert client.write_frontmatter.call_count == 1
         assert client.read_frontmatter.call_count == 1
 
-    def test_raises_on_persistent_conflict(self):
-        """Both write attempts fail (or re-read shows wrong state) → raises KadoConcurrencyError.
-
-        On first KadoConcurrencyError, read_frontmatter returns a state != to_state
-        → retry write with new modified. If second write also raises → re-raise.
-        """
-        ConcurrencyError = KadoConcurrencyError()
+    def test_retried_conflict_flips_once_more_with_new_modified(self):
+        """F2-AC1: re-read shows the old state → one more write with the re-read's modified."""
         client = self._make_client()
-        client.write_frontmatter.side_effect = ConcurrencyError("mismatch")
-        # Re-read shows we're still in from_state, not target state
-        client.read_frontmatter.return_value = {
-            "content": {"tomo": {"state": "pending-approval", "updated_at": "t0"}},
-            "modified": 456,
-        }
+        client.write_frontmatter.side_effect = [
+            conflict_error("modified-mismatch"),
+            {"path": "inbox/x.md", "modified": 457},
+        ]
+        client.read_frontmatter.return_value = self._reread("pending-approval")
 
-        with pytest.raises(Exception):  # KadoConcurrencyError or equivalent
-            flip_state(
-                client,
-                "inbox/x.md",
-                "suggestions",
-                "pending-approval",
-                "approved",
-                "run-r1",
-                expected_modified=100,
-            )
-
-        # Verify that the retry write attempt was made
+        assert self._flip(client) is True
         assert client.write_frontmatter.call_count == 2
+        assert client.write_frontmatter.call_args.kwargs["expected_modified"] == 456
+
+    def test_conflict_refused_again_raises_persistent(self):
+        """F2-AC1: the second write is refused too → PersistentConflictError."""
+        mod = get_mod()
+        client = self._make_client()
+        client.write_frontmatter.side_effect = conflict_error("modified-mismatch")
+        client.read_frontmatter.return_value = self._reread("pending-approval")
+
+        with pytest.raises(mod.PersistentConflictError) as info:
+            self._flip(client)
+        assert info.value.reason == "modified-mismatch"
+        assert client.write_frontmatter.call_count == 2
+
+    @pytest.mark.parametrize("reason", ["editor-unsaved", "already-exists", "modified-required"])
+    def test_non_retried_conflict_is_raised_without_retry(self, reason):
+        """F2-AC2: any other cause → no re-read, no second write, the conflict propagates."""
+        mod = get_mod()
+        client = self._make_client()
+        client.write_frontmatter.side_effect = conflict_error(reason)
+
+        with pytest.raises(mod.KadoConflictError) as info:
+            self._flip(client)
+        assert not isinstance(info.value, mod.PersistentConflictError)
+        assert client.write_frontmatter.call_count == 1
+        assert client.read_frontmatter.call_count == 0
 
     def test_flip_state_returns_false_on_invalid_transition(self, capsys):
         """Invalid transition returns False (no exception, no write)."""
@@ -464,3 +457,57 @@ class TestCLIFlip:
             'not-a-number',
         ])
         assert exit_code == 1
+
+
+# ---------------------------------------------------------------------------
+# CLI flip on a Kado conflict (spec 050)
+# ---------------------------------------------------------------------------
+
+_FLIP_ARGV = ["flip", "inbox/x.md", "suggestions", "pending-approval", "approved", "run-r1", "100"]
+
+
+def _run_cli_flip(write_effect, reread_state="pending-approval"):
+    """Run `flip` through main() against a fake client; return (exit, client)."""
+    mod = get_mod()
+    client = MagicMock()
+    client.write_frontmatter.side_effect = write_effect
+    client.read_frontmatter.return_value = {
+        "content": {"tomo": {"state": reread_state}}, "modified": 456,
+    }
+    with patch.object(mod, "KadoClient", return_value=client):
+        return mod.main(list(_FLIP_ARGV)), client
+
+
+def _assert_no_kado_text(err: str) -> None:
+    for message in KADO_MESSAGES.values():
+        assert message not in err
+    assert "Re-read" not in err and "background" not in err
+
+
+class TestCLIFlipConflict:
+    @pytest.mark.parametrize("reason", ["modified-mismatch", None])
+    def test_retried_conflict_already_flipped_exits_0(self, reason, capsys):
+        exit_code, client = _run_cli_flip(conflict_error(reason), reread_state="approved")
+        assert exit_code == 0
+        assert client.write_frontmatter.call_count == 1
+        assert capsys.readouterr().err == ""
+
+    def test_retried_conflict_refused_again_exits_2_persistent(self, capsys):
+        exit_code, client = _run_cli_flip(conflict_error("modified-mismatch"))
+        err = capsys.readouterr().err
+        assert exit_code == 2
+        assert client.write_frontmatter.call_count == 2
+        assert err.strip() == (
+            "state-promoter: persistent conflict (modified-mismatch) on inbox/x.md"
+        )
+        _assert_no_kado_text(err)
+
+    @pytest.mark.parametrize("reason", ["editor-unsaved", "already-exists", "modified-required"])
+    def test_non_retried_conflict_exits_1_naming_cause(self, reason, capsys):
+        exit_code, client = _run_cli_flip(conflict_error(reason))
+        err = capsys.readouterr().err
+        assert exit_code == 1
+        assert client.write_frontmatter.call_count == 1
+        assert client.read_frontmatter.call_count == 0
+        assert err.strip() == f"state-promoter: conflict ({reason}) on inbox/x.md"
+        _assert_no_kado_text(err)

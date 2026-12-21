@@ -1,5 +1,5 @@
 # Context — Tomo
-<!-- Current sprint focus, active work, known blockers. Updated: 2026-12-16 -->
+<!-- Current sprint focus, active work, known blockers. Updated: 2026-12-21 -->
 <!-- This file is short-lived — prune entries older than 2 weeks via /memory-cleanup -->
 
 ## Status (2026-12-16)
@@ -14,8 +14,8 @@ template sections, chunked read, docs pictures).
 ## Current focus (2026-12-16)
 
 Done today: D-08 (epic #25, PR #295). `suggestion-parser.py` went from 3280 to 1755 LOC; its markdown
-walkers now live in `tomo/scripts/lib/*_doc.py`. `lib/moc_proposal_doc.py` (773 LOC) is still over
-the L2 guidance. The spec 049 abort-before-scan gap turned out to be fixed already (close-out, "Fixed after the close-out").
+walkers now live in `tomo/scripts/lib/*_doc.py`. #298 (2026-12-21) split `lib/moc_proposal_doc.py` (773 LOC)
+into `lib/proposed_moc_block.py` (295) + `lib/moc_proposal_doc.py` (494). The spec 049 abort-before-scan gap turned out to be fixed already (close-out, "Fixed after the close-out").
 
 Nothing is in progress. Pick the next item from the open issues.
 

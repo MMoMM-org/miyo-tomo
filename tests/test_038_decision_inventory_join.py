@@ -121,6 +121,7 @@ PARSER_SOURCES = (
         REPO_ROOT / "tomo" / "scripts" / "lib" / f"{name}.py"
         for name in (
             "suggestion_md",
+            "proposed_moc_block",
             "moc_proposal_doc",
             "daily_updates_doc",
             "tag_handler_doc",
@@ -233,7 +234,7 @@ def _is_structural_marker(literal: str) -> bool:
 
 
 # True option synonyms: real words the parser compares against checkbox
-# DISPLAY TEXT (`"keep" in cb_text`, lib/moc_proposal_doc.py:758) to
+# DISPLAY TEXT (`"keep" in cb_text`, lib/moc_proposal_doc.py:479) to
 # resolve which choice a control settled on. These name a CHOICE, never a
 # control someone toggles or retypes.
 _OPTION_SYNONYM_LITERALS = {"keep", "preserve", "behalten", "related"}
@@ -245,7 +246,7 @@ def _is_option_synonym(literal: str) -> bool:
 
 # Internal non-wire field keys: the parser's own field-line vocabulary,
 # compared via `key in (...)` against the field's KEY, not its value
-# (suggestion-parser.py:849, lib/moc_proposal_doc.py:170). "other sections in this moc" lives here
+# (suggestion-parser.py:851, lib/proposed_moc_block.py:161). "other sections in this moc" lives here
 # rather than with the option synonyms above — the source only ever compares
 # it as a field-line key ("**Other sections in this MOC:**"), the same shape
 # as "placement", never against checkbox display text the way "keep" is.

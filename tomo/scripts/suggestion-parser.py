@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.45.0
+# version: 0.45.1
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -44,8 +44,7 @@ from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
     _wikilink_display,
     _parse_tags,
 )
-from lib.moc_proposal_doc import (  # noqa: E402, F401 — D-08 re-export
-    RE_MOC_SECTION_HEADER,
+from lib.proposed_moc_block import (  # noqa: E402, F401 — D-08 re-export
     RE_PROPOSED_MOC_HEADER,
     _load_json_doc,
     _parent_marker_from_doc,
@@ -54,6 +53,9 @@ from lib.moc_proposal_doc import (  # noqa: E402, F401 — D-08 re-export
     _merge_proposed_mocs_by_name,
     _MERGE_CASE_NOTE,
     _lift_merged_moc_records,
+)
+from lib.moc_proposal_doc import (  # noqa: E402, F401 — D-08 re-export
+    RE_MOC_SECTION_HEADER,
     RE_FRONTMATTER,
     _extract_frontmatter,
     _parse_children_list,

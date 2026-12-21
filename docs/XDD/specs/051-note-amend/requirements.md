@@ -1,7 +1,7 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: draft
-version: "1.0"
+version: "1.1"
 ---
 
 # Product Requirements Document
@@ -139,7 +139,7 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
   - [ ] Given a delivered replacement, When the section is still exactly as Tomo read it, Then Hashi replaces it
   - [ ] Given a delivered replacement, When the section changed in any way after Tomo read it, Then Hashi refuses the action, writes nothing to the note, and reports the target and the heading
   - [ ] Given a delivered replacement, When it is stored in the inbox, Then it does not contain a copy of the section's old text
-  - [ ] Given the installed Hashi cannot check a replacement this way, When the user asks to replace a section, Then Tomo says replacing is not available yet, offers to add instead, and delivers no replacement
+  - [ ] Given the instruction format Tomo ships does not yet carry the fingerprint, When the user asks to replace a section, Then Tomo says replacing is not available yet, offers to add instead, and delivers no replacement; and Given a Hashi older than that format, When the user applies a set, Then Hashi refuses the whole set and nothing is applied (amended 2026-12-21, SDD ADR-3 and ADR-5)
 
 #### Feature 6: Interruption and abort
 
@@ -181,7 +181,7 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
 
 ### Feature: Protection against overwriting a changed section (Feature 5)
 
-**Description:** Replacing a section is the only change in this spec that discards the user's text. Between Tomo reading the note and Hashi applying the change, the user may edit that section. Tomo records a fingerprint of the section as it read it. Hashi compares it with the section at the moment it applies, and refuses when they differ. The fingerprint reveals nothing about the text, so no second copy of the user's text rests in the inbox.
+**Description:** Replacing a section is the only change in this spec that discards the user's text. Between Tomo reading the note and Hashi applying the change, the user may edit that section. Tomo records a fingerprint of the section as it read it. Hashi compares it with the section at the moment it applies, and refuses when they differ. The fingerprint contains no copy of the text, so no second copy of the user's text rests in the inbox (amended 2026-12-21, SDD ADR-2).
 
 **User Flow:**
 1. User asks to replace a section of a filed note.
@@ -195,7 +195,7 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
 - Rule 1: The fingerprint covers exactly the text the replacement discards: everything under the heading up to the next heading of the same or higher level, subsections included.
 - Rule 2: Any change to that text refuses the replacement, including whitespace a user would not notice. The definition of "any change" is fixed in the SDD and agreed with Hashi.
 - Rule 3: A refusal never partly applies. The note is either fully replaced as approved or not touched.
-- Rule 4: Replacing is offered only when the installed Hashi checks the fingerprint. Adding a block does not depend on it.
+- Rule 4: Adding and replacing ship together with the instruction format that carries the fingerprint, once Hashi accepts it. Until Tomo ships that format, replacing is not offered (amended 2026-12-21, SDD ADR-3 and ADR-5).
 - Rule 5: The fingerprint is part of the instruction format that Tomo and Hashi share. It is a contract change, recorded with Kokoro before it ships.
 
 **Edge Cases:**
@@ -241,7 +241,7 @@ MiYo has no telemetry (constitution L1), so every metric is measured by a test o
 - All vault reads go through Kado. Hashi writes through Obsidian without Kado's checks, so Tomo must never propose a change to a note it could not read through Kado (Constitution L2: no access beyond the gating component).
 - An empty or failed Kado read cannot tell a missing note from a denied one, so messages never claim that a note does not exist.
 - Constitution L2: logs and script output carry metadata only. Fields that carry note text for approval are named and justified one by one.
-- The fingerprint for replacements changes the instruction format Tomo and Hashi share. It needs a new schema version, a matching Hashi release and a Kokoro record before replacements ship. Adding a block needs none of these.
+- The fingerprint for replacements changes the instruction format Tomo and Hashi share. It needs a new schema version, a matching Hashi release and a Kokoro record before `/amend` ships. Every Tomo instruction set moves to the new version at the same time, so the user updates Hashi first (amended 2026-12-21, SDD ADR-3).
 - Cross-repo work follows the handoff protocol. The Hashi handoff for the fingerprint went out on 2026-12-21. A Kokoro handoff naming the touched channels (ADR-029 §2) is owed at design time.
 - Runtime files hold imperatives only; rationale goes to `docs/tomo/`.
 - No eval-gated file may change. If one has to, the full eval suite must be GREEN before merge.
@@ -250,7 +250,7 @@ MiYo has no telemetry (constitution L1), so every metric is measured by a test o
 
 - Hashi applies "insert under a heading" to any existing note, with no tag handler involved. This is confirmed by reading Hashi's code at `8fca827`, not by a run; the live walk confirms it.
 - When a change is aborted partway, Obsidian writes nothing to the note. Hashi relies on this; it is not verified on the Obsidian side.
-- Hashi agrees to the fingerprint check for replacements and ships it. Until then, only adding is available.
+- Hashi agrees to the fingerprint check for replacements and ships it. Until then, `/amend` does not ship.
 - The owner's Kado key reads the notes the owner wants to amend.
 - One amend run changes one note in one place.
 
@@ -267,12 +267,12 @@ MiYo has no telemetry (constitution L1), so every metric is measured by a test o
 | New text breaks the note's structure | Medium | Medium | Refuse headings at or above the target's level and unclosed code blocks |
 | The user edits the readable file, but Hashi applies the instruction set | Medium | Medium | Changes happen in the conversation before delivery; the readable file says it is a view |
 | Copies of vault text stay in Tomo's working files | Low | High | Feature 6: removed after delivery, drop and abort |
-| Hashi does not ship the fingerprint check | Medium | Medium | Adding ships independently; replacing stays unavailable with a clear message |
+| Hashi does not ship the fingerprint check | Medium | Medium | `/amend` waits for Hashi's release (SDD ADR-3); the contract is agreed in a handoff before implementation |
 
 ## Open Questions
 
-- [ ] How exactly is the section fingerprint computed (which text, which normalisation, the empty-section case)? Decided in the SDD and agreed with Hashi in a follow-up handoff.
-- [ ] How does Tomo know the installed Hashi checks fingerprints? Decided in the SDD.
+- [x] How exactly is the section fingerprint computed (which text, which normalisation, the empty-section case)? Decided in SDD ADR-2; agreed with Hashi in a follow-up handoff.
+- [x] How does Tomo know the installed Hashi checks fingerprints? It does not need to: SDD ADR-5 makes availability a property of the format Tomo ships.
 - [ ] Does Hashi accept the fingerprint check? Answered by Hashi's reply to the 2026-12-21 handoff.
 
 ---

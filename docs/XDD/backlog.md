@@ -2778,3 +2778,12 @@ prose line should go; until then `tests/test_read_shared_ctx.py` lists it in
 `tests/test_backup_restore_instance.py` compares names after NFC normalization. Anything that lists the
 folder and compares names as strings (or a case/normalization-sensitive filesystem) would miss the file.
 Decide whether restore should normalize names to NFC, or document the behaviour. Found by spec 044 T2.7.
+
+## OPEN — a session where no skill fires can write a filed note directly through Kado (spec 051 ADR-8)
+
+`tomo/dot_claude/settings.json` allows `mcp__kado__*`, and nothing limits the Kado key's write scope to
+the inbox. Spec 051 gives `/amend` a skill without `kado-write` and sends every change through Hashi,
+but when no skill fires, "change note X" can still end in a direct `kado-write` on the filed note, held
+back only by the model's restraint. A PreToolUse hook that denies `kado-write` outside `concepts.inbox`
+would close it, but hooks live in the eval-gated `settings.json` (full suite GREEN before merge). Until
+then the setup docs recommend a Kado key whose write scope is the inbox. Found by the spec 051 research.

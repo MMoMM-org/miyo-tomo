@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-21 |
-| **Current Phase** | SDD |
+| **Current Phase** | PLAN |
 | **Decomposition tier** | {{DECOMPOSITION_TIER}} |
 | **Model tier** | {{MODEL_TIER}} |
 | **Last Updated** | 2026-12-21 |
@@ -14,8 +14,8 @@
 
 | Document | Status | Notes |
 |----------|--------|-------|
-| requirements.md | completed | F1–F6 Must, F7 Should; 39 criteria |
-| solution.md | pending | |
+| requirements.md | completed | v1.1: F1–F6 Must, F7 Should; 39 criteria (F5-AC4, Rule 4, constraints amended by SDD ADR-2/3/5) |
+| solution.md | completed | ADR-1 to ADR-8 confirmed; 3 new lib modules + 1 new script; all 39 criteria owned |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -38,6 +38,15 @@
 | 2026-12-21 | Hashi handoff now: replace_section hash guard + four defence-in-depth gaps (md_peer schema text, cleanup limited to inbox, duplicate check scoped to the section, error on ambiguous headings) | Owner decision. Contract details (hash input and normalisation) are fixed in the SDD and confirmed in a follow-up handoff. |
 | 2026-12-21 | #300 own spec later; #301 stays the umbrella issue | Research consensus: #300 is creation-time classification (spec 044 Won't Have), #301 the general wish served by later actions on the same pipeline. |
 | 2026-12-21 | PRD approved (v1.0: F1–F6 Must, F7 Should, 39 criteria) | Owner approval; continue to SDD. Open for the SDD: fingerprint computation, how Tomo detects a Hashi that checks it. |
+| 2026-12-21 | ADR-1: new `amend-instructions.py`, stage `tomo-tmp/amend/`, pure `lib/hashi_anchor.py` + `amend_meta` + `amend_set`; model writes only the draft; no full note copy at rest | Owner confirmed. `/note` untouched; hand-built sets were #300's failure. |
+| 2026-12-21 | ADR-2: fingerprint = SHA-256 hex of the section lines (split on `\n`, one trailing `\r` dropped per line, no other normalisation), no salt; Hashi checks it before the identical-body skip | Owner decision (recommended). Three shared vectors recomputed with Tomo's real mirror, byte-equal to Hashi's node values. PRD wording "contains no copy of the old text". |
+| 2026-12-21 | ADR-3: global `schema_version` "5", one step, no phases; `/amend` ships after Hashi's release | Owner decision ("no phases, directly v5"; non-default vs. the phased recommendation). PRD v1.1 drops "adding ships independently". |
+| 2026-12-21 | ADR-4: fingerprint required on every `replace_section`; `/review` computes it too | Owner decision (recommended). Hand-written sets stay guarded. |
+| 2026-12-21 | ADR-5: replace availability static via Tomo's schema copy; no Hashi capability file | Owner decision (recommended over Hashi's capability stamp and a vault-config key). PRD F5-AC4 reworded. |
+| 2026-12-21 | ADR-6: `<%` refused (new text and target heading), never escaped | Owner confirmed. Readable file is a new inbox `.md` Templater runs on creation. |
+| 2026-12-21 | ADR-7: sections holding a `/review` marker refused for insert and replace | Owner confirmed. |
+| 2026-12-21 | ADR-8: no `kado-write` hook; docs recommend an inbox-only write key; residual risk in `docs/XDD/backlog.md` | Owner confirmed. `settings.json` is eval-gated. |
+| 2026-12-21 | SDD approved; PRD v1.1 | Kado read path checked in Kado's source (`note-adapter.ts:158-176`: full read = raw `vault.read`); live Tomo-vs-Hashi hash cross-check goes into the plan. |
 
 ## Context
 

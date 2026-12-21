@@ -93,7 +93,7 @@ date: "2026-12-21"
 - **CON-3:** No eval-gated file is touched: `synthesis-conductor.md`, `suggestion-conductor.md`, `suggest-handling/SKILL.md`, `inbox.md`, `settings.json`. The new skill uses the existing `Bash(python3 scripts/*.py*)` permission.
 - **CON-4:** Tomo writes only new files to the top level of the inbox, through Kado. It never writes the target note (MVP execution boundary; PRD Constraints).
 - **CON-5:** Script output and logs carry metadata only. Fields that carry note text exist only on stdout, are named in the privacy test's allowlist with a reason, and never reach stderr (Constitution L2; spec 044 CON-3).
-- **CON-6:** The instruction wire is a shared contract. Tomo's `hashi-instructions.schema.json` is a byte copy of Hashi's released schema and is only ever replaced by a newer Hashi copy. `instructions.schema.json` is Tomo's producer schema, kept in parity by `tests/test_tomo_schema_parity.py` and `tests/test_035_schema_identity.py`. A schema change follows ADR-029 §7: Hashi accepts and releases first, Tomo moves second.
+- **CON-6:** The instruction wire is a shared contract. Tomo's `hashi-instructions.schema.json` and Hashi's vendored `src/schema/instructions.schema.json` stay byte-identical. For v5, Tomo proposes the schema text in the handoff, Hashi vendors and releases it, and Tomo's copy then equals the released file (Hashi reply 2026-12-21: "after a re-vendor of your hashi-instructions.schema.json"). `instructions.schema.json` is Tomo's producer schema, kept in parity by `tests/test_tomo_schema_parity.py` and `tests/test_035_schema_identity.py`. A schema change follows ADR-029 §7: Hashi accepts and releases first, Tomo moves second.
 - **CON-7:** The target is read only through Kado, as a full read (no `partial`): Kado returns `app.vault.read(file)` unchanged (`Kado/src/obsidian/note-adapter.ts:158-176`). A partial read would hash a different string.
 - **CON-8:** Live checks run only on `tomo-instance` with the test vault, started by the owner. `tomo-privat` is never touched.
 
@@ -438,11 +438,10 @@ Text B
 ## Notizen
 ```
 
-`headings(text)` (Hashi rules: column 0, any level, fenced lines skipped, frontmatter **not** skipped):
+`headings(text)` (Hashi rules after its 2026-12-21 patch: column 0, any level, fenced lines skipped, **frontmatter skipped**):
 
 | line | level | hashi_text |
 |------|-------|-----------|
-| 1 | 1 | `a yaml comment` |
 | 4 | 1 | `Ikigai` |
 | 5 | 2 | `Hintergrund: Ikigai` |
 | 7 | 3 | `Herkunft` |
@@ -568,8 +567,8 @@ templater       : TEMPLATER_RE.search(content) or "<%" in content
 
 Release order (ADR-3, CON-6):
 
-1. Hashi adds `expected_section_sha256` (required on `replace_section` when `schema_version` is "5"), accepts "3", "4", "5", releases.
-2. Tomo copies Hashi's v5 schema into `hashi-instructions.schema.json`, moves `instructions.schema.json` to `const "5"`, and ships `/amend` and the `/review` fingerprint in the same release.
+1. Tomo sends the v5 schema text (fingerprint field, `md_peer` description). Hashi vendors it, adds the check and its heading-rule patch, accepts "3", "4", "5", and releases.
+2. Tomo's `hashi-instructions.schema.json` equals the released file; Tomo moves `instructions.schema.json` to `const "5"` and ships `/amend` and the `/review` fingerprint in the same release.
 3. A user who updates Tomo without Hashi gets Hashi's "Schema version mismatch" for every set: nothing applied, nothing lost. The release notes say to update Hashi first.
 4. Kokoro records the contract before step 2 (handoff at design time).
 
@@ -691,13 +690,14 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 
 ### Known Technical Issues
 
-- Hashi matches headings in frontmatter comments and treats CRLF headings as absent; Tomo mirrors both (refuses CRLF notes).
-- Hashi's duplicate check scans the whole note; Tomo refuses text already present (asked Hashi to scope it).
-- `md_peer` is not enforced by Hashi; the schema description is wrong (asked Hashi to decide).
+- Hashi treats CRLF headings as absent; Tomo refuses CRLF notes.
+- Hashi's patch (reply 2026-12-21) skips frontmatter when parsing headings, fails `insert_under_marker` and `replace_section` on an ambiguous heading, drops the callout fallback for heading anchors, scopes the duplicate check to the section and limits cleanup to the inbox. `hashi_anchor` mirrors the patched heading rules; `/amend` ships only with a Hashi that has them.
+- `md_peer`: Hashi derives the peer by stem and never reads the field. Tomo keeps writing it and corrects the schema description in v5 (owner decision 2026-12-21).
 
 ### Technical Debt
 
 - Two callers of the Hashi mirror (`review_actions._first/_resolved` and `hashi_anchor.locate`) until a later merge (spec option C).
+- `review_hashi_text.hashi_headings` still counts frontmatter `#` lines as H1, the pre-patch Hashi rule; `/review` diverges from Hashi only on notes with YAML comments (backlog).
 - A session where no skill fires can write the target directly if the Kado key allows it (ADR-8).
 
 ### Implementation Gotchas

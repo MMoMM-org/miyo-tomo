@@ -6,8 +6,8 @@
 |-------|-------|
 | **Created** | 2026-12-21 |
 | **Current Phase** | PLAN |
-| **Decomposition tier** | {{DECOMPOSITION_TIER}} |
-| **Model tier** | {{MODEL_TIER}} |
+| **Decomposition tier** | Incremental |
+| **Model tier** | hard |
 | **Last Updated** | 2026-12-21 |
 
 ## Documents
@@ -16,7 +16,7 @@
 |----------|--------|-------|
 | requirements.md | completed | v1.1: F1–F6 Must, F7 Should; 39 criteria (F5-AC4, Rule 4, constraints amended by SDD ADR-2/3/5) |
 | solution.md | completed | ADR-1 to ADR-8 confirmed; 3 new lib modules + 1 new script; all 39 criteria owned |
-| plan/ | pending | |
+| plan/ | completed | Incremental tier; 5 phases, 21 tasks (16 deliverables + 5 phase validations); Phase 3 gated on Hashi's v5 release |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -47,6 +47,12 @@
 | 2026-12-21 | ADR-7: sections holding a `/review` marker refused for insert and replace | Owner confirmed. |
 | 2026-12-21 | ADR-8: no `kado-write` hook; docs recommend an inbox-only write key; residual risk in `docs/XDD/backlog.md` | Owner confirmed. `settings.json` is eval-gated. |
 | 2026-12-21 | SDD approved; PRD v1.1 | Kado read path checked in Kado's source (`note-adapter.ts:158-176`: full read = raw `vault.read`); live Tomo-vs-Hashi hash cross-check goes into the plan. |
+| 2026-12-21 | Decomposition tier: Incremental | Classifier recommended Incremental (6 new components: amend-instructions.py, hashi_anchor, amend_meta, amend_set, note-amend skill, /amend shim; 6 Must features; 39 criteria; no parallel markers). Accepted. |
+| 2026-12-21 | Model tier: hard | Classifier recommended hard (high_risks=4, adr_count=8, novel_pattern=false). Accepted. |
+| 2026-12-21 | Handoffs written: Hashi v5 fingerprint contract (follow-up), Kokoro channels + ADR request (ADR-029 §2) | Owner approved both. Merge of spec 051 waits for Hashi's v5 release. |
+| 2026-12-21 | Hashi accepted the v5 fingerprint contract; takes cleanup-to-inbox, section-scoped duplicate check, frontmatter skip, ambiguous-heading fail for insert/replace, no callout fallback | Reply `_inbox/from-hashi/2026-12-21_hashi-to-tomo_amend-replace-section-guard-reply.md`. SDD: `hashi_anchor` follows the patched heading rules; CON-6 reworded (Tomo proposes the v5 schema text, Hashi vendors and releases). |
+| 2026-12-21 | `md_peer` kept, description corrected in v5 (Hashi derives the readable file by stem) | Owner decision (recommended over dropping the field from every producer). |
+| 2026-12-21 | Plan written (5 phases, 21 tasks) | Phase 3 (wire v5, /review fingerprint) and the merge wait for Hashi's v5 release; `/review` mirror's frontmatter divergence logged in the backlog. |
 
 ## Context
 

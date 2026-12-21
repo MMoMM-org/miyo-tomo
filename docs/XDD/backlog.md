@@ -2787,3 +2787,12 @@ but when no skill fires, "change note X" can still end in a direct `kado-write` 
 back only by the model's restraint. A PreToolUse hook that denies `kado-write` outside `concepts.inbox`
 would close it, but hooks live in the eval-gated `settings.json` (full suite GREEN before merge). Until
 then the setup docs recommend a Kado key whose write scope is the inbox. Found by the spec 051 research.
+
+## OPEN — `/review`'s Hashi mirror still counts frontmatter `#` lines as headings (after Hashi's 2026-12-21 patch)
+
+Hashi's heading parser skips the frontmatter block from its spec-051 patch on, so a YAML `# comment`
+is no longer an H1 for any handler. `tomo/scripts/lib/review_hashi_text.hashi_headings` still counts it,
+as Hashi did before. `/amend` uses `lib/hashi_anchor.py`, which follows the patched rule. `/review` now
+diverges from Hashi only on notes whose frontmatter holds a `#` comment line: Tomo could resolve or
+refuse an anchor differently from Hashi there. Align `review_hashi_text` once the Hashi patch is
+released, with `/review`'s mirror tests (`tests/test_review_section_plan.py`) updated in the same change.

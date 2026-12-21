@@ -1,0 +1,59 @@
+---
+title: "Phase 5: Integration, live walk and close-out"
+status: pending
+version: "1.0"
+phase: 5
+---
+
+# Phase 5: Integration, live walk and close-out
+
+## Phase Context
+
+**GATE**: Read all referenced files before starting this phase. The live walk (T5.2) is started by the owner, on `tomo-instance` and the test vault only, with a Hashi that accepts `"5"` installed there.
+
+**Specification References**:
+- `[ref: SDD/Quality Requirements]`
+- `[ref: SDD/Acceptance Criteria]`
+- `[ref: SDD/Constraints; CON-7, CON-8]`
+- `[ref: PRD/Success Metrics]`
+
+**Key Decisions**:
+- Close-out follows repo practice: every criterion traced to node ids in ONE pytest invocation; a mutation sweep in a `git archive` copy; gaps closed by RED-proven tests in `tests/test_051_close_out_gaps.py`.
+- `tomo-privat` is never touched (CON-8).
+
+**Dependencies**:
+- Phases 2, 3, 4 complete; Hashi v5 released and installed in the test vault.
+
+---
+
+## Tasks
+
+This phase proves the feature end to end and closes the spec.
+
+- [ ] **T5.1 End-to-end on the fake vault** `[activity: testing]`
+
+  1. **Prime:** `tests/test_amend_instructions.py`, both schemas, `instructions-dryrun.py`. `[ref: SDD/Primary Flow]`
+  2. **Test:** `tests/test_amend_e2e.py`: for insert (inside, before) and replace, run `new → stage → deliver` as a subprocess the way the skill calls it; the delivered JSON validates against both schemas, passes `instructions-dryrun.py`, has one action, `tomo.sources == []`; a resume after an injected failure gives byte-identical files; the replace fingerprint equals the vector computed on the note text the fake served.
+  3. **Implement:** the test file only.
+  4. **Validate:** RED by mutating the builder (target in sources, second action).
+  5. **Success:** the whole flow works as the skill drives it `[ref: PRD/F4-AC1, F4-AC2, F4-AC3]`.
+
+- [ ] **T5.2 Live walk on tomo-instance (owner starts it)** `[activity: testing]`
+
+  1. **Prime:** `scripts/live-walk/` (spec 049), memory notes on syncing before a live walk and on test-vault plugins. `[ref: SDD/CON-8]`
+  2. **Test (live rows):**
+     - **#299's ikigai case:** a plain-word request (no command) adds a section `inside` "Hintergrund: Ikigai" in a filed note; it is applied in Hashi; a run-log row `target#heading (inside)` exists; the rest of the note is unchanged.
+     - **Replace:** a section is replaced. Then a second set is delivered, the section is edited in Obsidian, and the second set is applied: Hashi refuses it and the note keeps the edit.
+     - **Hash cross-check:** Tomo's `section_fingerprint` of a section read through Kado equals Hashi's at apply.
+     - **Refusals:** a duplicate heading, a `/review`-marked section and `<%` in the draft are each refused.
+     - **Discard:** both inbox files are deleted after delivery, and the note is untouched.
+  3. **Implement:** record the transcript, Hashi run log and outcomes in `docs/XDD/specs/051-note-amend/live-walk.md`; no code unless a row fails (then a fix task with a regression test).
+  4. **Validate:** every row PASS or an owner-accepted note.
+  5. **Success:** the PRD adoption KPI and the zero-overwrite KPI met live `[ref: PRD/F1-AC2, F5-AC1, F5-AC2; PRD/Success Metrics]`.
+
+- [ ] **T5.3 Close-out** `[activity: validate]`
+
+  - Trace all 39 criteria to node ids run in ONE pytest invocation, plus the live rows.
+  - Run a mutation sweep in a `git archive` copy over the anchor rules, draft checks, Kado-read rule, `tomo.sources` guard, fingerprint, deliver re-check and the privacy allowlist. Close every survivor with a RED-proven test in `tests/test_051_close_out_gaps.py`.
+  - Write `docs/XDD/specs/051-note-amend/close-out.md`, add it to Critical Documentation in `docs/ai/memory/memory.md`, and finalize the spec through `xdd-meta`.
+  - Open the PR referencing #299; merge only after Hashi's v5 release is confirmed (ADR-3).

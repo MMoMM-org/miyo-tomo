@@ -455,7 +455,7 @@ Text B
 ## Notizen
 ```
 
-`headings(text)` (Hashi 0.34.4 rules: column 0, any level, fenced lines skipped, **frontmatter skipped**, one trailing `\r` ignored). Implementation: `hashi_headings` over the lines with one trailing `\r` stripped, then drop the headings inside the frontmatter span (line 0 is `---` after trimming JS whitespace, through the next such line; no closing line means no frontmatter). The frontmatter lines are not blanked: Hashi computes the fence mask over all lines.
+`headings(text)` (Hashi 0.34.4 rules: column 0, any level, fenced lines skipped, **frontmatter skipped**, one trailing `\r` ignored). Implementation: `hashi_headings` over the lines with one trailing `\r` stripped, then drop the headings inside the frontmatter span (line 0 is `---` after trimming trailing JS whitespace only, as Hashi's `trimEnd`; through the next such line; no closing line means no frontmatter). The frontmatter lines are not blanked: Hashi computes the fence mask over all lines.
 
 | line | level | hashi_text |
 |------|-------|-----------|
@@ -566,7 +566,7 @@ sequenceDiagram
 
 ```
 blank           : content.strip() == ""
-already-present : block_present(note_text, content) or content.strip() in note_text   # whole note, by PRD F3-AC6; stricter than Hashi 0.34.4's section scope
+already-present : block_present(note_text, content)   # whole lines anywhere in the note (PRD F3-AC6 "word for word"); stricter than Hashi 0.34.4's section scope; no substring match ("Ja" in "Jahr")
 heading-level   : any hashi heading in content with level <= anchor_level
 open-fence      : count of fenced_mask toggles in content is odd
 templater       : TEMPLATER_RE.search(content) or "<%" in content

@@ -39,6 +39,7 @@ This phase delivers everything `/amend` decides without I/O: where Hashi will ac
      - `headings` on the traced Ikigai note: the frontmatter block is skipped (`# a yaml comment` is no heading, Hashi's patched rule); fenced lines are skipped; closing `#`s are kept.
      - `locate` returns `found` with Hashi's text, `missing`, and `duplicate` with every occurrence (level, line); comparison through `bare()`.
      - `section_span`/`section_body`: sub-headings inside; heading line excluded; EOF without the final newline; an empty section is `""`.
+     - a CRLF note yields the same headings as its LF twin (Hashi PR #222 rule).
      - `section_fingerprint` equals the three shared vectors (ADR-2); a `"\r"`-ended line hashes like its LF twin; a source-level test fails if `splitlines(` appears in the module.
      - `marked` is true for a section containing `%% tomo-review <period> %%` or `%% tomo:<key> <period> %%`, false otherwise.
      - `block_present` mirrors Hashi (consecutive run, trailing `""` included).

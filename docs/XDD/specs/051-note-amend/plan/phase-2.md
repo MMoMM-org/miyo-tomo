@@ -38,7 +38,7 @@ This phase delivers the whole amend lifecycle as a script, proven on `tests/note
   2. **Test:** `tests/test_amend_instructions.py` (new + drafts):
      - `in-inbox` before any Kado call.
      - NOT_FOUND and a FORBIDDEN-style tool error both give `unreadable`; the fake gains a FORBIDDEN mode distinct from absence. Transport/auth errors exit 1.
-     - `crlf-note`, `anchor-missing` with `headings`, `anchor-duplicate` with `occurrences`, `anchor-templater`, `marked-section` (both kinds), `replace-unavailable` with the real v4 schema.
+     - a CRLF note is accepted and located like its LF twin; `anchor-missing` with `headings`, `anchor-duplicate` with `occurrences`, `anchor-templater`, `marked-section` (both kinds), `replace-unavailable` with the real v4 schema.
      - `ok` writes `meta.json` (with `note_sha256`, `section_sha256`) and `section.md` (section plus neighbours, never the full note); a refusal leaves no stage and no inbox file.
      - `drafts` lists stages by target, heading, time, steps, frozen; it never lists `/note` stages.
      - Exactly one Kado call per `new`.

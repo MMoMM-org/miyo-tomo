@@ -354,7 +354,7 @@ The full note text is never stored. `deliver` re-reads it.
 | Subcommand | Arguments | Output (`status` and fields) |
 |------------|-----------|------------------------------|
 | `drafts` | — | `ok`, `drafts:[{stem, target, anchor, kind, created, steps_done, failed_step, frozen}]` |
-| `new` | `--target <vault .md>` `--anchor "<heading>"` `--kind insert\|replace` `[--placement inside\|before]` | `ok`: `stem, target, anchor, level, kind, placement, section_file`; `refused`: `problems:[in-inbox \| unreadable \| crlf-note \| anchor-missing \| anchor-duplicate \| anchor-templater \| marked-section \| replace-unavailable]`, `headings?:[{text, level}]`, `occurrences?:[{text, level, line}]` |
+| `new` | `--target <vault .md>` `--anchor "<heading>"` `--kind insert\|replace` `[--placement inside\|before]` | `ok`: `stem, target, anchor, level, kind, placement, section_file`; `refused`: `problems:[in-inbox \| unreadable \| anchor-missing \| anchor-duplicate \| anchor-templater \| marked-section \| replace-unavailable]`, `headings?:[{text, level}]`, `occurrences?:[{text, level, line}]` |
 | `stage` | `--stem S` `[--placement inside\|before]` | `ok` (view written) or `refused`: `check:{ok, findings:[{check, status, detail}]}`, `target, anchor, kind, placement` |
 | `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, anchor`; `changed` (note differs from `new`); `failed`: `step`; `exists`: `step, exists_path` (exit 3) |
 | `drop` | `--stem S` | `ok`: `removed, steps_done` |
@@ -494,7 +494,7 @@ def test_new_refuses_duplicate_heading(fake_vault):
 1. User: "Add a section on the origin of the ikigai diagram under 'Hintergrund: Ikigai' in my ikigai book note" (or `/amend …`). The skill fires (F1-AC1/2).
 2. Skill runs `amend-instructions.py drafts`; if any, it offers resume or drop first (F6-AC2).
 3. Skill asks in plain text for anything missing (F1-AC3), then runs `new --target … --anchor … --kind insert --placement inside`.
-4. Script: inbox check → full Kado read → CRLF check → `locate` → marker check → writes `meta.json` (with `note_sha256`, `section_sha256`) and `section.md` → `ok`.
+4. Script: inbox check → full Kado read → `locate` (CRLF lines read as Hashi's patched parser does) → marker check → writes `meta.json` (with `note_sha256`, `section_sha256`) and `section.md` → `ok`.
 5. Skill reads `section.md`, writes `draft.md` in the user's language, runs `stage`.
 6. Script: `draft_findings` → on pass writes `view.md` → `ok`. On a finding → `refused`, no Deliver (F3-AC6/7/8).
 7. Skill asks Deliver / Change something / Abort with the view in every option preview; the mod shows `view.md` (F3-AC4).
@@ -533,7 +533,6 @@ sequenceDiagram
 | Target inside the inbox | `new` | `refused in-inbox`; nothing read or written (F1-AC4) |
 | Kado NOT_FOUND / FORBIDDEN / other tool error | `new`, `deliver` | `refused unreadable` ("may not exist or the key may lack read access") (F2-AC2) |
 | Kado transport or auth | any | exit 1, nothing written beyond completed steps |
-| CRLF note | `new` | `refused crlf-note` (Hashi cannot match its headings) |
 | Heading missing / duplicate / contains `<%` | `new` | `refused anchor-missing` + `headings` / `anchor-duplicate` + `occurrences` / `anchor-templater` (F2-AC3/4) |
 | Section holds a Tomo marker | `new` | `refused marked-section`; skill points to `/review` (ADR-7) |
 | Replace without v5 wire | `new` | `refused replace-unavailable`; skill offers insert (F5-AC4, ADR-5) |
@@ -655,7 +654,7 @@ Release order (ADR-3, CON-6):
 
 ## Quality Requirements
 
-- **Correctness:** `hashi_anchor` produces the same headings, span and fingerprint as Hashi for the shared vectors and for every mirror case pinned by `/review`'s suites (Herkunft, closing hashes, fences, frontmatter `#`, CRLF).
+- **Correctness:** `hashi_anchor` produces the same headings, span and fingerprint as Hashi for the shared vectors and for every mirror case pinned by `/review`'s suites (Herkunft, closing hashes, fences), plus the rules of Hashi's patch (PR #222): frontmatter skipped, a CRLF heading line resolves like its LF twin.
 - **Safety:** 0 delivered sets naming the target in `tomo.sources`; 0 inbox files after a refusal or abort; 0 replacements of a changed section in tests and the live walk.
 - **Privacy:** the privacy walk passes: no marker on stderr, no marker outside allowlisted fields, every allowlisted field hit, no stage left after deliver, drop and abort.
 - **Wire:** every delivered set validates against both schemas and passes `instructions-dryrun.py`.
@@ -690,7 +689,7 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 
 ### Known Technical Issues
 
-- Hashi treats CRLF headings as absent; Tomo refuses CRLF notes.
+- Before Hashi PR #222 no heading anchor resolved in a CRLF note; the patch fixes it and keeps the note's CRLF endings on insert and replace. `hashi_anchor` follows the patched rule (one trailing `\r` ignored when parsing a heading line), so CRLF notes are amendable; the fingerprint already drops one trailing `\r` per line (ADR-2), so CRLF and LF notes hash the same.
 - Hashi's patch (reply 2026-12-21) skips frontmatter when parsing headings, fails `insert_under_marker` and `replace_section` on an ambiguous heading, drops the callout fallback for heading anchors, scopes the duplicate check to the section and limits cleanup to the inbox. `hashi_anchor` mirrors the patched heading rules; `/amend` ships only with a Hashi that has them.
 - `md_peer`: Hashi derives the peer by stem and never reads the field. Tomo keeps writing it and corrects the schema description in v5 (owner decision 2026-12-21).
 

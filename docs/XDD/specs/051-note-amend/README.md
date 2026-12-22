@@ -53,6 +53,7 @@
 | 2026-12-21 | Hashi accepted the v5 fingerprint contract; takes cleanup-to-inbox, section-scoped duplicate check, frontmatter skip, ambiguous-heading fail for insert/replace, no callout fallback | Reply `_inbox/from-hashi/2026-12-21_hashi-to-tomo_amend-replace-section-guard-reply.md`. SDD: `hashi_anchor` follows the patched heading rules; CON-6 reworded (Tomo proposes the v5 schema text, Hashi vendors and releases). |
 | 2026-12-21 | `md_peer` kept, description corrected in v5 (Hashi derives the readable file by stem) | Owner decision (recommended over dropping the field from every producer). |
 | 2026-12-21 | Plan written (5 phases, 21 tasks) | Phase 3 (wire v5, /review fingerprint) and the merge wait for Hashi's v5 release; `/review` mirror's frontmatter divergence logged in the backlog. |
+| 2026-12-22 | Hashi PR #222: gaps 2.1/2.3/2.4 implemented; callout-fallback claim withdrawn; CRLF headings now resolve | `_inbox/from-hashi/2026-12-21_hashi-to-tomo_amend-gaps-fixed-and-correction.md`. SDD and plan drop the `crlf-note` refusal; `hashi_anchor` reads CRLF heading lines as patched Hashi does. ADR-2's `\r` rule matches Hashi's proposal. |
 
 ## Context
 

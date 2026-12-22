@@ -1,5 +1,5 @@
 # hashi_anchor.py — a filed note's headings, sections and fingerprint as Hashi 0.34.4 reads them.
-# version: 0.1.0
+# version: 0.1.1
 """The Hashi mirror /amend checks a note and a draft through (spec 051).
 
 An /amend proposal names a heading anchor; Hashi resolves it later, so every check before Deliver
@@ -21,7 +21,6 @@ from typing import List, Optional, Sequence, Tuple
 
 from lib import review_hashi_text as rht
 from lib import review_md
-from lib import template_syntax
 
 Heading = Tuple[int, int, str]          # (line, level, hashi_text)
 
@@ -142,7 +141,7 @@ def _structure_findings(lines: Sequence[str], anchor_level: int) -> List[dict]:
 
 
 def _templater_line(content: str, lines: Sequence[str]) -> Optional[int]:
-    if not (template_syntax.TEMPLATER_RE.search(content) or "<%" in content):
+    if "<%" not in content:
         return None
     return next(i for i, line in enumerate(lines) if "<%" in line) + 1
 
@@ -153,7 +152,7 @@ def draft_findings(content: str, anchor_level: int, note_text: str) -> List[dict
         return [_finding("blank", 1, "Write the text to add.")]
     lines = _lines(content)
     found: List[dict] = []
-    if block_present(note_text, content) or content.strip() in note_text:
+    if block_present(note_text, content):
         found.append(_finding("already-present", 1, "The text is already in the note."))
     found.extend(_structure_findings(lines, anchor_level))
     templater = _templater_line(content, lines)

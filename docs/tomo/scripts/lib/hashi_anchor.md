@@ -66,6 +66,10 @@ is almost always a mistake the user wants to hear about before Deliver. Lines ar
 with one trailing `\r` removed on both sides, so a CRLF note still matches an LF draft. The
 draft's leading and trailing blank lines are not part of the block.
 
+`already-present` is `block_present` alone — whole consecutive lines, never a substring.
+PRD F3-AC6 means "word for word" as whole lines: a substring match refused the one-word draft
+`Ja` because the note held `Jahr`.
+
 ## WHY Marked Sections Count Fenced Lines
 
 `marked` (ADR-7) refuses a section holding a line that starts with `%% tomo-`, `%% tomo:` or
@@ -89,4 +93,5 @@ reads and into logs. A blank draft is the only finding, the other checks need te
   is read from `fenced_mask` over the draft plus one empty line, so the module needs no copy
   of Hashi's fence regex.
 - `templater`: Templater processes the readable inbox file on creation; `<%` is refused,
-  never escaped (ADR-6).
+  never escaped (ADR-6). The check is `"<%" in content`: `template_syntax.TEMPLATER_RE`
+  only matches text that already holds `<%`, so it would add nothing.

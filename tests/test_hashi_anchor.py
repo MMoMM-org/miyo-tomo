@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_hashi_anchor.py — lib/hashi_anchor.py, the Hashi 0.34.4 mirror /amend reads a note through (051 T1.1).
 
 PRD F2-AC3, F2-AC4, F2-AC5 (missing / duplicate anchor, Hashi heading rules), F3-AC6, F3-AC7, F3-AC8
@@ -241,3 +241,10 @@ def test_draft_closed_fence_is_clean_and_unclosed_fence_names_its_opener():
     findings = ha.draft_findings("```\na\n```\nb\n~~~\nc\n", 2, NOTE)
     assert [f["check"] for f in findings] == ["open-fence"]
     assert "line 5" in findings[0]["detail"]
+
+
+def test_already_present_matches_whole_lines_not_substrings():
+    note = "# T\n## A\nIm Jahr 2026\n"
+    assert ha.draft_findings("Ja\n", 2, note) == []
+    whole = ha.draft_findings("Ja\n", 2, note + "Ja\n")
+    assert [f["check"] for f in whole] == ["already-present"]

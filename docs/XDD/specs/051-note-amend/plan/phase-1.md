@@ -34,7 +34,7 @@ This phase delivers everything `/amend` decides without I/O: where Hashi will ac
 
 - [x] **T1.1 Hashi mirror and checks: `lib/hashi_anchor.py`** `[activity: backend-api]` `[parallel: true]`
 
-  1. **Prime:** `tomo/scripts/lib/review_hashi_text.py` (`split_lines` 65, `fenced_mask` 74, `hashi_headings` 88, `bare` 103), `lib/review_md.py` `section_end` (96), `lib/review_actions.py` `_first`/`_resolved` (183-192), `lib/template_syntax.py` `TEMPLATER_RE` (32), Hashi `blockInsert.ts:20-34`. `[ref: SDD/Internal API Changes; lib/hashi_anchor.py]` `[ref: SDD/Implementation Examples]`
+  1. **Prime:** `tomo/scripts/lib/review_hashi_text.py` (`split_lines` 65, `fenced_mask` 74, `hashi_headings` 88, `bare` 103), `lib/review_md.py` `section_end` (96), `lib/review_actions.py` `_first`/`_resolved` (183-192), Hashi `blockInsert.ts:20-34`. `[ref: SDD/Internal API Changes; lib/hashi_anchor.py]` `[ref: SDD/Implementation Examples]`
   2. **Test:** `tests/test_hashi_anchor.py`:
      - `headings` on the traced Ikigai note: the frontmatter block is skipped (`# a yaml comment` is no heading, Hashi's patched rule); fenced lines are skipped; closing `#`s are kept.
      - `locate` returns `found` with Hashi's text, `missing`, and `duplicate` with every occurrence (level, line); comparison through `bare()`.
@@ -45,7 +45,7 @@ This phase delivers everything `/amend` decides without I/O: where Hashi will ac
      - `## X` and `## X ##` count as duplicates (deliberate, through `bare()`).
      - `block_present` finds a consecutive run anywhere in the note, CRLF block lines included (deliberately stricter than Hashi 0.34.4's section scope).
      - `draft_findings` returns exactly one finding each for `blank`, `already-present`, `heading-level` (level ≤ anchor), `open-fence` (odd toggles), `templater` (`<%`), and none for clean text; `detail` carries a class and a line number, never the text.
-  3. **Implement:** `tomo/scripts/lib/hashi_anchor.py` (`# version: 0.1.0`, file-level WHY docstring, ≤ ~200 LOC) with the functions of the SDD interface. Import, do not modify, `review_hashi_text`, `review_md`, `template_syntax`. `headings()` wraps `hashi_headings` to follow Hashi 0.34.4: strip one trailing `\r` per line before parsing, then drop headings inside the frontmatter span; do not blank frontmatter lines (the fence mask runs over all lines). `section_end` gets the heading index and `cut_at_rule=False`. `bare()` duplicates and the whole-note `block_present` are deliberate conservative choices, named in the WHY page. Write `docs/tomo/scripts/lib/hashi_anchor.md` first (why a mirror, why exact bytes, why never `splitlines`).
+  3. **Implement:** `tomo/scripts/lib/hashi_anchor.py` (`# version: 0.1.0`, file-level WHY docstring, ≤ ~200 LOC) with the functions of the SDD interface. Import, do not modify, `review_hashi_text`, `review_md`. `headings()` wraps `hashi_headings` to follow Hashi 0.34.4: strip one trailing `\r` per line before parsing, then drop headings inside the frontmatter span; do not blank frontmatter lines (the fence mask runs over all lines). `section_end` gets the heading index and `cut_at_rule=False`. `bare()` duplicates and the whole-note `block_present` are deliberate conservative choices, named in the WHY page. Write `docs/tomo/scripts/lib/hashi_anchor.md` first (why a mirror, why exact bytes, why never `splitlines`).
   4. **Validate:** prove each test RED by mutating its target (stop skipping frontmatter, use `splitlines`, drop `bare`, flip the fence parity). ruff clean. `/review`'s two suites green unedited.
   5. **Success:**
      - Missing and duplicate headings are detected the way Hashi resolves them `[ref: PRD/F2-AC3, F2-AC4, F2-AC5]`.
@@ -60,7 +60,7 @@ This phase delivers everything `/amend` decides without I/O: where Hashi will ac
   4. **Validate:** RED by reverting each behaviour; ruff clean; `tests/test_note_*` green (no `/note` change).
   5. **Success:** kept drafts are listable by target, heading and time, separate from `/note` `[ref: PRD/F6-AC2]`; the stage carries no note text `[ref: SDD/System-Wide Patterns; privacy]`.
 
-- [ ] **T1.3 Set, readable file and view: `lib/amend_set.py`** `[activity: backend-api]`
+- [x] **T1.3 Set, readable file and view: `lib/amend_set.py`** `[activity: backend-api]`
 
   1. **Prime:** `lib/note_actions.py` `build_note_instruction_set` (60-69), `note-instructions.py` `_payloads` (429-438), `lib/render_md.py` `render_instructions_md` (1001) with its `insert_under_marker` (319-341) and `replace_section` (343-358) blocks and tomo block (605-625), `lib/staged_delivery.py` `stable_block` (60), `lib/doc_frontmatter.py` `merge_tomo_block_into_markdown` (177), `lib/review_section_plan.py` `blank_after`. `[ref: SDD/Internal API Changes; wire]` `[ref: SDD/User Interface & UX]`
   2. **Test:** `tests/test_amend_set.py`:

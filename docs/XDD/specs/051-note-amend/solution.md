@@ -1,7 +1,7 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.2"
+version: "1.3"
 date: "2026-12-22"
 ---
 
@@ -266,7 +266,6 @@ graph TD
     CLI --> KC[lib/kado_client.read_note]
     ANC --> RHT[lib/review_hashi_text]
     ANC --> RMS[lib/review_md.section_end]
-    ANC --> TS[lib/template_syntax.TEMPLATER_RE]
     RA[lib/review_actions] --> ANC
     MOD[tomo-note-view mod] -.reads.-> VIEW[(tomo-tmp/amend/view.md)]
     DRY[instructions-dryrun.py]
@@ -367,9 +366,9 @@ The full note text is never stored. `deliver` re-reads it.
 
 | Subcommand | Arguments | Output (`status` and fields) |
 |------------|-----------|------------------------------|
-| `drafts` | — | `ok`, `drafts:[{stem, target, anchor, kind, created, steps_done, failed_step, frozen}]` |
+| `drafts` | — | `ok`, `drafts:[{stem, target, anchor, kind, created, steps_done, failed_step, frozen}]`, `stale:[stem]` (from `AmendListing.stale_stages`) |
 | `new` | `--target <vault .md>` `--anchor "<heading>"` `--kind insert\|replace` `[--placement inside\|before]` | `ok`: `stem, target, anchor, level, kind, placement, section_file`; `refused`: `problems:[in-inbox \| unreadable \| anchor-missing \| anchor-duplicate \| anchor-templater \| marked-section \| replace-unavailable]`, `headings?:[{text, level}]`, `occurrences?:[{text, level, line}]` |
-| `stage` | `--stem S` `[--placement inside\|before]` | `ok` (view written) or `refused`: `check:{ok, findings:[{check, status, detail}]}`, `target, anchor, kind, placement` |
+| `stage` | `--stem S` `[--placement inside\|before]` | `ok` (view written) or `refused`: `check:{ok, findings:[{check, status: "FAIL", detail, fix}]}` (shape of `template_syntax._finding`), `target, anchor, kind, placement` |
 | `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, anchor`; `changed` (note differs from `new`); `refused`: `problems:[unreadable]` (note moved or deleted since `new`; nothing written, stage kept); `failed`: `step` (exit 1); `exists`: `step, exists_path, frozen` (exit 3; `--restem` only when not frozen) |
 | `drop` | `--stem S` | `ok`: `removed, steps_done, landed:[inbox paths]`; an unknown stem answers `ok` with `removed: false` |
 
@@ -380,14 +379,32 @@ The full note text is never stored. `deliver` re-reads it.
 ```python
 Heading = Tuple[int, int, str]                       # (line, level, hashi_text)
 def headings(text: str) -> List[Heading]            # Hashi 0.34.4 rules: one trailing \r ignored, frontmatter headings dropped
-def locate(text: str, wanted: str) -> Located        # status: found | missing | duplicate
-def section_span(text: str, heading: Heading) -> Tuple[int, int]   # [start, end) over split_lines(text)[0]
+@dataclass(frozen=True)
+class Located:
+    status: Literal["found", "missing", "duplicate"]
+    heading: Optional[Heading]        # set when found
+    occurrences: List[Heading]        # every bare()-equal heading when duplicate
+
+def locate(text: str, wanted: str) -> Located
+def section_span(text: str, heading: Heading) -> Tuple[int, int]   # [start, end) over split_lines(text)[0]; ValueError if heading not in headings(text)
 def section_body(text: str, heading: Heading) -> str               # "\n".join(lines[start:end])
 def section_fingerprint(text: str, heading: Heading) -> str        # ADR-2
 def marked(text: str, heading: Heading) -> bool                    # ADR-7
 def block_present(text: str, content: str) -> bool                 # whole note: stricter than Hashi's section-scoped check (deliberate)
-def draft_findings(content: str, anchor_level: int, note_text: str) -> List[dict]
+def draft_findings(content: str, anchor_level: int, note_text: str) -> List[dict]   # {check, status "FAIL", detail "<check> at draft line N", fix}
 ```
+
+**`lib/amend_set.py`** (pure; every function raises `ValueError` on a missing or duplicate anchor, a placement outside `inside|before`, or a replace fingerprint that differs from `meta.section_sha256`):
+
+```python
+def build_action(meta: AmendMeta, content: str, note_text: str) -> dict   # one action I01; insert content trimmed + one final blank line; replace content + final "\n"
+def build_set(meta: AmendMeta, content: str, note_text: str) -> dict      # envelope: schema_version (wire_schema_version), type, generated, profile, md_peer, [action]
+def render_readable(meta: AmendMeta, actions: list) -> str                # render_instructions_md + view line + stable_block(..., sources=[])
+def render_view(meta: AmendMeta, content: str, note_text: str) -> str     # header + diff fence (inbox names from meta.stem)
+def needs_blank_after(lines: List[str], point: int) -> bool               # review_section_plan rule, copied
+```
+
+**`lib/amend_meta.py`**: `AMEND_STEPS = ("instructions_json", "instructions_md")`; `stage_root(base)`, `stage_dir(base, stem)` (ValueError on a malformed stem), `read_meta(stage) -> AmendMeta` (`MetaError`, class-only messages; enforces placement None iff kind == replace, insert placement in inside|before, non-empty stem/target/anchor), `write_meta(stage, meta)` (serialise first, atomic write), `list_stages(base) -> AmendListing(drafts, stale_stages)`, `remove_stage(base, stem) -> bool`.
 
 **Wire v5** (Hashi 0.35.0's shape; the producer `instructions.schema.json` uses the same conditional so `tests/test_tomo_schema_parity.py` rule 2 holds):
 
@@ -569,7 +586,7 @@ blank           : content.strip() == ""
 already-present : block_present(note_text, content)   # whole lines anywhere in the note (PRD F3-AC6 "word for word"); stricter than Hashi 0.34.4's section scope; no substring match ("Ja" in "Jahr")
 heading-level   : any hashi heading in content with level <= anchor_level
 open-fence      : count of fenced_mask toggles in content is odd
-templater       : TEMPLATER_RE.search(content) or "<%" in content
+templater       : "<%" in content   # any TEMPLATER_RE match contains "<%", so this is the whole rule
 ```
 
 **Deliver re-check:** the comparison is on the full note's SHA-256, not on Kado's `modified`. `modified` moves on a touch without a text change (sync, plugins) and would refuse needlessly.
@@ -611,7 +628,7 @@ Release order (ADR-3, CON-6):
 ### User Interface & UX
 
 - Plain-language entry and `/amend` (F1). The skill asks in plain text for a missing target, heading or kind.
-- Approval view (`view.md`, shown by the mod and in every option preview): a header line `Target · Heading · Placement (end of section | above the heading) · Inbox files`, then a `diff` fence from the heading line to the next heading line: two spaces for context, `+ ` new, `- ` removed (replace), and for replace the line "Subsections under this heading are replaced too."
+- Approval view (`view.md`, shown by the mod and in every option preview): a header line `Target · Heading · Placement (end of section | above the heading | replaces the section) · Inbox files`, then a `diff` fence (longer than the longest backtick run in its body, so a code block in the section cannot close it) from the heading line to the next heading line: two spaces for context, `+ ` new, `- ` removed (replace), and for replace the line "Subsections under this heading are replaced too."
 - The readable instructions file says it is a view: changes happen in Tomo before delivery.
 
 ### System-Wide Patterns
@@ -659,7 +676,7 @@ Release order (ADR-3, CON-6):
   - User confirmed: Yes (2026-12-21)
 
 - [x] **ADR-7 Sections that hold a Tomo marker are refused for both kinds**
-  - Choice: `new` refuses a target heading whose section contains a line starting `%% tomo-`, `%% tomo:` or `%% /tomo:` (`/review` start and end markers), for insert and replace, and points to `/review`.
+  - Choice: `new` refuses a target heading whose section contains a line starting `%% tomo-`, `%% tomo:` or `%% /tomo:` (`/review` start and end markers), for insert and replace, and points to `/review`. A marker line inside a code fence counts too (deliberately conservative).
   - Rationale: a replace would delete `/review`'s marker; an insert would be wiped by `/review`'s next `replace_section`.
   - Trade-offs: the user cannot hand-add text inside a `/review`-owned section through `/amend`.
   - User confirmed: Yes (2026-12-21)
@@ -731,7 +748,8 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 - `section_end` takes the heading's index, not the heading; always `cut_at_rule=False` (Hashi has no thematic-break cut).
 - The view mod opens on the amend view by its header line, not by an English "Deliver" label (the skill drafts in the user's language).
 - Always a full Kado read; a `partial` read hashes a different string (CON-7).
-- `inside` must append a blank line unless the note has one at the insertion point (`review_section_plan` `blank_after` rule), or the block glues to the next heading.
+- Every insert ends in one blank line and every replace content ends in `"\n"`, so the block never glues to the next heading. `needs_blank_after` copies `review_section_plan`'s rule; through `build_action` it is always true (both insertion points are a heading line or EOF).
+- One shared helper splits lines (one trailing `\r` dropped) and trims blank lines with `JS_WS`, for both the presence check and the emitted block.
 - The mod's `VIEW_PATHS` order: amend first. `note-instructions.remove_view` only removes `/note`'s file.
 - Templater may also act on the readable file through other triggers (spec 046 walk); refusal of `<%` does not cover a user's own template rules on the inbox folder.
 

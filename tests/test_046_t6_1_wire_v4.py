@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_046_t6_1_wire_v4.py — the instruction wire moves to v4 with `replace_between_markers` (spec 046 T6.1, ADR-5).
 
 Hashi built the action on `feat/179-replace-between-markers`, commit abd92d6 (PR #181, not yet merged). The owner
@@ -177,7 +177,7 @@ def test_wire_schema_version_reads_4():
 
 
 @pytest.mark.parametrize("path", ["instruction-render.py", "lib/note_actions.py", "lib/review_actions.py",
-                                  "lib/review_delivery.py"])
+                                  "lib/review_delivery.py", "lib/amend_set.py"])
 def test_every_instruction_producer_reads_the_schema(path):
     text = (SCRIPTS_DIR / path).read_text(encoding="utf-8")
     assert '"schema_version": wire_schema_version(' in text

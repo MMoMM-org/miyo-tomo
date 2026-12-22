@@ -1,12 +1,12 @@
 # amend_set.py — the instruction set, readable file and approval view of one /amend draft.
-# version: 0.1.0
+# version: 0.1.1
 """Build what one /amend draft delivers from its stage state, the drafted block and the note as read.
 
 ``build_action`` returns the one action ``I01``: ``insert_under_marker`` (placement ``inside`` or
 ``before``) or ``replace_section`` carrying ``expected_section_sha256``; it raises ValueError on a
 missing or duplicate anchor, an unknown placement, or a replace whose section fingerprint differs
 from ``meta.section_sha256``. An insert's block ends in a blank line unless the note has one at
-the insertion point (``blank_after``). ``build_set`` wraps it in the wire envelope.
+the insertion point (``needs_blank_after``). ``build_set`` wraps it in the wire envelope.
 ``render_readable`` returns the inbox ``.md`` (``tomo.sources`` empty, no old text, no
 fingerprint). ``render_view`` returns the stage-only approval view: a header line and a ``diff``
 fence.
@@ -52,8 +52,10 @@ def _block_lines(content: str) -> List[str]:
     return lines
 
 
-def blank_after(lines: Sequence[str], point: int) -> bool:
-    """Whether an insert at ``point`` needs a final blank line: the note has none there."""
+def needs_blank_after(lines: Sequence[str], point: int) -> bool:
+    """Whether an insert at ``point`` needs a blank line appended: the note has none there.
+
+    Copied from review_section_plan's inline rule; through build_action always True (a heading or EOF)."""
     return not (point < len(lines) and not lines[point].strip(rht.JS_WS))
 
 
@@ -69,7 +71,7 @@ def _insert_content(meta: AmendMeta, content: str, note_text: str, heading) -> s
         raise ValueError("an insert needs placement inside or before")
     point = hashi_anchor.section_span(note_text, heading)[1] if meta.placement == "inside" else heading[0]
     block = _block_lines(content)
-    return "\n".join(block + ([""] if blank_after(_lines(note_text), point) else []))
+    return "\n".join(block + ([""] if needs_blank_after(_lines(note_text), point) else []))
 
 
 def _fingerprint(meta: AmendMeta, note_text: str, heading) -> str:

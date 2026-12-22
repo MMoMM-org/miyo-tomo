@@ -30,9 +30,31 @@ so the builder refuses it rather than emit an action the user never saw.
 
 Hashi adds no blank line around an inserted block. Without one, the block
 glues to the next heading (`inside`) or to the anchor heading (`before`). The
-rule is the one `review_section_plan` uses (`blank_after`): a final empty line
-unless the note already has a blank line at the insertion point. Keeping the
-same formula keeps `/review` and `/amend` inserts byte-compatible.
+rule (`needs_blank_after`): a final empty line unless the note already has a
+blank line at the insertion point. It is copied deliberately from
+`review_section_plan.py` (`_first_delivery`, `plan.blank_after = ...`): there it
+is an inline expression, not an importable function, and `/review` stays
+untouched by spec 051.
+
+Through `build_action` the rule always answers "needs a blank line": `inside`
+inserts at the next heading of the same or higher level or at the end of the
+file, `before` at the anchor heading itself, and neither is a blank line. It is
+kept for parity with `/review` and tested directly on the helper. Trailing
+blank lines of the draft are trimmed first, so the block ends in exactly one.
+
+## WHY a CRLF Note Gets an LF Block
+
+The note is read through Hashi's line rules: one trailing `\r` is dropped per
+line, so the fingerprint, the view and the drafted block all work on LF lines.
+The action's `content` is LF on purpose: Hashi 0.34.4 converts inserted and
+replaced lines to the note's own line endings (`matchLineEndings`). A draft
+typed with CRLF, with LF or with no final newline gives the same action.
+
+## WHY Empty Drafted Content Is Not Re-Checked
+
+An empty or blank-only draft is refused before Deliver by
+`hashi_anchor.draft_findings` (check `blank`). `build_action` runs only on a
+draft that passed it, so it does not repeat the check.
 
 ## WHY the Fingerprint Is Computed From the Note and Cross-Checked
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_amend_set.py — Behavioural tests for lib.amend_set (spec 051 T1.3).
 
 Covers what one /amend draft delivers (SDD Internal API Changes, User Interface & UX, ADR-2, ADR-4):
@@ -8,6 +8,7 @@ Covers what one /amend draft delivers (SDD Internal API Changes, User Interface 
 - the envelope reads schema_version from the schema and names the md peer
 - the readable file: tomo.sources == [], no old text, no fingerprint, a "view" line
 - the approval view: header, diff fence with +/-/context lines, the subsection notice for replace
+- edge notes: CRLF, an empty section, no final newline; CRLF/LF/no-newline drafts give one result
 """
 from __future__ import annotations
 
@@ -92,7 +93,7 @@ def test_insert_content_ends_in_a_blank_line(placement):
     assert action["content"] == "New paragraph one\nNew paragraph two\n"
 
 
-def test_insert_at_eof_ends_in_a_blank_line():
+def test_insert_trims_trailing_blank_draft_lines_to_one_blank_line():
     meta = _meta(anchor="Next steps")
     action = amend_set.build_action(meta, "Tail line\n\n\n", NOTE)
     assert action["content"] == "Tail line\n"
@@ -104,8 +105,8 @@ def test_insert_at_eof_ends_in_a_blank_line():
     (["a", "## b"], 1, True),           # a heading follows: the block would glue to it
     (["a"], 1, True),                   # end of file
 ])
-def test_blank_after_rule(lines, point, expected):
-    assert amend_set.blank_after(lines, point) is expected
+def test_needs_blank_after_rule(lines, point, expected):
+    assert amend_set.needs_blank_after(lines, point) is expected
 
 
 def test_replace_carries_the_section_fingerprint():
@@ -233,3 +234,73 @@ def test_view_replace_marks_removed_and_new_lines_and_the_subsection_rule():
 def test_view_insert_has_no_subsection_notice():
     view = amend_set.render_view(_meta(), NEW_BLOCK, NOTE)
     assert amend_set.SUBSECTION_NOTICE not in view
+
+
+# --- edge notes -------------------------------------------------------------------------------
+
+
+CRLF_NOTE = "## A\r\nx\r\n\r\n## B\r\ny\r\n"
+EMPTY_NOTE = "## A\n## B\ny\n"
+NO_NEWLINE_NOTE = "## A\nx"
+EDGE_CASES = [(kind, placement) for kind, placement in
+              [("insert", "inside"), ("insert", "before"), ("replace", None)]]
+
+
+def _edge_meta(note: str, kind: str, placement: str | None) -> AmendMeta:
+    return _meta(kind=kind, placement=placement, anchor="A", note=note)
+
+
+def _view_lines(note: str, kind: str, placement: str | None, content: str = "new") -> list[str]:
+    return _fence(amend_set.render_view(_edge_meta(note, kind, placement), content, note))
+
+
+@pytest.mark.parametrize("kind,placement", EDGE_CASES)
+def test_crlf_note_gives_lf_content_and_diff(kind, placement):
+    action = amend_set.build_action(_edge_meta(CRLF_NOTE, kind, placement), "new", CRLF_NOTE)
+    assert "\r" not in action["content"]
+    lines = _view_lines(CRLF_NOTE, kind, placement)
+    assert not any("\r" in line for line in lines)
+    assert "  ## A" in lines and "  ## B" in lines
+
+
+def test_crlf_note_replace_carries_hashi_fingerprint_and_shows_old_lines():
+    meta = _edge_meta(CRLF_NOTE, "replace", None)
+    action = amend_set.build_action(meta, "new", CRLF_NOTE)
+    assert action["expected_section_sha256"] == hashi_anchor.section_fingerprint(
+        CRLF_NOTE, _heading(CRLF_NOTE, "A"))
+    assert _view_lines(CRLF_NOTE, "replace", None) == ["  ## A", "- x", "-", "+ new", "+", "  ## B"]
+
+
+@pytest.mark.parametrize("kind,placement,expected", [
+    ("insert", "inside", ["  ## A", "+ new", "+", "  ## B"]),
+    ("insert", "before", ["+ new", "+", "  ## A", "  ## B"]),
+    ("replace", None, ["  ## A", "+ new", "+", "  ## B"]),
+])
+def test_empty_section(kind, placement, expected):
+    action = amend_set.build_action(_edge_meta(EMPTY_NOTE, kind, placement), "new", EMPTY_NOTE)
+    assert action["content"] == "new\n"
+    assert _view_lines(EMPTY_NOTE, kind, placement) == expected
+
+
+def test_empty_section_replace_carries_the_empty_fingerprint():
+    action = amend_set.build_action(_edge_meta(EMPTY_NOTE, "replace", None), "new", EMPTY_NOTE)
+    assert action["expected_section_sha256"] == hashi_anchor.section_fingerprint(
+        EMPTY_NOTE, _heading(EMPTY_NOTE, "A"))
+
+
+def test_note_without_final_newline_inside():
+    action = amend_set.build_action(_edge_meta(NO_NEWLINE_NOTE, "insert", "inside"), "new", NO_NEWLINE_NOTE)
+    assert action["content"] == "new\n"
+    assert _view_lines(NO_NEWLINE_NOTE, "insert", "inside") == ["  ## A", "  x", "+ new", "+"]
+
+
+@pytest.mark.parametrize("note", [NOTE, CRLF_NOTE, EMPTY_NOTE, NO_NEWLINE_NOTE],
+                         ids=["lf", "crlf", "empty-section", "no-final-newline"])
+@pytest.mark.parametrize("kind,placement", EDGE_CASES)
+def test_draft_line_endings_give_one_result(note, kind, placement):
+    anchor = "Decisions" if note is NOTE else "A"
+    meta = _meta(kind=kind, placement=placement, anchor=anchor, note=note)
+    actions = [amend_set.build_action(meta, draft, note) for draft in ("new", "new\r\n", "new\n")]
+    views = [amend_set.render_view(meta, draft, note) for draft in ("new", "new\r\n", "new\n")]
+    assert actions[0] == actions[1] == actions[2]
+    assert views[0] == views[1] == views[2]

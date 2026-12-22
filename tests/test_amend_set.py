@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_amend_set.py — Behavioural tests for lib.amend_set (spec 051 T1.3).
 
 Covers what one /amend draft delivers (SDD Internal API Changes, User Interface & UX, ADR-2, ADR-4):
@@ -12,6 +12,7 @@ Covers what one /amend draft delivers (SDD Internal API Changes, User Interface 
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -184,9 +185,21 @@ def test_readable_file_says_it_is_a_view():
 # --- approval view ----------------------------------------------------------------------------
 
 
+def _fence_split(view: str) -> tuple[str, list[str], list[str]]:
+    """The view's opening fence (without ``diff``), the fenced body and the lines after the fence."""
+    lines = view.split("\n")
+    start = next(i for i, line in enumerate(lines) if line.startswith("`") and line.endswith("diff"))
+    fence = lines[start][:-len("diff")]
+    end = lines.index(fence, start + 1)
+    return fence, lines[start + 1:end], lines[end + 1:]
+
+
 def _fence(view: str) -> list[str]:
-    inner = view.split("```diff\n", 1)[1].split("\n```", 1)[0]
-    return inner.split("\n")
+    return _fence_split(view)[1]
+
+
+def _longest_backtick_run(lines: list[str]) -> int:
+    return max((len(run) for line in lines for run in re.findall("`+", line)), default=0)
 
 
 def test_view_header_names_target_heading_placement_and_inbox_files():
@@ -304,3 +317,40 @@ def test_draft_line_endings_give_one_result(note, kind, placement):
     views = [amend_set.render_view(meta, draft, note) for draft in ("new", "new\r\n", "new\n")]
     assert actions[0] == actions[1] == actions[2]
     assert views[0] == views[1] == views[2]
+
+
+# --- fence length and the shared whitespace rule (T1.F) -----------------------------------------
+
+FENCED_NOTE = "## A\nBefore\n```python\nprint(1)\n```\nAfter\n## B\ny\n"
+LONG_RUN_NOTE = "## A\n````\nliteral ``` inside\n````\n## B\ny\n"
+
+
+@pytest.mark.parametrize("note,kind,placement", [
+    (FENCED_NOTE, "replace", None),
+    (LONG_RUN_NOTE, "insert", "inside"),
+], ids=["three-backtick-block", "four-backtick-run"])
+def test_view_fence_outlasts_every_backtick_run_in_the_section(note, kind, placement):
+    view = amend_set.render_view(_edge_meta(note, kind, placement), "new", note)
+    fence, body, after = _fence_split(view)
+    assert set(fence) == {"`"}
+    assert view.count(f"{fence}diff\n") == 1
+    assert len(fence) > _longest_backtick_run(body)
+    assert not any(line.lstrip(" ").startswith(fence) for line in body)
+    assert not any(line.startswith(fence) for line in after)
+    assert any("```" in line for line in body)
+
+
+@pytest.mark.parametrize("draft,expected", [
+    ("\ufeff\nnew\n\ufeff\n", "new\n"),        # U+FEFF is JavaScript whitespace: a blank line
+    ("\x1c\nnew\n", "\x1c\nnew\n"),           # U+001C is not: the line stays in the block
+], ids=["bom-line-is-blank", "x1c-line-is-text"])
+def test_insert_block_trims_blank_lines_by_javascript_whitespace(draft, expected):
+    action = amend_set.build_action(_edge_meta(EMPTY_NOTE, "insert", "inside"), draft, EMPTY_NOTE)
+    assert action["content"] == expected
+
+
+@pytest.mark.parametrize("draft", ["\ufeff\nnew\n\ufeff\n", "\x1c\nnew\n", " \t\nnew\n\n", "new"])
+def test_presence_check_reads_the_block_that_is_emitted(draft):
+    action = amend_set.build_action(_edge_meta(EMPTY_NOTE, "insert", "inside"), draft, EMPTY_NOTE)
+    emitted = action["content"].split("\n")[:-1]
+    assert hashi_anchor.block_lines(draft) == emitted

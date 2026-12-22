@@ -96,3 +96,20 @@ will discard (`- `), with the untouched lines of the section as context. A
 replace discards the sub-headings under the anchor too, which is easy to miss,
 so the view says it in a line of its own (F3-AC2, F3-AC3). Because the view
 lives in the stage, it may quote the old text.
+
+## WHY the Fence Grows With the Section
+
+The diff shows the section's own lines, and a note's section may hold a code
+block. With a fixed ```` ``` ```` fence, a context line `  ```` ` (indented two
+spaces, which CommonMark still accepts as a closing fence) would end the view's
+fence early, and everything below it would render as note text. The opening
+fence is therefore `render_helpers.fence_for(body)`: one backtick longer than
+the longest backtick run in the diff, and never shorter than four. `/note`'s
+approval view uses the same helper, so both views share one fence rule.
+
+## WHY Line Splitting and Blank Trimming Come From `hashi_anchor`
+
+The drafted block is trimmed by `hashi_anchor.block_lines`, and the note's
+lines come from `hashi_anchor.hashi_lines`, so the presence check (`block_present`)
+and the emitted `content` read the same lines with the same whitespace rule.
+See `hashi_anchor.md`, "WHY One Whitespace Rule for Blank".

@@ -1,5 +1,5 @@
 # amend_set.py — the instruction set, readable file and approval view of one /amend draft.
-# version: 0.1.1
+# version: 0.1.2
 """Build what one /amend draft delivers from its stage state, the drafted block and the note as read.
 
 ``build_action`` returns the one action ``I01``: ``insert_under_marker`` (placement ``inside`` or
@@ -9,7 +9,7 @@ from ``meta.section_sha256``. An insert's block ends in a blank line unless the 
 the insertion point (``needs_blank_after``). ``build_set`` wraps it in the wire envelope.
 ``render_readable`` returns the inbox ``.md`` (``tomo.sources`` empty, no old text, no
 fingerprint). ``render_view`` returns the stage-only approval view: a header line and a ``diff``
-fence.
+fence longer than any backtick run in the diff. Lines and blank lines follow ``hashi_anchor``.
 
 No Kado, no clock, no file I/O.
 
@@ -20,9 +20,9 @@ from __future__ import annotations
 from typing import List, Sequence
 
 from lib import hashi_anchor
-from lib import review_hashi_text as rht
 from lib.amend_meta import AmendMeta
 from lib.doc_frontmatter import merge_tomo_block_into_markdown
+from lib.render_helpers import fence_for
 from lib.render_md import render_instructions_md
 from lib.staged_delivery import stable_block
 from lib.wire_version import wire_schema_version
@@ -38,25 +38,11 @@ _REPLACE_WORDS = "replaces the section"
 _TITLE = "# Instructions\n"
 
 
-def _lines(text: str) -> List[str]:
-    return [line[:-1] if line.endswith("\r") else line for line in rht.split_lines(text)[0]]
-
-
-def _block_lines(content: str) -> List[str]:
-    """The drafted block's lines without leading and trailing blank lines."""
-    lines = _lines(content)
-    while lines and not lines[0].strip(rht.JS_WS):
-        lines.pop(0)
-    while lines and not lines[-1].strip(rht.JS_WS):
-        lines.pop()
-    return lines
-
-
 def needs_blank_after(lines: Sequence[str], point: int) -> bool:
     """Whether an insert at ``point`` needs a blank line appended: the note has none there.
 
     Copied from review_section_plan's inline rule; through build_action always True (a heading or EOF)."""
-    return not (point < len(lines) and not lines[point].strip(rht.JS_WS))
+    return not (point < len(lines) and hashi_anchor.is_blank(lines[point]))
 
 
 def _anchor_heading(meta: AmendMeta, note_text: str) -> hashi_anchor.Heading:
@@ -70,8 +56,9 @@ def _insert_content(meta: AmendMeta, content: str, note_text: str, heading) -> s
     if meta.placement not in INSERT_PLACEMENTS:
         raise ValueError("an insert needs placement inside or before")
     point = hashi_anchor.section_span(note_text, heading)[1] if meta.placement == "inside" else heading[0]
-    block = _block_lines(content)
-    return "\n".join(block + ([""] if needs_blank_after(_lines(note_text), point) else []))
+    block = hashi_anchor.block_lines(content)
+    blank = needs_blank_after(hashi_anchor.hashi_lines(note_text), point)
+    return "\n".join(block + ([""] if blank else []))
 
 
 def _fingerprint(meta: AmendMeta, note_text: str, heading) -> str:
@@ -92,7 +79,7 @@ def build_action(meta: AmendMeta, content: str, note_text: str) -> dict:
         return action
     if meta.kind != "replace":
         raise ValueError("kind is neither insert nor replace")
-    action.update(action="replace_section", content="\n".join(_block_lines(content) + [""]),
+    action.update(action="replace_section", content="\n".join(hashi_anchor.block_lines(content) + [""]),
                   expected_section_sha256=_fingerprint(meta, note_text, heading))
     return action
 
@@ -133,7 +120,7 @@ def _marked(prefix: str, lines: Sequence[str]) -> List[str]:
 
 def _diff_lines(meta: AmendMeta, new: List[str], note_text: str) -> List[str]:
     heading = _anchor_heading(meta, note_text)
-    lines = _lines(note_text)
+    lines = hashi_anchor.hashi_lines(note_text)
     start, end = hashi_anchor.section_span(note_text, heading)
     head, body, nxt = [lines[heading[0]]], lines[start:end], lines[end:end + 1]
     added = _marked("+", new)
@@ -147,7 +134,9 @@ def _diff_lines(meta: AmendMeta, new: List[str], note_text: str) -> List[str]:
 def render_view(meta: AmendMeta, content: str, note_text: str) -> str:
     """Return the approval view: the header line, then a ``diff`` fence; a replace adds the notice."""
     new = build_action(meta, content, note_text)["content"].split("\n")
-    parts = [_header(meta), "", "```diff", *_diff_lines(meta, new, note_text), "```"]
+    diff = _diff_lines(meta, new, note_text)
+    fence = fence_for("\n".join(diff))
+    parts = [_header(meta), "", f"{fence}diff", *diff, fence]
     if meta.kind == "replace":
         parts += ["", SUBSECTION_NOTICE]
     return "\n".join(parts) + "\n"

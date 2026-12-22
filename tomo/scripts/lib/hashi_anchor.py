@@ -1,5 +1,5 @@
 # hashi_anchor.py — a filed note's headings, sections and fingerprint as Hashi 0.34.4 reads them.
-# version: 0.1.2
+# version: 0.1.3
 """The Hashi mirror /amend checks a note and a draft through (spec 051).
 
 An /amend proposal names a heading anchor; Hashi resolves it later, so every check before Deliver
@@ -40,9 +40,24 @@ def _no_cr(line: str) -> str:
     return line[:-1] if line.endswith("\r") else line
 
 
-def _lines(text: str) -> List[str]:
+def hashi_lines(text: str) -> List[str]:
     """Hashi's lines of ``text``, one trailing ``\\r`` removed per line."""
     return [_no_cr(line) for line in rht.split_lines(text)[0]]
+
+
+def is_blank(line: str) -> bool:
+    """Whether ``line`` holds only ECMAScript whitespace (``JS_WS``), never ``str.strip``'s set."""
+    return not line.strip(rht.JS_WS)
+
+
+def block_lines(content: str) -> List[str]:
+    """The draft's lines without a trailing ``\\r`` and without leading/trailing blank lines."""
+    found = hashi_lines(content)
+    while found and is_blank(found[0]):
+        found.pop(0)
+    while found and is_blank(found[-1]):
+        found.pop()
+    return found
 
 
 def _frontmatter_close(lines: Sequence[str]) -> int:
@@ -54,9 +69,9 @@ def _frontmatter_close(lines: Sequence[str]) -> int:
 
 def headings(text: str) -> List[Heading]:
     """Every heading Hashi 0.34.4 parses: fenced lines and the frontmatter skipped, closing hashes kept."""
-    lines = _lines(text)
-    close = _frontmatter_close(lines)
-    return [h for h in rht.hashi_headings(lines) if h[0] > close]
+    note = hashi_lines(text)
+    close = _frontmatter_close(note)
+    return [h for h in rht.hashi_headings(note) if h[0] > close]
 
 
 def locate(text: str, wanted: str) -> Located:
@@ -89,32 +104,22 @@ def section_body(text: str, heading: Heading) -> str:
 def section_fingerprint(text: str, heading: Heading) -> str:
     """ADR-2: SHA-256 hex of the section lines, one trailing ``\\r`` dropped per line, joined by ``\\n``."""
     start, end = section_span(text, heading)
-    body = "\n".join(_lines(text)[start:end])
+    body = "\n".join(hashi_lines(text)[start:end])
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 def marked(text: str, heading: Heading) -> bool:
     """Whether the section holds a /review start or end marker at column 0 (fenced lines included)."""
     start, end = section_span(text, heading)
-    return any(line.startswith(_MARKER_PREFIXES) for line in _lines(text)[start:end])
-
-
-def _block(content: str) -> List[str]:
-    """The draft's lines without a trailing ``\\r`` and without leading/trailing blank lines."""
-    lines = _lines(content)
-    while lines and not lines[0].strip():
-        lines.pop(0)
-    while lines and not lines[-1].strip():
-        lines.pop()
-    return lines
+    return any(line.startswith(_MARKER_PREFIXES) for line in hashi_lines(text)[start:end])
 
 
 def block_present(text: str, content: str) -> bool:
     """Whether ``content`` already stands in the note as a consecutive run of lines, anywhere."""
-    block = _block(content)
-    lines = _lines(text)
+    block = block_lines(content)
+    note = hashi_lines(text)
     width = len(block)
-    return bool(block) and any(lines[i:i + width] == block for i in range(len(lines) - width + 1))
+    return bool(block) and any(note[i:i + width] == block for i in range(len(note) - width + 1))
 
 
 def _finding(check: str, line: int, fix: str) -> dict:
@@ -154,14 +159,14 @@ def _templater_line(content: str, lines: Sequence[str]) -> Optional[int]:
 
 def draft_findings(content: str, anchor_level: int, note_text: str) -> List[dict]:
     """FAIL findings for a draft: blank, already-present, heading-level, open-fence, templater."""
-    if not content.strip():
+    if not block_lines(content):
         return [_finding("blank", 1, "Write the text to add.")]
-    lines = _lines(content)
+    draft = hashi_lines(content)
     found: List[dict] = []
     if block_present(note_text, content):
         found.append(_finding("already-present", 1, "The text is already in the note."))
-    found.extend(_structure_findings(lines, anchor_level))
-    templater = _templater_line(content, lines)
+    found.extend(_structure_findings(draft, anchor_level))
+    templater = _templater_line(content, draft)
     if templater:
         found.append(_finding("templater", templater, "Remove the Templater syntax."))
     return found

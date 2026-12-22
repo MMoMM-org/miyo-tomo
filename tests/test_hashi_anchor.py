@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_hashi_anchor.py — lib/hashi_anchor.py, the Hashi 0.34.4 mirror /amend reads a note through (051 T1.1).
 
 PRD F2-AC3, F2-AC4, F2-AC5 (missing / duplicate anchor, Hashi heading rules), F3-AC6, F3-AC7, F3-AC8
@@ -258,3 +258,32 @@ def test_open_fence_after_an_adjacent_closed_block_names_the_last_opener(content
     findings = ha.draft_findings(content, 2, NOTE)
     assert [f["check"] for f in findings] == ["open-fence"]
     assert f"line {line}" in findings[0]["detail"]
+
+
+# --- the shared whitespace rule (T1.F) ---------------------------------------------------------
+
+def test_block_present_drops_bom_lines_as_blank():
+    assert ha.block_present("# T\na\n", "\ufeff\na\n\ufeff") is True
+
+
+def test_block_present_keeps_an_x1c_line_as_text():
+    assert ha.block_present("# T\na\n", "\x1c\na") is False
+
+
+@pytest.mark.parametrize("content, blank", [
+    ("\ufeff\n", True),
+    ("\ufeff \u3000\n\n", True),
+    ("\x1c\n", False),
+    ("\x1f\x1e\n", False),
+])
+def test_blank_draft_follows_javascript_whitespace(content, blank):
+    checks = [f["check"] for f in ha.draft_findings(content, 2, NOTE)]
+    assert ("blank" in checks) is blank
+
+
+@pytest.mark.parametrize("line, blank", [
+    ("", True), (" \t", True), ("\ufeff", True), ("\u2028", True),
+    ("\x1c", False), ("\x1d\x1e\x1f", False), ("x", False),
+])
+def test_is_blank_uses_javascript_whitespace(line, blank):
+    assert ha.is_blank(line) is blank

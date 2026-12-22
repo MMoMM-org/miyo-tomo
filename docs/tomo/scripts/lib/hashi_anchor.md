@@ -99,3 +99,19 @@ reads and into logs. A blank draft is the only finding, the other checks need te
 - `templater`: Templater processes the readable inbox file on creation; `<%` is refused,
   never escaped (ADR-6). The check is `"<%" in content`: `template_syntax.TEMPLATER_RE`
   only matches text that already holds `<%`, so it would add nothing.
+
+## WHY One Whitespace Rule for "Blank" (`is_blank`, `block_lines`)
+
+A line is blank when nothing is left after stripping ECMAScript's whitespace
+set (`review_hashi_text.JS_WS`), which is how Hashi trims. Python's `str.strip()`
+reads a different set: it strips `\x1c`–`\x1f` (JavaScript does not) and keeps
+U+FEFF (JavaScript strips it). Before T1.F, `hashi_anchor` used `strip()` and
+`amend_set` used `JS_WS`, so a draft line of `\ufeff` or `\x1c` could be part of
+the block that `block_present` looked for and not of the block `amend_set`
+emitted, or the other way round. The `already-present` answer then described a
+different block from the one the user approves.
+
+`hashi_lines`, `is_blank` and `block_lines` are therefore public, and `amend_set`
+imports them rather than keeping its own copies. The block that is checked for
+presence is the block that is emitted. The `blank` draft finding uses the same
+rule: a draft whose block is empty is blank.

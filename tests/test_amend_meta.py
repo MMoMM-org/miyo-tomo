@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_amend_meta.py — Behavioural tests for lib.amend_meta (spec 051 T1.2).
 
 Covers the stage state owner for tomo-tmp/amend/<stem>/meta.json:
@@ -203,6 +203,12 @@ def test_stem_mismatch_is_meta_error(tmp_path):
 BAD_FIELDS = [
     {"target": 5},
     {"anchor": None},
+    {"target": ""},
+    {"anchor": ""},
+    {"note_modified": True},
+    {"anchor_level": 2.0},
+    {"note_sha256": "A" * 64},
+    {"section_sha256": "A" * 64},
     {"anchor_level": 0},
     {"anchor_level": 7},
     {"anchor_level": "2"},
@@ -231,6 +237,33 @@ def test_read_meta_rejects_mistyped_or_inconsistent_fields(tmp_path, bad):
         amend_meta.read_meta(stage)
 
 
+def test_read_meta_rejects_empty_stem_with_class_only_message(tmp_path):
+    # An empty stem cannot name a stage directory; read it from a valid one.
+    raw = asdict(_meta(stem=""))
+    stage = _write_raw(tmp_path, STEM, raw)
+    with pytest.raises(MetaError) as err:
+        amend_meta.read_meta(stage)
+    assert str(err.value) == "meta.json unusable: a required text field is empty"
+
+
+@pytest.mark.parametrize("key", ["target", "anchor"])
+def test_empty_required_text_message_names_class_only(tmp_path, key):
+    raw = asdict(_meta())
+    raw[key] = ""
+    stage = _write_raw(tmp_path, STEM, raw)
+    with pytest.raises(MetaError) as err:
+        amend_meta.read_meta(stage)
+    assert str(err.value) == "meta.json unusable: a required text field is empty"
+
+
+def test_read_meta_fills_defaults_for_absent_defaulted_keys(tmp_path):
+    raw = asdict(_meta())
+    for key in ("steps_done", "failed_step", "profile", "note_modified"):
+        del raw[key]
+    meta = amend_meta.read_meta(_write_raw(tmp_path, STEM, raw))
+    assert (meta.steps_done, meta.failed_step, meta.profile, meta.note_modified) == ([], "", None, None)
+
+
 def test_read_meta_accepts_kado_config_failed_step(tmp_path):
     meta = _meta(failed_step=note_meta.KADO_CONFIG)
     assert amend_meta.read_meta(_write(tmp_path, meta)) == meta
@@ -248,15 +281,10 @@ def test_meta_error_never_echoes_a_value(tmp_path):
 # --- privacy ------------------------------------------------------------
 
 
-def test_meta_json_holds_no_note_text(tmp_path):
-    note_text = f"# Ikigai\n\n## Hintergrund: Ikigai\n\n{MARKER} body line\n"
-    section_text = f"## Hintergrund: Ikigai\n\n{MARKER} body line\n"
-    meta = _meta(note_sha256=_sha(note_text), section_sha256=_sha(section_text))
-    stage = _write(tmp_path, meta)
-    assert MARKER not in (stage / "meta.json").read_text(encoding="utf-8")
-
-
 def test_amend_meta_field_set_is_pinned():
+    """meta.json holds no note text: the field set carries only identity,
+    paths, the heading, fingerprints and step state. A new field that could
+    carry note or section text (e.g. ``section_text``) breaks this pin."""
     assert {f.name for f in fields(AmendMeta)} == {
         "stem", "run_id", "created", "generated", "profile", "inbox", "target",
         "anchor", "anchor_level", "kind", "placement", "note_sha256",

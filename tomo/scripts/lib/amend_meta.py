@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.1.0
+# version: 0.1.1
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -43,6 +43,7 @@ _STEM_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}")
 _SHA_RE = re.compile(r"[0-9a-f]{64}")
 _STR_FIELDS = ("stem", "run_id", "created", "generated", "inbox", "target",
                "anchor", "kind", "note_sha256", "section_sha256", "failed_step")
+_REQUIRED_TEXT = ("stem", "target", "anchor")
 
 
 @dataclass
@@ -122,6 +123,8 @@ def _shape_problem(raw: dict, stem: str) -> str | None:
     """Return the problem class of a meta.json object, None when it is usable."""
     if any(not isinstance(raw.get(k, ""), str) for k in _STR_FIELDS):
         return "a text field is not a string"
+    if not all(raw[k] for k in _REQUIRED_TEXT):
+        return "a required text field is empty"
     problem = _optional_problem(raw) or _anchor_problem(raw)
     if problem:
         return problem

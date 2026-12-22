@@ -23,6 +23,14 @@ the caller's step tuple. Reusing them keeps "a step is done once, in order" and
 different (target, anchor, fingerprints instead of title and destination), so
 the dataclass is new.
 
+The stem regex, the root constants (`META_FILE`, the stage root) and the
+`stage_dir`, `write_meta`, `list_stages` and `remove_stage` helpers duplicate
+their `note_meta` counterparts deliberately: spec 051 leaves `/note` untouched,
+so `note_meta` is not refactored to take a stage root or a meta class. For the
+same reason `AmendMeta.frozen()` mirrors `note_meta.is_frozen` rather than
+calling it (`is_frozen` checks `/note`'s step tuple). Merging the two modules
+into one parameterised stage library is later cleanup.
+
 ## WHY frozen() Mirrors note_meta.is_frozen
 
 `deliver` records a step as `failed_step` before uploading it, so the field

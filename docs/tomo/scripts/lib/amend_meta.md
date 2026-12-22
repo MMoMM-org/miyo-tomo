@@ -1,0 +1,58 @@
+# WHY: lib/amend_meta.py
+
+> Rationale for decisions in `tomo/scripts/lib/amend_meta.py`.
+> The module owns `tomo-tmp/amend/<stem>/meta.json`, the stage state of one
+> `/amend` draft (spec 051, #299), and the listing of amend stages.
+
+## WHY a Separate Stage Root From /note
+
+`/amend` stages live under `tomo-tmp/amend/`, `/note` stages under
+`tomo-tmp/note/`. The two listings answer different questions: `/note` offers
+kept and unfinished new notes by title, `/amend` offers kept drafts by target
+note, heading and time (PRD F6-AC2). One shared root would make each listing
+parse the other's `meta.json` and report it as stale. Separate roots keep both
+listings exact and let either command drop its own stages without touching the
+other's.
+
+## WHY It Reuses note_meta Helpers but Not NoteDraftMeta
+
+`draw_stem`, the stem pattern, `KADO_CONFIG` and `mark_step_done/failed` are the
+same rules for both commands, and `StagedDelivery` calls the mark functions with
+the caller's step tuple. Reusing them keeps "a step is done once, in order" and
+"a failed step is recorded before its upload" in one place. The field set is
+different (target, anchor, fingerprints instead of title and destination), so
+the dataclass is new.
+
+## WHY frozen() Mirrors note_meta.is_frozen
+
+`deliver` records a step as `failed_step` before uploading it, so the field
+means "failed or possibly landed". A draft with any step done, or with a failed
+step that is one of the amend steps (`instructions_json`, `instructions_md`),
+may already have a file in the inbox; changing it then would leave a landed set
+that no longer matches the stage. `kado_config` does not freeze: it stops before
+any upload, so nothing can have landed.
+
+## WHY read_meta Checks the Kind/Placement Pairing
+
+A `replace` has no placement; an `insert` is `inside` or `before`. A hand-edited
+or corrupt `meta.json` with an `insert` and no placement, or a `replace` with
+one, would build an instruction Hashi rejects or, worse, one it applies in the
+wrong place. A corrupt stage must never drive a delivery, so `read_meta` refuses
+it and the listing reports it as stale.
+
+## WHY meta.json Holds No Note Text
+
+The stage keeps only what resume needs: the target path, the heading, and the
+SHA-256 of the full note and of the section at `new`. `deliver` re-reads the
+note and compares the hash, so the full text never needs to sit in
+`tomo-tmp/`. Vault content stays in the vault (MiYo constitution, privacy). Error
+messages name the problem class only, never a value read from `meta.json`.
+
+## WHY write_meta Serialises Before Writing
+
+`json.dumps` runs before the disk is touched, so a value that cannot be
+serialised raises without creating a file. The write itself goes through
+`note_io.atomic_write_text` (temp sibling, then `os.replace`; the temp is
+removed on failure), so a failed write leaves the previous `meta.json` or none,
+never a partial one a later listing would read as stale or, worse, as a
+different draft.

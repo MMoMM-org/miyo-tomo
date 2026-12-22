@@ -57,6 +57,7 @@ This phase gives the user the conversation, the side-pane view and the documenta
      - the delivery report names both files, target, heading and the next step.
      - drafting keeps the user's language and the headings verbatim.
      - The shim invokes the skill in this session.
+     - The runtime files hold no rationale: no `ADR-`, `F<n>-AC`, `spec 0`, or dates (`rg` assertion).
   3. **Implement:** with `tcs-helper:skill-author`: `tomo/dot_claude/skills/note-amend/SKILL.md` and `tomo/dot_claude/commands/amend.md`, both with `# version: 0.1.0`.
   4. **Validate:** RED by deleting each pinned sentence (delete-sentence sweep); skill-author audit clean.
   5. **Success:**
@@ -67,18 +68,18 @@ This phase gives the user the conversation, the side-pane view and the documenta
 - [ ] **T4.3 View mod shows the amend view** `[activity: frontend-ui]` `[parallel: true]`
 
   1. **Prime:** `tomo/dot_claude/skills/tomo-note-view/hooks/register.tsx` (`VIEW_PATH` 12, triggers 44-49, 102-115), its tests and plugin manifest. `[ref: SDD/Directory Map; tomo-note-view]`
-  2. **Test:** in the mod's test file: with `tomo-tmp/amend/view.md` present the pane shows it titled "Amend draft"; with only `/note`'s view it behaves as today; amend wins when both exist; the plain-text fallback stays.
+  2. **Test:** in the mod's test file: an approval question whose preview carries the amend view's header line (target or heading) opens the pane, also with a non-English option label; with `tomo-tmp/amend/view.md` present the pane shows it titled "Amend draft"; with only `/note`'s view it behaves as today; amend wins when both exist; the plain-text fallback stays.
   3. **Implement:** `VIEW_PATHS` (amend first) with per-path titles; bump `plugin.json` and `register.tsx` together.
   4. **Validate:** `npm test` in the mod; RED by reversing the order.
-  5. **Success:** the draft is visible beside the approval question `[ref: PRD/F3-AC4]`.
+  5. **Success:** the draft is visible beside the approval question, new and removed lines marked `[ref: PRD/F3-AC4, F3-AC2, F3-AC3]`.
 
 - [ ] **T4.4 User guide, PRIVACY.md and setup advice** `[activity: documentation]` `[parallel: true]`
 
   1. **Prime:** `PRIVACY.md` (per-workflow sections, "Where read content rests"), the user guide pages for `/note` and `/review`, setup docs for the Kado key. `[ref: SDD/System-Wide Patterns]` `[ref: PRD/Feature 7]`
-  2. **Test:** `tests/test_amend_docs.py` pins: the guide names both kinds, both placements, every refusal, and how to discard a delivered set; `PRIVACY.md` has "During `/amend`" naming what reaches the model and where it rests; setup docs recommend an inbox-only Kado write scope (ADR-8); the Templater limit is named (ADR-6).
+  2. **Test:** `tests/test_amend_docs.py` pins: the guide names both kinds, both placements, every refusal, and how to discard a delivered set; `PRIVACY.md` has "During `/amend`" naming what reaches the model and where it rests; setup docs recommend an inbox-only Kado write scope (ADR-8); the Templater limit is named (ADR-6); the guide and the release note say "update Hashi to 0.35.0 first" (F5-AC5).
   3. **Implement:** the guide section, the `PRIVACY.md` section, the setup advice; the release note that Hashi must be updated first (ADR-3).
   4. **Validate:** RED by deleting each pinned sentence.
-  5. **Success:** users can read what `/amend` does, refuses and sends to the model `[ref: PRD/F7-AC1, F7-AC2]`.
+  5. **Success:** users can read what `/amend` does, refuses and sends to the model, and which Hashi it needs `[ref: PRD/F7-AC1, F7-AC2, F5-AC5]`.
 
 - [ ] **T4.5 Phase Validation** `[activity: validate]`
 

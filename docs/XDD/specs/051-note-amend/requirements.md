@@ -1,7 +1,7 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
-status: draft
-version: "1.1"
+status: approved
+version: "1.2"
 ---
 
 # Product Requirements Document
@@ -109,13 +109,13 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
 
 - **User Story:** As the amender, I want to see the note as it will read after the change, so that I approve exactly what Hashi will apply.
 - **Acceptance Criteria:**
-  - [ ] Given an "add" request, When Tomo drafts, Then the placement is either at the end of the heading's section or directly above the heading, and the draft says which
+  - [ ] Given an "add" request, When Tomo drafts, Then the placement is either at the end of the heading's section or directly above the heading, the end of the section when the user names none, and the draft says which
   - [ ] Given an "add" draft, When Tomo shows it, Then it shows the heading, the existing text around the new block, the new block marked as new, and the target note's path
   - [ ] Given a "replace" request, When Tomo shows the draft, Then it shows the section's current text marked as removed and the new text marked as new, and says that subsections under the heading are replaced too
   - [ ] Given a draft, When Tomo asks for approval, Then the options are Deliver, Change something and Abort, and the draft is visible with every option
   - [ ] Given the user asks for a change, When Tomo revises, Then it shows the full revised section again before asking again
   - [ ] Given the new text already appears word for word in the note, or is blank, When Tomo checks the draft, Then it says so and does not offer Deliver
-  - [ ] Given the new text contains a heading at the target heading's level or higher, or an unclosed code block, When Tomo checks the draft, Then it says the text would break the note's structure and does not offer Deliver
+  - [ ] Given the new text contains a heading at the target heading's level or above it (for an H2 target: any H1 or H2), or an unclosed code block, When Tomo checks the draft, Then it says the text would break the note's structure and does not offer Deliver
   - [ ] Given the new text contains Templater syntax, When Tomo checks the draft, Then it is never delivered in a form that Templater would run
   - [ ] Given the user writes in one language, When Tomo asks and drafts, Then it uses that language and keeps the note's headings exactly as they are
 
@@ -128,7 +128,7 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
   - [ ] Given the delivered set, When it names notes Hashi may clean up after applying, Then the target note is never among them
   - [ ] Given delivery, When it runs, Then the instruction set is written before the readable file, and a failed step stops every later step
   - [ ] Given the user's approval, When Tomo delivers, Then it reads the note again first, and if the note changed since the draft, it delivers nothing and offers to draft again from the current note
-  - [ ] Given a file with the same name is already in the inbox, When Tomo delivers, Then nothing is overwritten and Tomo offers to rename or abort
+  - [ ] Given a file with the same name is already in the inbox, When Tomo delivers, Then nothing is overwritten and Tomo offers to rename or abort; once part of the set has landed, it offers only to drop and names the landed file
   - [ ] Given delivery succeeded, When Tomo reports, Then it names both inbox files, the target note, the heading, and that the next step is to review and apply the set in Hashi
   - [ ] Given any run, When scripts run, Then no note text and no new text appears in script logs or error output; script output carries only paths, states and the fields the user must see to approve
 
@@ -137,9 +137,10 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
 - **User Story:** As the applier, I want Hashi to refuse a replacement when the section changed after Tomo read it, so that my own edits are never lost.
 - **Acceptance Criteria:**
   - [ ] Given a delivered replacement, When the section is still exactly as Tomo read it, Then Hashi replaces it
-  - [ ] Given a delivered replacement, When the section changed in any way after Tomo read it, Then Hashi refuses the action, writes nothing to the note, and reports the target and the heading
+  - [ ] Given a delivered replacement, When the section changed in any way other than its line endings after Tomo read it, Then Hashi refuses the action, writes nothing to the note, and reports the target and the heading
   - [ ] Given a delivered replacement, When it is stored in the inbox, Then it does not contain a copy of the section's old text
-  - [ ] Given the instruction format Tomo ships does not yet carry the fingerprint, When the user asks to replace a section, Then Tomo says replacing is not available yet, offers to add instead, and delivers no replacement; and Given a Hashi older than that format, When the user applies a set, Then Hashi refuses the whole set and nothing is applied (amended 2026-12-21, SDD ADR-3 and ADR-5)
+  - [ ] Given the instruction format Tomo ships does not yet carry the fingerprint, When the user asks to replace a section, Then Tomo says replacing is not available yet, offers to add instead, and delivers no replacement (amended 2026-12-21, SDD ADR-5)
+  - [ ] Given a Hashi older than the format Tomo ships, When the user applies a set, Then Hashi refuses the whole set and nothing is applied (consumer-owned: Hashi's version check, evidenced by the live walk and the release note; split from F5-AC4 on 2026-12-22)
 
 #### Feature 6: Interruption and abort
 
@@ -149,7 +150,7 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
   - [ ] Given a kept draft, When the user next asks for an amend, Then before anything else Tomo shows each kept draft by target note, heading and time, and offers to resume or drop it
   - [ ] Given a resume, When a step's file is already in the inbox with identical content, Then that step counts as done and nothing is written twice
   - [ ] Given a drop, When it completes, Then the draft is removed, and Tomo names any file that already landed so the user can delete it
-  - [ ] Given the user aborts before delivery, When the session ends, Then nothing is written to the inbox or the vault and the draft is removed
+  - [ ] Given the user chooses Abort before delivery, When Tomo handles it, Then nothing is written to the inbox or the vault and the draft is removed
   - [ ] Given a successful delivery, When it completes, Then no draft and no copy of the note's text remains in Tomo's working files
 
 ### Should Have Features
@@ -193,9 +194,9 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
 
 **Business Rules:**
 - Rule 1: The fingerprint covers exactly the text the replacement discards: everything under the heading up to the next heading of the same or higher level, subsections included.
-- Rule 2: Any change to that text refuses the replacement, including whitespace a user would not notice. The definition of "any change" is fixed in the SDD and agreed with Hashi.
+- Rule 2: Any change to that text refuses the replacement, including whitespace a user would not notice. Line endings are not a change: a CRLF and an LF copy of the same section match. The exact definition is SDD ADR-2, agreed with Hashi.
 - Rule 3: A refusal never partly applies. The note is either fully replaced as approved or not touched.
-- Rule 4: Adding and replacing ship together with the instruction format that carries the fingerprint, once Hashi accepts it. Until Tomo ships that format, replacing is not offered (amended 2026-12-21, SDD ADR-3 and ADR-5).
+- Rule 4: Adding and replacing ship together with the instruction format that carries the fingerprint, after Hashi's release (Hashi 0.35.0; SDD ADR-3 and ADR-5).
 - Rule 5: The fingerprint is part of the instruction format that Tomo and Hashi share. It is a contract change, recorded with Kokoro before it ships.
 
 **Edge Cases:**
@@ -204,19 +205,25 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
 - The user applies the same set twice → Expected: the second apply refuses, because the section no longer matches the old fingerprint.
 - The section is the last in the note → Expected: it ends at the end of the note; the fingerprint covers that span.
 
+Edge cases across the features:
+- The target is not a Markdown note → Expected: Tomo refuses; only `.md` notes are amendable.
+- Two kept drafts target the same note → Expected: both are listed, each with its heading and time.
+- The note is moved or deleted between the draft and the delivery → Expected: Tomo says it can no longer read the note and writes nothing.
+- "Add above" an H1 right after the frontmatter → Expected: allowed; the block lands between the frontmatter and the H1.
+
 ## Success Metrics
 
 ### Key Performance Indicators
 
 - **Adoption:** The owner uses the amend flow on the live vault at least once in the first month after release, and the ikigai case from #299 is walked live on `tomo-instance`.
-- **Engagement:** Most amends need one approval round, with no "Change something".
+- **Engagement:** At least 50 % of the amends in the live walk are approved in the first round, with no "Change something", counted from the transcripts.
 - **Quality:**
   - 100 % of delivered sets pass Hashi's schema and Tomo's instruction-set check, in tests.
   - 0 sections overwritten after a change, across the replacement tests and the live walk.
   - 0 delivered sets that name the target note among the notes Hashi may clean up.
   - 0 files in the inbox after a failed check or an abort.
   - 0 note text or new text in script logs, proven by the privacy test.
-- **Business Impact:** Changing a filed note no longer requires hand editing, and every change has a record in Hashi's run log.
+- **Business Impact:** The #299 case is applied through Hashi in the live walk with a run-log row, so changing a filed note no longer requires hand editing.
 
 ### Tracking Requirements
 
@@ -238,11 +245,11 @@ MiYo has no telemetry (constitution L1), so every metric is measured by a test o
 ### Constraints
 
 - Tomo writes only to the inbox. The target note changes only when the user applies the set in Hashi.
-- All vault reads go through Kado. Hashi writes through Obsidian without Kado's checks, so Tomo must never propose a change to a note it could not read through Kado (Constitution L2: no access beyond the gating component).
+- All vault reads go through Kado. Hashi writes through Obsidian without Kado's checks, as it does for every Tomo set today (moves to any destination, MOC links, `/review` sections). The user's approval and the apply in Hashi are the write gate; the Kado read is the visibility gate, so Tomo never proposes a change to a note it could not read through Kado (Constitution L2; SDD ADR-9).
 - An empty or failed Kado read cannot tell a missing note from a denied one, so messages never claim that a note does not exist.
 - Constitution L2: logs and script output carry metadata only. Fields that carry note text for approval are named and justified one by one.
 - The fingerprint for replacements changes the instruction format Tomo and Hashi share. It needs a new schema version, a matching Hashi release and a Kokoro record before `/amend` ships. Every Tomo instruction set moves to the new version at the same time, so the user updates Hashi first (amended 2026-12-21, SDD ADR-3).
-- Cross-repo work follows the handoff protocol. The Hashi handoff for the fingerprint went out on 2026-12-21. A Kokoro handoff naming the touched channels (ADR-029 §2) is owed at design time.
+- Cross-repo work follows the handoff protocol. The Hashi handoff for the fingerprint went out on 2026-12-21. A Kokoro handoff naming the touched channels (ADR-029 §2) went out on 2026-12-21; Kokoro's record is a merge condition.
 - Runtime files hold imperatives only; rationale goes to `docs/tomo/`.
 - No eval-gated file may change. If one has to, the full eval suite must be GREEN before merge.
 
@@ -250,7 +257,7 @@ MiYo has no telemetry (constitution L1), so every metric is measured by a test o
 
 - Hashi applies "insert under a heading" to any existing note, with no tag handler involved. This is confirmed by reading Hashi's code at `8fca827`, not by a run; the live walk confirms it.
 - When a change is aborted partway, Obsidian writes nothing to the note. Hashi relies on this; it is not verified on the Obsidian side.
-- Hashi agrees to the fingerprint check for replacements and ships it. Until then, `/amend` does not ship.
+- Hashi accepted the fingerprint check and released it in 0.35.0 (2026-12-22); the heading-rule patch is in 0.34.4.
 - The owner's Kado key reads the notes the owner wants to amend.
 - One amend run changes one note in one place.
 
@@ -267,13 +274,13 @@ MiYo has no telemetry (constitution L1), so every metric is measured by a test o
 | New text breaks the note's structure | Medium | Medium | Refuse headings at or above the target's level and unclosed code blocks |
 | The user edits the readable file, but Hashi applies the instruction set | Medium | Medium | Changes happen in the conversation before delivery; the readable file says it is a view |
 | Copies of vault text stay in Tomo's working files | Low | High | Feature 6: removed after delivery, drop and abort |
-| Hashi does not ship the fingerprint check | Medium | Medium | `/amend` waits for Hashi's release (SDD ADR-3); the contract is agreed in a handoff before implementation |
+| Users run Tomo's v5 sets on a Hashi older than 0.35.0 | Medium | Medium | Hashi refuses the whole set, nothing applied; user docs and release note say to update Hashi to 0.35.0 first, pinned by a test |
 
 ## Open Questions
 
 - [x] How exactly is the section fingerprint computed (which text, which normalisation, the empty-section case)? Decided in SDD ADR-2; agreed with Hashi in a follow-up handoff.
 - [x] How does Tomo know the installed Hashi checks fingerprints? It does not need to: SDD ADR-5 makes availability a property of the format Tomo ships.
-- [ ] Does Hashi accept the fingerprint check? Answered by Hashi's reply to the 2026-12-21 handoff.
+- [x] Does Hashi accept the fingerprint check? Yes: released in Hashi 0.35.0 (`_inbox/from-hashi/2026-12-22_hashi-to-tomo_wire-v5-released-0.35.0.md`).
 
 ---
 

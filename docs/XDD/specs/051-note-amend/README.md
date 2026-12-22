@@ -8,15 +8,15 @@
 | **Current Phase** | PLAN |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
-| **Last Updated** | 2026-12-21 |
+| **Last Updated** | 2026-12-22 |
 
 ## Documents
 
 | Document | Status | Notes |
 |----------|--------|-------|
-| requirements.md | completed | v1.1: F1–F6 Must, F7 Should; 39 criteria (F5-AC4, Rule 4, constraints amended by SDD ADR-2/3/5) |
-| solution.md | completed | ADR-1 to ADR-8 confirmed; 3 new lib modules + 1 new script; all 39 criteria owned |
-| plan/ | completed | Incremental tier; 5 phases, 21 tasks (16 deliverables + 5 phase validations); Phase 3 gated on Hashi's v5 release |
+| requirements.md | completed | v1.2: F1–F6 Must, F7 Should; 40 criteria (F5-AC4 split into AC4/AC5 on 2026-12-22) |
+| solution.md | completed | v1.2: ADR-1 to ADR-9 confirmed; 4 new lib modules + 1 new script; all 40 criteria owned |
+| plan/ | completed | Incremental tier; 5 phases, 22 tasks (17 deliverables + 5 phase validations); Hashi gate met (0.35.0); merge waits for Kokoro's record |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -33,7 +33,7 @@
 | 2026-12-21 | Research synthesis (4 researchers: req-ux, tech, hashi, guard) | Hashi applies insert_under_marker on any existing note, no Hashi change needed for #299; /review's delivery into existing notes is the closest Tomo pattern; dry-run rejects modify actions today; target must never appear in tomo.sources (Hashi cleanup trashes those paths). |
 | 2026-12-21 | Entry point: own `/amend` command AND a skill that triggers on natural-language requests ("I want to make this change in note X") | Owner decision. Overrides tech's `/note --amend` recommendation; matches req-ux. note-from-template stays untouched. |
 | 2026-12-21 | v1 actions: insert_under_marker (placement inside/before) + replace_section | Owner decision (non-default; recommendation was insert only). `after` dropped (inserts above the section body). edit_frontmatter deferred. |
-| 2026-12-21 | replace_section gets a required hash of the old section body, checked by Hashi inside vault.process (schema_version 5, Hashi handoff, Kokoro ADR); insert_under_marker gets no guard | Owner decision. Closes the stale-read window replace_section would otherwise overwrite (ADR-029 §4). Hash, not text, so no copy of vault text rests in the inbox. Insert ships independently of Hashi; replace ships once Hashi supports the field. |
+| 2026-12-21 | replace_section gets a required hash of the old section body, checked by Hashi inside vault.process (schema_version 5, Hashi handoff, Kokoro ADR); insert_under_marker gets no guard | Owner decision. Closes the stale-read window replace_section would otherwise overwrite (ADR-029 §4). Hash, not text, so no copy of vault text rests in the inbox. Insert ships independently of Hashi; replace ships once Hashi supports the field (superseded by ADR-3, 2026-12-21). |
 | 2026-12-21 | Tomo emits an amend only for a note it read successfully through Kado in the same run | Owner decision. Hashi writes without a Kado check; Constitution L2 forbids widening access beyond the gateway. |
 | 2026-12-21 | Hashi handoff now: replace_section hash guard + four defence-in-depth gaps (md_peer schema text, cleanup limited to inbox, duplicate check scoped to the section, error on ambiguous headings) | Owner decision. Contract details (hash input and normalisation) are fixed in the SDD and confirmed in a follow-up handoff. |
 | 2026-12-21 | #300 own spec later; #301 stays the umbrella issue | Research consensus: #300 is creation-time classification (spec 044 Won't Have), #301 the general wish served by later actions on the same pipeline. |
@@ -54,6 +54,10 @@
 | 2026-12-21 | `md_peer` kept, description corrected in v5 (Hashi derives the readable file by stem) | Owner decision (recommended over dropping the field from every producer). |
 | 2026-12-21 | Plan written (5 phases, 21 tasks) | Phase 3 (wire v5, /review fingerprint) and the merge wait for Hashi's v5 release; `/review` mirror's frontmatter divergence logged in the backlog. |
 | 2026-12-22 | Hashi PR #222: gaps 2.1/2.3/2.4 implemented; callout-fallback claim withdrawn; CRLF headings now resolve | `_inbox/from-hashi/2026-12-21_hashi-to-tomo_amend-gaps-fixed-and-correction.md`. SDD and plan drop the `crlf-note` refusal; `hashi_anchor` reads CRLF heading lines as patched Hashi does. ADR-2's `\r` rule matches Hashi's proposal. |
+| 2026-12-22 | Hashi 0.35.0 released wire v5 (PR #223); heading-rule patch in 0.34.4 | `_inbox/from-hashi/2026-12-22_hashi-to-tomo_wire-v5-released-0.35.0.md`. Contract unchanged, vectors pass; schema text written by Hashi, Tomo copies the released file. Phase 3 gate met. |
+| 2026-12-22 | Spec validation (Agent Team: val-complete, val-trace, val-align, val-const): 4 FAIL, ~30 WARN, all fixed in-document | FAILs: 0.35.0 not recorded; producer v5 shape broke schema parity (now Hashi's top-level if/then); ~25 v4-pinned tests unplanned (T3.2 list + rules); Kokoro record not a merge gate (now T5.3). |
+| 2026-12-22 | ADR-9: Kado read = visibility gate; approval + Hashi apply = write gate | Owner: "where is the difference to what we do now?" — every Tomo set (moves, MOC links, /review) is already applied by Hashi outside Kado; /amend is stricter (requires a Kado read). Kokoro records it in the v5 ADR. |
+| 2026-12-22 | PRD v1.2 (40 criteria), SDD v1.2, plan 22 tasks | F5-AC4 split (AC5 consumer-owned); line endings not a change; default placement end of section; frozen name clash only drops; engagement KPI ≥ 50 % round 1; new T3.5 producer sweep (Hashi 0.34.4 fails ambiguous headings for every producer); `lib/amend_target.py`, CLI ≤ ~400 LOC; ADR-7 also `%% /tomo:`; conservative `bare()` and whole-note presence check kept deliberately. T3.1 dry-run also registers the four /review and garden kinds (deliberate scope addition). |
 
 ## Context
 

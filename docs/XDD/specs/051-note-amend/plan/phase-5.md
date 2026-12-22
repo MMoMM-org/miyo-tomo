@@ -9,7 +9,7 @@ phase: 5
 
 ## Phase Context
 
-**GATE**: Read all referenced files before starting this phase. The live walk (T5.2) is started by the owner, on `tomo-instance` and the test vault only, with a Hashi that accepts `"5"` installed there.
+**GATE**: Read all referenced files before starting this phase. The live walk (T5.2) is started by the owner, on `tomo-instance` and the test vault only, with Hashi ≥ 0.35.0 installed there.
 
 **Specification References**:
 - `[ref: SDD/Quality Requirements]`
@@ -47,13 +47,15 @@ This phase proves the feature end to end and closes the spec.
      - **Hash cross-check:** Tomo's `section_fingerprint` of a section read through Kado equals Hashi's at apply.
      - **Refusals:** a duplicate heading, a `/review`-marked section and `<%` in the draft are each refused.
      - **Discard:** both inbox files are deleted after delivery, and the note is untouched.
+     - **Dialogue:** one request without a heading (Tomo asks for it), one German request (German draft, headings verbatim), one "Change something" round (full section shown again).
+     - **Engagement KPI:** count amends approved in round 1 across the walk (target ≥ 50 %).
   3. **Implement:** record the transcript, Hashi run log and outcomes in `docs/XDD/specs/051-note-amend/live-walk.md`; no code unless a row fails (then a fix task with a regression test).
   4. **Validate:** every row PASS or an owner-accepted note.
-  5. **Success:** the PRD adoption KPI and the zero-overwrite KPI met live `[ref: PRD/F1-AC2, F5-AC1, F5-AC2; PRD/Success Metrics]`.
+  5. **Success:** the adoption, engagement and zero-overwrite KPIs met live `[ref: PRD/F1-AC2, F1-AC3, F3-AC5, F3-AC9, F5-AC1, F5-AC2; PRD/Success Metrics]`.
 
 - [ ] **T5.3 Close-out** `[activity: validate]`
 
-  - Trace all 39 criteria to node ids run in ONE pytest invocation, plus the live rows.
+  - Trace all 40 criteria to node ids run in ONE pytest invocation, plus the live rows; mark the consumer-owned criteria (F5-AC1/2 apply side, F5-AC5) with their evidence.
   - Run a mutation sweep in a `git archive` copy over the anchor rules, draft checks, Kado-read rule, `tomo.sources` guard, fingerprint, deliver re-check and the privacy allowlist. Close every survivor with a RED-proven test in `tests/test_051_close_out_gaps.py`.
   - Write `docs/XDD/specs/051-note-amend/close-out.md`, add it to Critical Documentation in `docs/ai/memory/memory.md`, and finalize the spec through `xdd-meta`.
-  - Open the PR referencing #299; merge only after Hashi's v5 release is confirmed (ADR-3).
+  - Open the PR referencing #299; merge only after Kokoro's record of the v5 contract is in `_inbox/from-kokoro/` (Hashi 0.35.0 is released). Optional, owner's call: one full `scripts/run-evals.sh` before merge, since v5 changes `/inbox` Pass 2 output.

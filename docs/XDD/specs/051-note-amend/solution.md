@@ -1,8 +1,8 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.0"
-date: "2026-12-21"
+version: "1.2"
+date: "2026-12-22"
 ---
 
 # Solution Design Document
@@ -41,10 +41,10 @@ date: "2026-12-21"
 | specId | 051-note-amend |
 | architecture | see below |
 | sections | all COMPLETE |
-| adrs | ADR-1 to ADR-8 CONFIRMED |
+| adrs | ADR-1 to ADR-9 CONFIRMED |
 | validationPassed | 15 |
 | validationPending | 0 |
-| nextSteps | Kokoro + Hashi follow-up handoffs → Decomposition (classifier) |
+| nextSteps | Implementation (Phase 1); merge after Kokoro's record |
 
 ### ArchitectureSummary
 
@@ -52,7 +52,7 @@ date: "2026-12-21"
 |-------|-------|
 | pattern | Script-owned lifecycle (new → stage → deliver / drop) with a pure Hashi-mirror module; the model writes only the draft text; delivery through the existing staged inbox writer |
 | keyComponents | `amend-instructions.py` (CLI), `lib/hashi_anchor.py` (Hashi mirror, fingerprint, draft checks), `lib/amend_meta.py` (stage state), `lib/amend_set.py` (instruction set + readable file), `note-amend` skill + `/amend` shim, `tomo-note-view` mod, `instructions-dryrun.py`, wire schemas v5, `/review` fingerprint adoption |
-| externalIntegrations | Kado MCP gateway (read `.md`, write new inbox files); Hashi ≥ the release that accepts `schema_version` "5" (applies the set, checks the fingerprint) |
+| externalIntegrations | Kado MCP gateway (read `.md`, write new inbox files); Hashi ≥ 0.35.0 (accepts `schema_version` "5", checks the fingerprint; heading rules of 0.34.4) |
 
 ### SectionStatus
 
@@ -65,9 +65,9 @@ date: "2026-12-21"
 | Runtime View | COMPLETE | Traced walkthroughs for anchor location and the fingerprint |
 | Deployment View | COMPLETE | Release order Hashi → Tomo |
 | Cross-Cutting Concepts | COMPLETE | |
-| Architecture Decisions | COMPLETE | ADR-1 to ADR-8 confirmed 2026-12-21 |
+| Architecture Decisions | COMPLETE | ADR-1 to ADR-8 confirmed 2026-12-21; ADR-9 2026-12-22 |
 | Quality Requirements | COMPLETE | |
-| Acceptance Criteria | COMPLETE | 39 PRD criteria traced (PRD v1.1) |
+| Acceptance Criteria | COMPLETE | 40 PRD criteria traced (PRD v1.2) |
 | Risks and Technical Debt | COMPLETE | |
 | Glossary | COMPLETE | |
 
@@ -83,6 +83,7 @@ date: "2026-12-21"
 | ADR-6 | Templater syntax is refused, never escaped | CONFIRMED |
 | ADR-7 | Sections that hold a Tomo marker are refused for both kinds | CONFIRMED |
 | ADR-8 | No hook that blocks `kado-write`; docs recommend an inbox-only write key | CONFIRMED |
+| ADR-9 | The Kado read is the visibility gate; approval and Hashi's apply are the write gate | CONFIRMED |
 
 ---
 
@@ -93,7 +94,7 @@ date: "2026-12-21"
 - **CON-3:** No eval-gated file is touched: `synthesis-conductor.md`, `suggestion-conductor.md`, `suggest-handling/SKILL.md`, `inbox.md`, `settings.json`. The new skill uses the existing `Bash(python3 scripts/*.py*)` permission.
 - **CON-4:** Tomo writes only new files to the top level of the inbox, through Kado. It never writes the target note (MVP execution boundary; PRD Constraints).
 - **CON-5:** Script output and logs carry metadata only. Fields that carry note text exist only on stdout, are named in the privacy test's allowlist with a reason, and never reach stderr (Constitution L2; spec 044 CON-3).
-- **CON-6:** The instruction wire is a shared contract. Tomo's `hashi-instructions.schema.json` and Hashi's vendored `src/schema/instructions.schema.json` stay byte-identical. For v5, Tomo proposes the schema text in the handoff, Hashi vendors and releases it, and Tomo's copy then equals the released file (Hashi reply 2026-12-21: "after a re-vendor of your hashi-instructions.schema.json"). `instructions.schema.json` is Tomo's producer schema, kept in parity by `tests/test_tomo_schema_parity.py` and `tests/test_035_schema_identity.py`. A schema change follows ADR-029 §7: Hashi accepts and releases first, Tomo moves second.
+- **CON-6:** The instruction wire is a shared contract. Tomo's `hashi-instructions.schema.json` and Hashi's vendored `src/schema/instructions.schema.json` stay byte-identical. For v5, Hashi wrote the schema text from Tomo's handoff and released it in 0.35.0; Tomo copies the released file byte for byte (Hashi reply 2026-12-22). `instructions.schema.json` is Tomo's producer schema, kept in parity by `tests/test_tomo_schema_parity.py` and `tests/test_035_schema_identity.py`. A schema change follows ADR-029 §7: Hashi accepts and releases first, Tomo moves second.
 - **CON-7:** The target is read only through Kado, as a full read (no `partial`): Kado returns `app.vault.read(file)` unchanged (`Kado/src/obsidian/note-adapter.ts:158-176`). A partial read would hash a different string.
 - **CON-8:** Live checks run only on `tomo-instance` with the test vault, started by the owner. `tomo-privat` is never touched.
 
@@ -111,7 +112,7 @@ date: "2026-12-21"
   why: "Owner decisions and the research synthesis (2026-12-21)"
 - doc: _outbox/for-hashi/2026-12-21_tomo-to-hashi_amend-replace-section-guard-and-gaps.md
   relevance: HIGH
-  why: "The open ask to Hashi; the follow-up handoff fixes the contract in ADR-2"
+  why: "The ask to Hashi; the follow-up handoff fixed the contract in ADR-2; Hashi released it in 0.35.0 (_inbox/from-hashi/2026-12-22_hashi-to-tomo_wire-v5-released-0.35.0.md)"
 - doc: docs/XDD/specs/044-note-from-template/solution.md
   relevance: HIGH
   why: "The /note lifecycle (stage, deliver, drop, view, privacy test) this design mirrors"
@@ -169,7 +170,7 @@ date: "2026-12-21"
   why: "Privacy allowlist walk; the fake vault; dry-run per-kind tests; the /review suites that pin the mirror"
 - file: /Volumes/Moon/Coding/MiYo/Hashi/src/actions/replaceSection.ts, insertUnderMarker.ts, anchorResolver.ts, sectionLocator.ts, markdownStructure.ts, blockInsert.ts, processResolved.ts
   relevance: HIGH
-  why: "What Hashi does at apply (read at 8fca827); ADR-2's span"
+  why: "What Hashi does at apply (read at 8fca827, then PR #222 = 0.34.4 and PR #223 = 0.35.0); ADR-2's span; markdownStructure.ts:65-86 the patched heading rules"
 ```
 
 #### External APIs
@@ -188,7 +189,7 @@ date: "2026-12-21"
 
 - **Must Preserve:**
   - `/note`: its stage root `tomo-tmp/note/`, `note-session` listing, `view.md`, STEPS and messages.
-  - `/review` behaviour, except the added fingerprint on its `replace_section` (ADR-4). `tests/test_review_instructions.py` and `tests/test_review_section_plan.py` stay green without edits, apart from the assertions on the new field.
+  - `/review` behaviour, except the added fingerprint on its `replace_section` (ADR-4). `tests/test_review_instructions.py` and `tests/test_review_section_plan.py` stay green without edits in Phases 1-2; in Phase 3 only the `schema_version` lines and the new-field assertions change (T3.2, T3.3).
   - The exit-code meanings of `note-instructions.py` and `review-instructions.py`.
   - Every other producer's set shape (only `schema_version` moves to "5").
 - **Can Modify:**
@@ -275,7 +276,8 @@ graph TD
 |-----------|----------------------|
 | `note-amend` skill | The conversation: gather target, heading, kind and placement; write the draft; ask for approval; report. Calls only `amend-instructions.py`. |
 | `commands/amend.md` | Shim: invokes the skill in this session. |
-| `amend-instructions.py` | Lifecycle and I/O: Kado reads, stage files, refusals, delivery, drop, output contract, exit codes. |
+| `amend-instructions.py` | CLI: argparse, dispatch, output contract, exit codes; stage files, delivery and drop (≤ ~400 LOC). |
+| `lib/amend_target.py` | Target checks for `new`: inbox path, full Kado read, `unreadable` mapping, `locate`, marker, availability (ADR-5). |
 | `lib/hashi_anchor.py` | Pure Hashi mirror: headings, anchor location, section span and body, fingerprint, block presence, draft findings, marker detection. |
 | `lib/amend_meta.py` | Stage state: `AmendMeta`, stage root, read/write `meta.json`, list stages. |
 | `lib/amend_set.py` | Build the action, the set envelope, the readable file and the view text. |
@@ -294,6 +296,7 @@ tomo/scripts/
     ├── hashi_anchor.py              # NEW: pure Hashi mirror (+ fingerprint)
     ├── amend_meta.py                # NEW: AmendMeta, stage root tomo-tmp/amend/
     ├── amend_set.py                 # NEW: action, envelope, readable file, view
+    ├── amend_target.py              # NEW: target checks for `new`
     └── review_actions.py            # MODIFY: fingerprint on replace_section (ADR-4)
 tomo/schemas/
 ├── instructions.schema.json         # MODIFY: const "5", fingerprint required on replace_section
@@ -312,11 +315,22 @@ docs/tomo/
 └── dot_claude/skills/note-amend.md  # NEW (+ tomo-note-view.md update)
 tests/
 ├── test_hashi_anchor.py             # NEW (+ shared fingerprint vectors)
+├── test_amend_meta.py               # NEW
+├── test_amend_set.py                # NEW
 ├── test_amend_instructions.py       # NEW (lifecycle, refusals, delivery, resume)
 ├── test_amend_privacy.py            # NEW (allowlist walk)
+├── test_amend_docs.py               # NEW (WHY pages, guide, PRIVACY, Hashi version)
+├── test_note_amend_skill.py         # NEW (prose pins)
+├── test_amend_e2e.py                # NEW
+├── test_051_close_out_gaps.py       # NEW (close-out)
 ├── test-instructions-dryrun.py      # MODIFY
-└── test_review_*                    # MODIFY only where the fingerprint field is asserted
-PRIVACY.md, docs/ (user guide)       # MODIFY: "During /amend"
+├── test_046_t6_1_wire_v4.py         # MODIFY (producer list + v5 version lines)
+└── test_review_*, test_046_t6_4_*, other v4-pinned tests  # MODIFY (T3.2 list)
+tomo/schemas/shapes/instructions.shape.json  # MODIFY (v5)
+tests/fixtures/048-docs-shots/expected/instructions_json.json  # MODIFY (v5)
+tomo/dot_claude/skills/tomo-note-view/  # MODIFY: register.tsx, its test, plugin.json
+PRIVACY.md, docs/ (user guide, setup)  # MODIFY: "During /amend", inbox-only key, Hashi 0.35.0 first
+docs/XDD/specs/051-note-amend/live-walk.md, close-out.md  # NEW (Phase 5)
 ```
 
 ### Interface Specifications
@@ -356,34 +370,37 @@ The full note text is never stored. `deliver` re-reads it.
 | `drafts` | — | `ok`, `drafts:[{stem, target, anchor, kind, created, steps_done, failed_step, frozen}]` |
 | `new` | `--target <vault .md>` `--anchor "<heading>"` `--kind insert\|replace` `[--placement inside\|before]` | `ok`: `stem, target, anchor, level, kind, placement, section_file`; `refused`: `problems:[in-inbox \| unreadable \| anchor-missing \| anchor-duplicate \| anchor-templater \| marked-section \| replace-unavailable]`, `headings?:[{text, level}]`, `occurrences?:[{text, level, line}]` |
 | `stage` | `--stem S` `[--placement inside\|before]` | `ok` (view written) or `refused`: `check:{ok, findings:[{check, status, detail}]}`, `target, anchor, kind, placement` |
-| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, anchor`; `changed` (note differs from `new`); `failed`: `step`; `exists`: `step, exists_path` (exit 3) |
-| `drop` | `--stem S` | `ok`: `removed, steps_done` |
+| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, anchor`; `changed` (note differs from `new`); `refused`: `problems:[unreadable]` (note moved or deleted since `new`; nothing written, stage kept); `failed`: `step` (exit 1); `exists`: `step, exists_path, frozen` (exit 3; `--restem` only when not frozen) |
+| `drop` | `--stem S` | `ok`: `removed, steps_done, landed:[inbox paths]`; an unknown stem answers `ok` with `removed: false` |
 
-`findings[].check` ∈ `blank | already-present | heading-level | open-fence | templater`. `detail` names the class and a draft line number, never text.
+`new --placement` defaults to `inside` (end of section). `findings[].check` ∈ `blank | already-present | heading-level | open-fence | templater`. `detail` names the class and a draft line number, never text.
 
 **`lib/hashi_anchor.py`** (pure; no Kado, no clock):
 
 ```python
 Heading = Tuple[int, int, str]                       # (line, level, hashi_text)
-def headings(text: str) -> List[Heading]
+def headings(text: str) -> List[Heading]            # Hashi 0.34.4 rules: one trailing \r ignored, frontmatter headings dropped
 def locate(text: str, wanted: str) -> Located        # status: found | missing | duplicate
 def section_span(text: str, heading: Heading) -> Tuple[int, int]   # [start, end) over split_lines(text)[0]
 def section_body(text: str, heading: Heading) -> str               # "\n".join(lines[start:end])
 def section_fingerprint(text: str, heading: Heading) -> str        # ADR-2
 def marked(text: str, heading: Heading) -> bool                    # ADR-7
-def block_present(text: str, content: str) -> bool                 # Hashi blockAlreadyPresent mirror
+def block_present(text: str, content: str) -> bool                 # whole note: stricter than Hashi's section-scoped check (deliberate)
 def draft_findings(content: str, anchor_level: int, note_text: str) -> List[dict]
 ```
 
-**Wire, `instructions.schema.json` v5** (additions only):
+**Wire v5** (Hashi 0.35.0's shape; the producer `instructions.schema.json` uses the same conditional so `tests/test_tomo_schema_parity.py` rule 2 holds):
 
 ```json
-"schema_version": {"const": "5"},
+"schema_version": {"const": "5"},              // producer; Hashi's mirror: enum ["3","4","5"]
 "replace_section": {
-  "required": ["id", "action", "target_path", "anchor", "content", "expected_section_sha256"],
+  "required": ["id", "action", "target_path", "anchor", "content"],
   "properties": {"expected_section_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
-}
+},
+// top level: if schema_version == "5" then every action with action == "replace_section" requires expected_section_sha256
 ```
+
+ADR-5 reads availability from the presence of the `expected_section_sha256` property on `replace_section`.
 
 `insert_under_marker` is unchanged. Tomo emits `anchor.type = "heading"` and `placement ∈ {inside, before}` only.
 
@@ -403,7 +420,7 @@ ENTITY: AmendMeta (NEW, tomo-tmp/amend/<stem>/meta.json)
     note_modified     # Kado int, diagnostic only
     steps_done, failed_step
   BEHAVIORS:
-    frozen() -> bool  # any step done: stem and payloads no longer change
+    frozen() -> bool  # steps_done or failed_step in the amend steps (mirrors note_meta.is_frozen): an upload may have landed unrecorded
 ```
 
 #### Integration Points
@@ -412,7 +429,7 @@ ENTITY: AmendMeta (NEW, tomo-tmp/amend/<stem>/meta.json)
 - from: amend-instructions.py
   to: Kado
   protocol: MCP via KadoClient
-  data_flow: "1 full read at new; 1 full read + 2 path checks + 2 creates at deliver"
+  data_flow: "1 full read at new; at most 5 calls at deliver (1 full read, 2 path checks, 2 creates)"
 - from: Hashi
   to: target note
   protocol: Obsidian vault.process
@@ -438,7 +455,7 @@ Text B
 ## Notizen
 ```
 
-`headings(text)` (Hashi rules after its 2026-12-21 patch: column 0, any level, fenced lines skipped, **frontmatter skipped**):
+`headings(text)` (Hashi 0.34.4 rules: column 0, any level, fenced lines skipped, **frontmatter skipped**, one trailing `\r` ignored). Implementation: `hashi_headings` over the lines with one trailing `\r` stripped, then drop the headings inside the frontmatter span (line 0 is `---` after trimming JS whitespace, through the next such line; no closing line means no frontmatter). The frontmatter lines are not blanked: Hashi computes the fence mask over all lines.
 
 | line | level | hashi_text |
 |------|-------|-----------|
@@ -448,8 +465,8 @@ Text B
 | 9 | 2 | `Notizen` |
 
 - `locate(text, "Hintergrund: Ikigai")` → one candidate → `found (5, 2, "Hintergrund: Ikigai")`.
-- `locate(text, "Ikigai")` → candidates are compared by `bare()`, so line 4 only → `found`. A second `# Ikigai` anywhere → `duplicate` with both occurrences.
-- `section_span(text, (5,2,…))` → `section_end` stops at the next heading of level ≤ 2 → line 9 → span `[6, 9)` = `Text A`, `### Herkunft`, `Text B`. Sub-heading included (PRD Rule 1).
+- `locate(text, "Ikigai")` → candidates are compared by `bare()`, so line 4 only → `found`. A second `# Ikigai` anywhere → `duplicate` with both occurrences. `bare()` is deliberately conservative: `## X` and `## X ##` count as duplicates although Hashi tells them apart.
+- `section_span(text, (5,2,…))` → `section_end((headings, []), index, n_lines, cut_at_rule=False)` (it takes the heading's index) stops at the next heading of level ≤ 2 → line 9 → span `[6, 9)` = `Text A`, `### Herkunft`, `Text B`. Sub-heading included (PRD Rule 1).
 - `insert inside` lands before line 9; `insert before` lands before line 5.
 
 #### Example: the fingerprint (shared vectors with Hashi)
@@ -498,7 +515,7 @@ def test_new_refuses_duplicate_heading(fake_vault):
 5. Skill reads `section.md`, writes `draft.md` in the user's language, runs `stage`.
 6. Script: `draft_findings` → on pass writes `view.md` → `ok`. On a finding → `refused`, no Deliver (F3-AC6/7/8).
 7. Skill asks Deliver / Change something / Abort with the view in every option preview; the mod shows `view.md` (F3-AC4).
-8. Deliver → script re-reads the note; `sha256(content) != note_sha256` → `changed`, nothing written (F4-AC5). Else builds the set and readable file, runs `StagedDelivery` (json, then md), removes the stage → `delivered`.
+8. Deliver → script re-reads the note; unreadable → `refused unreadable`, nothing written; `sha256(content) != note_sha256` → `changed`, nothing written (F4-AC5). Else builds the set and readable file, runs `StagedDelivery` (json, then md), removes the stage → `delivered`.
 9. Skill reports both inbox files, target, heading and the next step (F4-AC7).
 10. User applies in Hashi; Hashi re-resolves the heading in `vault.process`, inserts, writes the run-log row `target#heading (inside)`.
 
@@ -532,14 +549,15 @@ sequenceDiagram
 |-------|-------|-----------|
 | Target inside the inbox | `new` | `refused in-inbox`; nothing read or written (F1-AC4) |
 | Kado NOT_FOUND / FORBIDDEN / other tool error | `new`, `deliver` | `refused unreadable` ("may not exist or the key may lack read access") (F2-AC2) |
-| Kado transport or auth | any | exit 1, nothing written beyond completed steps |
+| Kado transport, auth, rate limit (`KadoRateLimitError`) or budget (`KadoBudgetExhausted`) | any | exit 1, nothing written beyond completed steps |
 | Heading missing / duplicate / contains `<%` | `new` | `refused anchor-missing` + `headings` / `anchor-duplicate` + `occurrences` / `anchor-templater` (F2-AC3/4) |
 | Section holds a Tomo marker | `new` | `refused marked-section`; skill points to `/review` (ADR-7) |
 | Replace without v5 wire | `new` | `refused replace-unavailable`; skill offers insert (F5-AC4, ADR-5) |
 | Draft blank / present / heading level / open fence / Templater | `stage` | `refused` with findings; no view, no Deliver (F3-AC6/7/8) |
 | Note changed since `new` | `deliver` | `changed`; nothing written; skill offers to draft again (F4-AC5) |
-| Name taken in the inbox | `deliver` | `exists`, exit 3; skill offers rename (`--restem`) or abort (F4-AC6) |
-| Step write fails | `deliver` | `failed step`; stage kept; resume later (F6-AC1/3) |
+| Name taken in the inbox | `deliver` | `exists`, exit 3; not frozen: skill offers rename (`--restem`) or abort; frozen: only drop, naming the landed file (F4-AC6) |
+| Step write fails | `deliver` | `failed step`, exit 1; stage kept; resume later (F6-AC1/3) |
+| Local stage I/O fails (`write_meta`, stage removal) | any | exit 2; no partial `meta.json` (atomic write) |
 | Replace applied on a changed section | Hashi | action `failed`, nothing written, run-log row names target and heading (F5-AC2) |
 
 ### Complex Logic
@@ -548,7 +566,7 @@ sequenceDiagram
 
 ```
 blank           : content.strip() == ""
-already-present : block_present(note_text, content) or content.strip() in note_text
+already-present : block_present(note_text, content) or content.strip() in note_text   # whole note, by PRD F3-AC6; stricter than Hashi 0.34.4's section scope
 heading-level   : any hashi heading in content with level <= anchor_level
 open-fence      : count of fenced_mask toggles in content is odd
 templater       : TEMPLATER_RE.search(content) or "<%" in content
@@ -566,10 +584,10 @@ templater       : TEMPLATER_RE.search(content) or "<%" in content
 
 Release order (ADR-3, CON-6):
 
-1. Tomo sends the v5 schema text (fingerprint field, `md_peer` description). Hashi vendors it, adds the check and its heading-rule patch, accepts "3", "4", "5", and releases.
-2. Tomo's `hashi-instructions.schema.json` equals the released file; Tomo moves `instructions.schema.json` to `const "5"` and ships `/amend` and the `/review` fingerprint in the same release.
-3. A user who updates Tomo without Hashi gets Hashi's "Schema version mismatch" for every set: nothing applied, nothing lost. The release notes say to update Hashi first.
-4. Kokoro records the contract before step 2 (handoff at design time).
+1. Done: Hashi released the heading-rule patch in 0.34.4 and wire v5 in 0.35.0 (schema text written by Hashi from Tomo's handoff, `md_peer` description verbatim from Tomo).
+2. Tomo copies Hashi 0.35.0's released schema into `hashi-instructions.schema.json`, moves `instructions.schema.json` to `const "5"` with the same conditional, and ships `/amend` and the `/review` fingerprint in the same release.
+3. A user who updates Tomo without Hashi gets Hashi's "Schema version mismatch" for every set: nothing applied, nothing lost. User docs and the release note say "update Hashi to 0.35.0 first" (pinned by `tests/test_amend_docs.py`).
+4. Merge condition: Kokoro's record (ADR number in `_inbox/from-kokoro/`), after the handoff update of 2026-12-22.
 
 ## Cross-Cutting Concepts
 
@@ -598,14 +616,14 @@ Release order (ADR-3, CON-6):
 
 ### System-Wide Patterns
 
-- **Security / access:** only notes read through Kado in the same run reach the wire (owner decision, Constitution L2). The skill has no `kado-write` tool.
+- **Security / access:** only notes read through Kado in the same run reach the wire (owner decision, Constitution L2). The skill has no `kado-write` tool. Hashi writes outside Kado, as for every Tomo set (ADR-9).
 - **Privacy:** no full note copy at rest; stage removed on deliver, drop and abort; inbox files carry new text, target path, heading and (replace) the fingerprint, never old text.
 - **Logging:** stderr carries error classes only; stdout fields with text are allowlisted.
 
 ## Architecture Decisions
 
 - [x] **ADR-1 New script, own stage root, pure Hashi-mirror module; the model writes only the draft**
-  - Choice: `amend-instructions.py` + `tomo-tmp/amend/<stem>/` + `lib/hashi_anchor.py`, `lib/amend_meta.py`, `lib/amend_set.py`. The model writes `draft.md`; scripts do every Kado read and build every JSON. The stage keeps the section with its neighbours, not the full note.
+  - Choice: `amend-instructions.py` (≤ ~400 LOC: argparse and dispatch) + `tomo-tmp/amend/<stem>/` + `lib/hashi_anchor.py`, `lib/amend_target.py`, `lib/amend_meta.py`, `lib/amend_set.py`. The model writes `draft.md`; scripts do every Kado read and build every JSON. The stage keeps the section with its neighbours, not the full note.
   - Rationale: `/note` stays untouched (owner); `NoteDraftMeta` requires template fields and `note-session` lists every folder under `tomo-tmp/note/`. Hand-built sets were the failure in #300's session. No full copy at rest (privacy).
   - Trade-offs: some duplication with `note-instructions.py` (stage creation, output helpers); `/review`'s `_first`/`_resolved` stay as they are, so two callers of the mirror exist until a later merge.
   - User confirmed: Yes (2026-12-21)
@@ -641,7 +659,7 @@ Release order (ADR-3, CON-6):
   - User confirmed: Yes (2026-12-21)
 
 - [x] **ADR-7 Sections that hold a Tomo marker are refused for both kinds**
-  - Choice: `new` refuses a target heading whose section contains a line starting `%% tomo-` or `%% tomo:` (`/review` markers), for insert and replace, and points to `/review`.
+  - Choice: `new` refuses a target heading whose section contains a line starting `%% tomo-`, `%% tomo:` or `%% /tomo:` (`/review` start and end markers), for insert and replace, and points to `/review`.
   - Rationale: a replace would delete `/review`'s marker; an insert would be wiped by `/review`'s next `replace_section`.
   - Trade-offs: the user cannot hand-add text inside a `/review`-owned section through `/amend`.
   - User confirmed: Yes (2026-12-21)
@@ -652,13 +670,19 @@ Release order (ADR-3, CON-6):
   - Trade-offs: a session where no skill fires can still write the target directly if the key allows it. Recorded as a risk and in the backlog.
   - User confirmed: Yes (2026-12-21)
 
+- [x] **ADR-9 The Kado read is the visibility gate; the user's approval and Hashi's apply are the write gate**
+  - Choice: `/amend` proposes changes only to notes Tomo read through Kado in the same run. Hashi applies them through Obsidian, outside Kado's write ACL. No Kado write-permission probe is used (Kado offers none).
+  - Rationale: this is how every Tomo set already works: Hashi moves notes to any destination, writes MOC links and `/review` sections, all outside Kado, after the user approved the set (ADR-009: approval lives upstream in Tomo's review). `/amend` is stricter than those flows, because it also requires a successful Kado read of the target.
+  - Trade-offs: a note the key can read but not write is still amendable through Hashi. Kokoro records this reading of the L2 gateway rule in the v5 ADR.
+  - User confirmed: Yes (2026-12-22)
+
 ## Quality Requirements
 
 - **Correctness:** `hashi_anchor` produces the same headings, span and fingerprint as Hashi for the shared vectors and for every mirror case pinned by `/review`'s suites (Herkunft, closing hashes, fences), plus the rules of Hashi's patch (PR #222): frontmatter skipped, a CRLF heading line resolves like its LF twin.
 - **Safety:** 0 delivered sets naming the target in `tomo.sources`; 0 inbox files after a refusal or abort; 0 replacements of a changed section in tests and the live walk.
 - **Privacy:** the privacy walk passes: no marker on stderr, no marker outside allowlisted fields, every allowlisted field hit, no stage left after deliver, drop and abort.
 - **Wire:** every delivered set validates against both schemas and passes `instructions-dryrun.py`.
-- **Kado load:** at most 5 calls per amend (1 read at `new`; 1 read, 2 path checks, 2 creates at `deliver`).
+- **Kado load:** at most 6 calls per amend (1 read at `new`; at most 5 at `deliver`: 1 read, 2 path checks, 2 creates).
 
 ## Acceptance Criteria
 
@@ -667,21 +691,22 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 | PRD criteria | Owner | System-level behaviour |
 |--------------|-------|------------------------|
 | F1-AC1, F1-AC2, F1-AC3 | `note-amend` skill + `/amend` shim | Command and plain-word triggering; plain-text question for a missing part; live-walk row for AC2 |
-| F1-AC4 | `amend-instructions.py new` | `refused in-inbox` before any read |
-| F2-AC1, F2-AC2 | `amend-instructions.py new` | Full Kado read in the same run; `unreadable` wording |
+| F1-AC4 | `lib/amend_target` | `refused in-inbox` before any read |
+| F2-AC1, F2-AC2 | `lib/amend_target` | Full Kado read in the same run; `unreadable` wording |
 | F2-AC3, F2-AC4, F2-AC5 | `lib/hashi_anchor.locate` | `anchor-missing` + headings; `anchor-duplicate` + occurrences; Hashi heading rules |
 | F2-AC6 | `amend-instructions.py` | No delivery path from a refused `new` (stage requires an ok meta) |
 | F3-AC1, F3-AC4, F3-AC5, F3-AC9 | `note-amend` skill | Placement choice; Deliver/Change/Abort with the view; full revision shown again; user language, headings verbatim |
 | F3-AC2, F3-AC3 | `lib/amend_set` (view) + mod | `+`/`-` view with context; subsection notice for replace |
 | F3-AC6, F3-AC7, F3-AC8 | `lib/hashi_anchor.draft_findings` | blank / already-present; heading-level / open-fence; templater (ADR-6) |
 | F4-AC1, F4-AC2, F4-AC3 | `lib/amend_set` + `instructions-dryrun.py` | One action, top-level inbox; both schemas + dry-run accept; `tomo.sources: []` |
-| F4-AC4, F4-AC6 | `amend-instructions.py deliver` (`StagedDelivery`) | json then md, stop on failure; `exists` + `--restem` |
+| F4-AC4, F4-AC6 | `amend-instructions.py deliver` (`StagedDelivery`) | json then md, stop on failure; `exists` + `--restem` when not frozen, drop when frozen |
 | F4-AC5 | `amend-instructions.py deliver` | Full-note SHA-256 re-check → `changed` |
 | F4-AC7 | `note-amend` skill | Report: both files, target, heading, next step |
 | F4-AC8 | `amend-instructions.py` + `tests/test_amend_privacy.py` | Allowlisted stdout, clean stderr |
-| F5-AC1, F5-AC2 | Hashi (apply) + `hashi_anchor.section_fingerprint` | Fingerprint match → replace; mismatch → fail, nothing written |
+| F5-AC1, F5-AC2 | Hashi 0.35.0 (apply; consumer-owned, evidenced by Hashi's tests and the live walk) + `hashi_anchor.section_fingerprint` | Fingerprint match → replace; mismatch → fail, nothing written |
 | F5-AC3 | `lib/amend_set` | Set and readable file carry no old section text |
-| F5-AC4 | `amend-instructions.py new` (ADR-5) | `replace-unavailable` while the wire lacks the field |
+| F5-AC4 | `lib/amend_target` (ADR-5) | `replace-unavailable` while the wire lacks the field |
+| F5-AC5 | Hashi (consumer-owned) + docs | Hashi's version check refuses v5 on older Hashi; the docs say to update Hashi to 0.35.0 first; live walk |
 | F6-AC1 – F6-AC6 | `amend-instructions.py` + `lib/amend_meta` | Kept draft on failure; `drafts` listing; identical step = done; drop names landed files; abort removes stage; no stage after delivery |
 | F7-AC1, F7-AC2 | Docs | User guide section; `PRIVACY.md` "During /amend" |
 
@@ -690,18 +715,21 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 ### Known Technical Issues
 
 - Before Hashi PR #222 no heading anchor resolved in a CRLF note; the patch fixes it and keeps the note's CRLF endings on insert and replace. `hashi_anchor` follows the patched rule (one trailing `\r` ignored when parsing a heading line), so CRLF notes are amendable; the fingerprint already drops one trailing `\r` per line (ADR-2), so CRLF and LF notes hash the same.
-- Hashi's patch (reply 2026-12-21) skips frontmatter when parsing headings, fails `insert_under_marker` and `replace_section` on an ambiguous heading, drops the callout fallback for heading anchors, scopes the duplicate check to the section and limits cleanup to the inbox. `hashi_anchor` mirrors the patched heading rules; `/amend` ships only with a Hashi that has them.
+- Hashi 0.34.4 (PR #222) skips frontmatter when parsing headings, fails `insert_under_marker` and `replace_section` on an ambiguous heading (`ambiguous anchor: heading '<text>' occurs N times`), scopes the duplicate check to the section and limits cleanup to the inbox; a heading anchor never matched a callout (Hashi's correction). `hashi_anchor` mirrors the heading rules. The ambiguous-heading failure also applies to Tomo's existing producers (tag handlers, `render_actions`, `/review`); T3.5 sweeps them.
 - `md_peer`: Hashi derives the peer by stem and never reads the field. Tomo keeps writing it and corrects the schema description in v5 (owner decision 2026-12-21).
 
 ### Technical Debt
 
 - Two callers of the Hashi mirror (`review_actions._first/_resolved` and `hashi_anchor.locate`) until a later merge (spec option C).
-- `review_hashi_text.hashi_headings` still counts frontmatter `#` lines as H1, the pre-patch Hashi rule; `/review` diverges from Hashi only on notes with YAML comments (backlog).
+- `review_hashi_text.hashi_headings` still has the pre-0.34.4 rules: frontmatter `#` lines count as H1 and a CRLF heading line is no heading; `/review` diverges from Hashi on notes with YAML comments or CRLF endings (backlog).
+- `/review` sets may hold actions before their `replace_section`; if one lands inside the replaced span, the fingerprint (computed before the set) refuses the replace. T3.3 proves no earlier action touches the span, or guards it.
 - A session where no skill fires can write the target directly if the Kado key allows it (ADR-8).
 
 ### Implementation Gotchas
 
 - Never `str.splitlines()` for spans or fingerprints (ADR-2).
+- `section_end` takes the heading's index, not the heading; always `cut_at_rule=False` (Hashi has no thematic-break cut).
+- The view mod opens on the amend view by its header line, not by an English "Deliver" label (the skill drafts in the user's language).
 - Always a full Kado read; a `partial` read hashes a different string (CON-7).
 - `inside` must append a blank line unless the note has one at the insertion point (`review_section_plan` `blank_after` rule), or the block glues to the next heading.
 - The mod's `VIEW_PATHS` order: amend first. `note-instructions.remove_view` only removes `/note`'s file.
@@ -724,7 +752,9 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 | Fingerprint | `expected_section_sha256`, the SHA-256 of the section Tomo read | ADR-2, Hashi check |
 | Hashi mirror | Python code that reproduces Hashi's heading and section rules | `lib/hashi_anchor.py`, `lib/review_hashi_text.py` |
 | Stage | `tomo-tmp/amend/<stem>/`, the run's local working files | ADR-1 |
-| Readable file | `<stem>_instructions.md`, the view of the set for the user | `render_instructions_md` |
+| Readable file | `<stem>_instructions.md`, the view of the set for the user; also called MD peer, named by the set's `md_peer` field | `render_instructions_md` |
+| Anchor | The target heading, as Hashi's heading text | CLI `--anchor`, `anchor-*` problems |
+| `note_sha256` | SHA-256 of the whole note at `new`, the deliver re-check; not the wire fingerprint | `AmendMeta` |
 
 ### API/Interface Terms
 

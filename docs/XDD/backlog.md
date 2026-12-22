@@ -2790,8 +2790,8 @@ then the setup docs recommend a Kado key whose write scope is the inbox. Found b
 
 ## OPEN — `/review`'s Hashi mirror still counts frontmatter `#` lines as headings (after Hashi's 2026-12-21 patch)
 
-Hashi's heading parser skips the frontmatter block from its spec-051 patch on, so a YAML `# comment`
-is no longer an H1 for any handler. `tomo/scripts/lib/review_hashi_text.hashi_headings` still counts it,
+Hashi's heading parser (0.34.4) skips the frontmatter block, so a YAML `# comment` is no longer an H1
+for any handler, and it now resolves CRLF heading lines. `review_hashi_text` still has both old rules. `tomo/scripts/lib/review_hashi_text.hashi_headings` still counts it,
 as Hashi did before. `/amend` uses `lib/hashi_anchor.py`, which follows the patched rule. `/review` now
 diverges from Hashi only on notes whose frontmatter holds a `#` comment line: Tomo could resolve or
 refuse an anchor differently from Hashi there. Align `review_hashi_text` once the Hashi patch is

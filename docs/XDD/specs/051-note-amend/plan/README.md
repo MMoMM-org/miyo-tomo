@@ -1,6 +1,6 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
-status: draft
+status: approved
 version: "1.0"
 ---
 
@@ -38,9 +38,9 @@ version: "1.0"
 |-------|-------|
 | specId | 051-note-amend |
 | title | /amend: change a filed note through Hashi, with the user's approval |
-| status | IN_REVIEW |
+| status | COMPLETE |
 | phases | 5 (see below) |
-| totalTasks | 21 (16 deliverables + 5 phase validations) |
+| totalTasks | 22 (17 deliverables + 5 phase validations) |
 | parallelTasks | 5 |
 | clarificationsRemaining | 0 |
 
@@ -48,7 +48,7 @@ version: "1.0"
 |-------|------|-------|------|
 | 1 | Pure core: Hashi mirror, stage state, set builder | 4 | phase-1.md |
 | 2 | The amend CLI on a fake vault | 4 | phase-2.md |
-| 3 | Wire v5, dry-run and /review fingerprint (gated on Hashi's release) | 5 | phase-3.md |
+| 3 | Wire v5, dry-run, /review fingerprint, producer sweep (Hashi 0.35.0 released) | 6 | phase-3.md |
 | 4 | Runtime: skill, command, view mod, docs | 5 | phase-4.md |
 | 5 | Integration, live walk and close-out | 3 | phase-5.md |
 
@@ -92,7 +92,7 @@ When implementation requires changes from the specification:
 
 **Specification**:
 
-- `docs/XDD/specs/051-note-amend/requirements.md` - Product Requirements (v1.1, 39 criteria)
+- `docs/XDD/specs/051-note-amend/requirements.md` - Product Requirements (v1.2, 40 criteria)
 - `docs/XDD/specs/051-note-amend/solution.md` - Solution Design (ADR-1 to ADR-8)
 - `docs/XDD/specs/051-note-amend/README.md` - Decisions Log (owner decisions, research synthesis)
 - `docs/XDD/specs/044-note-from-template/solution.md` - the /note lifecycle this design mirrors
@@ -140,7 +140,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 - [ ] [Phase 4: Runtime: skill, command, view mod, docs](phase-4.md)
 - [ ] [Phase 5: Integration, live walk and close-out](phase-5.md)
 
-**Dependency order:** Phase 1 → Phase 2 → Phase 4. Phase 3 needs Phase 1 and Hashi's confirmed v5 release (T3.1 alone may start earlier). Phase 5 needs Phases 2–4 and a Hashi with v5 in the test vault.
+**Dependency order:** Phase 1 → Phase 2 → Phase 4. Phase 3 needs Phase 1; its Hashi gate is met (0.35.0, 2026-12-22). Phase 5 needs Phases 2–4 and Hashi ≥ 0.35.0 in the test vault. **Merge condition:** Kokoro's record of the v5 contract (ADR number in `_inbox/from-kokoro/`).
 
 ### PRD criteria → tasks
 
@@ -150,18 +150,19 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 | F1-AC4 | T2.1 |
 | F2-AC1, F2-AC2, F2-AC6 | T2.1 |
 | F2-AC3, F2-AC4, F2-AC5 | T1.1, T2.1 |
-| F3-AC1, F3-AC4, F3-AC5, F3-AC9 | T4.2, T4.3 |
+| F3-AC1, F3-AC4, F3-AC5, F3-AC9 | T4.2 (prose pins), T4.3 (AC4), T5.2 (live rows) |
 | F3-AC2, F3-AC3 | T1.3 (view), T4.3 |
 | F3-AC6, F3-AC7, F3-AC8 | T1.1 (findings), T2.2 (stage) |
-| F4-AC1, F4-AC3 | T1.3, T2.2, T5.1 |
+| F4-AC1, F4-AC3 | T1.3, T5.1 |
 | F4-AC2 | T3.1, T3.4, T5.1 |
 | F4-AC4, F4-AC5, F4-AC6 | T2.2 |
 | F4-AC7 | T4.2 |
 | F4-AC8 | T2.3 |
-| F5-AC1, F5-AC2 | T1.1 (fingerprint), T3.2, T3.3, T5.2 (live) |
+| F5-AC1, F5-AC2 | T1.1 (fingerprint), T3.2, T5.2 (live); consumer-owned apply (Hashi 0.35.0 tests) |
 | F5-AC3 | T1.3 |
 | F5-AC4 | T2.1, T3.4 |
-| F6-AC1 – F6-AC6 | T1.2, T2.2 |
+| F5-AC5 | T4.4 (docs pin), Hashi's version check (consumer-owned) |
+| F6-AC1 – F6-AC6 | T2.2 (T1.2 for AC2) |
 | F7-AC1, F7-AC2 | T4.4 |
 
 ---

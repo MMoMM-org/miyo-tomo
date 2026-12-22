@@ -41,10 +41,11 @@ This phase delivers everything `/amend` decides without I/O: where Hashi will ac
      - `section_span`/`section_body`: sub-headings inside; heading line excluded; EOF without the final newline; an empty section is `""`.
      - a CRLF note yields the same headings as its LF twin (Hashi PR #222 rule).
      - `section_fingerprint` equals the three shared vectors (ADR-2); a `"\r"`-ended line hashes like its LF twin; a source-level test fails if `splitlines(` appears in the module.
-     - `marked` is true for a section containing `%% tomo-review <period> %%` or `%% tomo:<key> <period> %%`, false otherwise.
-     - `block_present` mirrors Hashi (consecutive run, trailing `""` included).
+     - `marked` is true for a section containing `%% tomo-review <period> %%`, `%% tomo:<key> <period> %%`, or only the end marker `%% /tomo:<key> <period> %%` (a sub-heading between start and end), false otherwise.
+     - `## X` and `## X ##` count as duplicates (deliberate, through `bare()`).
+     - `block_present` finds a consecutive run anywhere in the note, CRLF block lines included (deliberately stricter than Hashi 0.34.4's section scope).
      - `draft_findings` returns exactly one finding each for `blank`, `already-present`, `heading-level` (level ≤ anchor), `open-fence` (odd toggles), `templater` (`<%`), and none for clean text; `detail` carries a class and a line number, never the text.
-  3. **Implement:** `tomo/scripts/lib/hashi_anchor.py` (`# version: 0.1.0`, file-level WHY docstring, ≤ ~200 LOC) with the functions of the SDD interface. Import, do not modify, `review_hashi_text`, `review_md`, `template_syntax`. Write `docs/tomo/scripts/lib/hashi_anchor.md` first (why a mirror, why exact bytes, why never `splitlines`).
+  3. **Implement:** `tomo/scripts/lib/hashi_anchor.py` (`# version: 0.1.0`, file-level WHY docstring, ≤ ~200 LOC) with the functions of the SDD interface. Import, do not modify, `review_hashi_text`, `review_md`, `template_syntax`. `headings()` wraps `hashi_headings` to follow Hashi 0.34.4: strip one trailing `\r` per line before parsing, then drop headings inside the frontmatter span; do not blank frontmatter lines (the fence mask runs over all lines). `section_end` gets the heading index and `cut_at_rule=False`. `bare()` duplicates and the whole-note `block_present` are deliberate conservative choices, named in the WHY page. Write `docs/tomo/scripts/lib/hashi_anchor.md` first (why a mirror, why exact bytes, why never `splitlines`).
   4. **Validate:** prove each test RED by mutating its target (stop skipping frontmatter, use `splitlines`, drop `bare`, flip the fence parity). ruff clean. `/review`'s two suites green unedited.
   5. **Success:**
      - Missing and duplicate headings are detected the way Hashi resolves them `[ref: PRD/F2-AC3, F2-AC4, F2-AC5]`.
@@ -54,8 +55,8 @@ This phase delivers everything `/amend` decides without I/O: where Hashi will ac
 - [ ] **T1.2 Stage state: `lib/amend_meta.py`** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/note_meta.py` (`draw_stem` 89, `_STR_FIELDS` 47, `mark_step_done/failed` 179-191, `list_stages` 238), `lib/note_io.py` `atomic_write_text`, `lib/staged_delivery.py` (what `StagedDelivery` needs from `meta`). `[ref: SDD/Application Data Models; AmendMeta]` `[ref: SDD/Data Storage Changes]`
-  2. **Test:** `tests/test_amend_meta.py`: round-trip of every `AmendMeta` field; `frozen()` after any step; stage root is `tomo-tmp/amend/` and never lists `tomo-tmp/note/` folders; listing skips folders without a readable `meta.json` and reports them as stale; `meta.json` holds no note text (a marker in the source note never appears in it).
-  3. **Implement:** `tomo/scripts/lib/amend_meta.py` (`# version: 0.1.0`) with `AmendMeta`, `stage_dir`, `read_meta`, `write_meta`, `list_stages`, `remove_stage`, reusing `draw_stem` and `atomic_write_text`. WHY page `docs/tomo/scripts/lib/amend_meta.md` first.
+  2. **Test:** `tests/test_amend_meta.py`: round-trip of every `AmendMeta` field; `frozen()` after any step; stage root is `tomo-tmp/amend/` and never lists `tomo-tmp/note/` folders; listing skips folders without a readable `meta.json` and reports them as stale; `meta.json` holds no note text (a marker in the source note never appears in it); `frozen()` is true after a recorded `failed_step`; `remove_stage` on a missing directory is a no-op; a failing `write_meta` leaves no partial `meta.json`.
+  3. **Implement:** `tomo/scripts/lib/amend_meta.py` (`# version: 0.1.0`) with a file-level WHY docstring, `AmendMeta` (`frozen()` = `steps_done` or `failed_step` in the amend steps, as `note_meta.is_frozen`), `stage_dir`, `read_meta`, `write_meta`, `list_stages`, `remove_stage`, reusing `draw_stem` and `atomic_write_text`. WHY page `docs/tomo/scripts/lib/amend_meta.md` first.
   4. **Validate:** RED by reverting each behaviour; ruff clean; `tests/test_note_*` green (no `/note` change).
   5. **Success:** kept drafts are listable by target, heading and time, separate from `/note` `[ref: PRD/F6-AC2]`; the stage carries no note text `[ref: SDD/System-Wide Patterns; privacy]`.
 
@@ -68,8 +69,8 @@ This phase delivers everything `/amend` decides without I/O: where Hashi will ac
      - envelope: `schema_version` from `wire_schema_version`, `md_peer == "<stem>_instructions"`.
      - readable file: `tomo.sources == []` for every kind; the target path never appears in `tomo.sources`; the old section text and the fingerprint never appear in the `.md`; a "this file is a view" line is present.
      - view text: header line (target, heading, placement in words, inbox names); `diff` fence with `+ ` for new and `- ` for removed lines; replace adds the subsection notice.
-  3. **Implement:** `tomo/scripts/lib/amend_set.py` (`# version: 0.1.0`): `build_action`, `build_set`, `render_readable`, `render_view`. Reuse `render_instructions_md` and `stable_block(..., sources=[])`. WHY page `docs/tomo/scripts/lib/amend_set.md` first.
-  4. **Validate:** RED by putting the target into `sources`, dropping the fingerprint and echoing old text; ruff clean.
+  3. **Implement:** `tomo/scripts/lib/amend_set.py` (`# version: 0.1.0`, file-level WHY docstring): `build_action`, `build_set`, `render_readable`, `render_view`. Reuse `render_instructions_md` and `stable_block(..., sources=[])`. WHY page `docs/tomo/scripts/lib/amend_set.md` first.
+  4. **Validate:** RED by putting the target into `sources`, dropping the fingerprint and echoing old text; add `lib/amend_set.py` to the no-literal-`schema_version` producer list in `tests/test_046_t6_1_wire_v4.py`; ruff clean.
   5. **Success:**
      - One change, target never named for cleanup `[ref: PRD/F4-AC1, F4-AC3]`.
      - No old section text in the inbox files `[ref: PRD/F5-AC3]`.

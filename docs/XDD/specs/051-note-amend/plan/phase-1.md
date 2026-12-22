@@ -52,7 +52,7 @@ This phase delivers everything `/amend` decides without I/O: where Hashi will ac
      - Draft checks name blank, present, structure-breaking and Templater text `[ref: PRD/F3-AC6, F3-AC7, F3-AC8]`.
      - The fingerprint matches Hashi's vectors `[ref: PRD/F5-AC1, F5-AC2; SDD/ADR-2]`.
 
-- [ ] **T1.2 Stage state: `lib/amend_meta.py`** `[activity: backend-api]` `[parallel: true]`
+- [x] **T1.2 Stage state: `lib/amend_meta.py`** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/note_meta.py` (`draw_stem` 89, `_STR_FIELDS` 47, `mark_step_done/failed` 179-191, `list_stages` 238), `lib/note_io.py` `atomic_write_text`, `lib/staged_delivery.py` (what `StagedDelivery` needs from `meta`). `[ref: SDD/Application Data Models; AmendMeta]` `[ref: SDD/Data Storage Changes]`
   2. **Test:** `tests/test_amend_meta.py`: round-trip of every `AmendMeta` field; `frozen()` after any step; stage root is `tomo-tmp/amend/` and never lists `tomo-tmp/note/` folders; listing skips folders without a readable `meta.json` and reports them as stale; `meta.json` holds no note text (a marker in the source note never appears in it); `frozen()` is true after a recorded `failed_step`; `remove_stage` on a missing directory is a no-op; a failing `write_meta` leaves no partial `meta.json`.

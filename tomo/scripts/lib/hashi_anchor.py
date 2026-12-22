@@ -1,0 +1,162 @@
+# hashi_anchor.py — a filed note's headings, sections and fingerprint as Hashi 0.34.4 reads them.
+# version: 0.1.0
+"""The Hashi mirror /amend checks a note and a draft through (spec 051).
+
+An /amend proposal names a heading anchor; Hashi resolves it later, so every check before Deliver
+(missing or duplicate anchor, a section /review owns, a draft that breaks the structure) and the
+``replace_section`` fingerprint must read the note exactly as Hashi does. Builds on
+``review_hashi_text`` and ``review_md.section_end`` (imported, never changed) and adds Hashi
+0.34.4's rules: one trailing ``\\r`` ignored per heading line, the leading frontmatter skipped.
+Lines come from ``split_lines`` only; never ``str.splitlines``.
+
+No Kado, no clock, no file I/O.
+
+Design notes: docs/tomo/scripts/lib/hashi_anchor.md
+"""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass, field
+from typing import List, Optional, Sequence, Tuple
+
+from lib import review_hashi_text as rht
+from lib import review_md
+from lib import template_syntax
+
+Heading = Tuple[int, int, str]          # (line, level, hashi_text)
+
+_FRONTMATTER = "---"
+_MARKER_PREFIXES = ("%% tomo-", "%% tomo:", "%% /tomo:")
+
+
+@dataclass(frozen=True)
+class Located:
+    """Where an anchor resolves: ``found`` (``heading``), ``missing`` or ``duplicate`` (``occurrences``)."""
+    status: str
+    heading: Optional[Heading] = None
+    occurrences: List[Heading] = field(default_factory=list)
+
+
+def _no_cr(line: str) -> str:
+    return line[:-1] if line.endswith("\r") else line
+
+
+def _lines(text: str) -> List[str]:
+    """Hashi's lines of ``text``, one trailing ``\\r`` removed per line."""
+    return [_no_cr(line) for line in rht.split_lines(text)[0]]
+
+
+def _frontmatter_close(lines: Sequence[str]) -> int:
+    """Index of the closing ``---`` of the leading frontmatter (Hashi's ``trimEnd``), or -1."""
+    if not lines or lines[0].rstrip(rht.JS_WS) != _FRONTMATTER:
+        return -1
+    return next((i for i in range(1, len(lines)) if lines[i].rstrip(rht.JS_WS) == _FRONTMATTER), -1)
+
+
+def headings(text: str) -> List[Heading]:
+    """Every heading Hashi 0.34.4 parses: fenced lines and the frontmatter skipped, closing hashes kept."""
+    lines = _lines(text)
+    close = _frontmatter_close(lines)
+    return [h for h in rht.hashi_headings(lines) if h[0] > close]
+
+
+def locate(text: str, wanted: str) -> Located:
+    """The heading ``wanted`` names, compared through ``bare`` (``## X`` and ``## X ##`` collide)."""
+    key = rht.bare(wanted)
+    hits = [h for h in headings(text) if rht.bare(h[2]) == key]
+    if not hits:
+        return Located("missing")
+    if len(hits) > 1:
+        return Located("duplicate", occurrences=hits)
+    return Located("found", heading=hits[0])
+
+
+def section_span(text: str, heading: Heading) -> Tuple[int, int]:
+    """``[start, end)`` line range of ``heading``'s section, heading line excluded, sub-headings included."""
+    found = headings(text)
+    if heading not in found:
+        raise ValueError(f"heading not in note: level {heading[1]} at line {heading[0]}")
+    end = review_md.section_end((found, []), found.index(heading), len(rht.split_lines(text)[0]),
+                                cut_at_rule=False)
+    return heading[0] + 1, end
+
+
+def section_body(text: str, heading: Heading) -> str:
+    """The section's raw lines joined by ``\\n``; ``""`` for an empty section."""
+    start, end = section_span(text, heading)
+    return "\n".join(rht.split_lines(text)[0][start:end])
+
+
+def section_fingerprint(text: str, heading: Heading) -> str:
+    """ADR-2: SHA-256 hex of the section lines, one trailing ``\\r`` dropped per line, joined by ``\\n``."""
+    start, end = section_span(text, heading)
+    body = "\n".join(_lines(text)[start:end])
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def marked(text: str, heading: Heading) -> bool:
+    """Whether the section holds a /review start or end marker at column 0 (fenced lines included)."""
+    start, end = section_span(text, heading)
+    return any(line.startswith(_MARKER_PREFIXES) for line in _lines(text)[start:end])
+
+
+def _block(content: str) -> List[str]:
+    """The draft's lines without a trailing ``\\r`` and without leading/trailing blank lines."""
+    lines = _lines(content)
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines
+
+
+def block_present(text: str, content: str) -> bool:
+    """Whether ``content`` already stands in the note as a consecutive run of lines, anywhere."""
+    block = _block(content)
+    lines = _lines(text)
+    width = len(block)
+    return bool(block) and any(lines[i:i + width] == block for i in range(len(lines) - width + 1))
+
+
+def _finding(check: str, line: int, fix: str) -> dict:
+    return {"check": check, "status": "FAIL", "detail": f"{check} at draft line {line}", "fix": fix}
+
+
+def _open_fence_line(lines: Sequence[str]) -> Optional[int]:
+    """1-based line of the fence left open at the end of ``lines``, or None (even toggle count)."""
+    mask = rht.fenced_mask([*lines, ""])
+    if not mask[-1]:
+        return None
+    return next(i for i in range(len(lines) - 1, -1, -1) if mask[i] and (i == 0 or not mask[i - 1])) + 1
+
+
+def _structure_findings(lines: Sequence[str], anchor_level: int) -> List[dict]:
+    found: List[dict] = []
+    high = next((h for h in rht.hashi_headings(lines) if h[1] <= anchor_level), None)
+    if high:
+        found.append(_finding("heading-level", high[0] + 1, "Use a deeper heading level than the anchor."))
+    fence = _open_fence_line(lines)
+    if fence:
+        found.append(_finding("open-fence", fence, "Close the code fence."))
+    return found
+
+
+def _templater_line(content: str, lines: Sequence[str]) -> Optional[int]:
+    if not (template_syntax.TEMPLATER_RE.search(content) or "<%" in content):
+        return None
+    return next(i for i, line in enumerate(lines) if "<%" in line) + 1
+
+
+def draft_findings(content: str, anchor_level: int, note_text: str) -> List[dict]:
+    """FAIL findings for a draft: blank, already-present, heading-level, open-fence, templater."""
+    if not content.strip():
+        return [_finding("blank", 1, "Write the text to add.")]
+    lines = _lines(content)
+    found: List[dict] = []
+    if block_present(note_text, content) or content.strip() in note_text:
+        found.append(_finding("already-present", 1, "The text is already in the note."))
+    found.extend(_structure_findings(lines, anchor_level))
+    templater = _templater_line(content, lines)
+    if templater:
+        found.append(_finding("templater", templater, "Remove the Templater syntax."))
+    return found

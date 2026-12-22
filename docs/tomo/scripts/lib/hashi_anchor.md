@@ -1,0 +1,92 @@
+# WHY: lib/hashi_anchor.py
+
+> Rationale for decisions in `tomo/scripts/lib/hashi_anchor.py` (spec 051 T1.1, `/amend`).
+> The module reads a filed note the way Hashi 0.34.4 reads it, so the anchor, the section
+> and the fingerprint `/amend` writes into an instruction set are the ones Hashi resolves.
+> No Kado, no clock, no file I/O.
+
+## WHY a Mirror of Hashi at All
+
+`/amend` proposes an insert into, or a replace of, one section of a filed note. Hashi
+applies it later, inside `vault.process`, and resolves the heading anchor itself. If Tomo
+reads a heading, a section boundary or a fence differently from Hashi, the user approves
+one section and Hashi changes another, or Hashi answers `anchor not found` after the user
+has already reviewed the proposal. So every check `/amend` runs before Deliver (missing or
+duplicate heading, marked section, draft that would break the structure) runs on Hashi's
+reading of the note, not on a CommonMark reading.
+
+The mirror reuses `review_hashi_text` (`split_lines`, `fenced_mask`, `hashi_headings`, `bare`)
+and `review_md.section_end` and does not modify them: `/review`'s planners pin their
+behaviour in their own suites. `hashi_anchor` adds only the two rules Hashi's PR #222
+(released in 0.34.4) introduced and `/review`'s mirror predates:
+
+- **One trailing `\r` per line is ignored** when a heading is parsed (`parseHeadings` runs
+  `replace(/\r$/, "")`). A CRLF note therefore has the same headings as its LF twin and is
+  amendable. `review_hashi_text.hashi_headings` still treats `## X\r` as no heading, so
+  `headings()` strips the `\r` before calling it.
+- **Frontmatter is skipped.** `nonBodyLineMask` marks a leading `---` line through the next
+  `---` line, delimiters included; a YAML `# comment` is no heading any more. The test is
+  `trimEnd()` — trailing whitespace only — so `"  ---"` on line 0 is not frontmatter, and a
+  first `---` with no closing line is body. The frontmatter lines are not blanked before the
+  fence mask: Hashi computes the fence mask over all lines and only then adds the
+  frontmatter, so a fence opener inside the frontmatter still toggles.
+
+When Hashi's parser changes, this mirror changes with it.
+
+## WHY `bare()` Duplicates (Deliberately Conservative)
+
+Hashi resolves an anchor by exact text, so `## X` and `## X ##` are two different headings
+to it (`X` and `X ##`). `locate` compares through `bare()` anyway and reports both as a
+`duplicate`. A user who names the section `X` cannot tell the two apart in Obsidian's
+reading view, and a proposal that lands under the "wrong" one is worse than a refusal that
+asks them to rename one heading. `/review`'s `_first` makes the same comparison.
+
+## WHY Exact Bytes for the Fingerprint, and Never `str.splitlines()`
+
+`section_fingerprint` is the `expected_section_sha256` of a `replace_section` (ADR-2): Hashi
+recomputes it over the section it resolved and refuses the replace on any mismatch. Both
+sides must therefore hash the same bytes. The section lines come from `split("\n")` — the
+split Hashi does — with the last empty element after a final newline dropped and one
+trailing `\r` removed per line, joined by `"\n"`. Nothing else is normalised: any change by
+the user since the proposal is meant to refuse (PRD Rule 2).
+
+`str.splitlines()` is never used in the module. It also splits on `\x0b`, `\x0c`,
+`\x1c`–`\x1e`, `\x85`, U+2028 and U+2029, so a note holding one of them would yield a
+different section span and a different hash than Hashi, and every replace on it would fail.
+A source-level test fails if `splitlines(` appears in the module.
+
+`section_body` returns the raw lines joined by `"\n"` (a CRLF note keeps its `\r`); only the
+fingerprint drops them, as ADR-2 defines.
+
+## WHY a Whole-Note `block_present` (Deliberately Stricter)
+
+Hashi 0.34.4 skips an insert whose block already sits in the target section. `/amend`'s
+check runs over the whole note (PRD F3-AC6): text that already exists anywhere in the note
+is almost always a mistake the user wants to hear about before Deliver. Lines are compared
+with one trailing `\r` removed on both sides, so a CRLF note still matches an LF draft. The
+draft's leading and trailing blank lines are not part of the block.
+
+## WHY Marked Sections Count Fenced Lines
+
+`marked` (ADR-7) refuses a section holding a line that starts with `%% tomo-`, `%% tomo:` or
+`%% /tomo:` at column 0 — `/review`'s start and end markers. A section holding only the end
+marker counts too: `/review`'s block can start above a sub-heading and end inside it.
+Fenced lines are not excluded: refusing one section too many is harmless, letting `/amend`
+delete or bury a `/review` marker is not.
+
+## WHY the Draft Findings Look Like This
+
+`draft_findings` returns `template_syntax._finding`'s shape (`check`, `status: "FAIL"`,
+`detail`, `fix`) so the `stage` refusal reads like `/note`'s. `detail` names the class and a
+1-based draft line number, never the draft text: the findings travel into JSON the model
+reads and into logs. A blank draft is the only finding, the other checks need text.
+
+- `heading-level`: a heading in the draft at the anchor's level or higher would end the
+  section early and move every following line into a new section. Draft headings are read
+  with Hashi's heading rule (one `\r` ignored) but without the frontmatter skip: the draft is
+  spliced into the middle of a note, where `---` is no frontmatter.
+- `open-fence`: an odd number of fence toggles would fence the rest of the note. The parity
+  is read from `fenced_mask` over the draft plus one empty line, so the module needs no copy
+  of Hashi's fence regex.
+- `templater`: Templater processes the readable inbox file on creation; `<%` is refused,
+  never escaped (ADR-6).

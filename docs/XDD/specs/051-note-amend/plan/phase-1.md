@@ -32,7 +32,7 @@ phase: 1
 
 This phase delivers everything `/amend` decides without I/O: where Hashi will act, whether the draft is safe, what the set looks like, and the stage state.
 
-- [ ] **T1.1 Hashi mirror and checks: `lib/hashi_anchor.py`** `[activity: backend-api]` `[parallel: true]`
+- [x] **T1.1 Hashi mirror and checks: `lib/hashi_anchor.py`** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `tomo/scripts/lib/review_hashi_text.py` (`split_lines` 65, `fenced_mask` 74, `hashi_headings` 88, `bare` 103), `lib/review_md.py` `section_end` (96), `lib/review_actions.py` `_first`/`_resolved` (183-192), `lib/template_syntax.py` `TEMPLATER_RE` (32), Hashi `blockInsert.ts:20-34`. `[ref: SDD/Internal API Changes; lib/hashi_anchor.py]` `[ref: SDD/Implementation Examples]`
   2. **Test:** `tests/test_hashi_anchor.py`:

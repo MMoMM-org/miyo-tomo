@@ -1,6 +1,6 @@
 ---
 title: "Phase 1: Pure core: Hashi mirror, stage state, set builder"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 1
 ---
@@ -76,6 +76,10 @@ This phase delivers everything `/amend` decides without I/O: where Hashi will ac
      - No old section text in the inbox files `[ref: PRD/F5-AC3]`.
      - The view marks new and removed text and the subsection rule `[ref: PRD/F3-AC2, F3-AC3]`.
 
-- [ ] **T1.4 Phase Validation** `[activity: validate]`
+- [x] **T1.F Phase 1 drift fixes** `[activity: backend-api]` `[ref: SDD/User Interface & UX; SDD/Implementation Gotchas]`
+
+  - Added after the Phase 1 drift check (owner: fix impl + update spec). The approval view's diff fence is longer than any backtick run in the section (`render_helpers.fence_for`); one JS_WS line/blank helper set in `hashi_anchor` (`hashi_lines`, `is_blank`, `block_lines`) is used by the presence check, the blank finding and the emitted block. Commit 90b7aa5e; spec and code-quality review PASS.
+
+- [x] **T1.4 Phase Validation** `[activity: validate]`
 
   - Run `tests/test_hashi_anchor.py`, `tests/test_amend_meta.py`, `tests/test_amend_set.py`, `tests/test_review_instructions.py`, `tests/test_review_section_plan.py` in one pytest invocation, then the full suite. ruff clean. Each new module carries `# version:` and a WHY page. No file under `tomo/dot_claude` changed.

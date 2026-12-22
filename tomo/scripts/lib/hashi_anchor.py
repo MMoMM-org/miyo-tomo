@@ -1,5 +1,5 @@
 # hashi_anchor.py — a filed note's headings, sections and fingerprint as Hashi 0.34.4 reads them.
-# version: 0.1.1
+# version: 0.1.2
 """The Hashi mirror /amend checks a note and a draft through (spec 051).
 
 An /amend proposal names a heading anchor; Hashi resolves it later, so every check before Deliver
@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Literal, Optional, Sequence, Tuple
 
 from lib import review_hashi_text as rht
 from lib import review_md
@@ -31,7 +31,7 @@ _MARKER_PREFIXES = ("%% tomo-", "%% tomo:", "%% /tomo:")
 @dataclass(frozen=True)
 class Located:
     """Where an anchor resolves: ``found`` (``heading``), ``missing`` or ``duplicate`` (``occurrences``)."""
-    status: str
+    status: Literal["found", "missing", "duplicate"]
     heading: Optional[Heading] = None
     occurrences: List[Heading] = field(default_factory=list)
 
@@ -121,12 +121,18 @@ def _finding(check: str, line: int, fix: str) -> dict:
     return {"check": check, "status": "FAIL", "detail": f"{check} at draft line {line}", "fix": fix}
 
 
+def _closed_before(lines: Sequence[str], index: int) -> bool:
+    """Whether no fence is open just before ``lines[index]``."""
+    return not rht.fenced_mask([*lines[:index], ""])[-1]
+
+
 def _open_fence_line(lines: Sequence[str]) -> Optional[int]:
-    """1-based line of the fence left open at the end of ``lines``, or None (even toggle count)."""
-    mask = rht.fenced_mask([*lines, ""])
-    if not mask[-1]:
+    """1-based line of the fence left open at the end of ``lines``, or None (even toggle count): the
+    last marked line with the fence closed before it, so an adjacent closed block is skipped."""
+    if _closed_before(lines, len(lines)):
         return None
-    return next(i for i in range(len(lines) - 1, -1, -1) if mask[i] and (i == 0 or not mask[i - 1])) + 1
+    mask = rht.fenced_mask(lines)
+    return next(i for i in reversed(range(len(lines))) if mask[i] and _closed_before(lines, i)) + 1
 
 
 def _structure_findings(lines: Sequence[str], anchor_level: int) -> List[dict]:

@@ -89,7 +89,11 @@ reads and into logs. A blank draft is the only finding, the other checks need te
   section early and move every following line into a new section. Draft headings are read
   with Hashi's heading rule (one `\r` ignored) but without the frontmatter skip: the draft is
   spliced into the middle of a note, where `---` is no frontmatter.
-- `open-fence`: an odd number of fence toggles would fence the rest of the note. The parity
+- `open-fence`: an odd number of fence toggles would fence the rest of the note. The line
+  named is the opener of the fence left open: the last line `fenced_mask` marks with the fence
+  closed just before it. "Marked, previous line unmarked" is not enough — adjacent blocks
+  (```` ``` ```` closing, ```` ``` ```` opening on the next line) leave no unmarked line between
+  them and would name the first block's opener. The parity
   is read from `fenced_mask` over the draft plus one empty line, so the module needs no copy
   of Hashi's fence regex.
 - `templater`: Templater processes the readable inbox file on creation; `<%` is refused,

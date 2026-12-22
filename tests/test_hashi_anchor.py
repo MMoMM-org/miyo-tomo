@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_hashi_anchor.py — lib/hashi_anchor.py, the Hashi 0.34.4 mirror /amend reads a note through (051 T1.1).
 
 PRD F2-AC3, F2-AC4, F2-AC5 (missing / duplicate anchor, Hashi heading rules), F3-AC6, F3-AC7, F3-AC8
@@ -220,7 +220,7 @@ def test_draft_findings_one_finding_per_class(content, check, line):
     assert check in finding["detail"] and f"line {line}" in finding["detail"]
     for word in ("Geheim", "schon da", "tp.date"):
         assert word not in finding["detail"]
-        assert word not in (finding["fix"] or "")
+        assert word not in finding["fix"]
 
 
 @pytest.mark.parametrize("content", [
@@ -248,3 +248,13 @@ def test_already_present_matches_whole_lines_not_substrings():
     assert ha.draft_findings("Ja\n", 2, note) == []
     whole = ha.draft_findings("Ja\n", 2, note + "Ja\n")
     assert [f["check"] for f in whole] == ["already-present"]
+
+
+@pytest.mark.parametrize("content, line", [
+    ("```\na\n```\n```\nb\n", 4),
+    ("```\n```\n```\nb\n", 3),
+])
+def test_open_fence_after_an_adjacent_closed_block_names_the_last_opener(content, line):
+    findings = ha.draft_findings(content, 2, NOTE)
+    assert [f["check"] for f in findings] == ["open-fence"]
+    assert f"line {line}" in findings[0]["detail"]

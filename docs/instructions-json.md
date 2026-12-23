@@ -226,21 +226,29 @@ alone. Every entry is `{path}` with an optional `checksum` (`doc-frontmatter.sch
 
 ## Execution order
 
-The producer emits actions in dependency order. Tomo Hashi should apply
-top-to-bottom by default — a cautious batched applier can re-order within
-each block but MUST NOT move a `link_to_moc` before its `create_moc`.
+The producer emits actions in dependency order. Tomo Hashi applies them
+by kind, in the order below, whatever the action ids say; a cautious
+batched applier can re-order within each block but MUST NOT move a
+`link_to_moc` before its `create_moc`.
 
 ```
- 1. create_moc        — new MOC files (must exist before link_to_moc hits them)
- 2. move_note         — atomic notes (move + rename); note files only
- 3. move_asset        — attachments (images, PDFs, audio); never note files
- 4. link_to_moc       — insert content lines at MOC anchors (callout/heading/line)
- 5. add_relationship  — replace Dataview inline-field lines (up::/related::) on MOCs
- 6. update_tracker    — daily note tracker fields
- 7. update_log_entry  — daily log prose lines
- 8. update_log_link   — daily log wikilink lines
- 9. delete_source     — remove leftover inbox items (incl. paired move_note origins)
-10. skip              — informational only, no-op
+ 1. create_moc              — new MOC files (must exist before link_to_moc hits them)
+ 2. move_note               — atomic notes (move + rename); note files only
+ 3. move_asset              — attachments (images, PDFs, audio); never note files
+ 4. link_to_moc             — insert content lines at MOC anchors (callout/heading/line)
+ 5. insert_under_marker     — insert a block at a heading in an existing note
+ 6. replace_section         — replace a heading section's body (fingerprint-guarded)
+ 7. replace_between_markers — replace the lines between two marker lines
+ 8. edit_note_text          — literal match/replace in a note body
+ 9. edit_frontmatter        — set or remove a frontmatter property
+10. remove_up_link          — remove one link from the up:: line
+11. resolve_dead_link       — unlink or repoint a dead wikilink
+12. add_relationship        — replace Dataview inline-field lines (up::/related::) on MOCs
+13. update_tracker          — daily note tracker fields
+14. update_log_entry        — daily log prose lines
+15. update_log_link         — daily log wikilink lines
+16. delete_source           — remove leftover inbox items (incl. paired move_note origins)
+17. skip                    — informational only, no-op
 ```
 
 Within each block, actions are ordered by assignment (monotonic `I01` … `INN`).

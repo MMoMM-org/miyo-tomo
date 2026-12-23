@@ -104,7 +104,11 @@ When both files have landed but the stage cannot be removed (an OSError), the
 answer is still `delivered`, exit 0: the inbox holds the complete set, which
 is what the user asked for. The leftover stage shows up in `drafts`; a
 `deliver` of it finds both files with identical text, counts them as done,
-writes nothing and removes the stage.
+writes nothing and removes the stage. If the removal failed partway and took
+`meta.json` with it, `drafts` lists the stem under `stale`, and only `drop`
+cleans it up. Once Hashi has applied the set, the note no longer matches the
+fingerprint from `new`, so a re-deliver answers `changed` with `frozen: true`
+and only `drop` is left.
 
 On the full text it then runs the draft checks once more. `stage` saw only the
 neighbourhood, so a block already present elsewhere in the note is caught

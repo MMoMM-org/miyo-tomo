@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.3
+# version: 0.2.4
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -63,6 +63,9 @@ Subcommands:
         step landed or may have (then only drop remains after changed).
         Both steps landed but the stage cannot be removed: still delivered;
         drafts lists the stage and a re-deliver counts both files as done.
+        A removal that fails partway, with meta.json gone, leaves a stale
+        stage that only drop cleans. Once Hashi applied the set, a
+        re-deliver answers changed with frozen true: only drop is left.
         Exit: 0 delivered, changed or refused; 1 failed or any Kado failure
               at the read (no JSON); 2 unknown stem, --restem or no usable
               payloads.json on a frozen draft, unusable stage; 3 exists

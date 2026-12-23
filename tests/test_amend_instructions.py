@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.3
+# version: 0.2.4
 """test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
@@ -974,6 +974,7 @@ def test_changed_and_refused_carry_frozen_and_stem(inst, vault, capsys):
     vault.files[TARGET] = NOTE + "\nAppended.\n"
     _, changed, _ = _deliver(capsys, stem)
     assert set(changed) == KEYS_BY_STATUS["changed"] and changed["stem"] == stem
+    assert changed["frozen"] is False
     del vault.files[TARGET]
     _freeze(stage, failed_step="instructions_json")
     (stage / "payloads.json").write_text(
@@ -1083,13 +1084,13 @@ def test_delivered_even_when_the_stage_cannot_be_removed(inst, vault, capsys, mo
     json_path, md_path = _paths(stem)
 
     def busy(*_a, **_k):
-        raise OSError("resource busy")
+        raise OSError(16, f"busy {MARKER}", f"tomo-tmp/amend/{TARGET}")
 
     monkeypatch.setattr(ai, "remove_stage", busy)
     rc, out, err = _deliver(capsys, stem)
     assert rc == 0 and out["status"] == "delivered" and out["instructions_md"] == md_path
     assert vault.writes == [json_path, md_path] and stage.is_dir()
-    _assert_clean_stderr(err, json_path, md_path)
+    assert err.strip() == "amend-instructions: delivered; stage not removed (OSError)"
     monkeypatch.undo()
     monkeypatch.chdir(inst)
     monkeypatch.setattr(ai, "KadoClient", vault)

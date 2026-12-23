@@ -47,7 +47,7 @@ This phase moves the shared wire to version 5 and makes every check that reads t
   4. **Validate:** full suite; RED by leaving the producer at `"4"`. Update the tests the bump breaks, by rule: version-pinned asserts move to `"5"`; v5 `replace_section` fixtures get a fingerprint; v3/v4 refusal tests stay meaningful (assert against the mirror's enum). Known candidates (enumerate by running the suite against the v5 schema first): `tests/test_review_instructions.py:725`, `test_note_actions.py:95`, `test_046_t6_1_wire_v4.py` (147-200), `test_031_t2_6_phase2_validation.py:109`, `test_edit_frontmatter_schema.py:189-190`, `test_027_t4_2_3_renderer_diff_rename.py:155`, `test_hashi_instructions_schema.py` (24 `replace_section` fixtures), `test_instruction_render_section_actions.py` (10), `tomo/schemas/shapes/instructions.shape.json:653`, `tests/fixtures/048-docs-shots/expected/instructions_json.json`.
   5. **Success:** the wire carries the fingerprint as a contract `[ref: PRD/F5-AC1, F5-AC2; SDD/ADR-3]`.
 
-- [ ] **T3.3 `/review` computes the fingerprint** `[activity: backend-api]`
+- [x] **T3.3 `/review` computes the fingerprint** `[activity: backend-api]`
 
   1. **Prime:** `lib/review_actions.py` (322-331), the `/review` tests that assert action dicts (`tests/test_review_instructions.py`, `tests/test_046_t6_4_unscoped_replace.py`). `[ref: SDD/ADR-4]`
   2. **Test:** every `/review` `replace_section` carries `expected_section_sha256` equal to `hashi_anchor.section_fingerprint` of the target text it read; a fingerprint of the wrong section is caught; no earlier action in a `/review` set lands inside the replaced span (or, if one can, the fingerprint is computed on the text after those actions); all other `/review` outputs are unchanged.

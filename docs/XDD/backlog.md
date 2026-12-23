@@ -2797,6 +2797,13 @@ diverges from Hashi only on notes whose frontmatter holds a `#` comment line: To
 refuse an anchor differently from Hashi there. Align `review_hashi_text` once the Hashi patch is
 released, with `/review`'s mirror tests (`tests/test_review_section_plan.py`) updated in the same change.
 
+Update 2026-12-23 (spec 051 T3.3): the frontmatter half is now guarded — `/review` refuses `place-missing`
+when the heading above the marker exists only in the frontmatter. The CRLF half is still open. Case:
+`## Tomo Review\n## Hidden\r\n%% tomo-review … %%\n…` — Tomo sees no `## Hidden` heading, Hashi does, so
+the replace hits Tomo Review's empty span (fingerprint correct, no user text lost) and the old marker and
+body stay under `## Hidden`: two markers. Fix: require `above` to be the last `hashi_anchor` heading
+before the marker, or align `review_hashi_text` (the same change as above).
+
 ## OPEN — Stage helpers duplicated between `note-instructions.py` and `amend-instructions.py` (spec 051 T2.1)
 
 `amend_meta.create_stage` repeats the stem-draw loop of `note-instructions.py::_create_stage`; `_fill_stage` and `_utc_now` are copied in `amend-instructions.py`. Move the loop next to `draw_stem` in `lib/note_meta.py` and have both CLIs call it. Left out of T2.1 so `/note` stays untouched mid-spec (code-quality review nit, 2026-12-23).

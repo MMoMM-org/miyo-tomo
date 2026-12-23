@@ -39,7 +39,7 @@ This phase moves the shared wire to version 5 and makes every check that reads t
   4. **Validate:** RED by removing each table entry; ruff clean.
   5. **Success:** Tomo's own instruction-set check accepts amend sets `[ref: PRD/F4-AC2]`.
 
-- [ ] **T3.2 Schemas to v5** `[activity: backend-api]`
+- [x] **T3.2 Schemas to v5** `[activity: backend-api]`
 
   1. **Prime:** Hashi's released `src/schema/instructions.schema.json`, `tomo/schemas/instructions.schema.json`, `tomo/schemas/hashi-instructions.schema.json`, `lib/wire_version.py`, `tests/test_tomo_schema_parity.py`, `tests/test_035_schema_identity.py`, `lib/wire_gate.py` / manifest rules. `[ref: SDD/ADR-3; CON-6]`
   2. **Test:** the mirror equals Hashi's released file byte for byte; producer `schema_version` const is `"5"`; `replace_section` without `expected_section_sha256` fails the producer schema; the parity and identity tests pass; every producer's emitted set validates (a sweep over the existing producer tests).

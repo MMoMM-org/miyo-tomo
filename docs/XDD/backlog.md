@@ -2800,3 +2800,7 @@ released, with `/review`'s mirror tests (`tests/test_review_section_plan.py`) up
 ## OPEN — Stage helpers duplicated between `note-instructions.py` and `amend-instructions.py` (spec 051 T2.1)
 
 `amend_meta.create_stage` repeats the stem-draw loop of `note-instructions.py::_create_stage`; `_fill_stage` and `_utc_now` are copied in `amend-instructions.py`. Move the loop next to `draw_stem` in `lib/note_meta.py` and have both CLIs call it. Left out of T2.1 so `/note` stays untouched mid-spec (code-quality review nit, 2026-12-23).
+
+## OPEN — Privacy-walk helpers copied three times (spec 051 T2.3)
+
+`_load`, `_kinds`, `_take` and the `Walk`/`_audit` shape exist in `tests/test_note_privacy.py`, `tests/test_review_privacy.py` and `tests/test_amend_privacy.py`. Extract once into `tests/privacy_walk.py` and have all three import it (code-quality review nit, 2026-12-23).

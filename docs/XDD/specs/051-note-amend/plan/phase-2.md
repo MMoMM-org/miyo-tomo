@@ -70,7 +70,7 @@ This phase delivers the whole amend lifecycle as a script, proven on `tests/note
      - Order, stop-on-failure, change detection, no overwrite `[ref: PRD/F4-AC4, F4-AC5, F4-AC6]`.
      - Interruption, resume, drop, abort and cleanup `[ref: PRD/F6-AC1 – F6-AC6]`.
 
-- [ ] **T2.3 Privacy walk: `tests/test_amend_privacy.py`** `[activity: backend-api]`
+- [x] **T2.3 Privacy walk: `tests/test_amend_privacy.py`** `[activity: backend-api]`
 
   1. **Prime:** `tests/test_note_privacy.py` (`USER_TEXT_FIELDS` 55-96, `MARKERS` 47-52), `tests/test_review_privacy.py` (116, 724-739). `[ref: SDD/Constraints; CON-5]` `[ref: SDD/System-Wide Patterns]`
   2. **Test:** markers for request, note body, heading and new content; every subcommand runs in-process on the fake; no marker on stderr; no marker in stdout outside allowlisted fields (`new.headings[].text`, `new.occurrences[].text`, `anchor`, `target`, `drafts[].target/anchor`), each with a reason; every allowlisted field hit; no stale entry; `findings[].detail` carries no marker; the stage is gone after deliver, drop and abort.

@@ -1,5 +1,5 @@
 # review_actions.py — the instruction set a /review delivery writes: where the section lands and what it holds.
-# version: 0.8.0
+# version: 0.8.1
 """Build the delivery plan of an approved review (spec 045; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -16,10 +16,11 @@ built instead, with the merge helper's reason), the problems (``not-approved``,
 ``place-too-deep``, ``heading-renamed``, ``user-heading-collision``) with the note's headings
 where the place is at fault, and the actions: one ``insert_under_marker`` (``before`` or ``inside``, never ``after``)
 when the target holds no marker of this period, one ``replace_section`` on the heading above the
-marker when it does — whatever that heading's text, carrying ``expected_section_sha256``, the
-``hashi_anchor.section_fingerprint`` of that section in the text read (spec 051 ADR-4); a heading above the marker
-that ``hashi_anchor`` does not see (inside the leading frontmatter) is ``place-missing`` — or one ``move_note`` for a new note that
-waits in the inbox stamped rendered-note/pending-move. With mapped rows an existing note's set
+marker when it does — whatever that heading's text, carrying ``expected_section_sha256``,
+the ``hashi_anchor.section_fingerprint`` of that section in the text read (spec 051 ADR-4);
+a heading above the marker that ``hashi_anchor`` does not see (inside the leading
+frontmatter) is ``place-missing`` — or one ``move_note`` for a new note that waits in the
+inbox stamped rendered-note/pending-move. With mapped rows an existing note's set
 holds first one action per landing section, in mapping order, then that "Tomo Review" action, ids
 ``I01…In`` (``review_section_set.compose``, T5.4); a refused "Tomo Review" part leaves it empty.
 The marker counts at column 0 only (trailing whitespace tolerated); an indented copy is an item's continuation line. A heading

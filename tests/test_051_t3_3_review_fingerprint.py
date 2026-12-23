@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_051_t3_3_review_fingerprint.py — /review's replace_section carries the section fingerprint (051 T3.3).
 
 SDD ADR-2, ADR-4; PRD F5-AC1, F5-AC2. Mechanisms pinned:
@@ -9,7 +9,8 @@ SDD ADR-2, ADR-4; PRD F5-AC1, F5-AC2. Mechanisms pinned:
   (split on `\\n`, final empty element dropped, one trailing `\\r` per line removed, joined by `\\n`, SHA-256 hex);
 - the value is the Tomo Review section's, never the own section's nor the whole note's: Tomo's reference applier
   (tests/e2e_046_sections_walk.py, Hashi 0.35's check) fails a replace whose section changed after the read and
-  writes nothing, and still applies when the change is outside the section;
+  writes nothing, and still applies when the change is outside the section; so does the spec 045 walk's applier
+  (tests/review_e2e_walk.py) on a re-run whose section the user edited between delivery and apply;
 - no action of a /review set that runs before the replace (Hashi's kind order: inserts first) lands inside the
   replaced section: a re-run with an insert applies whole, the fingerprint equals the hash of the text the
   replace meets; an insert one line past the section's end stops as `block-in-review-section`;
@@ -28,6 +29,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 TESTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS_DIR.parent / "tomo" / "scripts"))
 sys.path.insert(0, str(TESTS_DIR))
@@ -36,6 +39,7 @@ from lib import hashi_anchor  # noqa: E402
 from lib import review_actions as ra  # noqa: E402
 from lib import review_section_plan as rsp  # noqa: E402
 from e2e_046_sections_walk import APPLY, KIND_ORDER  # noqa: E402
+from review_e2e_walk import CONFIG, INBOX, WEEK, WEEK_DOC, WEEK_PERIOD, WEEK_STEM, WEEK_TARGET, Walk  # noqa: E402
 from test_046_t5_2_new_note_sections import plan as sections_plan  # noqa: E402
 from test_046_t5_4_section_set import kinds  # noqa: E402
 from test_review_instructions import HEADING, MARKER, OWN, PERIOD, landed_note, plan  # noqa: E402
@@ -124,6 +128,32 @@ def test_the_reference_applier_refuses_a_section_changed_after_the_read_and_writ
     changed = dict(action, content=action["content"].replace("### ", "### Neu: ", 1))
     result, text = APPLY["replace_section"](outside, changed)
     assert result == "applied" and "meine Worte, später ergänzt" in text
+
+
+@pytest.fixture
+def ready(tmp_path, monkeypatch, capsys, request):
+    """A walk whose setup is already confirmed (the fixture config)."""
+    w = Walk(tmp_path, monkeypatch, capsys, request.node.nodeid, config=CONFIG)
+    w.vault._record = w.vault.recorded.append     # per test only: the e2e sweeps own review_e2e_walk.WRITES
+    yield w
+    assert [p for p in w.vault.recorded if not p.startswith(INBOX)] == [], "Tomo wrote outside the inbox"
+
+
+def test_the_walk_applier_fails_a_rerun_whose_section_the_user_edited_and_writes_nothing(ready: Walk):
+    walk = ready
+    assert walk.pass1(WEEK_PERIOD, WEEK)["status"] == "written"
+    walk.approve(WEEK_DOC)
+    assert walk.deliver(WEEK_STEM)["status"] == "delivered" and walk.hashi_apply(WEEK_STEM) == ["applied"]
+    assert walk.pass1(WEEK_PERIOD, WEEK)["problems"] == ["review-exists"]
+    assert walk.replace(WEEK_STEM, "--confirm")["status"] == "replaced"
+    walk.approve(WEEK_DOC)
+    assert walk.deliver(WEEK_STEM)["status"] == "delivered"
+    assert walk.set_json(WEEK_STEM)["actions"][0]["action"] == "replace_section"
+    edited = walk.vault.text(WEEK_TARGET).replace("### Done\n", "### Done\n- my own line\n", 1)
+    assert "- my own line" in edited
+    walk.vault.files[WEEK_TARGET] = edited                     # the user writes into Tomo's section
+    assert walk.hashi_apply(WEEK_STEM) == ["failed"]
+    assert walk.vault.text(WEEK_TARGET) == edited, "a refused replace writes nothing"
 
 
 # ---------------------------------------------------------------- order: nothing lands in the span first

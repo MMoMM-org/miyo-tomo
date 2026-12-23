@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """test_tag_handler_group_guards.py — T4.2 (spec 024 Phase 4) + T3.2 (spec 036 Phase 3).
 
 The three Pass-1 guards that stop an unappliable tag-handler group from reaching
@@ -221,6 +221,7 @@ def test_guard_fail_open_none_client():
         "ok": 0,
         "target_missing": 0,
         "marker_missing": 0,
+        "marker_ambiguous": 0,
         "target_unresolved": 0,
     }
 

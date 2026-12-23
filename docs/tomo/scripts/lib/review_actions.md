@@ -373,3 +373,25 @@ caller names the module that owns what it uses. T5.4 added
 `lib/review_section_set.py` between `review_new_note` and
 `review_section_plan` for the set-level steps and the composition
 (docs/tomo/scripts/lib/review_section_set.md, "WHY a Module of Its Own").
+
+## WHY `place-ambiguous`, and Why the Replace Reads Its Heading Through `hashi_anchor` (spec 051 T3.5)
+
+Hashi 0.34.4+ fails an anchor whose exact text more than one heading carries, so a delivery that emits one
+would fail at apply time after the user approved it. Both actions are therefore checked against
+`hashi_anchor.occurrences` of the exact value emitted (see `hashi_anchor.md`).
+
+- Insert into an existing note: `_first` still picks the anchor with or without closing hashes, but only
+  among the headings Hashi sees (a frontmatter `#` line is never picked; an anchor only the frontmatter
+  holds is `place-missing`, as Hashi could not resolve it). More than one heading with the emitted text is
+  `place-ambiguous`: a new problem code in the existing `problems` channel, refusing like `place-missing`
+  and answered the same way (pick another heading, or rename one in Obsidian). `## X` beside `## X ##` is no
+  refusal: `_first` emits `X`, which Hashi resolves to that one heading (owner decision, T3.5 Q1). A new
+  note emits no anchor (it arrives by `move_note`), so the check does not run there.
+- Replace: the heading above the marker is the last heading `hashi_anchor.headings` sees before it, not
+  `review_hashi_text`'s. A CRLF heading line is no heading for `review_hashi_text` but is one for Hashi; with
+  the old mirror a `## Hidden\r` between "Tomo Review" and the marker made Tomo replace "Tomo Review"'s
+  empty span while the old marker and body stayed under `## Hidden` (two markers, backlog 2026-12-23). The
+  same rule also covers T3.3's frontmatter case: a `#` line in the frontmatter is never above the marker.
+  Another heading with that heading's exact text, earlier or later, is `user-heading-collision`; before
+  T3.5 only an earlier one was caught (`_resolved` took the first exact match), so a later twin reached
+  Hashi.

@@ -267,3 +267,13 @@ since T6.2 it calls `review_mapping.walk_headings` with Hashi's heading
 list and `rht.bare` as the name, so the two cannot drift. Rationale and
 the golden that pins both results: docs/tomo/scripts/lib/review_mapping.md,
 "WHY the Heading Walk Is Shared With the Note Planner".
+
+## WHY the Ambiguity Count Is `hashi_anchor.occurrences` (spec 051 T3.5)
+
+The `section-ambiguous` stop exists because Hashi fails a duplicate anchor (since 0.34.4; before that it took
+the first). The stop must fire exactly when Hashi would fail, so the count is Hashi's: `hashi_anchor
+.occurrences(note text, anchor text)`. The positions (`heads`, ranges, markers) still come from
+`review_hashi_text`, which differs from Hashi on two inputs: a `#` line in the leading frontmatter (a
+heading for the old mirror, none for Hashi — it made a false stop) and a CRLF heading line (none for the old
+mirror, a heading for Hashi — a CRLF twin went uncounted and the insert failed in Hashi). Aligning the
+positions themselves is the remaining half of the backlog entry on `review_hashi_text`.

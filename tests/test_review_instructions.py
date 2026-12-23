@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.8
+# version: 0.4.9
 r"""test_review_instructions.py — lib/review_actions.py (spec 045 T4.1; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3, Edge Cases; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -362,11 +362,15 @@ def test_hashi_mirror_a_crlf_target_has_no_heading_to_hashi_and_is_place_missing
     assert hashi_headings(crlf) == [] and rht.hashi_headings(crlf.split("\n")) == []
     p = plan(target_text=crlf)
     assert p.mode == "insert" and p.problems == ["place-missing"] and p.headings == [] and p.actions == []
-    # the marker is Tomo's own match and still found on a CRLF line; with no heading above it to Hashi
-    # the rerun is refused with an empty place, never with an anchor Hashi cannot resolve
-    p = plan(target_text=landed_note().replace("\n", "\r\n"))
-    assert p.mode == "replace" and p.problems == ["place-missing"] and p.actions == []
-    assert p.place == {"anchor": None, "placement": "replace", "level": None} and p.headings == []
+    # the rerun's heading above the marker is the one Hashi 0.34.4+ sees, which strips one trailing CR per
+    # heading line (spec 051 T3.5): the replace targets that heading, fingerprinted as Hashi reads it
+    crlf_landed = landed_note().replace("\n", "\r\n")
+    p = plan(target_text=crlf_landed)
+    assert p.mode == "replace" and p.problems == []
+    [action] = p.actions
+    assert action["anchor"] == {"type": "heading", "value": HEADING}
+    above = hashi_anchor.locate(crlf_landed, HEADING).heading
+    assert action["expected_section_sha256"] == hashi_anchor.section_fingerprint(crlf_landed, above)
     # a lone CR is a line terminator to Hashi's `.` as well: the text group ends before it
     assert rht.hashi_headings(["## Woche\r", "##\r", "## \r"]) == [(1, 2, ""), (2, 2, "")]
 

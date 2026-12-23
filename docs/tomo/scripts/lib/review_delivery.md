@@ -242,3 +242,9 @@ builds itself: there a bad name is a bug, here a stored path is data.
 `inbox` is a required argument, so the guard fails closed. A caller cannot
 forget it and silently get an unguarded list. The one live caller is
 `lib/review_instructions_deliver.py`, which passes `run.setup.inbox`.
+
+## WHY `place-ambiguous` Is in `REFUSING` (spec 051 T3.5)
+
+`review_actions` emits no action when the place's anchor heading occurs more than once (Hashi would fail it),
+exactly as for `place-missing`. A plan with nothing to deliver must refuse, so the code joins the other place
+problems in `REFUSING`.

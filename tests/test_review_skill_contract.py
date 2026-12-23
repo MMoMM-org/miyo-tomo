@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.12
+# version: 0.1.13
 """test_review_skill_contract.py — spec 045 T5.2 / P5: the SDD's Error Handling rows, the WHY document's
 option lines and the CLI-contract sweep over every skill that names a review script.
 
@@ -66,7 +66,7 @@ ERROR_HANDLING_ROWS = {
     "drop setup-missing / setup-invalid / inbox-not-configured": "`inbox-not-configured` → as the `refused` line of step 7",
     "preview marker without a heading above (place-missing, mode replace)": "with `mode` `replace` → say what is wrong with the heading above the Tomo marker in the target note: there is none (`place-missing`)",
     "preview place-too-deep, mode replace": "it is too deep to replace under, the review heading would pass level 5 (`place-too-deep`). Ask `1 Start over · 2 Abort`",
-    "preview user-heading-collision, mode replace": "it is one of the user's own sections, or an earlier heading of the same name stands above it (`user-heading-collision`)",
+    "preview user-heading-collision, mode replace": "it is one of the user's own sections, or another heading in the note has the same name (`user-heading-collision`)",
     "preview user-heading-collision": "say a heading of the user's with the same name is never replaced",
     "preview user-heading-collision after a heading pick": "the user renames or removes the clashing heading in Obsidian. Ask `1 Start over · 2 Abort`",
     "preview heading-renamed": "the marker was found under a renamed heading; the section is replaced there",

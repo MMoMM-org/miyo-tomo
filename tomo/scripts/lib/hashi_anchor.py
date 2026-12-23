@@ -1,5 +1,5 @@
 # hashi_anchor.py — a filed note's headings, sections and fingerprint as Hashi 0.34.4 reads them.
-# version: 0.1.3
+# version: 0.2.0
 """The Hashi mirror /amend checks a note and a draft through (spec 051).
 
 An /amend proposal names a heading anchor; Hashi resolves it later, so every check before Deliver
@@ -83,6 +83,11 @@ def locate(text: str, wanted: str) -> Located:
     if len(hits) > 1:
         return Located("duplicate", occurrences=hits)
     return Located("found", heading=hits[0])
+
+
+def occurrences(text: str, value: str) -> int:
+    """How many headings carry exactly ``value``: Hashi's ambiguous-anchor count, closing hashes kept."""
+    return sum(h[2] == value for h in headings(text))
 
 
 def section_span(text: str, heading: Heading) -> Tuple[int, int]:

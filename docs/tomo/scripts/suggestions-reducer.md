@@ -2036,3 +2036,21 @@ outcome, which is the same for every kind of existing target:
 Topic rows carry the reason as `reason`, link and extension members as
 `up_broken_reason` (the cache's own key); `_link_member_lines` maps the
 latter onto the row shape `_child_annotation` reads.
+
+## The Tag-Handler Marker Guard Counts as Hashi Does: `marker_ambiguous` (spec 051 T3.5)
+
+`annotate_tag_handler_group_guards` is the only place a tag-handler insert's anchor is checked against the
+target note before Pass 2 emits it: `render_source_actions` builds the anchor from the configured marker
+and never reads the note. Hashi 0.34.4+ fails a heading anchor whose exact text more than one heading
+carries, so the guard also asks `hashi_anchor.occurrences` of the anchor value render will emit
+(`_marker_to_anchor_value(marker)`):
+
+- more than 1 → `marker_ambiguous`: rendered like `marker_missing`, without an Approve box, so the parser
+  extracts no group id and Pass 2 emits neither the insert nor the source delete. It applies to every
+  group, block anchors included, because the section the interpreter skill read through Kado is then not
+  known to be the one meant.
+- 0 → `marker_missing`, in addition to the old `_marker_present` check (kept: it is level-specific, and
+  dropping it would unblock groups it blocks today). This catches a marker Hashi does not see: inside a code
+  fence or only in the frontmatter.
+
+The guard stays fail-open on a read it cannot interpret, as before.

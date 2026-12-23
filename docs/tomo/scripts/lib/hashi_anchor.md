@@ -115,3 +115,19 @@ different block from the one the user approves.
 imports them rather than keeping its own copies. The block that is checked for
 presence is the block that is emitted. The `blank` draft finding uses the same
 rule: a draft whose block is empty is blank.
+
+## WHY `occurrences` Counts Exact Text While `locate` Compares `bare` (spec 051 T3.5)
+
+Hashi 0.34.4+ fails `insert_under_marker` and `replace_section` with `ambiguous anchor: heading '<text>'
+occurs N times` when `parseHeadings(...).filter(h => h.heading === value).length > 1` (Hashi 0.35.0
+`insertUnderMarker.ts`, `replaceSection.ts`). That is an exact compare on the text with closing hashes kept,
+at any level, with fenced and frontmatter lines skipped and one trailing `\r` ignored. `occurrences(text,
+value)` is that count over `headings(text)`, nothing more.
+
+`locate` stays `bare` for /amend: /amend emits the found heading's own text, so refusing `## X` beside
+`## X ##` is a deliberate extra caution there. The other producers emit a value that is fixed before the note
+is looked at (a tag handler's configured marker, /review's first match of its configured anchor), and for
+them `locate` would answer wrongly both ways: `found` for a note holding only `## Captures ##` while Hashi
+finds no `Captures`, and `duplicate` for `## X` + `## X ##` while Hashi resolves `X` to the one heading.
+They ask `occurrences` of the exact value they emit: 0 is missing, more than 1 is ambiguous (owner decision,
+T3.5 Q1: never refuse what Hashi resolves).

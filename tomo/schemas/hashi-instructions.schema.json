@@ -6,8 +6,19 @@
   "type": "object",
   "required": ["schema_version", "type", "generated", "profile", "actions"],
   "additionalProperties": false,
+  "if": {"properties": {"schema_version": {"const": "5"}}, "required": ["schema_version"]},
+  "then": {
+    "properties": {
+      "actions": {
+        "items": {
+          "if": {"properties": {"action": {"const": "replace_section"}}, "required": ["action"]},
+          "then": {"required": ["expected_section_sha256"]}
+        }
+      }
+    }
+  },
   "properties": {
-    "schema_version": {"enum": ["3", "4"], "description": "v4 adds replace_between_markers and is purely additive, so a v3 set is also a valid v4 set: Hashi accepts both (#179)."},
+    "schema_version": {"enum": ["3", "4", "5"], "description": "v4 adds replace_between_markers and is purely additive, so a v3 set is also a valid v4 set: Hashi accepts both (#179). v5 makes replace_section.expected_section_sha256 required (Tomo spec 051); v3 and v4 sets carry no fingerprint and behave as before."},
     "type": {"const": "tomo-instructions"},
     "source_suggestions": {
       "type": ["string", "null"],
@@ -28,7 +39,7 @@
     "action_count": {"type": "integer", "minimum": 0},
     "md_peer": {
       "type": "string",
-      "description": "Stem of the companion human-readable markdown, in the same folder (e.g. '2026-04-21_0918_instructions'). Explicit linkage rather than inferred from timestamp/convention — lets Tomo Hashi refuse with a clear error when the peer is missing or renamed. Always populated by instruction-render.py v0.6.0+; not in the required set so v0.5.x artefacts still validate."
+      "description": "Stem of the readable instructions file Tomo writes next to the set (`<stem>_instructions`). Hashi derives the readable file from the set's own stem and does not read this field."
     },
     "tomo": {
       "type": "object",
@@ -296,6 +307,7 @@
         "target_path": {"type": "string", "description": "Vault-relative full path of ANY existing note to modify (not a MOC stem). Hashi modifies only; Tomo guarantees the note exists before emitting."},
         "anchor": {"$ref": "#/$defs/anchor", "description": "Marker locating the section to overwrite. Heading-scoped for v1: anchor.type must be heading; the section body (line after the heading down to the next heading of same-or-higher level, or EOF) is replaced and the heading line preserved. A non-heading anchor type fails gracefully."},
         "content": {"type": "string", "description": "Multi-line markdown block that REPLACES the heading section body. MAY contain embedded \\n (blank lines preserved). Unlike insert_under_marker, replace_section overwrites — the prior section body is discarded. Anchor-not-found / missing target → graceful no-op, never a blind write."},
+        "expected_section_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Fingerprint of the section body Tomo read: the lines from the one after the heading to the one before the next heading of the same or higher level (or the last line), one trailing \\r removed per line, joined with \\n, UTF-8, SHA-256, lowercase hex; an empty section hashes \"\". Required in schema_version 5. Hashi checks it inside vault.process before any write; on a mismatch the action fails and nothing is replaced."},
         "applied": {"$ref": "#/$defs/applied_field"}
       }
     },

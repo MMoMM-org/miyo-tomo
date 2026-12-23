@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_amend_privacy.py — No note text in the output of amend-instructions.py (spec 051 T2.3).
 
 CON-5 / F4-AC8: script stdout and stderr carry paths, states and the
@@ -258,7 +258,7 @@ def walk(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(mod, "KadoClient", vault)
     w = Walk(capsys, mod, tmp_path, vault)
     assert w.run("drafts")[0] == 0
-    _new_refusals(w)
+    _new_refusals(w, monkeypatch, tmp_path)
     stem_a = _stage_findings(w)
     _deliver_every_answer(w, stem_a)
     _exists_then_restem(w)
@@ -268,6 +268,16 @@ def walk(tmp_path, monkeypatch, capsys):
     _bad_invocations(w)
     _unusable_config_and_local_io(w, monkeypatch)
     return w
+
+
+def _v4_schema(monkeypatch, root: Path) -> None:
+    """A schema dir whose replace_section lacks expected_section_sha256 (the wire before v5)."""
+    schema = json.loads((SCHEMAS_DIR / "instructions.schema.json").read_text(encoding="utf-8"))
+    schema["$defs"]["replace_section"]["properties"].pop("expected_section_sha256")
+    folder = root / "schemas-v4"
+    folder.mkdir(exist_ok=True)
+    (folder / "instructions.schema.json").write_text(json.dumps(schema), encoding="utf-8")
+    monkeypatch.setattr(amend_target, "_schemas_dir", lambda: folder)
 
 
 def _v5_schema(monkeypatch, root: Path) -> None:
@@ -285,14 +295,17 @@ def _refused(w: Walk, problem: str, target: str, anchor: str, kind: str = "inser
     assert rc == 0 and out["status"] == "refused" and out["problems"] == [problem], out
 
 
-def _new_refusals(w: Walk) -> None:
+def _new_refusals(w: Walk, monkeypatch, root: Path) -> None:
     _refused(w, "in-inbox", f"{INBOX}{REQ}.md", ANCHOR)
     _refused(w, "unreadable", f"Atlas/{REQ}/Gone.md", ANCHOR)
     _refused(w, "anchor-missing", TARGET, f"Typo {REQ}")
     _refused(w, "anchor-duplicate", DUP, f"Twice {HDG}")
     _refused(w, "anchor-templater", TARGET, f"<% {REQ} %>")
     _refused(w, "marked-section", MARKED, f"Week {HDG}")
+    shipped = amend_target._schemas_dir
+    _v4_schema(monkeypatch, root)
     _refused(w, "replace-unavailable", TARGET, ANCHOR, kind="replace")
+    monkeypatch.setattr(amend_target, "_schemas_dir", shipped)
     w.vault.fail[("read_note", TARGET)] = KadoConnectionError(f"unreachable {NOTE}")
     rc, out = w.run("new", "--target", TARGET, "--anchor", ANCHOR, "--kind", "insert")
     assert rc == 1 and out is None

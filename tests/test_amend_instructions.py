@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.4
+# version: 0.2.5
 """test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
@@ -132,6 +132,18 @@ def v5_schema(tmp_path, monkeypatch):
     return fixture
 
 
+@pytest.fixture
+def v4_schema(tmp_path, monkeypatch):
+    """A schema dir whose replace_section lacks expected_section_sha256 (the wire before v5)."""
+    schema = json.loads((SCHEMAS_DIR / "instructions.schema.json").read_text(encoding="utf-8"))
+    schema["$defs"]["replace_section"]["properties"].pop("expected_section_sha256")
+    fixture = tmp_path / "schemas-v4"
+    fixture.mkdir()
+    (fixture / "instructions.schema.json").write_text(json.dumps(schema), encoding="utf-8")
+    monkeypatch.setattr(amend_target, "_schemas_dir", lambda: fixture)
+    return fixture
+
+
 def _run(argv, capsys):
     try:
         rc = ai.main(argv)
@@ -181,15 +193,15 @@ def test_templater_anchor_is_refused_before_any_kado_call(inst, vault, capsys):
     assert vault.events == []
 
 
-def test_replace_is_unavailable_on_the_shipped_schema(inst, vault, capsys):
-    """Phase 3 (v5 wire) flips this test: the real schema then declares the fingerprint."""
+def test_replace_is_unavailable_without_the_fingerprint(inst, vault, capsys, v4_schema):
+    """A wire without the fingerprint (before v5) refuses a replace before any Kado call."""
     rc, out, _ = _new(capsys, kind="replace")
     assert rc == 0 and out == {"status": "refused", "problems": ["replace-unavailable"]}
     assert vault.events == []
     assert _stages(inst) == []
 
 
-def test_pre_read_problems_are_reported_together(inst, vault, capsys):
+def test_pre_read_problems_are_reported_together(inst, vault, capsys, v4_schema):
     rc, out, _ = _new(capsys, target="100 Inbox/Raw.md", anchor="A <%", kind="replace")
     assert out["problems"] == ["in-inbox", "anchor-templater", "replace-unavailable"]
     assert vault.events == []
@@ -419,7 +431,7 @@ def test_one_kado_call_on_an_anchor_refusal(inst, vault, capsys):
 
 
 @pytest.mark.parametrize("problem", ALL_PROBLEMS)
-def test_no_stage_and_no_inbox_write_after_any_refusal(inst, vault, capsys, problem):
+def test_no_stage_and_no_inbox_write_after_any_refusal(inst, vault, capsys, problem, request):
     args = {"target": TARGET, "anchor": ANCHOR, "kind": "insert"}
     if problem == "in-inbox":
         args["target"] = "100 Inbox/Raw.md"
@@ -436,6 +448,7 @@ def test_no_stage_and_no_inbox_write_after_any_refusal(inst, vault, capsys, prob
         vault.files[TARGET] = "## R\n%% tomo:r %%\n"
         args["anchor"] = "R"
     else:
+        request.getfixturevalue("v4_schema")
         args["kind"] = "replace"
     rc, out, _ = _new(capsys, **args)
     assert rc == 0 and out["status"] == "refused" and out["problems"] == [problem]

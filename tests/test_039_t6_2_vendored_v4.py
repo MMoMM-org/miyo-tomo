@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_039_t6_2_vendored_v4.py — the vendored consumer copies carry spec 039's
 contract: suggestions wire at v4, and the delete_source `depends_on`
 description reading "applied or already in place".
@@ -19,10 +19,11 @@ Mechanisms falsified:
   file in unrelated pointers) or any edit changes the hash.
 
 Pinned hash derivation (independent of our files), recompute with:
-  git -C ../Hashi show abd92d6:src/schema/instructions.schema.json | shasum -a 256
+  git -C ../Hashi show 0.35.0:src/schema/instructions.schema.json | shasum -a 256
 Spec 046 T6.1 re-vendored the copy from Hashi abd92d6 (pre-release, wire v4),
 which carries the "applied or already in place" wording itself, so the
-one-string patch of c217f66 is no longer needed.
+one-string patch of c217f66 is no longer needed. Spec 051 T3.2 re-vendored
+it from Hashi's 0.35.0 release (wire v5).
 
 Spec: docs/XDD/specs/039-attachment-conflict-hardening/plan/phase-6.md (T6.2)
 Ref: PRD/F6-AC6
@@ -49,9 +50,9 @@ INSTRUCTION_SCHEMAS = [
     SCHEMAS_DIR / "hashi-instructions.schema.json",
 ]
 
-# Hashi abd92d6 src/schema/instructions.schema.json, byte for byte (spec 046 T6.1).
+# Hashi 0.35.0 src/schema/instructions.schema.json, byte for byte (spec 051 T3.2).
 VENDORED_INSTRUCTIONS_SHA256 = (
-    "51b80e494493c08ac2f03c90b4002e5ad1dd44d4dac1348b5bd22983bec23c91"
+    "9e834fddf8c8119149c90311fbf42c88d84aa78409cdac001fee8a268d4e9570"
 )
 
 

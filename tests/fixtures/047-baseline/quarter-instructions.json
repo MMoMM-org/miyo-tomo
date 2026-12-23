@@ -32,7 +32,7 @@
  ],
  "100 Inbox/2026-Q1_review_instructions.json": [
   "{",
-  "  \"schema_version\": \"4\",",
+  "  \"schema_version\": \"5\",",
   "  \"type\": \"tomo-instructions\",",
   "  \"generated\": \"<timestamp>\",",
   "  \"profile\": \"miyo\",",

@@ -91,3 +91,46 @@ merges (`tests/test_046_t6_1_wire_v4.py` pins the sha256). The T5.3
 test-only candidate schema, which carried the action in tests until then,
 was removed in the same change, so every test validates against the
 committed schemas.
+
+## WHY v5 Requires the Section Fingerprint on `replace_section` (spec 051, ADR-3, ADR-4, CON-6)
+
+`/amend` and `/review` replace a whole heading section. If the user edits
+that section after Tomo read it, a blind replace would silently discard
+their text. `expected_section_sha256` is the SHA-256 of the section body
+Tomo read. Hashi checks it inside `vault.process` before writing and fails
+the action on a mismatch. It is the same expected-value guard
+`edit_frontmatter` has (ADR-028 §3).
+
+The field is required, not optional (ADR-4). An optional fingerprint
+would leave hand-written sets unguarded. Since v3 and v4 sets carry no
+fingerprint and must keep applying, the requirement is conditional on
+the version: a top-level `if`/`then` makes the field required on every
+`replace_section` when `schema_version` is "5". It is **not** an entry
+in `$defs/replace_section.required`, for two reasons:
+
+- that entry would make every waiting v3/v4 set invalid on the contract;
+- parity rule 2 (`tests/test_tomo_schema_parity.py`) compares the
+  `required` lists of the two documents.
+
+The producer carries the same conditional, text for text, and the same
+field definition. As in v4, the producer declares `const "5"`, the one
+version Tomo writes, while the contract's enum `["3", "4", "5"]` states
+what Hashi accepts. With a const, the producer's `if` always holds; it
+is kept so the two documents state the rule in one shape.
+
+ADR-3: one global step. Every producer (`/inbox`, `/note`, `/review`,
+`/amend`, garden audit) reads the version through `wire_schema_version`.
+The move therefore needs no per-set version, and an older Hashi refuses
+every v5 set as a whole ("Schema version mismatch"): nothing is applied,
+nothing is lost.
+
+CON-6: Hashi wrote the v5 schema text from Tomo's handoff and released it
+in 0.35.0 (handoff 2026-12-22). `hashi-instructions.schema.json` is the
+released file copied byte for byte from the tag
+(`git -C ../Hashi show 0.35.0:src/schema/instructions.schema.json`),
+never from a working tree. `tests/test_051_t3_2_wire_v5.py` pins its
+SHA-256 and compares it with the tag when a Hashi checkout is present.
+Hashi's `md_peer` description (Tomo's wording) replaced the older
+producer text, so the two documents describe the field identically. The
+shape manifest was regenerated with `scripts/wire-shape.py --regenerate`
+(version '4' -> '5').

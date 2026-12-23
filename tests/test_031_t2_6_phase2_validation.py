@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_031_t2_6_phase2_validation.py — spec 031 T2.6 Phase 2 validation.
 
 End-to-end check that an instructions.json produced by build_actions() with a
@@ -70,7 +70,7 @@ def _confirmed_entry(*, source_path) -> dict:
 
 def _instructions_envelope(actions: list[dict]) -> dict:
     return {
-        "schema_version": "4",
+        "schema_version": "5",
         "type": "tomo-instructions",
         "generated": "2026-09-05T12:00:00Z",
         "profile": "miyo",
@@ -106,7 +106,7 @@ def test_schema_version_const_matches_current_wire_version():
     current const rather than asserting it never moves again.
     """
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    assert schema["properties"]["schema_version"] == {"const": "4"}
+    assert schema["properties"]["schema_version"] == {"const": "5"}
 
 
 def test_zero_delete_source_actions_reference_an_attachment_path():

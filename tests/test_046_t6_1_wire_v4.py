@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_046_t6_1_wire_v4.py — the instruction wire moves to v4 with `replace_between_markers` (spec 046 T6.1, ADR-5).
 
 Hashi built the action on `feat/179-replace-between-markers`, commit abd92d6 (PR #181, not yet merged). The owner
@@ -7,7 +7,9 @@ decided the vendored copy is taken from that commit, pre-release, because Hashi 
 test-vault run, and that run needs Tomo's v4 sets. Re-check byte-identity against the released tag before merge.
 
 Pinned hash derivation, recompute with:
-  git -C ../Hashi show abd92d6:src/schema/instructions.schema.json | shasum -a 256
+  git -C ../Hashi show 0.35.0:src/schema/instructions.schema.json | shasum -a 256
+Spec 051 T3.2 re-vendored the copy from Hashi's 0.35.0 release and moved the wire to "5"; the version pins
+below track that move, the test names keep their v4 origin.
 
 Mechanisms each test falsifies:
 - the vendored copy re-vendored byte for byte (any edit, or the old c217f66 copy): ``test_vendored_copy_is_hashi_abd92d6``,
@@ -49,8 +51,8 @@ PRODUCER = SCHEMAS / "instructions.schema.json"
 VENDORED = SCHEMAS / "hashi-instructions.schema.json"
 MANIFEST = SCHEMAS / "shapes" / "instructions.shape.json"
 HASHI_REPO = REPO.parent / "Hashi"
-HASHI_COMMIT = "abd92d6"
-VENDORED_SHA256 = "51b80e494493c08ac2f03c90b4002e5ad1dd44d4dac1348b5bd22983bec23c91"
+HASHI_COMMIT = "0.35.0"
+VENDORED_SHA256 = "9e834fddf8c8119149c90311fbf42c88d84aa78409cdac001fee8a268d4e9570"
 ACTION = "replace_between_markers"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
@@ -127,7 +129,7 @@ def test_hashi_def_is_the_handoff_fragment():
 
 
 def test_vendored_accepts_v3_and_v4():
-    assert _load(VENDORED)["properties"]["schema_version"]["enum"] == ["3", "4"]
+    assert _load(VENDORED)["properties"]["schema_version"]["enum"] == ["3", "4", "5"]
     assert _errors(_set("4"), VENDORED) == []
     v3 = _set("3")
     v3["actions"] = [{"id": "I01", "action": "skip", "source_path": None, "reason": "nothing to do"}]
@@ -140,11 +142,11 @@ def test_producer_defines_the_action_as_the_contract_does():
     producer = _load(PRODUCER)
     assert producer["$defs"][ACTION] == _load(VENDORED)["$defs"][ACTION]
     assert {"$ref": f"#/$defs/{ACTION}"} in producer["properties"]["actions"]["items"]["oneOf"]
-    assert _errors(_set("4"), PRODUCER) == []
+    assert _errors(_set("5"), PRODUCER) == []
 
 
 def test_producer_declares_version_4():
-    assert _load(PRODUCER)["properties"]["schema_version"] == {"const": "4"}
+    assert _load(PRODUCER)["properties"]["schema_version"] == {"const": "5"}
 
 
 def test_producer_refuses_a_v3_set():
@@ -167,13 +169,13 @@ def test_producer_refuses_a_v3_set():
         "scope-extra", "empty-target", "extra-key"])
 def test_committed_schemas_reject_a_malformed_action(mutate, path):
     """Moved from the removed T5.3 candidate test: the same constraints, now on the committed schemas."""
-    doc = _set("4")
+    doc = _set("5")
     mutate(doc["actions"][0])
     assert _errors(doc, path) != []
 
 
 def test_wire_schema_version_reads_4():
-    assert wire_schema_version("instructions.schema.json") == "4"
+    assert wire_schema_version("instructions.schema.json") == "5"
 
 
 @pytest.mark.parametrize("path", ["instruction-render.py", "lib/note_actions.py", "lib/review_actions.py",
@@ -188,16 +190,16 @@ def test_note_and_review_sets_carry_4():
     meta = note_meta.new_meta(stem="s", run_id="r", created="2026-11-04T17:30:05Z", generated="2026-11-04T17:30:05Z",
                               template="Templates/t.md", template_stem="t", source_path=None, inbox="100 Inbox/",
                               title="T", destination="Atlas", default_destination="Atlas/", profile="miyo")
-    assert note_actions.build_note_instruction_set(meta)["schema_version"] == "4"
+    assert note_actions.build_note_instruction_set(meta)["schema_version"] == "5"
     plan = ra.ReviewPlan(mode="new", target=TARGET, target_moved=False, duplicates=[], place={})
     doc = ra.build_review_instruction_set(plan, stem="2026-W13_review", generated="2026-03-30T09:00:00Z",
                                           profile="miyo")
-    assert doc["schema_version"] == "4"
+    assert doc["schema_version"] == "5"
 
 
 def test_shape_manifest_is_at_version_4():
     manifest = _load(MANIFEST)
-    assert manifest["schema_version"] == "4"
+    assert manifest["schema_version"] == "5"
     assert f"/$defs/{ACTION}" in manifest["nodes"]
 
 

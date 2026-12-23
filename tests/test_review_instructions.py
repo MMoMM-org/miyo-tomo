@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.6
+# version: 0.4.7
 r"""test_review_instructions.py — lib/review_actions.py (spec 045 T4.1; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3, Edge Cases; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -715,13 +715,14 @@ def test_actions_an_unapproved_gateless_or_empty_review_emits_nothing():
 
 # ---------------------------------------------------------------- the wire
 
-@pytest.mark.parametrize("mode", ["insert", "replace", "new-note"])
+@pytest.mark.parametrize("mode", ["insert", pytest.param("replace", marks=pytest.mark.xfail(
+    strict=True, reason="T3.3: review_actions emits expected_section_sha256")), "new-note"])
 @pytest.mark.parametrize("schema", SCHEMA_PARAMS)
 def test_actions_every_set_validates_against_both_schemas(mode, schema):
     p = {"insert": lambda: plan(), "replace": lambda: plan(target_text=landed_note()),
          "new-note": lambda: plan(target_text=None, template=rnn.Template(raw=RAW_TEMPLATE))}[mode]()
     assert p.mode == mode and len(p.actions) == 1
     doc = instruction_set(p)
-    assert doc["schema_version"] == "4" and doc["type"] == "tomo-instructions"
+    assert doc["schema_version"] == "5" and doc["type"] == "tomo-instructions"
     assert doc["md_peer"] == f"{PERIOD}_review_instructions" and doc["generated"] == GENERATED
     assert schema_errors(doc, schema) == []

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.3.2
 """test_027_t4_2_3_renderer_diff_rename.py — TDD for T4.2 (renderer) + T4.3 (diff).
 
 T4.2: instruction-render.py emits source_inbox_item (not origin_inbox_item) in
@@ -152,8 +152,8 @@ class TestRendererSchemaVersionBump:
         """instructions.json, rendered end to end, carries schema_version:'4'."""
         out_dir = wire_version_tests._drive_instruction_render(monkeypatch, tmp_path)
         doc = json.loads((out_dir / "instructions.json").read_text(encoding="utf-8"))
-        assert doc["schema_version"] == "4", (
-            "instructions_doc must emit schema_version:'4' (spec 046 T6.1 bump)"
+        assert doc["schema_version"] == "5", (
+            "instructions_doc must emit schema_version:'5' (spec 051 T3.2 bump)"
         )
 
 

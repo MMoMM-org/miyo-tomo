@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.1
+# version: 0.4.2
 """test_hashi_instructions_schema.py — JSON Schema validation tests for hashi-instructions.schema.json.
 
 Covers T4.0 (XDD 024 Phase 4): insert_under_marker action $def.
@@ -50,7 +50,7 @@ def producer_schema() -> dict:
 def _make_instructions(actions: list) -> dict:
     """Return a minimal valid instruction-set envelope wrapping the given actions."""
     return {
-        "schema_version": "4",
+        "schema_version": "5",
         "type": "tomo-instructions",
         "generated": "2026-06-23T14:00:00Z",
         "profile": "miyo",
@@ -209,6 +209,11 @@ def test_insert_under_marker_with_block_anchor_validates_tomo_producer(tomo_prod
     validate(instance=_make_instructions([action]), schema=tomo_producer_schema)
 
 
+# Wire v5 (spec 051 T3.2): every replace_section carries the section fingerprint; any 64-char lowercase hex is
+# schema-valid.
+FINGERPRINT = "0" * 64
+
+
 def test_replace_section_validates_in_mirror(schema):
     """replace_section action validates in the Hashi mirror schema (ADR-7, no Tomo emitter)."""
     action = {
@@ -217,6 +222,7 @@ def test_replace_section_validates_in_mirror(schema):
         "target_path": "Efforts/Tomo Dev Log.md",
         "anchor": {"type": "heading", "value": "Captures"},
         "content": "| Date | Summary |\n|------|---------|",
+        "expected_section_sha256": FINGERPRINT,
     }
     validate(instance=_make_instructions([action]), schema=schema)
 
@@ -229,6 +235,7 @@ def _make_replace_section(**overrides) -> dict:
         "target_path": "Calendar/302 Weekly/2026-W13.md",
         "anchor": {"type": "heading", "value": "Tomo Review"},
         "content": "%% tomo-review 2026-W13 %%\n\n- Done this week: X\n",
+        "expected_section_sha256": FINGERPRINT,
     }
     base.update(overrides)
     return base

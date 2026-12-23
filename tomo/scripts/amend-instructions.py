@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -40,11 +40,11 @@ Subcommands:
         Exit: 0; 2 unknown stem, a placement on a replace, a frozen draft,
               unusable stage
   deliver --stem S [--restem]
-        --restem (not frozen only) first moves the draft to a new stem.
         Reads the whole target once: Kado cannot show it, refused
         unreadable; its SHA-256 differs from meta.note_sha256, changed. Not
         frozen: checks the draft against the whole note (a finding: refused
-        with check), builds the set and the readable file and stores both in
+        with check); --restem (not frozen only) then moves the draft to a new
+        stem; builds the set and the readable file and stores both in
         payloads.json. Frozen: delivers payloads.json. Then
         lib/staged_delivery writes instructions_json, then instructions_md,
         at the inbox top level, and the stage is removed. Nothing written on
@@ -274,8 +274,8 @@ def _client(stage: Path, meta: AmendMeta):
         raise DeliveryStop("failed", KADO_CONFIG, 1) from exc
 
 
-def _deliver(stage: Path, meta: AmendMeta) -> dict | None:
-    """Re-read, check, then deliver json and md; None when delivered, else the answer."""
+def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
+    """Re-read, check, restem, then deliver json and md; None when delivered, else the answer."""
     stored = read_payloads(stage) if meta.frozen() else None
     client = _client(stage, meta)
     read = amend_target.read_target(client, meta.target)
@@ -288,6 +288,8 @@ def _deliver(stage: Path, meta: AmendMeta) -> dict | None:
         check = _check(meta, draft, read.content)
         if not check["ok"]:
             return _check_output(meta, check)
+        if restem:
+            _, stage = restem_stage(Path.cwd(), meta)
         stored = _built_payloads(stage, meta, draft, read.content)
     delivery = StagedDelivery(client, AMEND_STEPS, step_targets(meta), meta,
                               lambda: write_meta(stage, meta), script=SCRIPT)
@@ -301,9 +303,8 @@ def cmd_deliver(args: argparse.Namespace) -> int:
     stage, meta = _existing(args.stem)
     if args.restem:
         _refuse_frozen(meta, "--restem")
-        _, stage = restem_stage(Path.cwd(), meta)
     try:
-        answer = _deliver(stage, meta)
+        answer = _deliver(stage, meta, args.restem)
     except DeliveryStop as stop:
         out = {"status": stop.status, "step": stop.step}
         if stop.status == "exists":

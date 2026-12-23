@@ -132,7 +132,11 @@ upload from an earlier run. A file with other text is someone else's, and
 nothing overwrites it: `exists`, exit 3, with the step and the path (PRD
 F4-AC6). When the draft is not frozen, `deliver --restem` draws a new stem
 from the clock, moves the stage to it and delivers under the new names in the
-same run. The run id and the times stay, so the set is the same apart from its
+same run. The move happens only after the re-read, the SHA-256 comparison and
+the full-note draft check have passed, just before the payloads are built. A
+run that answers `changed`, `refused` or `failed` at `kado_config` prints no
+stem, so the skill still knows the draft only under its old stem; moving it
+earlier would leave a draft that `drop --stem <old>` cannot find. The run id and the times stay, so the set is the same apart from its
 names. A new name can collide again, and the user can rename again.
 
 ## WHY drop Reports landed

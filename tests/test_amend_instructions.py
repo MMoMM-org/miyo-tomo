@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
@@ -20,7 +20,8 @@ Covers:
 - deliver: re-read (unreadable, changed, also when frozen), the full-note
   draft check, json then md at the inbox top level, stop on failure, resume
   without a second write (also after a kill), payloads.json once frozen,
-  identical text done, exists exit 3 with frozen, --restem and its refusal,
+  identical text done, exists exit 3 with frozen, --restem (moved only after
+  the re-read and checks pass) and its refusal,
   kado_config, at most 5 Kado calls (6 per amend), contract-only fields
 - drop: removed, steps_done, landed; unknown and stale stems
 - amend_meta.step_targets and restem_stage
@@ -975,3 +976,23 @@ def test_amend_meta_restem_copies_and_drops_payloads(inst, vault, capsys):
     assert (new_stage / "draft.md").read_text(encoding="utf-8") == DRAFT
     assert (new_stage / "section.md").read_text(encoding="utf-8") == "ctx\n"
     assert not (new_stage / "payloads.json").exists()
+
+
+@pytest.mark.parametrize("stop", ["changed", "unreadable", "refused-check", "kado-config"])
+def test_restem_that_stops_before_delivery_keeps_the_old_stem(inst, vault, capsys,
+                                                              monkeypatch, stop):
+    stem, stage = _drafted(inst, capsys)
+    if stop == "changed":
+        vault.files[TARGET] = NOTE + "\nAppended.\n"
+    elif stop == "unreadable":
+        del vault.files[TARGET]
+    elif stop == "refused-check":
+        (stage / "draft.md").write_text("Sources body.\n", encoding="utf-8")
+    else:
+        monkeypatch.setattr(kado_client, "_resolve_config", lambda url, token: (None, None))
+        monkeypatch.setattr(ai, "KadoClient", kado_client.KadoClient)
+    _deliver(capsys, stem, restem=True)
+    assert _stages(inst) == [stem]
+    assert amend_meta.read_meta(stage).stem == stem
+    assert (stage / "draft.md").is_file() and (stage / "section.md").is_file()
+    assert vault.writes == []

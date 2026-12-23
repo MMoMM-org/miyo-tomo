@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_051_t3_2_wire_v5.py — the instruction wire moves to v5: `replace_section` carries the section fingerprint
 (spec 051 T3.2, ADR-3, ADR-4, CON-6).
 
@@ -42,8 +42,6 @@ MANIFEST = SCHEMAS / "shapes" / "instructions.shape.json"
 HASHI_REPO = REPO.parent / "Hashi"
 HASHI_TAG = "0.35.0"
 VENDORED_SHA256 = "9e834fddf8c8119149c90311fbf42c88d84aa78409cdac001fee8a268d4e9570"
-FIELD = "expected_section_sha256"
-FINGERPRINT = "ab" * 32
 SCHEMA_PATHS = [PRODUCER, VENDORED]
 
 sys.path.insert(0, str(REPO / "tomo" / "scripts"))
@@ -51,6 +49,8 @@ from lib import amend_set, hashi_anchor, note_actions, note_meta  # noqa: E402
 from lib import review_actions as ra  # noqa: E402
 from lib.amend_meta import AmendMeta  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
+sys.path.insert(0, str(TESTS_DIR))
+from wire_v5_fixture import FIELD, FINGERPRINT  # noqa: E402
 
 NOTE = "# Alpha\n\n## Decisions\nOld line\n\n## Next\nCall Bob\n"
 

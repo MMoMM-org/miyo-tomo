@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """test_amend_privacy.py — No note text in the output of amend-instructions.py (spec 051 T2.3).
 
 CON-5 / F4-AC8: script stdout and stderr carry paths, states and the
@@ -48,13 +48,13 @@ import pytest
 
 TESTS_DIR = Path(__file__).resolve().parent
 SCRIPTS_DIR = TESTS_DIR.parent / "tomo" / "scripts"
-SCHEMAS_DIR = TESTS_DIR.parent / "tomo" / "schemas"
 sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(TESTS_DIR))
 
 import note_fake_vault as nfv  # noqa: E402
 from lib import amend_meta, amend_target  # noqa: E402
 from lib.kado_client import KadoConnectionError, KadoError  # noqa: E402
+from wire_v5_fixture import redirect_to_pre_v5_wire  # noqa: E402
 
 # One marker per kind of user text; lowercase and `_`, so valid in paths and headings.
 MARKERS = {
@@ -263,31 +263,11 @@ def walk(tmp_path, monkeypatch, capsys):
     _deliver_every_answer(w, stem_a)
     _exists_then_restem(w)
     _kado_config_failure(w, monkeypatch)
-    _replace(w, monkeypatch, tmp_path)
+    _replace(w)
     _drops(w)
     _bad_invocations(w)
     _unusable_config_and_local_io(w, monkeypatch)
     return w
-
-
-def _v4_schema(monkeypatch, root: Path) -> None:
-    """A schema dir whose replace_section lacks expected_section_sha256 (the wire before v5)."""
-    schema = json.loads((SCHEMAS_DIR / "instructions.schema.json").read_text(encoding="utf-8"))
-    schema["$defs"]["replace_section"]["properties"].pop("expected_section_sha256")
-    folder = root / "schemas-v4"
-    folder.mkdir(exist_ok=True)
-    (folder / "instructions.schema.json").write_text(json.dumps(schema), encoding="utf-8")
-    monkeypatch.setattr(amend_target, "_schemas_dir", lambda: folder)
-
-
-def _v5_schema(monkeypatch, root: Path) -> None:
-    schema = json.loads((SCHEMAS_DIR / "instructions.schema.json").read_text(encoding="utf-8"))
-    schema["$defs"]["replace_section"]["properties"]["expected_section_sha256"] = {
-        "type": "string", "pattern": "^[0-9a-f]{64}$"}
-    folder = root / "schemas-v5"
-    folder.mkdir(exist_ok=True)
-    (folder / "instructions.schema.json").write_text(json.dumps(schema), encoding="utf-8")
-    monkeypatch.setattr(amend_target, "_schemas_dir", lambda: folder)
 
 
 def _refused(w: Walk, problem: str, target: str, anchor: str, kind: str = "insert") -> None:
@@ -303,7 +283,7 @@ def _new_refusals(w: Walk, monkeypatch, root: Path) -> None:
     _refused(w, "anchor-templater", TARGET, f"<% {REQ} %>")
     _refused(w, "marked-section", MARKED, f"Week {HDG}")
     shipped = amend_target._schemas_dir
-    _v4_schema(monkeypatch, root)
+    redirect_to_pre_v5_wire(monkeypatch, root)
     _refused(w, "replace-unavailable", TARGET, ANCHOR, kind="replace")
     monkeypatch.setattr(amend_target, "_schemas_dir", shipped)
     w.vault.fail[("read_note", TARGET)] = KadoConnectionError(f"unreachable {NOTE}")
@@ -390,8 +370,7 @@ def _kado_config_failure(w: Walk, monkeypatch) -> None:
     assert w.run("drop", "--stem", stem)[1]["removed"] is True
 
 
-def _replace(w: Walk, monkeypatch, root: Path) -> None:
-    _v5_schema(monkeypatch, root)
+def _replace(w: Walk) -> None:
     stem = w.new("--kind", "replace")
     w.draft(stem, GOOD_DRAFT)
     assert w.run_bad("stage", "--stem", stem, "--placement", "inside") == 2

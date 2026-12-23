@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# version: 0.2.5
-"""test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2).
+# version: 0.3.0
+"""test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2, T3.4).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
 
@@ -28,15 +28,19 @@ Covers:
 - drafts: two kept drafts on one note under different headings
 - drop: removed, steps_done, landed; unknown and stale stems
 - amend_meta.step_targets and restem_stage
+- replace on the shipped v5 wire: available, and the delivered set validates
+  against both schemas and passes the dry-run CLI; a pre-v5 wire refuses it
 """
 from __future__ import annotations
 
 import hashlib
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
+import jsonschema
 import pytest
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -53,6 +57,7 @@ from lib.kado_client import (  # noqa: E402
 )
 import note_fake_vault as nfv  # noqa: E402
 from kado_conflict_payloads import conflict_error  # noqa: E402
+from wire_v5_fixture import FIELD, redirect_to_pre_v5_wire  # noqa: E402
 
 
 def _load():
@@ -120,28 +125,9 @@ def vault(inst, monkeypatch):
 
 
 @pytest.fixture
-def v5_schema(tmp_path, monkeypatch):
-    """A schema dir whose replace_section declares expected_section_sha256 (Phase 3's wire)."""
-    schema = json.loads((SCHEMAS_DIR / "instructions.schema.json").read_text(encoding="utf-8"))
-    schema["$defs"]["replace_section"]["properties"]["expected_section_sha256"] = {
-        "type": "string", "pattern": "^[0-9a-f]{64}$"}
-    fixture = tmp_path / "schemas-v5"
-    fixture.mkdir()
-    (fixture / "instructions.schema.json").write_text(json.dumps(schema), encoding="utf-8")
-    monkeypatch.setattr(amend_target, "_schemas_dir", lambda: fixture)
-    return fixture
-
-
-@pytest.fixture
 def v4_schema(tmp_path, monkeypatch):
-    """A schema dir whose replace_section lacks expected_section_sha256 (the wire before v5)."""
-    schema = json.loads((SCHEMAS_DIR / "instructions.schema.json").read_text(encoding="utf-8"))
-    schema["$defs"]["replace_section"]["properties"].pop("expected_section_sha256")
-    fixture = tmp_path / "schemas-v4"
-    fixture.mkdir()
-    (fixture / "instructions.schema.json").write_text(json.dumps(schema), encoding="utf-8")
-    monkeypatch.setattr(amend_target, "_schemas_dir", lambda: fixture)
-    return fixture
+    """The wire before v5: replace_section lacks the section fingerprint."""
+    return redirect_to_pre_v5_wire(monkeypatch, tmp_path)
 
 
 def _run(argv, capsys):
@@ -207,15 +193,11 @@ def test_pre_read_problems_are_reported_together(inst, vault, capsys, v4_schema)
     assert vault.events == []
 
 
-def test_replace_available_reads_the_schema_property(v5_schema):
+def test_replace_is_available_on_the_shipped_wire():
     assert amend_target.replace_available() is True
 
 
-def test_replace_available_is_false_without_the_property(tmp_path, monkeypatch):
-    schema = json.loads((SCHEMAS_DIR / "instructions.schema.json").read_text(encoding="utf-8"))
-    schema["$defs"]["replace_section"]["properties"].pop("expected_section_sha256", None)
-    (tmp_path / "instructions.schema.json").write_text(json.dumps(schema), encoding="utf-8")
-    monkeypatch.setattr(amend_target, "_schemas_dir", lambda: tmp_path)
+def test_replace_available_is_false_without_the_property(v4_schema):
     assert amend_target.replace_available() is False
 
 
@@ -282,7 +264,7 @@ def test_target_that_is_not_a_relative_note_exits_2(inst, vault, capsys, target)
     _assert_clean_stderr(err, target)
 
 
-def test_placement_on_a_replace_exits_2(inst, vault, capsys, v5_schema):
+def test_placement_on_a_replace_exits_2(inst, vault, capsys):
     rc, out, _ = _new(capsys, kind="replace", placement="inside")
     assert rc == 2 and out is None and vault.events == []
 
@@ -334,7 +316,7 @@ def test_duplicate_anchor_lists_occurrences(inst, vault, capsys):
 @pytest.mark.parametrize("marker", ["%% tomo:review-week start %%", "%% /tomo:review-week %%",
                                     "%% tomo-callout %%"])
 @pytest.mark.parametrize("kind", ["insert", "replace"])
-def test_marked_section_is_refused(inst, vault, capsys, v5_schema, marker, kind):
+def test_marked_section_is_refused(inst, vault, capsys, marker, kind):
     vault.files[TARGET] = f"## R\nx\n{marker}\ny\n## S\nz\n"
     rc, out, _ = _new(capsys, anchor="R", kind=kind)
     assert rc == 0 and out == {"status": "refused", "problems": ["marked-section"]}
@@ -415,7 +397,7 @@ def test_anchor_is_the_notes_hashi_text(inst, vault, capsys):
     assert out["status"] == "ok" and out["anchor"] == "Plan ##"
 
 
-def test_replace_ok_with_the_fingerprint_wire(inst, vault, capsys, v5_schema):
+def test_replace_ok_with_the_fingerprint_wire(inst, vault, capsys):
     rc, out, _ = _new(capsys, kind="replace")
     assert rc == 0 and out["status"] == "ok"
     assert out["kind"] == "replace" and out["placement"] is None
@@ -654,7 +636,7 @@ def test_stage_keeps_a_new_placement(inst, vault, capsys):
     assert "above the heading" in _view(inst).read_text(encoding="utf-8")
 
 
-def test_stage_placement_on_a_replace_exits_2(inst, vault, capsys, v5_schema):
+def test_stage_placement_on_a_replace_exits_2(inst, vault, capsys):
     stem, stage = _drafted(inst, capsys, kind="replace")
     rc, out, err = _cmd(capsys, "stage", "--stem", stem, "--placement", "inside")
     assert rc == 2 and out is None
@@ -697,6 +679,30 @@ def test_deliver_writes_json_then_md_at_the_inbox_top_level(inst, vault, capsys)
     assert vault.text(TARGET) == NOTE
     assert _stages(inst) == []
     _assert_clean_stderr(err, DRAFT.strip())
+
+
+def test_shipped_replace_set_validates_against_both_wires_and_dry_runs(inst, vault, capsys,
+                                                                     tmp_path):
+    """The shipped wire is v5: a delivered replace set is what both schemas and the dry-run accept."""
+    stem, stage = _drafted(inst, capsys, kind="replace")
+    assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
+    read_fingerprint = amend_meta.read_meta(stage).section_sha256
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered", out
+    json_path, _ = _paths(stem)
+    doc = json.loads(vault.text(json_path))
+    action = doc["actions"][0]
+    assert doc["schema_version"] == "5" and action["action"] == "replace_section"
+    assert action[FIELD] == read_fingerprint
+    for schema in ("instructions.schema.json", "hashi-instructions.schema.json"):
+        validator = jsonschema.Draft202012Validator(
+            json.loads((SCHEMAS_DIR / schema).read_text(encoding="utf-8")))
+        assert [e.message for e in validator.iter_errors(doc)] == [], schema
+    wire = tmp_path / "delivered.json"
+    wire.write_text(json.dumps(doc), encoding="utf-8")
+    dry = subprocess.run([sys.executable, str(SCRIPTS_DIR / "instructions-dryrun.py"), str(wire)],
+                         capture_output=True, text=True, check=False)
+    assert dry.returncode == 0, dry.stderr
 
 
 def test_full_amend_costs_at_most_six_kado_calls(inst, vault, capsys):

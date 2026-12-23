@@ -2804,6 +2804,16 @@ the replace hits Tomo Review's empty span (fingerprint correct, no user text los
 body stay under `## Hidden`: two markers. Fix: require `above` to be the last `hashi_anchor` heading
 before the marker, or align `review_hashi_text` (the same change as above).
 
+Update 2026-12-23 (spec 051 T3.5): the "Tomo Review" replace now takes `above` from `hashi_anchor.headings`
+(the case above replaces `## Hidden`, one marker remains; the frontmatter guard is subsumed), an insert's
+anchor is picked among the headings Hashi sees, and every ambiguity check (`place-ambiguous`,
+`user-heading-collision`, `section-ambiguous`, the tag-handler `marker_ambiguous` guard) counts through
+`hashi_anchor.occurrences`. Still open: `review_section_plan` places mapped sections by `review_hashi_text`
+positions (a CRLF heading line is no heading there, so a CRLF-only mapped heading stops `section-missing` and
+a mixed-ending section's range can run past a heading Hashi sees; a frontmatter `#` line can be keyed as the
+mapped heading), and an insert into an all-CRLF note is `place-missing` though Hashi would resolve it. Close
+by aligning `review_hashi_text` with Hashi 0.34.4.
+
 ## OPEN — Stage helpers duplicated between `note-instructions.py` and `amend-instructions.py` (spec 051 T2.1)
 
 `amend_meta.create_stage` repeats the stem-draw loop of `note-instructions.py::_create_stage`; `_fill_stage` and `_utc_now` are copied in `amend-instructions.py`. Move the loop next to `draw_stem` in `lib/note_meta.py` and have both CLIs call it. Left out of T2.1 so `/note` stays untouched mid-spec (code-quality review nit, 2026-12-23).

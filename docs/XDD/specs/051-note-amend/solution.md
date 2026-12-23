@@ -582,7 +582,7 @@ sequenceDiagram
 | `stage`, or `deliver --restem`, on a frozen draft | `stage`, `deliver` | exit 2, no JSON (the skill never offers it) |
 | Name taken in the inbox | `deliver` | `exists`, exit 3; not frozen: skill offers rename (`--restem`) or abort; frozen: only drop, naming the landed file (F4-AC6) |
 | Step write fails | `deliver` | `failed step`, exit 1; stage kept; resume later (F6-AC1/3) |
-| Local stage I/O fails (`write_meta`, stage removal) | any | exit 2; no partial `meta.json` (atomic write). Exception: stage removal after both files landed still answers `delivered`; the left stage is listed by `drafts`, and a re-deliver counts both files as done |
+| Local stage I/O fails (`write_meta`, stage removal) | any | exit 2; no partial `meta.json` (atomic write). Exception: stage removal after both files landed still answers `delivered`; the left stage is listed by `drafts` and a re-deliver counts both files as done (a partial removal without `meta.json` shows under `stale`, and once Hashi applied the set a re-deliver answers `changed` with `frozen: true`; `drop` cleans both) |
 | Replace applied on a changed section | Hashi | action `failed`, nothing written, run-log row names target and heading (F5-AC2) |
 
 ### Complex Logic

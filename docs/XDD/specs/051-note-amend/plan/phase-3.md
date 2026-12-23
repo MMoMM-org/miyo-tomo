@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: Wire v5, dry-run and review fingerprint"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 3
 ---
@@ -31,7 +31,7 @@ phase: 3
 
 This phase moves the shared wire to version 5 and makes every check that reads the wire accept it.
 
-- [ ] **T3.1 Dry-run accepts modify actions** `[activity: backend-api]` `[parallel: true]`
+- [x] **T3.1 Dry-run accepts modify actions** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `tomo/scripts/instructions-dryrun.py` (`REQUIRED_FIELDS_BY_KIND` 24-36, `_edit_frontmatter_missing` 39-51, `describe` 54-99), `tests/test-instructions-dryrun.py` (94-192). `[ref: SDD/Directory Map; instructions-dryrun.py]`
   2. **Test:** per kind: `insert_under_marker` and `replace_section` exit 0 with a description `I01 <kind>: <target>#<anchor> (<placement|guard sha256:<12>>)`; a missing field is invalid; an anchor without `type`/`value` or a placement outside `inside|before|after` is invalid; with `schema_version` "5" a `replace_section` without `expected_section_sha256` is invalid, with "4" it is valid; no content is ever printed. Also register `replace_between_markers`, `edit_note_text`, `remove_up_link`, `resolve_dead_link` (sets `/review` and garden audit emit today).

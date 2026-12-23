@@ -27,11 +27,13 @@ WHY `_anchor_missing` checks `anchor.type` and `anchor.value` as keys: the flat
 table can only name `anchor`, while Hashi needs both inner keys to resolve the
 insertion point. A null `value` passes, because the schema permits it.
 
-WHY placement is checked against `inside|before|after`: Hashi's
-`insert_under_marker.placement` is that enum, and any other word is a set Hashi
-rejects as a whole. It is reported as `invalid`, not `missing`, and the value is
-not echoed: neither the FAIL line nor `describe()` prints it (`describe()` shows
-`?`), because an unknown word there is free text of unknown origin.
+WHY the two enum fields the dry-run prints are checked against their enums:
+`insert_under_marker.placement` against `inside|before|after` and
+`edit_note_text.occurrence` against `first|all` (an absent occurrence means
+`first`). Both are Hashi schema enums, and any other word is a set Hashi rejects
+as a whole. An off-enum value is reported as `invalid`, not `missing`, and is
+never echoed: neither the FAIL line nor `describe()` prints it (`describe()`
+shows `?`), because an unknown word there is free text of unknown origin.
 
 WHY the document's `schema_version` is passed into `problems()`: in v5
 `expected_section_sha256` is required on `replace_section` (ADR-2, ADR-4), and in

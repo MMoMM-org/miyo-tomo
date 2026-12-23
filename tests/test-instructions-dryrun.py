@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test-instructions-dryrun.py — Unit tests for instructions-dryrun.
 
 Covers spec 032 T4.4: registering `edit_frontmatter` in the dry-run validator;
@@ -21,10 +21,14 @@ instructions-diff.py sibling.
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import sys
 from pathlib import Path
+
+import pytest
 
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
@@ -66,19 +70,24 @@ def _remove_action(**over) -> dict:
     return action
 
 
-def _run(actions: list[dict], tmp_path: Path) -> tuple[int, str, str]:
-    """Write an instructions.json fixture and invoke main(); capture output."""
-    import contextlib
-    import io
-    import json
+_DEFAULT_VERSION = object()
 
+
+def _run(actions: list[dict], tmp_path: Path, version=_DEFAULT_VERSION) -> tuple[int, str, str]:
+    """Write an instructions.json fixture and invoke main(); capture output.
+
+    ``version`` sets ``schema_version``: left out, the legacy fixture value 2; None, no key at all.
+    """
     doc = {
-        "schema_version": 2,
         "generated": "2026-09-02T00:00:00Z",
         "profile": "miyo",
         "action_count": len(actions),
         "actions": actions,
     }
+    if version is _DEFAULT_VERSION:
+        doc["schema_version"] = 2
+    elif version is not None:
+        doc["schema_version"] = version
     fixture = tmp_path / "instructions.json"
     fixture.write_text(json.dumps(doc), encoding="utf-8")
 
@@ -203,14 +212,13 @@ def test_describe_names_move_asset_source_and_destination():
 # (v5 fingerprint), plus the four kinds /review and the garden audit emit.
 # ──────────────────────────────────────────────────────────────────────────────
 
-import pytest  # noqa: E402
-
 SHA = "0123456789abcdef" * 4
 CONTENT_SENTINEL = "SENTINEL-BODY-never-printed"
 MATCH_SENTINEL = "SENTINEL-MATCH-never-printed"
 REPLACE_SENTINEL = "SENTINEL-REPLACE-never-printed"
 PLACEMENT_SENTINEL = "SENTINEL-PLACEMENT-never-printed"
-SENTINELS = (CONTENT_SENTINEL, MATCH_SENTINEL, REPLACE_SENTINEL, PLACEMENT_SENTINEL)
+OCCURRENCE_SENTINEL = "SENTINEL-OCCURRENCE-never-printed"
+SENTINELS = (CONTENT_SENTINEL, MATCH_SENTINEL, REPLACE_SENTINEL, PLACEMENT_SENTINEL, OCCURRENCE_SENTINEL)
 
 MODIFY_KINDS = ("insert_under_marker", "replace_section", "replace_between_markers",
                 "edit_note_text", "remove_up_link", "resolve_dead_link")
@@ -237,28 +245,6 @@ def _modify_action(kind: str, **over) -> dict:
     return base
 
 
-def _run_v(actions: list[dict], tmp_path: Path, version) -> tuple[int, str, str]:
-    """_run with a chosen schema_version; None leaves the key out."""
-    import contextlib
-    import io
-
-    doc = {"generated": "2026-12-23T00:00:00Z", "profile": "miyo",
-           "action_count": len(actions), "actions": actions}
-    if version is not None:
-        doc["schema_version"] = version
-    fixture = tmp_path / "instructions.json"
-    fixture.write_text(json.dumps(doc), encoding="utf-8")
-    argv = sys.argv
-    stdout, stderr = io.StringIO(), io.StringIO()
-    try:
-        sys.argv = ["instructions-dryrun.py", str(fixture)]
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            code = dryrun.main()
-    finally:
-        sys.argv = argv
-    return code, stdout.getvalue(), stderr.getvalue()
-
-
 @pytest.mark.parametrize("kind", MODIFY_KINDS)
 def test_modify_kind_registered_in_required_fields(kind):
     assert kind in dryrun.REQUIRED_FIELDS_BY_KIND
@@ -266,7 +252,7 @@ def test_modify_kind_registered_in_required_fields(kind):
 
 @pytest.mark.parametrize("kind", MODIFY_KINDS)
 def test_modify_kind_dry_run_exits_0(kind, tmp_path):
-    code, out, err = _run_v([_modify_action(kind)], tmp_path, "5")
+    code, out, err = _run([_modify_action(kind)], tmp_path, "5")
     assert code == 0, err
     assert "I01" in out
     assert "unknown kind" not in out + err
@@ -275,13 +261,13 @@ def test_modify_kind_dry_run_exits_0(kind, tmp_path):
 
 @pytest.mark.parametrize("placement", ["inside", "before", "after"])
 def test_insert_under_marker_describes_target_anchor_placement(placement, tmp_path):
-    code, out, err = _run_v([_modify_action("insert_under_marker", placement=placement)], tmp_path, "5")
+    code, out, err = _run([_modify_action("insert_under_marker", placement=placement)], tmp_path, "5")
     assert code == 0, err
     assert f"I01 insert_under_marker: Atlas/Foo.md#Notes ({placement})" in out
 
 
 def test_replace_section_describes_target_anchor_and_guard(tmp_path):
-    code, out, err = _run_v([_modify_action("replace_section")], tmp_path, "5")
+    code, out, err = _run([_modify_action("replace_section")], tmp_path, "5")
     assert code == 0, err
     assert f"I01 replace_section: Atlas/Foo.md#Notes (guard sha256:{SHA[:12]})" in out
 
@@ -327,6 +313,7 @@ _REQUIRED_CASES = [
     (kind, field)
     for kind in MODIFY_KINDS
     for field in sorted(_modify_action(kind))
+    # scope and occurrence are optional; the fingerprint depends on the version (tested below)
     if field not in ("id", "action", "scope", "occurrence", "expected_section_sha256")
 ]
 
@@ -335,7 +322,7 @@ _REQUIRED_CASES = [
 def test_modify_kind_missing_required_field_is_invalid(kind, field, tmp_path):
     bad = _modify_action(kind, id="I07")
     del bad[field]
-    code, out, err = _run_v([bad], tmp_path, "5")
+    code, out, err = _run([bad], tmp_path, "5")
     assert code == 1
     assert "I07" in err
     assert repr(field) in err
@@ -349,7 +336,7 @@ def test_modify_kind_missing_required_field_is_invalid(kind, field, tmp_path):
     ("Notes", "anchor.type"),
 ])
 def test_anchor_without_type_or_value_is_invalid(kind, anchor, named, tmp_path):
-    code, out, err = _run_v([_modify_action(kind, id="I08", anchor=anchor)], tmp_path, "5")
+    code, out, err = _run([_modify_action(kind, id="I08", anchor=anchor)], tmp_path, "5")
     assert code == 1
     assert "I08" in err
     assert named in err
@@ -357,24 +344,47 @@ def test_anchor_without_type_or_value_is_invalid(kind, anchor, named, tmp_path):
 
 def test_anchor_with_null_value_is_valid(tmp_path):
     action = _modify_action("insert_under_marker", anchor={"type": "heading", "value": None})
-    code, out, err = _run_v([action], tmp_path, "5")
+    code, out, err = _run([action], tmp_path, "5")
     assert code == 0, err
 
 
 def test_insert_placement_outside_enum_is_invalid(tmp_path):
     bad = _modify_action("insert_under_marker", id="I09", placement=PLACEMENT_SENTINEL)
-    code, out, err = _run_v([bad], tmp_path, "5")
+    code, out, err = _run([bad], tmp_path, "5")
     assert code == 1
     assert "I09" in err
     assert "invalid" in err
     assert "placement" in err
 
 
+@pytest.mark.parametrize("occurrence", ["first", "all", None])
+def test_edit_note_text_occurrence_in_enum_or_absent_is_valid(occurrence, tmp_path):
+    action = _modify_action("edit_note_text", occurrence=occurrence)
+    if occurrence is None:
+        del action["occurrence"]
+    code, out, err = _run([action], tmp_path, "5")
+    assert code == 0, err
+
+
+def test_edit_note_text_occurrence_outside_enum_is_invalid(tmp_path):
+    bad = _modify_action("edit_note_text", id="I11", occurrence=OCCURRENCE_SENTINEL)
+    code, out, err = _run([bad], tmp_path, "5")
+    assert code == 1
+    assert "I11" in err
+    assert "invalid" in err
+    assert "occurrence" in err
+
+
+def test_describe_shows_question_mark_for_off_enum_occurrence():
+    action = _modify_action("edit_note_text", occurrence=OCCURRENCE_SENTINEL)
+    assert dryrun.describe(action) == "I01 edit_note_text: Atlas/Bar.md (occurrence=?)"
+
+
 @pytest.mark.parametrize("version,code_expected", [("5", 1), ("4", 0), ("3", 0)])
 def test_replace_section_fingerprint_required_only_in_v5(version, code_expected, tmp_path):
     action = _modify_action("replace_section", id="I10")
     del action["expected_section_sha256"]
-    code, out, err = _run_v([action], tmp_path, version)
+    code, out, err = _run([action], tmp_path, version)
     assert code == code_expected, err
     if code_expected:
         assert "I10" in err
@@ -394,23 +404,24 @@ def test_problems_takes_the_doc_version():
 def test_fingerprint_rule_is_exact_string_five(version, tmp_path):
     action = _modify_action("replace_section")
     del action["expected_section_sha256"]
-    code, out, err = _run_v([action], tmp_path, version)
+    code, out, err = _run([action], tmp_path, version)
     assert code == 0, err
 
 
 def test_no_content_is_ever_printed(tmp_path):
     good = [_modify_action(kind, id=f"I{i:02d}") for i, kind in enumerate(MODIFY_KINDS, 1)]
-    code, out, err = _run_v(good, tmp_path, "5")
+    code, out, err = _run(good, tmp_path, "5")
     assert code == 0, err
     bad = [dict(_modify_action(kind, id=f"I{i:02d}"), target_path=None) for i, kind in enumerate(MODIFY_KINDS, 1)]
     for a in bad:
         a.pop("link", None)
         a.pop("start_marker", None)
     bad.append(_modify_action("insert_under_marker", id="I20", placement=PLACEMENT_SENTINEL))
+    bad.append(_modify_action("edit_note_text", id="I22", occurrence=OCCURRENCE_SENTINEL))
     noanchor = _modify_action("replace_section", id="I21")
     del noanchor["anchor"]
     bad.append(noanchor)
-    code_bad, out_bad, err_bad = _run_v(bad, tmp_path, "5")
+    code_bad, out_bad, err_bad = _run(bad, tmp_path, "5")
     assert code_bad == 1
     described = "\n".join(dryrun.describe(a) for a in good + bad)
     for text in (out, err, out_bad, err_bad, described):

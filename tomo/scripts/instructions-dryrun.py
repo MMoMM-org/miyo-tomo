@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.4.1
 """instructions-dryrun.py — Validate an instructions.json is Tomo-Hashi-ready.
 
 Reads an instructions.json file and prints a one-line summary of each action
@@ -45,6 +45,7 @@ REQUIRED_FIELDS_BY_KIND = {
 
 ANCHORED_KINDS = ("insert_under_marker", "replace_section")
 INSERT_PLACEMENTS = ("inside", "before", "after")
+EDIT_OCCURRENCES = ("first", "all")
 FINGERPRINT_VERSION = "5"
 
 
@@ -87,6 +88,8 @@ def problems(action: dict, schema_version) -> tuple[set[str], set[str]]:
         missing |= _anchor_missing(action)
     if kind == "insert_under_marker" and "placement" in action and action["placement"] not in INSERT_PLACEMENTS:
         invalid.add("placement")
+    if kind == "edit_note_text" and "occurrence" in action and action["occurrence"] not in EDIT_OCCURRENCES:
+        invalid.add("occurrence")
     if (kind == "replace_section" and schema_version == FINGERPRINT_VERSION
             and "expected_section_sha256" not in action):
         missing.add("expected_section_sha256")
@@ -160,7 +163,9 @@ def describe(action: dict) -> str:
         return (f"{aid} replace_between_markers: {action.get('target_path')}#{where} "
                 f"(markers {action.get('start_marker')}..{action.get('end_marker')})")
     if kind == "edit_note_text":
-        return f"{aid} edit_note_text: {action.get('path')} (occurrence={action.get('occurrence', 'first')})"
+        occurrence = action.get("occurrence", "first")
+        occurrence = occurrence if occurrence in EDIT_OCCURRENCES else "?"
+        return f"{aid} edit_note_text: {action.get('path')} (occurrence={occurrence})"
     if kind == "remove_up_link":
         return f"{aid} remove_up_link: {action.get('path')} (up:: -[[{action.get('link')}]])"
     if kind == "resolve_dead_link":

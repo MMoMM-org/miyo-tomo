@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: The amend CLI on a fake vault"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 2
 ---
@@ -78,6 +78,6 @@ This phase delivers the whole amend lifecycle as a script, proven on `tests/note
   4. **Validate:** RED by printing a note line to stderr and by adding an unlisted text field.
   5. **Success:** script output carries only paths, states and allowlisted fields `[ref: PRD/F4-AC8]`.
 
-- [ ] **T2.4 Phase Validation** `[activity: validate]`
+- [x] **T2.4 Phase Validation** `[activity: validate]`
 
   - Run the Phase 1 and Phase 2 test files plus `tests/test_note_*` and `tests/test_review_*` in one invocation, then the full suite. ruff clean. `wc -l` shows `amend-instructions.py` ≤ ~400 and every new lib module ≤ ~300. Every new module has a file-level WHY docstring. No `tomo/dot_claude` file changed yet.

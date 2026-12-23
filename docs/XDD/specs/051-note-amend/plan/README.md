@@ -135,7 +135,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 > **Tracking Principle**: Track logical units that produce verifiable outcomes. The TDD cycle is the method, not separate tracked items.
 
 - [x] [Phase 1: Pure core: Hashi mirror, stage state, set builder](phase-1.md)
-- [ ] [Phase 2: The amend CLI on a fake vault](phase-2.md)
+- [x] [Phase 2: The amend CLI on a fake vault](phase-2.md)
 - [ ] [Phase 3: Wire v5, dry-run and review fingerprint](phase-3.md)
 - [ ] [Phase 4: Runtime: skill, command, view mod, docs](phase-4.md)
 - [ ] [Phase 5: Integration, live walk and close-out](phase-5.md)

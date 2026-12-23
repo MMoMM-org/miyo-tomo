@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.3
+# version: 0.4.4
 """test_hashi_instructions_schema.py — JSON Schema validation tests for hashi-instructions.schema.json.
 
 Covers T4.0 (XDD 024 Phase 4): insert_under_marker action $def.
@@ -30,11 +30,10 @@ from jsonschema import ValidationError, validate  # noqa: E402
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
 SCHEMA_PATH = REPO_ROOT / "tomo" / "schemas" / "hashi-instructions.schema.json"
+PRODUCER_SCHEMA_PATH = REPO_ROOT / "tomo" / "schemas" / "instructions.schema.json"
 sys.path.insert(0, str(TESTS_DIR))
 
-# Wire v5 (spec 051 T3.2): every replace_section carries the section fingerprint.
 from wire_v5_fixture import FINGERPRINT  # noqa: E402
-PRODUCER_SCHEMA_PATH = REPO_ROOT / "tomo" / "schemas" / "instructions.schema.json"
 
 
 @pytest.fixture(scope="module")
@@ -213,8 +212,7 @@ def test_insert_under_marker_with_block_anchor_validates_tomo_producer(tomo_prod
     validate(instance=_make_instructions([action]), schema=tomo_producer_schema)
 
 
-
-
+# Wire v5 (spec 051 T3.2): every replace_section carries the section fingerprint.
 def test_replace_section_validates_in_mirror(schema):
     """replace_section action validates in the Hashi mirror schema (ADR-7, no Tomo emitter)."""
     action = {

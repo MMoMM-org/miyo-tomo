@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.1.5
 """test_amend_privacy.py — No note text in the output of amend-instructions.py (spec 051 T2.3).
 
 CON-5 / F4-AC8: script stdout and stderr carry paths, states and the
@@ -282,6 +282,7 @@ def _new_refusals(w: Walk, monkeypatch, root: Path) -> None:
     _refused(w, "anchor-duplicate", DUP, f"Twice {HDG}")
     _refused(w, "anchor-templater", TARGET, f"<% {REQ} %>")
     _refused(w, "marked-section", MARKED, f"Week {HDG}")
+    # Restored by hand: the walk goes on in the same test, and the later steps need the shipped v5 wire.
     shipped = amend_target._schemas_dir
     redirect_to_pre_v5_wire(monkeypatch, root)
     _refused(w, "replace-unavailable", TARGET, ANCHOR, kind="replace")

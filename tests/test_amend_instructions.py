@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2, T3.4).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
@@ -681,8 +681,8 @@ def test_deliver_writes_json_then_md_at_the_inbox_top_level(inst, vault, capsys)
     _assert_clean_stderr(err, DRAFT.strip())
 
 
-def test_shipped_replace_set_validates_against_both_wires_and_dry_runs(inst, vault, capsys,
-                                                                     tmp_path):
+def test_shipped_replace_set_validates_against_both_schemas_and_dry_runs(inst, vault, capsys,
+                                                                       tmp_path):
     """The shipped wire is v5: a delivered replace set is what both schemas and the dry-run accept."""
     stem, stage = _drafted(inst, capsys, kind="replace")
     assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"

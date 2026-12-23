@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_051_t3_3_review_fingerprint.py — /review's replace_section carries the section fingerprint (051 T3.3).
 
 SDD ADR-2, ADR-4; PRD F5-AC1, F5-AC2. Mechanisms pinned:
@@ -43,8 +43,8 @@ from review_e2e_walk import CONFIG, INBOX, WEEK, WEEK_DOC, WEEK_PERIOD, WEEK_STE
 from test_046_t5_2_new_note_sections import plan as sections_plan  # noqa: E402
 from test_046_t5_4_section_set import kinds  # noqa: E402
 from test_review_instructions import HEADING, MARKER, OWN, PERIOD, landed_note, plan  # noqa: E402
+from wire_v5_fixture import FIELD  # noqa: E402
 
-FIELD = "expected_section_sha256"
 REPLACE_KEYS = {"id", "action", "target_path", "anchor", "content"}
 _HEAD_RE = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*$")
 

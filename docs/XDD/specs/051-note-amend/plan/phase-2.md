@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: The amend CLI on a fake vault"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 2
 ---
@@ -32,7 +32,7 @@ phase: 2
 
 This phase delivers the whole amend lifecycle as a script, proven on `tests/note_fake_vault.NoteFakeVault`.
 
-- [ ] **T2.1 `new` and `drafts`: target checks and refusals** `[activity: backend-api]`
+- [x] **T2.1 `new` and `drafts`: target checks and refusals** `[activity: backend-api]`
 
   1. **Prime:** `tomo/scripts/note-instructions.py` (CLI layout, `read_note_config` 146-158, `_create_stage` 225-235, `remove_view`), `lib/note_paths.py` (`vault_note`, `is_inside`), `lib/kado_client.py` (`read_note` 173, error classes), `tests/note_fake_vault.py`. `[ref: SDD/Internal API Changes; new, drafts]` `[ref: SDD/Error Handling]`
   2. **Test:** `tests/test_amend_instructions.py` (new + drafts):

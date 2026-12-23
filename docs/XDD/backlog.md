@@ -2796,3 +2796,7 @@ as Hashi did before. `/amend` uses `lib/hashi_anchor.py`, which follows the patc
 diverges from Hashi only on notes whose frontmatter holds a `#` comment line: Tomo could resolve or
 refuse an anchor differently from Hashi there. Align `review_hashi_text` once the Hashi patch is
 released, with `/review`'s mirror tests (`tests/test_review_section_plan.py`) updated in the same change.
+
+## OPEN — Stage helpers duplicated between `note-instructions.py` and `amend-instructions.py` (spec 051 T2.1)
+
+`amend_meta.create_stage` repeats the stem-draw loop of `note-instructions.py::_create_stage`; `_fill_stage` and `_utc_now` are copied in `amend-instructions.py`. Move the loop next to `draw_stem` in `lib/note_meta.py` and have both CLIs call it. Left out of T2.1 so `/note` stays untouched mid-spec (code-quality review nit, 2026-12-23).

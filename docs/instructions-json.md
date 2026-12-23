@@ -1,6 +1,7 @@
 # instructions.json + instructions.md — Tomo Hashi Consumer Contract
 
-> Last reviewed: 2026-11-17 (046: wire `schema_version` "4" and the new `replace_between_markers` action, emitted by `/review`; the MD peer's `tomo.sources` per producer, which Hashi's cleanup trashes — `/review` peers now carry it, T6.3).
+> Last reviewed: 2026-12-23 (051: wire `schema_version` "5" — every `replace_section` carries the required `expected_section_sha256`, emitted by `/review` and `/amend`; Tomo no longer emits a heading anchor whose text occurs more than once in the target; Tomo Hashi 0.35.0 or later).
+> Prior: 2026-11-17 (046: wire `schema_version` "4" and the new `replace_between_markers` action, emitted by `/review`; the MD peer's `tomo.sources` per producer, which Hashi's cleanup trashes — `/review` peers now carry it, T6.3).
 > Prior: 2026-09-05 (031: `move_asset`'s "Who emits it" updated — the deterministic
 > `/inbox` pipeline now emits it via `_build_move_asset_actions`, not only session-composed sets).
 > Prior: 2026-05-27 (018: supporting_items accepts string|array|null; related:: aggregation confirmed Tomo-side per §882-886; add_relationship mode field NOT added — Hashi always replaces; up:: regex handles callout/list prefixes).
@@ -20,6 +21,7 @@ of Pass 2, written to the vault inbox via `kado-write operation="file"`
 (because `operation="note"` only accepts `.md`).
 
 `/note` (a note written from a vault template) produces instruction sets of the same shape, so Tomo Hashi applies them exactly like those from `/inbox`.
+`/review` and `/amend` (a change to an existing note) do too; they are the producers of `insert_under_marker` and `replace_section`.
 
 ## Two files, one contract
 
@@ -49,7 +51,7 @@ re-run.
 
 ```json
 {
-  "schema_version": "4",
+  "schema_version": "5",
   "type": "tomo-instructions",
   "source_suggestions": "2026-04-21_0918_suggestions",
   "generated": "2026-04-21T11:13:18Z",
@@ -63,7 +65,7 @@ re-run.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `"4"` (const in the producer schema) | Bumps when the structure changes in a way an older consumer would refuse (spec 046: v4 adds `replace_between_markers`). Hashi 0.33.0 and later accept `"3"` and `"4"`, since a v3 set is also a valid v4 set. Reject with a clear error if you see a version you don't understand. |
+| `schema_version` | `"5"` (const in the producer schema) | Bumps when the structure changes in a way an older consumer would refuse (spec 046: v4 adds `replace_between_markers`; spec 051: v5 makes the section fingerprint `expected_section_sha256` required on every `replace_section`). Hashi 0.35.0 and later accept `"3"`, `"4"` and `"5"`; v3 and v4 sets carry no fingerprint and apply as before. Older Hashi releases refuse a v5 set as a whole with a version message, so nothing of it is applied. Reject with a clear error if you see a version you don't understand. |
 | `type` | `"tomo-instructions"` (const) | Discriminator in case multiple JSON artefacts share the inbox folder. |
 | `source_suggestions` | string \| null | Stem(s) of the suggestions doc(s) this set was derived from — traceability only. A normal Pass-2 run produces a single stem. An XDD-012 Force-Atomic reconciliation run (primary doc + companion `*_suggestions-fan.md`) produces a comma-separated list: `"2026-04-21_0918_suggestions, 2026-04-21_1330_suggestions-fan"`. Tomo Hashi SHOULD treat this as opaque text; it's for human trace only and does not affect execution. |
 | `generated` | ISO-8601 UTC | Use this (not file mtime) when comparing action sets. |
@@ -1408,6 +1410,72 @@ permanently. This is disclosed to the user in the garden-audit report
 *before* the Apply checkbox — see `_render_property_edit_disclosure` in
 `garden-audit-render.py` — because a post-hoc note would be too late.
 
+### `insert_under_marker` — insert a block at a heading in an existing note
+
+```json
+{
+  "id": "I01",
+  "action": "insert_under_marker",
+  "target_path": "Projects/Garden.md",
+  "anchor": {"type": "heading", "value": "Ideas"},
+  "placement": "inside",
+  "content": "- raised beds\n- a second compost bin"
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `target_path` | string | The existing note to modify, as a full vault-relative path. Modify-only: Tomo checks that the note exists before emitting. |
+| `anchor` | object | The shared `anchor` shape (see `link_to_moc`). `heading` matches the heading text without the `#` prefix; `callout` and `line` are also valid. |
+| `placement` | string | `inside` (for a heading: below the heading, above the next heading of the same or higher level), `before` or `after`. |
+| `content` | string | The block to insert verbatim; may contain `\n`. |
+
+`insert_under_marker` has **no** fingerprint guard: it adds lines and
+removes none, so a section the user edited since Tomo read it loses
+nothing.
+
+### `replace_section` — replace a heading section's body
+
+```json
+{
+  "id": "I02",
+  "action": "replace_section",
+  "target_path": "Projects/Garden.md",
+  "anchor": {"type": "heading", "value": "Status"},
+  "content": "Beds built, soil ordered.",
+  "expected_section_sha256": "<64 lowercase hex characters>"
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `target_path` | string | The existing note to modify, as a full vault-relative path. Modify-only. |
+| `anchor` | object | Must be `type: "heading"`. The heading line stays; its body is replaced. Any other anchor type fails without writing. |
+| `content` | string | The new section body; may contain `\n`, blank lines are kept. The old body is discarded. |
+| `expected_section_sha256` | string | **Required at `schema_version` "5".** The fingerprint of the section body as Tomo read it, so Hashi can tell whether the section changed since. See below. |
+
+**The section fingerprint.** The section body is every line from the one
+after the heading to the one before the next heading of the same or
+higher level, or to the end of the note. Tomo removes one trailing `\r`
+from each line, joins the lines with `\n`, encodes the result as UTF-8
+and takes its SHA-256 as 64 lowercase hex characters; an empty section
+hashes the empty string. Hashi computes the same value from the note as
+it is now, in the same step as the write. If the two differ, the user
+changed the section after Tomo read it: the action is `failed` and
+nothing is written, so the user's edit survives. Re-run the producer to
+get a set built from the current text. A CRLF note and its LF copy hash
+the same.
+
+v3 and v4 sets have no fingerprint and replace the section as before;
+from v5 on, a hand-written `replace_section` must carry it too.
+
+**Ambiguous headings.** Hashi fails an `insert_under_marker` or
+`replace_section` whose heading text occurs more than once in the target
+note (headings inside frontmatter and code fences don't count). Tomo
+therefore no longer emits a heading anchor whose text appears on more
+than one heading of the target; it reports the duplicate to the user
+instead of writing an action that would fail.
+
 ### `replace_between_markers` — replace a block between two marker lines
 
 Introduced by spec 046 (`/review` fills sections of the user's weekly, monthly
@@ -1453,7 +1521,7 @@ A Pass-2 run with 9 confirmed items (8 atomic + 1 new MOC), 2 daily updates,
 
 ```json
 {
-  "schema_version": "4",
+  "schema_version": "5",
   "type": "tomo-instructions",
   "source_suggestions": "2026-04-21_0918_suggestions",
   "generated": "2026-04-21T11:13:18Z",
@@ -1539,12 +1607,13 @@ python3 tests/test-instructions-diff.py
 
 ## Schema and version evolution
 
-- `schema_version` is a monotonically increasing string. v4 is the current
+- `schema_version` is a monotonically increasing string. v5 is the current
   contract (v2 renamed `origin_inbox_item` → `source_inbox_item`; v3 made
-  `delete_source.depends_on` required; v4 added `replace_between_markers` —
-  see `tomo/CHANGELOG.md` for the history). Hashi 0.33.0 and later
-  execute both v3 and v4 sets; older Hashi releases refuse v4 sets with a
-  version message.
+  `delete_source.depends_on` required; v4 added `replace_between_markers`;
+  v5 made `replace_section.expected_section_sha256` required — see
+  `tomo/CHANGELOG.md` for the history). Hashi 0.35.0 and later execute
+  v3, v4 and v5 sets; older Hashi releases refuse v5 sets with a version
+  message. Update Tomo Hashi to 0.35.0 first, then Tomo.
 - Breaking changes (field removal, type change, new required field) bump
   the version. Tomo Hashi **must** reject unknown versions explicitly.
 - Additive changes (new optional field, new action kind) are v1-compatible;

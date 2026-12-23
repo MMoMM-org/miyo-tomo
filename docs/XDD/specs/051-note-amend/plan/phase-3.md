@@ -55,7 +55,7 @@ This phase moves the shared wire to version 5 and makes every check that reads t
   4. **Validate:** the two `/review` suites pass with only the new-field assertions added; RED by computing over the whole note.
   5. **Success:** every `replace_section` Tomo emits is guarded `[ref: SDD/ADR-4; PRD/F5-AC1, F5-AC2]`.
 
-- [ ] **T3.4 Replace enabled in `/amend`** `[activity: backend-api]`
+- [x] **T3.4 Replace enabled in `/amend`** `[activity: backend-api]`
 
   1. **Prime:** `amend-instructions.py new` (availability read), `lib/amend_set.py`. `[ref: SDD/ADR-5]`
   2. **Test:** with the real v5 schema `new --kind replace` succeeds; the delivered replace set validates against both schemas and passes the dry-run; with a v4 schema fixture it still answers `replace-unavailable`.

@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.1.1
+# version: 0.1.2
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -14,6 +14,9 @@ Listing: every stage with a readable meta.json is a draft, reported as
 one whose meta.json is missing or unusable is stale. Names that are not stems
 (``view.md``, stray folders) are ignored.
 
+``create_stage`` makes the stage directory of the first free stem from the
+clock, trying one second later each time for up to a minute.
+
 meta.json holds no note text: only paths, the heading and SHA-256 hashes.
 Error messages name the problem class only, never a value read from meta.json.
 
@@ -27,10 +30,11 @@ import json
 import re
 import shutil
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from lib.note_io import atomic_write_text
-from lib.note_meta import KADO_CONFIG, MetaError, draw_stem  # noqa: F401 (re-exported)
+from lib.note_meta import KADO_CONFIG, MetaError, draw_stem  # noqa: F401 (MetaError re-exported)
 
 STAGE_ROOT = Path("tomo-tmp") / "amend"
 META_FILE = "meta.json"
@@ -39,6 +43,7 @@ FAILED_STEPS = (KADO_CONFIG, *AMEND_STEPS)
 KINDS = ("insert", "replace")
 PLACEMENTS = ("inside", "before")
 
+_STEM_ATTEMPTS = 60
 _STEM_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}")
 _SHA_RE = re.compile(r"[0-9a-f]{64}")
 _STR_FIELDS = ("stem", "run_id", "created", "generated", "inbox", "target",
@@ -86,6 +91,20 @@ def stage_dir(base: Path, stem: str) -> Path:
     if not isinstance(stem, str) or not _STEM_RE.fullmatch(stem):
         raise ValueError("malformed stem (want YYYY-MM-DD_HHMMSS)")
     return stage_root(base) / stem
+
+
+def create_stage(base: Path, now: datetime | None = None) -> tuple[str, Path]:
+    """Create the stage directory of the first free stem from ``now`` on; FileExistsError after a minute."""
+    start = now or datetime.now()
+    for offset in range(_STEM_ATTEMPTS):
+        stem = draw_stem(start + timedelta(seconds=offset))
+        stage = stage_dir(base, stem)
+        try:
+            stage.mkdir(parents=True, exist_ok=False)
+        except FileExistsError:
+            continue
+        return stem, stage
+    raise FileExistsError("no free stem within a minute of now")
 
 
 def _is_int(value: object) -> bool:

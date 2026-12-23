@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_amend_meta.py — Behavioural tests for lib.amend_meta (spec 051 T1.2).
 
 Covers the stage state owner for tomo-tmp/amend/<stem>/meta.json:
@@ -12,6 +12,7 @@ Covers the stage state owner for tomo-tmp/amend/<stem>/meta.json:
 - meta.json carries no note text
 - remove_stage on a missing directory is a no-op
 - a failing write_meta leaves no partial meta.json
+- create_stage draws the next free stem from the clock (T2.1)
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import hashlib
 import json
 import sys
 from dataclasses import asdict, fields
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -329,3 +331,31 @@ def test_unserialisable_meta_writes_nothing(tmp_path):
     with pytest.raises(TypeError):
         amend_meta.write_meta(stage, _meta(note_modified=object()))
     assert list(stage.iterdir()) == []
+
+
+# ── create_stage (T2.1) ──────────────────────────────────────────────────
+
+NOW = datetime(2026, 12, 22, 10, 15, 0)
+
+
+def test_create_stage_makes_the_stem_of_now(tmp_path):
+    stem, stage = amend_meta.create_stage(tmp_path, now=NOW)
+    assert stem == STEM
+    assert stage == amend_meta.stage_dir(tmp_path, STEM) and stage.is_dir()
+
+
+def test_create_stage_skips_a_taken_second(tmp_path):
+    amend_meta.stage_dir(tmp_path, STEM).mkdir(parents=True)
+    stem, stage = amend_meta.create_stage(tmp_path, now=NOW)
+    assert stem == "2026-12-22_101501" and stage.is_dir()
+    assert sorted(p.name for p in amend_meta.stage_root(tmp_path).iterdir()) == [
+        STEM, "2026-12-22_101501"]
+
+
+def test_create_stage_gives_up_after_a_minute_of_taken_stems(tmp_path):
+    for offset in range(60):
+        amend_meta.stage_dir(tmp_path, note_meta.draw_stem(
+            NOW + timedelta(seconds=offset))).mkdir(parents=True)
+    with pytest.raises(FileExistsError):
+        amend_meta.create_stage(tmp_path, now=NOW)
+    assert len(list(amend_meta.stage_root(tmp_path).iterdir())) == 60

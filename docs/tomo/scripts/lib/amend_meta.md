@@ -64,3 +64,13 @@ serialised raises without creating a file. The write itself goes through
 removed on failure), so a failed write leaves the previous `meta.json` or none,
 never a partial one a later listing would read as stale or, worse, as a
 different draft.
+
+## WHY create_stage Lives Here
+
+`amend-instructions.py new` needs a fresh stage directory under a stem drawn
+from the clock. Two runs within the same second must not share one. So
+`create_stage` tries the stem of `now`, then of each following second, and
+creates the directory with `exist_ok=False`. The first directory it manages to
+create is the draft's. The loop sits next to `stage_dir`, not in the script, so
+the stem rule and the stage root have one owner. It stops after a minute of
+taken stems and raises `FileExistsError`, which is local I/O and exits 2.

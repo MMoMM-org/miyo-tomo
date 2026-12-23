@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.71.0
+# version: 1.71.1
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -1278,9 +1278,9 @@ def render_tag_handler_group(group: dict) -> str:
 
     if guard == "marker_ambiguous":
         lines.append(
-            f"⚠️ **Marker appears more than once** — the heading `{marker}` occurs more "
-            f"than once in [[{link}]]. Keep one heading of that name (no content was "
-            "inserted) and re-run `/inbox`."
+            f"⚠️ **Marker appears more than once** — a heading with the text "
+            f"`{_marker_to_anchor_value(marker)}` occurs more than once in [[{link}]]. "
+            "Keep one heading with that text (no content was inserted) and re-run `/inbox`."
         )
         return "\n".join(lines)
 

@@ -387,11 +387,15 @@ would fail at apply time after the user approved it. Both actions are therefore 
   and answered the same way (pick another heading, or rename one in Obsidian). `## X` beside `## X ##` is no
   refusal: `_first` emits `X`, which Hashi resolves to that one heading (owner decision, T3.5 Q1). A new
   note emits no anchor (it arrives by `move_note`), so the check does not run there.
-- Replace: the heading above the marker is the last heading `hashi_anchor.headings` sees before it, not
-  `review_hashi_text`'s. A CRLF heading line is no heading for `review_hashi_text` but is one for Hashi; with
-  the old mirror a `## Hidden\r` between "Tomo Review" and the marker made Tomo replace "Tomo Review"'s
-  empty span while the old marker and body stayed under `## Hidden` (two markers, backlog 2026-12-23). The
-  same rule also covers T3.3's frontmatter case: a `#` line in the frontmatter is never above the marker.
-  Another heading with that heading's exact text, earlier or later, is `user-heading-collision`; before
+- Replace: the heading above the marker is the last heading `hashi_anchor.headings` sees before it, and
+  `review_hashi_text` must see the same heading at the same line, else `place-missing`. Why both: the
+  off-limits gate (`review_section_plan.review_off_limits`) still reads `review_hashi_text`, for which a CRLF
+  heading line is no heading. Taking `above` from Hashi's view alone let a CRLF note's replace through a gate
+  that had found no section to judge, so a `replace_section` could land in an off-limits section (spec
+  review of T3.5). Requiring both mirrors to agree means every replace that passes was judged by the mirror
+  the gate uses. The price: a CRLF heading above the marker (the backlog's `## Hidden\r` case, an all-CRLF
+  re-run) is `place-missing` — no replace and no second marker, but no delivery either, until the gate and
+  positions move to `hashi_anchor` (backlog). The rule also covers T3.3's frontmatter case: a `#` line in the
+  frontmatter is never a Hashi heading. Another heading with that heading's exact text, earlier or later, is `user-heading-collision`; before
   T3.5 only an earlier one was caught (`_resolved` took the first exact match), so a later twin reached
   Hashi.

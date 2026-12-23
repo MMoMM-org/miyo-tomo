@@ -1,5 +1,5 @@
 # review_actions.py — the instruction set a /review delivery writes: where the section lands and what it holds.
-# version: 0.9.0
+# version: 0.9.1
 """Build the delivery plan of an approved review (spec 045; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -18,8 +18,8 @@ where the place is at fault, and the actions: one ``insert_under_marker`` (``bef
 when the target holds no marker of this period, one ``replace_section`` on the heading above the
 marker when it does — whatever that heading's text, carrying ``expected_section_sha256``,
 the ``hashi_anchor.section_fingerprint`` of that section in the text read (spec 051 ADR-4);
-the heading above the marker is the last one ``hashi_anchor`` sees before it (none: ``place-missing``)
-— or one ``move_note`` for a new note that waits in the
+the heading above the marker is the last one ``hashi_anchor`` sees before it, and ``review_hashi_text`` must
+see it too, at the same line (else ``place-missing``) — or one ``move_note`` for a new note that waits in the
 inbox stamped rendered-note/pending-move. With mapped rows an existing note's set
 holds first one action per landing section, in mapping order, then that "Tomo Review" action, ids
 ``I01…In`` (``review_section_set.compose``, T5.4); a refused "Tomo Review" part leaves it empty.
@@ -316,7 +316,7 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
     if marker_at is not None:
         plan.mode = REPLACE                    # the marker proves the rerun; a refusal reports what it found
         above = next((h for h in reversed(hashi_anchor.headings(target.text or "")) if h[0] < marker_at), None)
-        if above is None:
+        if above is None or above not in headings:   # the off-limits gate reads review_hashi_text: judge alike
             plan.place = {"anchor": None, "placement": REPLACE, "level": None}
             return _refuse(plan, PLACE_MISSING, headings)
         _, level, text = above

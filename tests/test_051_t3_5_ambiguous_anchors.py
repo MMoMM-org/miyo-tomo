@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_051_t3_5_ambiguous_anchors.py — no Tomo producer emits a heading anchor Hashi resolves as ambiguous (051 T3.5).
 
 SDD "Known Technical Issues": Hashi 0.34.4+ fails `insert_under_marker` and `replace_section` with
@@ -15,8 +15,9 @@ Mechanisms pinned, per producer, each on a target note that holds the anchor hea
 - /review "Tomo Review" insert (`review_actions`): the anchor heading twice -> `place-ambiguous`, no action;
   `## X` + `## X ##` is no refusal; an anchor Hashi does not see -> `place-missing`;
 - /review "Tomo Review" replace: another heading with the text of the heading above the marker, earlier or
-  later -> `user-heading-collision`; the heading above the marker is the one Hashi sees (a CRLF heading
-  included), so the replace never hits the wrong section and leaves a second marker;
+  later -> `user-heading-collision`; the heading above the marker must be one both Hashi and
+  `review_hashi_text` (which the off-limits gate reads) see at the same line, else `place-missing`: a CRLF
+  heading above the marker is never replaced, so no replace lands in an off-limits section the gate missed;
 - /review mapped sections (`review_section_plan`): the duplicate count is Hashi's, so a CRLF twin stops
   `section-ambiguous` (also for the sub-heading an `end` insert anchors on) and a frontmatter `#` line no longer
   makes a false stop;
@@ -38,7 +39,7 @@ sys.path.insert(0, str(TESTS_DIR))
 from lib import hashi_anchor  # noqa: E402
 from lib import review_actions as ra  # noqa: E402
 from lib import review_delivery  # noqa: E402
-from test_review_instructions import HEADING, MARKER, OWN, PERIOD, plan  # noqa: E402
+from test_review_instructions import HEADING, MARKER, OWN, PERIOD, plan, setup  # noqa: E402
 from test_review_section_plan import plan as section_plan  # noqa: E402
 from test_review_section_plan import row  # noqa: E402
 from test_tag_handler_group_guards import (  # noqa: E402
@@ -85,7 +86,7 @@ def test_a_marker_heading_twice_is_marker_ambiguous_and_never_approvable():
     assert g["guard"] == "marker_ambiguous"
     block = render_tag_handler_group(g)
     assert "- [x] Approve" not in block and "- [ ] Approve" not in block
-    assert "Marker appears more than once" in block
+    assert "**Marker appears more than once** — a heading with the text `Captures` occurs more than once" in block
     assert group_id(g) not in parse_tag_handler_groups(render_tag_handler_updates_block([g]))
     assert _approved_then_actions([g]) == []
 
@@ -156,14 +157,28 @@ def test_an_earlier_heading_with_the_text_above_the_marker_is_still_a_collision(
     assert p.problems == [ra.HEADING_COLLISION] and p.actions == []
 
 
-def test_a_crlf_heading_above_the_marker_is_the_one_replaced():
-    note = f"# {PERIOD}\n\n## {HEADING}\n## Hidden\r\n{MARKER}\n### Erledigt\n- alt\n\n## {OWN}\nmeine Worte\n"
-    p = plan(target_text=note)
-    [action] = [a for a in p.actions if a["action"] == "replace_section"]
-    assert action["anchor"] == {"type": "heading", "value": "Hidden"}
-    hidden = hashi_anchor.locate(note, "Hidden").heading
-    assert action["expected_section_sha256"] == hashi_anchor.section_fingerprint(note, hidden)
-    assert p.place == {"anchor": "Hidden", "placement": "replace", "level": 2}
+CRLF_HIDDEN = f"# {PERIOD}\n\n## {HEADING}\n## Hidden\r\n{MARKER}\n### Erledigt\n- alt\n\n## {OWN}\nmeine Worte\n"
+
+
+def _off(heading: str) -> list:
+    return [{"heading": heading, "level": 2, "parent": None, "occurrence": 1, "with_subsections": True}]
+
+
+def test_a_crlf_heading_above_the_marker_is_place_missing_never_a_replace():
+    p = plan(target_text=CRLF_HIDDEN)
+    assert p.mode == "replace" and p.problems == [ra.PLACE_MISSING] and p.actions == []
+    assert p.place == {"anchor": None, "placement": "replace", "level": None}
+
+
+def test_an_off_limits_crlf_section_holding_the_review_gets_no_replace():
+    lf = f"# {PERIOD}\n\n## Private\nsecret\n\n### {HEADING}\n{MARKER}\n#### Erledigt\n- alt\n\n## {OWN}\nmeine Worte\n"
+    off = setup(off_limits=_off("Private"))
+    assert plan(target_text=lf, setup=off).actions == []              # the LF control: the gate refuses
+    assert plan(target_text=lf.replace("\n", "\r\n"), setup=off).actions == []
+
+
+def test_an_off_limits_crlf_heading_between_review_and_marker_gets_no_replace():
+    assert plan(target_text=CRLF_HIDDEN, setup=setup(off_limits=_off("Hidden"))).actions == []
 
 
 # ---------------------------------------------------------------- /review: mapped sections

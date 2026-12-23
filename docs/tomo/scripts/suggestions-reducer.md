@@ -2051,6 +2051,12 @@ carries, so the guard also asks `hashi_anchor.occurrences` of the anchor value r
   known to be the one meant.
 - 0 → `marker_missing`, in addition to the old `_marker_present` check (kept: it is level-specific, and
   dropping it would unblock groups it blocks today). This catches a marker Hashi does not see: inside a code
-  fence or only in the frontmatter.
+  fence or only in the frontmatter. It also turns a marker that is no heading at all (a plain line, which
+  `_marker_present` matched verbatim and left `ok`) into `marker_missing`: render always emits a `heading`
+  anchor, so Hashi could never have resolved it.
+
+The warning names the anchor text, not the configured marker: `## Captures` beside `### Captures` is
+ambiguous to Hashi (it matches any level), so "the heading `## Captures` occurs more than once" would be
+wrong; "a heading with the text `Captures`" is what is true.
 
 The guard stays fail-open on a read it cannot interpret, as before.

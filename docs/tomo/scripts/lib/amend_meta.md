@@ -74,3 +74,28 @@ creates the directory with `exist_ok=False`. The first directory it manages to
 create is the draft's. The loop sits next to `stage_dir`, not in the script, so
 the stem rule and the stage root have one owner. It stops after a minute of
 taken stems and raises `FileExistsError`, which is local I/O and exits 2.
+
+## WHY restem_stage Copies Before It Removes
+
+`deliver --restem` moves an unfrozen draft to a new stem when its inbox name
+is taken. `restem_stage` reserves the new stem with `create_stage`, writes the
+updated `meta.json` there first, copies `section.md` and `draft.md`, and only
+then removes the old stage. A crash midway leaves the old draft complete and
+at worst a second one; it never leaves a stage whose `meta.json` names
+another stem. `payloads.json` is not copied: an unfrozen draft rebuilds it.
+
+## WHY step_targets Lives Here
+
+`deliver` writes to the names and `drop` reports them as `landed`. Both take
+them from `step_targets`: `<inbox><stem>_instructions.json` and `.md`, at the
+top level of the inbox recorded at `new`. One owner keeps the two from naming
+different files.
+
+## WHY payloads.json Is Read and Written Here
+
+The script decides when `payloads.json` is built and when it is trusted (see
+`docs/tomo/scripts/amend-instructions.md`, WHY payloads.json). Its file name
+and shape are stage state like `meta.json`, so they have the same owner. A
+missing or unusable file raises `MetaError`, which the script turns into
+exit 2: a frozen draft must never be rebuilt from a `draft.md` that may differ
+from the half already in the inbox.

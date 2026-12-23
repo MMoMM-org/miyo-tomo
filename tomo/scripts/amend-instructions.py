@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -30,6 +30,40 @@ Subcommands:
         Exit: 0 ok or refused; 1 Kado transport, auth, rate limit, budget,
               conflict or no Kado configured; 2 bad invocation, config or
               local I/O (no JSON on stdout)
+  stage --stem S [--placement inside|before]
+        Checks draft.md (lib/hashi_anchor.draft_findings) against section.md;
+        no Kado call. A missing draft.md is a blank draft. On a pass writes
+        tomo-tmp/amend/view.md (lib/amend_set.render_view). --placement
+        changes an insert's placement.
+        Output: {status: ok|refused, check: {ok, findings: [{check, status,
+                 detail, fix}]}, target, anchor, kind, placement}
+        Exit: 0; 2 unknown stem, a placement on a replace, a frozen draft,
+              unusable stage
+  deliver --stem S [--restem]
+        --restem (not frozen only) first moves the draft to a new stem.
+        Reads the whole target once: Kado cannot show it, refused
+        unreadable; its SHA-256 differs from meta.note_sha256, changed. Not
+        frozen: checks the draft against the whole note (a finding: refused
+        with check), builds the set and the readable file and stores both in
+        payloads.json. Frozen: delivers payloads.json. Then
+        lib/staged_delivery writes instructions_json, then instructions_md,
+        at the inbox top level, and the stage is removed. Nothing written on
+        refused or changed; the stage is kept.
+        Output: {status: delivered, instructions_json, instructions_md,
+                 target, anchor}
+             or {status: changed}
+             or {status: refused, problems: [unreadable]}
+             or {status: refused, check, target, anchor, kind, placement}
+             or {status: failed, step: kado_config|instructions_json|
+                 instructions_md}
+             or {status: exists, step, exists_path, frozen}
+        Exit: 0 delivered, changed or refused; 1 failed or any Kado failure
+              at the read (no JSON); 2 unknown stem, --restem or no usable
+              payloads.json on a frozen draft, unusable stage; 3 exists
+  drop  --stem S
+        Removes the stage (also a stale one).
+        Output: {status: ok, removed, steps_done, landed: [inbox path]}
+        Exit: 0, also for an unknown stem (removed false); 2 malformed stem
 
 stdout carries one JSON object; stderr carries diagnostics that name the
 problem class only, never a path, a heading or note text.
@@ -39,6 +73,7 @@ Design notes: docs/tomo/scripts/amend-instructions.md
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -48,15 +83,19 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from lib import amend_target, run_id as run_id_lib  # noqa: E402
+from lib import amend_set, amend_target, hashi_anchor, run_id as run_id_lib  # noqa: E402
 from lib.amend_meta import (  # noqa: E402
-    AmendMeta, MetaError, create_stage, list_stages, stage_root, write_meta,
+    AMEND_STEPS, AmendMeta, MetaError, create_stage, list_stages, read_meta, read_payloads,
+    remove_stage, restem_stage, stage_dir, stage_root, step_targets, write_meta, write_payloads,
 )
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
+from lib.note_meta import KADO_CONFIG, mark_step_failed  # noqa: E402
 from lib.note_paths import vault_note  # noqa: E402
+from lib.staged_delivery import DeliveryStop, StagedDelivery  # noqa: E402
 
 SECTION_FILE = "section.md"
+DRAFT_FILE = "draft.md"
 VIEW_FILE = "view.md"
 SCRIPT = "amend-instructions"
 
@@ -156,6 +195,149 @@ def cmd_new(args: argparse.Namespace) -> int:
     return 0
 
 
+# ── stage ────────────────────────────────────────────────────────────────
+
+
+def _stage_dir(stem: str) -> Path:
+    try:
+        return stage_dir(Path.cwd(), stem)
+    except ValueError as exc:
+        raise UsageError("malformed stem") from exc
+
+
+def _existing(stem: str) -> tuple[Path, AmendMeta]:
+    stage = _stage_dir(stem)
+    if not stage.is_dir():
+        raise UsageError("no draft with this stem")
+    return stage, read_meta(stage)
+
+
+def _refuse_frozen(meta: AmendMeta, what: str) -> None:
+    if meta.frozen():
+        raise UsageError(f"{what} refused: the draft is frozen (deliver or drop it)")
+
+
+def _draft(stage: Path) -> str:
+    path = stage / DRAFT_FILE
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def _check(meta: AmendMeta, draft: str, note_text: str) -> dict:
+    findings = hashi_anchor.draft_findings(draft, meta.anchor_level, note_text)
+    return {"ok": not findings, "findings": findings}
+
+
+def _check_output(meta: AmendMeta, check: dict) -> dict:
+    return {"status": "ok" if check["ok"] else "refused", "check": check,
+            "target": meta.target, "anchor": meta.anchor, "kind": meta.kind,
+            "placement": meta.placement}
+
+
+def cmd_stage(args: argparse.Namespace) -> int:
+    remove_view()
+    stage, meta = _existing(args.stem)
+    _refuse_frozen(meta, "stage")
+    if args.placement is not None:
+        if meta.kind == "replace":
+            raise UsageError("--placement is not used with a replace")
+        meta.placement = args.placement
+        write_meta(stage, meta)
+    section = (stage / SECTION_FILE).read_text(encoding="utf-8")
+    draft = _draft(stage)
+    check = _check(meta, draft, section)
+    if check["ok"]:
+        atomic_write_text(stage_root(Path.cwd()) / VIEW_FILE,
+                          amend_set.render_view(meta, draft, section))
+    _emit(_check_output(meta, check))
+    return 0
+
+
+# ── deliver ──────────────────────────────────────────────────────────────
+
+
+def _built_payloads(stage: Path, meta: AmendMeta, draft: str, note_text: str) -> dict:
+    """Build both inbox texts and store them in payloads.json before the first upload."""
+    doc = amend_set.build_set(meta, draft, note_text)
+    payloads = {"instructions_json": json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
+                "instructions_md": amend_set.render_readable(meta, doc["actions"])}
+    write_payloads(stage, payloads)
+    return payloads
+
+
+def _client(stage: Path, meta: AmendMeta):
+    try:
+        return KadoClient()
+    except KadoError as exc:
+        print(f"{SCRIPT}: Kado is not configured (no URL or token)", file=sys.stderr)
+        mark_step_failed(meta, KADO_CONFIG, steps=AMEND_STEPS)
+        write_meta(stage, meta)
+        raise DeliveryStop("failed", KADO_CONFIG, 1) from exc
+
+
+def _deliver(stage: Path, meta: AmendMeta) -> dict | None:
+    """Re-read, check, then deliver json and md; None when delivered, else the answer."""
+    stored = read_payloads(stage) if meta.frozen() else None
+    client = _client(stage, meta)
+    read = amend_target.read_target(client, meta.target)
+    if read is None:
+        return {"status": "refused", "problems": ["unreadable"]}
+    if hashlib.sha256(read.content.encode("utf-8")).hexdigest() != meta.note_sha256:
+        return {"status": "changed"}
+    if stored is None:
+        draft = _draft(stage)
+        check = _check(meta, draft, read.content)
+        if not check["ok"]:
+            return _check_output(meta, check)
+        stored = _built_payloads(stage, meta, draft, read.content)
+    delivery = StagedDelivery(client, AMEND_STEPS, step_targets(meta), meta,
+                              lambda: write_meta(stage, meta), script=SCRIPT)
+    for step in AMEND_STEPS:
+        delivery.deliver_step(step, stored[step])
+    return None
+
+
+def cmd_deliver(args: argparse.Namespace) -> int:
+    remove_view()
+    stage, meta = _existing(args.stem)
+    if args.restem:
+        _refuse_frozen(meta, "--restem")
+        _, stage = restem_stage(Path.cwd(), meta)
+    try:
+        answer = _deliver(stage, meta)
+    except DeliveryStop as stop:
+        out = {"status": stop.status, "step": stop.step}
+        if stop.status == "exists":
+            out.update(exists_path=stop.exists_path, frozen=meta.frozen())
+        _emit(out)
+        return stop.code
+    if answer is not None:
+        _emit(answer)
+        return 0
+    remove_stage(Path.cwd(), meta.stem)
+    targets = step_targets(meta)
+    _emit({"status": "delivered", "instructions_json": targets["instructions_json"],
+           "instructions_md": targets["instructions_md"], "target": meta.target,
+           "anchor": meta.anchor})
+    return 0
+
+
+# ── drop ─────────────────────────────────────────────────────────────────
+
+
+def cmd_drop(args: argparse.Namespace) -> int:
+    remove_view()
+    stage = _stage_dir(args.stem)
+    try:
+        meta = read_meta(stage) if stage.is_dir() else None
+    except MetaError:
+        meta = None
+    steps = list(meta.steps_done) if meta else []
+    landed = [step_targets(meta)[step] for step in steps] if meta else []
+    removed = remove_stage(Path.cwd(), args.stem)
+    _emit({"status": "ok", "removed": removed, "steps_done": steps, "landed": landed})
+    return 0
+
+
 # ── entry point ──────────────────────────────────────────────────────────
 
 
@@ -169,10 +351,20 @@ def _parser() -> argparse.ArgumentParser:
     new.add_argument("--kind", required=True, choices=("insert", "replace"))
     new.add_argument("--placement", choices=("inside", "before"),
                      help="Insert at the end of the section (inside, default) or above the heading.")
+    stage = sub.add_parser("stage", help="Check draft.md; write the approval view.")
+    stage.add_argument("--stem", required=True)
+    stage.add_argument("--placement", choices=("inside", "before"))
+    deliver = sub.add_parser("deliver", help="Re-read the note; write the set and readable file.")
+    deliver.add_argument("--stem", required=True)
+    deliver.add_argument("--restem", action="store_true",
+                         help="Move the draft to a new stem first (not once frozen).")
+    drop = sub.add_parser("drop", help="Remove the draft; report what landed.")
+    drop.add_argument("--stem", required=True)
     return p
 
 
-COMMANDS = {"drafts": cmd_drafts, "new": cmd_new}
+COMMANDS = {"drafts": cmd_drafts, "new": cmd_new, "stage": cmd_stage,
+            "deliver": cmd_deliver, "drop": cmd_drop}
 
 
 def main(argv: list[str] | None = None) -> int:

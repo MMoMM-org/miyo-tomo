@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.1.2
+# version: 0.2.0
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -15,7 +15,13 @@ one whose meta.json is missing or unusable is stale. Names that are not stems
 (``view.md``, stray folders) are ignored.
 
 ``create_stage`` makes the stage directory of the first free stem from the
-clock, trying one second later each time for up to a minute.
+clock, trying one second later each time for up to a minute. ``restem_stage``
+moves an unfrozen draft to a new stem: it writes the new meta.json first,
+copies section.md and draft.md, then removes the old stage; payloads.json is
+not carried over. ``step_targets`` names the two inbox files of a draft:
+``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
+``read_payloads`` keep the two inbox texts of a delivery in payloads.json;
+``read_payloads`` raises MetaError when the file is missing or unusable.
 
 meta.json holds no note text: only paths, the heading and SHA-256 hashes.
 Error messages name the problem class only, never a value read from meta.json.
@@ -38,6 +44,9 @@ from lib.note_meta import KADO_CONFIG, MetaError, draw_stem  # noqa: F401 (MetaE
 
 STAGE_ROOT = Path("tomo-tmp") / "amend"
 META_FILE = "meta.json"
+PAYLOADS_FILE = "payloads.json"
+CARRIED_FILES = ("section.md", "draft.md")
+STEP_SUFFIXES = {"instructions_json": "_instructions.json", "instructions_md": "_instructions.md"}
 AMEND_STEPS = ("instructions_json", "instructions_md")
 FAILED_STEPS = (KADO_CONFIG, *AMEND_STEPS)
 KINDS = ("insert", "replace")
@@ -105,6 +114,40 @@ def create_stage(base: Path, now: datetime | None = None) -> tuple[str, Path]:
             continue
         return stem, stage
     raise FileExistsError("no free stem within a minute of now")
+
+
+def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
+    """Move ``meta``'s stage to a new stem: new meta.json first, then the drafting files, then remove the old."""
+    old = stage_dir(base, meta.stem)
+    stem, stage = create_stage(base)
+    meta.stem = stem
+    write_meta(stage, meta)
+    for name in CARRIED_FILES:
+        if (old / name).is_file():
+            shutil.copyfile(old / name, stage / name)
+    shutil.rmtree(old)
+    return stem, stage
+
+
+def step_targets(meta: AmendMeta) -> dict[str, str]:
+    """The inbox path of each amend step, at the top level of the inbox recorded at new."""
+    return {step: f"{meta.inbox}{meta.stem}{STEP_SUFFIXES[step]}" for step in AMEND_STEPS}
+
+
+def write_payloads(stage: Path, payloads: dict[str, str]) -> None:
+    """Store the inbox text of each amend step, atomically."""
+    atomic_write_text(Path(stage) / PAYLOADS_FILE, json.dumps(payloads, ensure_ascii=False))
+
+
+def read_payloads(stage: Path) -> dict[str, str]:
+    """The stored inbox text of each amend step; MetaError when missing or unusable."""
+    try:
+        raw = json.loads((Path(stage) / PAYLOADS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise MetaError(f"{PAYLOADS_FILE} unusable ({type(exc).__name__})") from exc
+    if not isinstance(raw, dict) or not all(isinstance(raw.get(s), str) for s in AMEND_STEPS):
+        raise MetaError(f"{PAYLOADS_FILE} unusable: not one text per step")
+    return raw
 
 
 def _is_int(value: object) -> bool:

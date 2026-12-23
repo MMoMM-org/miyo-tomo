@@ -2,7 +2,7 @@
 
 > Rationale for decisions in `tomo/scripts/amend-instructions.py`.
 > The script owns the lifecycle of one `/amend` draft (spec 051, #299):
-> `drafts`, `new` and, in later tasks, `stage`, `deliver` and `drop`.
+> `drafts`, `new`, `stage`, `deliver` and `drop`.
 
 ## WHY Its Own Script and Not a /note Subcommand
 
@@ -44,10 +44,10 @@ conversation:
 
 | Exit | Meaning |
 |------|---------|
-| 0 | Answered state (`ok`, `refused`, and in later tasks `delivered`, `changed`) |
-| 1 | Kado transport, auth, rate limit, budget, conflict, or no Kado configured |
-| 2 | Bad invocation (a target that is not a relative `.md` path, a placement on a replace), unusable config, local I/O |
-| 3 | Inbox name taken (`deliver`, later task) |
+| 0 | Answered state (`ok`, `refused`, `delivered`, `changed`) |
+| 1 | Kado transport, auth, rate limit, budget, conflict, or no Kado configured (`deliver`: `failed` with its `step`) |
+| 2 | Bad invocation (a target that is not a relative `.md` path, a placement on a replace, an unknown or malformed stem, `stage` or `--restem` on a frozen draft), unusable config or stage, local I/O |
+| 3 | Inbox name taken (`deliver`: `exists`) |
 
 A target that is not a relative vault `.md` path is a usage error (exit 2), not
 a refusal. The skill builds the path, so a bad one is a skill bug, not a user
@@ -73,6 +73,83 @@ error, not something silently dropped.
 means a view on screen always belongs to the latest successful `stage`, never to
 a draft that a later command refused or replaced.
 
+## WHY stage Makes No Kado Call
+
+The spec budgets six Kado calls per amend: one read at `new`, at most five at
+`deliver`. So `stage` checks the draft against `section.md`, the section with
+its neighbours that `new` stored, and renders the view from it. The anchor was
+unique in the whole note, so it is unique in this part of it, and the heading
+after the section is included, so the section ends where it does in the note.
+A missing `draft.md` is an empty draft and answers the `blank` finding.
+
+## WHY deliver Re-reads and Checks the Draft Again
+
+The note may have changed between `new` and the user's Deliver, and Hashi
+would then insert into a section the user did not see. `deliver` reads the
+whole note again: Kado cannot show it, `refused unreadable` (nothing written,
+stage kept, so the user can drop it or retry once the note is back); its
+SHA-256 differs from the one at `new`, `changed` (PRD F4-AC5). The check runs
+on every resume too, also once a file has landed: a stale set must not
+complete. Such a draft can only be dropped, and `drop` names the landed file.
+
+On the full text it then runs the draft checks once more. `stage` saw only the
+neighbourhood, so a block already present elsewhere in the note is caught
+here, and so is a `draft.md` edited after `stage`. A finding answers `refused`
+with the same `check` shape as `stage`: nothing is written, the stage is kept,
+and the skill treats it like a refused `stage`. This costs no Kado call.
+
+## WHY payloads.json
+
+The two inbox files are a pair: Hashi applies the JSON, the user reads the
+`.md`. If the JSON landed and the `.md` failed, the resume must upload the `.md`
+built from the same draft, even if `draft.md` changed since. So `deliver`
+writes both texts to `payloads.json` before the first upload, and once the
+draft is frozen it delivers from that file instead of rebuilding. Before it is
+frozen, `payloads.json` is rebuilt on every run, so a re-stage or a new stem
+never delivers stale text. A frozen draft without a usable `payloads.json`
+exits 2. The file lives in the stage, which `deliver` removes on success and
+`drop` on abort.
+
+## WHY Frozen Refuses stage and --restem
+
+Frozen means a step is done or an upload may have landed
+(`AmendMeta.frozen`). From then on, the delivery has to finish under the same
+names and text, or be dropped:
+
+- `stage` on a frozen draft exits 2. A new draft or placement could not reach
+  the inbox any more, because the resume uses `payloads.json`.
+- `--restem` on a frozen draft exits 2. A new stem would leave the landed JSON
+  in the inbox with no `.md` partner and no stage that knows it.
+
+The skill offers neither for a frozen draft (`exists` reports `frozen`), so
+exit 2 marks a skill bug, not a user choice.
+
+## WHY exists and --restem
+
+`StagedDelivery` decides per step. A file already at the name with the same
+text (one trailing newline normalised) counts as done: it is this draft's own
+upload from an earlier run. A file with other text is someone else's, and
+nothing overwrites it: `exists`, exit 3, with the step and the path (PRD
+F4-AC6). When the draft is not frozen, `deliver --restem` draws a new stem
+from the clock, moves the stage to it and delivers under the new names in the
+same run. The run id and the times stay, so the set is the same apart from its
+names. A new name can collide again, and the user can rename again.
+
+## WHY drop Reports landed
+
+`drop` is the abort: it removes the stage and the view, and the skill tells the
+user which inbox files already landed, so they can delete them in Obsidian.
+`landed` lists the files of `steps_done` only. An unknown stem answers `ok`
+with `removed: false`: the draft is gone either way. A stage whose `meta.json`
+is unusable is removed too, with nothing in `landed`.
+
+## WHY at Most Five Kado Calls at deliver
+
+One full read of the target, then per inbox file one existence probe and
+either one create or one compare read: 1 + 2 + 2. A resume pays the same: a
+landed step costs its probe and its compare read instead of a probe and a
+create. Stops (`unreadable`, `changed`, `refused`, `exists`) cost fewer.
+
 ## WHY stderr Names Only a Class
 
 Script logs carry metadata only (CON-5). Note text, headings and the target path
@@ -90,6 +167,17 @@ Every subcommand prints one JSON object with `status`:
   section_file}` or `{status: refused, problems: [...], headings?: [{text,
   level}], occurrences?: [{text, level, line}]}`.
 
-`problems` holds one or more of `in-inbox`, `anchor-templater` and
+- `stage`: `{status: ok, check: {ok: true, findings: []}, target, anchor,
+  kind, placement}` with `tomo-tmp/amend/view.md` written, or `{status:
+  refused, check: {ok: false, findings: [{check, status, detail, fix}]},
+  target, anchor, kind, placement}` with no view.
+- `deliver`: `{status: delivered, instructions_json, instructions_md, target,
+  anchor}`; `{status: changed}`; `{status: refused, problems: [unreadable]}`;
+  `{status: refused, check, target, anchor, kind, placement}` (a draft finding
+  on the full note); `{status: failed, step}` (exit 1); `{status: exists,
+  step, exists_path, frozen}` (exit 3).
+- `drop`: `{status: ok, removed, steps_done, landed: [inbox path]}`.
+
+`problems` of `new` holds one or more of `in-inbox`, `anchor-templater` and
 `replace-unavailable` (all checked before any Kado call), or exactly one of
 `unreadable`, `anchor-missing`, `anchor-duplicate` and `marked-section`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# version: 0.1.0
-"""test_amend_instructions.py — amend-instructions.py `new` and `drafts` (spec 051 T2.1).
+# version: 0.2.0
+"""test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
 
@@ -15,6 +15,15 @@ Covers:
 - no stage and no inbox write after any refusal; exactly one Kado call per new
 - drafts lists amend stages only (never /note stages), stale meta as stale
 - amend_target.section_context directly
+- stage: each finding refused with no view, no Kado call, placement rules,
+  frozen refused; every subcommand removes view.md
+- deliver: re-read (unreadable, changed, also when frozen), the full-note
+  draft check, json then md at the inbox top level, stop on failure, resume
+  without a second write (also after a kill), payloads.json once frozen,
+  identical text done, exists exit 3 with frozen, --restem and its refusal,
+  kado_config, at most 5 Kado calls (6 per amend), contract-only fields
+- drop: removed, steps_done, landed; unknown and stale stems
+- amend_meta.step_targets and restem_stage
 """
 from __future__ import annotations
 
@@ -528,3 +537,441 @@ def test_context_drops_carriage_returns():
 
 def test_script_is_within_the_size_cap():
     assert len(SCRIPT_PATH.read_text(encoding="utf-8").splitlines()) <= 400
+
+
+# ── stage, deliver, drop (T2.2) ──────────────────────────────────────────
+
+DRAFT = "Origin of the diagram, first told in 2010.\n"
+FINDING_DRAFTS = {
+    "blank": "   \n",
+    "already-present": "Background body.\n",
+    "heading-level": "## Too high\ntext\n",
+    "open-fence": "```\ncode\n",
+    "templater": "Date <% tp.date.now() %>\n",
+}
+KEYS_BY_STATUS = {
+    "delivered": {"status", "instructions_json", "instructions_md", "target", "anchor"},
+    "failed": {"status", "step"},
+    "exists": {"status", "step", "exists_path", "frozen"},
+}
+
+
+def _paths(stem: str) -> tuple[str, str]:
+    return f"{INBOX}{stem}_instructions.json", f"{INBOX}{stem}_instructions.md"
+
+
+def _calls(vault) -> list[tuple[str, str]]:
+    """Kado requests: the fake's path_exists wraps one read, so it is not a request itself."""
+    return [e for e in vault.events if e[0] != "path_exists"]
+
+
+def _drafted(inst, capsys, draft=DRAFT, **new_args) -> tuple[str, Path]:
+    _, out, _ = _new(capsys, **new_args)
+    stage = amend_meta.stage_dir(inst, out["stem"])
+    if draft is not None:
+        (stage / "draft.md").write_text(draft, encoding="utf-8")
+    return out["stem"], stage
+
+
+def _cmd(capsys, *argv):
+    rc, out, err = _run(list(argv), capsys)
+    return rc, (json.loads(out) if out.strip() else None), err
+
+
+def _deliver(capsys, stem, restem=False):
+    return _cmd(capsys, "deliver", "--stem", stem, *(["--restem"] if restem else []))
+
+
+def _view(inst) -> Path:
+    return amend_meta.stage_root(inst) / "view.md"
+
+
+def _freeze(stage, steps_done=(), failed_step=""):
+    meta = amend_meta.read_meta(stage)
+    meta.steps_done, meta.failed_step = list(steps_done), failed_step
+    amend_meta.write_meta(stage, meta)
+
+
+@pytest.mark.parametrize("check", sorted(FINDING_DRAFTS))
+def test_stage_refuses_each_finding_and_writes_no_view(inst, vault, capsys, check):
+    stem, _ = _drafted(inst, capsys, draft=FINDING_DRAFTS[check])
+    rc, out, err = _cmd(capsys, "stage", "--stem", stem)
+    assert rc == 0 and out["status"] == "refused"
+    assert out["check"]["ok"] is False
+    assert check in [f["check"] for f in out["check"]["findings"]]
+    assert all(f["status"] == "FAIL" for f in out["check"]["findings"])
+    assert (out["target"], out["anchor"], out["kind"], out["placement"]) == (
+        TARGET, ANCHOR, "insert", "inside")
+    assert not _view(inst).exists()
+    _assert_clean_stderr(err)
+
+
+def test_stage_without_a_draft_is_blank(inst, vault, capsys):
+    stem, _ = _drafted(inst, capsys, draft=None)
+    rc, out, _ = _cmd(capsys, "stage", "--stem", stem)
+    assert rc == 0 and out["status"] == "refused"
+    assert [f["check"] for f in out["check"]["findings"]] == ["blank"]
+    assert not _view(inst).exists()
+
+
+def test_stage_clean_draft_writes_the_view_without_kado(inst, vault, capsys):
+    stem, _ = _drafted(inst, capsys)
+    before = list(vault.events)
+    rc, out, _ = _cmd(capsys, "stage", "--stem", stem)
+    assert rc == 0 and out == {"status": "ok", "check": {"ok": True, "findings": []},
+                               "target": TARGET, "anchor": ANCHOR, "kind": "insert",
+                               "placement": "inside"}
+    assert vault.events == before
+    view = _view(inst).read_text(encoding="utf-8")
+    assert f"Target: {TARGET}" in view and "+ Origin of the diagram" in view
+
+
+def test_stage_keeps_a_new_placement(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    rc, out, _ = _cmd(capsys, "stage", "--stem", stem, "--placement", "before")
+    assert rc == 0 and out["placement"] == "before"
+    assert amend_meta.read_meta(stage).placement == "before"
+    assert "above the heading" in _view(inst).read_text(encoding="utf-8")
+
+
+def test_stage_placement_on_a_replace_exits_2(inst, vault, capsys, v5_schema):
+    stem, stage = _drafted(inst, capsys, kind="replace")
+    rc, out, err = _cmd(capsys, "stage", "--stem", stem, "--placement", "inside")
+    assert rc == 2 and out is None
+    assert amend_meta.read_meta(stage).placement is None
+    _assert_clean_stderr(err)
+
+
+def test_stage_on_a_frozen_draft_exits_2(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    _freeze(stage, steps_done=["instructions_json"])
+    rc, out, err = _cmd(capsys, "stage", "--stem", stem)
+    assert rc == 2 and out is None and not _view(inst).exists()
+    _assert_clean_stderr(err)
+
+
+@pytest.mark.parametrize("command", ["stage", "deliver", "drop"])
+def test_stage_deliver_and_drop_remove_a_stale_view(inst, vault, capsys, command):
+    stem, _ = _drafted(inst, capsys, draft=FINDING_DRAFTS["blank"])
+    _view(inst).write_text("old view", encoding="utf-8")
+    _cmd(capsys, command, "--stem", stem)
+    assert not _view(inst).exists()
+
+
+def test_deliver_writes_json_then_md_at_the_inbox_top_level(inst, vault, capsys):
+    stem, _ = _drafted(inst, capsys)
+    _cmd(capsys, "stage", "--stem", stem)
+    vault.events.clear()
+    rc, out, err = _deliver(capsys, stem)
+    json_path, md_path = _paths(stem)
+    assert rc == 0 and out == {"status": "delivered", "instructions_json": json_path,
+                               "instructions_md": md_path, "target": TARGET, "anchor": ANCHOR}
+    assert vault.writes == [json_path, md_path]
+    assert _calls(vault) == [("read_note", TARGET), ("read_file", json_path),
+                             ("write_file", json_path), ("read_frontmatter", md_path),
+                             ("write_note", md_path)]
+    doc = json.loads(vault.text(json_path))
+    assert doc["actions"][0]["target_path"] == TARGET and doc["md_peer"] == f"{stem}_instructions"
+    md_front, _ = nfv.split_frontmatter(vault.text(md_path))
+    assert md_front["tomo"]["sources"] == []
+    assert vault.text(TARGET) == NOTE
+    assert _stages(inst) == []
+    _assert_clean_stderr(err, DRAFT.strip())
+
+
+def test_full_amend_costs_at_most_six_kado_calls(inst, vault, capsys):
+    stem, _ = _drafted(inst, capsys)
+    _cmd(capsys, "stage", "--stem", stem)
+    _deliver(capsys, stem)
+    assert len(_calls(vault)) <= 6
+
+
+def test_deliver_on_a_changed_note_writes_nothing(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    vault.files[TARGET] = NOTE.replace("Critique body.", "Critique body, edited.")
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 0 and out == {"status": "changed"}
+    assert vault.writes == [] and stage.is_dir()
+    assert not (stage / "payloads.json").exists()
+    _assert_clean_stderr(err)
+
+
+@pytest.mark.parametrize("how", ["deleted", "forbidden"])
+def test_deliver_on_a_moved_or_deleted_note_is_unreadable(inst, vault, capsys, how):
+    stem, stage = _drafted(inst, capsys)
+    if how == "deleted":
+        del vault.files[TARGET]
+    else:
+        vault.fail[("read_note", TARGET)] = KadoToolError(
+            "kado-read returned an error: FORBIDDEN", code="FORBIDDEN")
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 0 and out == {"status": "refused", "problems": ["unreadable"]}
+    assert vault.writes == [] and stage.is_dir()
+    assert amend_meta.read_meta(stage).steps_done == []
+    _assert_clean_stderr(err)
+
+
+def test_deliver_refuses_a_draft_present_elsewhere_in_the_note(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys, draft="Sources body.\n")
+    _, staged, _ = _cmd(capsys, "stage", "--stem", stem)
+    assert staged["status"] == "ok"
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "refused" and out["check"]["ok"] is False
+    assert [f["check"] for f in out["check"]["findings"]] == ["already-present"]
+    assert (out["target"], out["anchor"], out["kind"], out["placement"]) == (
+        TARGET, ANCHOR, "insert", "inside")
+    assert vault.writes == [] and stage.is_dir()
+
+
+def test_deliver_refuses_a_draft_edited_after_stage(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    _cmd(capsys, "stage", "--stem", stem)
+    (stage / "draft.md").write_text("## Too high\n", encoding="utf-8")
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "refused"
+    assert vault.writes == []
+
+
+def test_failure_at_md_stops_and_keeps_the_stage(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    json_path, md_path = _paths(stem)
+    vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 1 and out == {"status": "failed", "step": "instructions_md"}
+    meta = amend_meta.read_meta(stage)
+    assert meta.steps_done == ["instructions_json"] and meta.failed_step == "instructions_md"
+    assert vault.writes == [json_path]
+    assert (stage / "payloads.json").is_file()
+    _assert_clean_stderr(err, json_path, md_path)
+
+
+def test_resume_after_a_failure_writes_nothing_twice(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    json_path, md_path = _paths(stem)
+    vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
+    _deliver(capsys, stem)
+    del vault.fail[("write_note", md_path)]
+    vault.events.clear()
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered"
+    assert vault.writes == [json_path, md_path]
+    assert len(_calls(vault)) <= 5
+    assert _stages(inst) == []
+
+
+def test_resume_after_a_kill_between_upload_and_record(inst, vault, capsys, monkeypatch):
+    stem, stage = _drafted(inst, capsys)
+    json_path, md_path = _paths(stem)
+    real = vault.write_file
+
+    def write_then_die(path, data, expected_modified=None):
+        real(path, data, expected_modified)
+        raise nfv.Killed()
+
+    monkeypatch.setattr(vault, "write_file", write_then_die)
+    with pytest.raises(nfv.Killed):
+        ai.main(["deliver", "--stem", stem])
+    capsys.readouterr()
+    meta = amend_meta.read_meta(stage)
+    assert meta.steps_done == [] and meta.failed_step == "instructions_json" and meta.frozen()
+    monkeypatch.setattr(vault, "write_file", real)
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered"
+    assert vault.writes == [json_path, md_path]
+
+
+def test_resume_delivers_the_stored_payloads_even_if_the_draft_changed(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    json_path, md_path = _paths(stem)
+    vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
+    _deliver(capsys, stem)
+    del vault.fail[("write_note", md_path)]
+    (stage / "draft.md").write_text("A different paragraph.\n", encoding="utf-8")
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered"
+    assert "A different paragraph" not in vault.text(md_path)
+    assert "Origin of the diagram" in vault.text(md_path)
+
+
+def test_frozen_draft_without_payloads_exits_2(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    _freeze(stage, steps_done=["instructions_json"])
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 2 and out is None and vault.writes == []
+    _assert_clean_stderr(err)
+
+
+def test_frozen_draft_still_answers_changed(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    _, md_path = _paths(stem)
+    vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
+    _deliver(capsys, stem)
+    del vault.fail[("write_note", md_path)]
+    vault.files[TARGET] = NOTE + "\nAppended.\n"
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 0 and out == {"status": "changed"}
+    assert md_path not in vault.files and stage.is_dir()
+
+
+def test_identical_files_already_present_count_as_done(inst, vault, capsys):
+    stem, _ = _drafted(inst, capsys)
+    json_path, md_path = _paths(stem)
+    vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
+    _deliver(capsys, stem)
+    del vault.fail[("write_note", md_path)]
+    landed = vault.text(json_path)
+    vault.writes.clear()
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered"
+    assert vault.writes == [md_path] and vault.text(json_path) == landed
+
+
+def test_other_text_at_the_name_is_exists_exit_3(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    json_path, _ = _paths(stem)
+    vault.files[json_path] = b"{}"
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 3 and out == {"status": "exists", "step": "instructions_json",
+                               "exists_path": json_path, "frozen": False}
+    assert vault.writes == [] and vault.files[json_path] == b"{}" and stage.is_dir()
+    _assert_clean_stderr(err, json_path)
+
+
+def test_exists_at_md_after_json_landed_is_frozen(inst, vault, capsys):
+    stem, _ = _drafted(inst, capsys)
+    json_path, md_path = _paths(stem)
+    vault.files[md_path] = "someone else's note\n"
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 3 and out == {"status": "exists", "step": "instructions_md",
+                               "exists_path": md_path, "frozen": True}
+    assert vault.writes == [json_path]
+
+
+def test_restem_draws_a_new_stem_and_delivers(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    old_json, _ = _paths(stem)
+    vault.files[old_json] = b"{}"
+    _deliver(capsys, stem)
+    rc, out, _ = _deliver(capsys, stem, restem=True)
+    assert rc == 0 and out["status"] == "delivered"
+    new_json, new_md = out["instructions_json"], out["instructions_md"]
+    assert new_json != old_json and vault.writes == [new_json, new_md]
+    new_stem = new_json[len(INBOX):-len("_instructions.json")]
+    assert json.loads(vault.text(new_json))["md_peer"] == f"{new_stem}_instructions"
+    assert vault.files[old_json] == b"{}"
+    assert not stage.exists() and _stages(inst) == []
+
+
+@pytest.mark.parametrize("frozen_by", ["failed_step", "steps_done"])
+def test_restem_on_a_frozen_draft_exits_2(inst, vault, capsys, frozen_by):
+    stem, stage = _drafted(inst, capsys)
+    if frozen_by == "failed_step":
+        _freeze(stage, failed_step="instructions_json")
+    else:
+        _freeze(stage, steps_done=["instructions_json"])
+    events = list(vault.events)
+    rc, out, err = _deliver(capsys, stem, restem=True)
+    assert rc == 2 and out is None
+    assert vault.events == events and vault.writes == []
+    assert _stages(inst) == [stem]
+    _assert_clean_stderr(err)
+
+
+def test_unconfigured_kado_fails_at_kado_config(inst, capsys, monkeypatch):
+    nfv_vault = nfv.NoteFakeVault({TARGET: NOTE})
+    monkeypatch.setattr(ai, "KadoClient", nfv_vault)
+    stem, stage = _drafted(inst, capsys)
+    monkeypatch.setattr(kado_client, "_resolve_config", lambda url, token: (None, None))
+    monkeypatch.setattr(ai, "KadoClient", kado_client.KadoClient)
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 1 and out == {"status": "failed", "step": "kado_config"}
+    meta = amend_meta.read_meta(stage)
+    assert meta.failed_step == "kado_config" and not meta.frozen()
+    _assert_clean_stderr(err)
+
+
+def test_kado_transport_failure_at_the_read_is_exit_1(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    vault.fail[("read_note", TARGET)] = KadoConnectionError("unreachable")
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 1 and out is None and vault.writes == [] and stage.is_dir()
+    _assert_clean_stderr(err)
+
+
+@pytest.mark.parametrize("command", ["stage", "deliver"])
+def test_unknown_stem_exits_2(inst, vault, capsys, command):
+    rc, out, err = _cmd(capsys, command, "--stem", "2026-01-01_000000")
+    assert rc == 2 and out is None
+
+
+def test_drop_reports_steps_done_and_landed(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    json_path, md_path = _paths(stem)
+    vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
+    _deliver(capsys, stem)
+    rc, out, err = _cmd(capsys, "drop", "--stem", stem)
+    assert rc == 0 and out == {"status": "ok", "removed": True,
+                               "steps_done": ["instructions_json"], "landed": [json_path]}
+    assert not stage.exists()
+    _assert_clean_stderr(err, json_path)
+
+
+def test_abort_before_deliver_leaves_no_inbox_file(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    _cmd(capsys, "stage", "--stem", stem)
+    rc, out, _ = _cmd(capsys, "drop", "--stem", stem)
+    assert rc == 0 and out == {"status": "ok", "removed": True, "steps_done": [], "landed": []}
+    assert vault.writes == [] and not stage.exists() and _stages(inst) == []
+
+
+def test_drop_unknown_stem_is_ok_not_removed(inst, capsys):
+    rc, out, _ = _cmd(capsys, "drop", "--stem", "2026-01-01_000000")
+    assert rc == 0 and out == {"status": "ok", "removed": False, "steps_done": [], "landed": []}
+
+
+def test_drop_removes_a_stale_stage(inst, capsys):
+    stale = amend_meta.stage_root(inst) / "2026-12-22_080000"
+    stale.mkdir(parents=True)
+    (stale / "meta.json").write_text("{", encoding="utf-8")
+    rc, out, _ = _cmd(capsys, "drop", "--stem", "2026-12-22_080000")
+    assert rc == 0 and out == {"status": "ok", "removed": True, "steps_done": [], "landed": []}
+    assert not stale.exists()
+
+
+def test_drop_malformed_stem_exits_2(inst, capsys):
+    rc, out, _ = _cmd(capsys, "drop", "--stem", "../x")
+    assert rc == 2 and out is None
+
+
+def test_failed_and_exists_carry_only_contract_fields(inst, vault, capsys):
+    stem, _ = _drafted(inst, capsys)
+    json_path, md_path = _paths(stem)
+    vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
+    _, failed, _ = _deliver(capsys, stem)
+    assert set(failed) == KEYS_BY_STATUS["failed"]
+    del vault.fail[("write_note", md_path)]
+    vault.files[md_path] = "someone else's\n"
+    _, exists, _ = _deliver(capsys, stem)
+    assert set(exists) == KEYS_BY_STATUS["exists"]
+    del vault.files[md_path]
+    _, delivered, _ = _deliver(capsys, stem)
+    assert set(delivered) == KEYS_BY_STATUS["delivered"]
+
+
+def test_amend_meta_step_targets_name_the_inbox_top_level(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    targets = amend_meta.step_targets(amend_meta.read_meta(stage))
+    assert targets == dict(zip(amend_meta.AMEND_STEPS, _paths(stem)))
+
+
+def test_amend_meta_restem_copies_and_drops_payloads(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys)
+    (stage / "section.md").write_text("ctx\n", encoding="utf-8")
+    (stage / "payloads.json").write_text("{}", encoding="utf-8")
+    meta = amend_meta.read_meta(stage)
+    new_stem, new_stage = amend_meta.restem_stage(inst, meta)
+    assert new_stem != stem and meta.stem == new_stem and not stage.exists()
+    assert amend_meta.read_meta(new_stage).stem == new_stem
+    assert (new_stage / "draft.md").read_text(encoding="utf-8") == DRAFT
+    assert (new_stage / "section.md").read_text(encoding="utf-8") == "ctx\n"
+    assert not (new_stage / "payloads.json").exists()

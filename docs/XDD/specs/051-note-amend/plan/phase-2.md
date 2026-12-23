@@ -50,7 +50,7 @@ This phase delivers the whole amend lifecycle as a script, proven on `tests/note
      - Missing, duplicate and Hashi-only headings handled `[ref: PRD/F2-AC3, F2-AC4, F2-AC5]`; no file after any refusal `[ref: PRD/F2-AC6]`.
      - Replace refused while the wire lacks the field `[ref: PRD/F5-AC4]`.
 
-- [ ] **T2.2 `stage`, `deliver`, `drop`: draft checks and resumable delivery** `[activity: backend-api]`
+- [x] **T2.2 `stage`, `deliver`, `drop`: draft checks and resumable delivery** `[activity: backend-api]`
 
   1. **Prime:** `lib/staged_delivery.py` (`StagedDelivery` 86, `deliver_step` 125, `DeliveryStop` 49), `note-instructions.py` deliver and drop, `lib/amend_set.py`. `[ref: SDD/Internal API Changes; stage, deliver, drop]` `[ref: SDD/Primary Flow steps 5-9]`
   2. **Test:** in `tests/test_amend_instructions.py`:

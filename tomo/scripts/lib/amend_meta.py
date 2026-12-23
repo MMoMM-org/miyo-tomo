@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.2.2
+# version: 0.2.3
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -23,6 +23,10 @@ the old one is left as it was. ``step_targets`` names the two inbox files of a
 draft: ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
 ``read_payloads`` keep the two inbox texts of a delivery in payloads.json;
 ``read_payloads`` raises MetaError when the file is missing or unusable.
+``fill_stage`` writes section.md and meta.json into a new stage and removes
+the stage when either write fails; ``read_draft`` returns draft.md or ``""``;
+``remove_view`` removes ``tomo-tmp/amend/view.md``; ``utc_now`` is the
+``Z``-suffixed UTC second a draft records as created and generated.
 
 meta.json holds no note text: only paths, the heading and SHA-256 hashes.
 Error messages name the problem class only, never a value read from meta.json.
@@ -37,7 +41,7 @@ import json
 import re
 import shutil
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from lib.note_io import atomic_write_text
@@ -45,8 +49,11 @@ from lib.note_meta import KADO_CONFIG, MetaError, draw_stem  # noqa: F401 (MetaE
 
 STAGE_ROOT = Path("tomo-tmp") / "amend"
 META_FILE = "meta.json"
+SECTION_FILE = "section.md"
+DRAFT_FILE = "draft.md"
+VIEW_FILE = "view.md"
 PAYLOADS_FILE = "payloads.json"
-CARRIED_FILES = ("section.md", "draft.md")
+CARRIED_FILES = (SECTION_FILE, DRAFT_FILE)
 STEP_SUFFIXES = {"instructions_json": "_instructions.json", "instructions_md": "_instructions.md"}
 AMEND_STEPS = ("instructions_json", "instructions_md")
 FAILED_STEPS = (KADO_CONFIG, *AMEND_STEPS)
@@ -115,6 +122,32 @@ def create_stage(base: Path, now: datetime | None = None) -> tuple[str, Path]:
             continue
         return stem, stage
     raise FileExistsError("no free stem within a minute of now")
+
+
+def utc_now() -> str:
+    """The current UTC time to the second, ``Z``-suffixed: a draft's created and generated."""
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def fill_stage(stage: Path, context: str, meta: AmendMeta) -> None:
+    """Write section.md and meta.json into a new stage; on failure remove the stage and re-raise."""
+    try:
+        atomic_write_text(Path(stage) / SECTION_FILE, context)
+        write_meta(stage, meta)
+    except OSError:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+
+
+def read_draft(stage: Path) -> str:
+    """draft.md of a stage; ``""`` when the model has not written one."""
+    path = Path(stage) / DRAFT_FILE
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def remove_view(base: Path) -> None:
+    """Remove ``tomo-tmp/amend/view.md``; no error when it is absent."""
+    (stage_root(base) / VIEW_FILE).unlink(missing_ok=True)
 
 
 def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:

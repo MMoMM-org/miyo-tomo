@@ -102,3 +102,13 @@ and shape are stage state like `meta.json`, so they have the same owner. A
 missing or unusable file raises `MetaError`, which the script turns into
 exit 2: a frozen draft must never be rebuilt from a `draft.md` that may differ
 from the half already in the inbox.
+
+## WHY the Small Stage Helpers Live Here
+
+`fill_stage`, `read_draft`, `remove_view`, `utc_now` and the stage file names
+(`section.md`, `draft.md`, `view.md`) moved here from `amend-instructions.py`.
+They are stage state like `meta.json` and `payloads.json`, and the script
+must stay within its limit of about 400 lines (SDD ADR-1) while it keeps
+argparse, dispatch and the output contract. `note-instructions.py` keeps its
+own copies for now; merging the two is a backlog item, not part of this
+module.

@@ -95,7 +95,16 @@ whole note again: Kado cannot show it, `refused unreadable` (nothing written,
 stage kept, so the user can drop it or retry once the note is back); its
 SHA-256 differs from the one at `new`, `changed` (PRD F4-AC5). The check runs
 on every resume too, also once a file has landed: a stale set must not
-complete. Such a draft can only be dropped, and `drop` names the landed file.
+complete. A frozen draft that answers `changed` can only be dropped, and `drop`
+names the landed file; an unfrozen one can be drafted again with `new`.
+`changed` and both `refused` answers carry `frozen` and `stem`, so the skill
+offers exactly that choice without a `drafts` call first.
+
+When both files have landed but the stage cannot be removed (an OSError), the
+answer is still `delivered`, exit 0: the inbox holds the complete set, which
+is what the user asked for. The leftover stage shows up in `drafts`; a
+`deliver` of it finds both files with identical text, counts them as done,
+writes nothing and removes the stage.
 
 On the full text it then runs the draft checks once more. `stage` saw only the
 neighbourhood, so a block already present elsewhere in the note is caught
@@ -179,16 +188,16 @@ Every subcommand prints one JSON object with `status`:
 - `new`: `{status: ok, stem, target, anchor, level, kind, placement,
   section_file}` or `{status: refused, problems: [...], headings?: [{text,
   level}], occurrences?: [{text, level, line}]}`.
-
 - `stage`: `{status: ok, check: {ok: true, findings: []}, target, anchor,
   kind, placement}` with `tomo-tmp/amend/view.md` written, or `{status:
   refused, check: {ok: false, findings: [{check, status, detail, fix}]},
   target, anchor, kind, placement}` with no view.
 - `deliver`: `{status: delivered, instructions_json, instructions_md, target,
-  anchor}`; `{status: changed}`; `{status: refused, problems: [unreadable]}`;
-  `{status: refused, check, target, anchor, kind, placement}` (a draft finding
-  on the full note); `{status: failed, step, stem}` (exit 1); `{status:
-  exists, step, exists_path, frozen, stem}` (exit 3).
+  anchor}`; `{status: changed, frozen, stem}`; `{status: refused, problems:
+  [unreadable], frozen, stem}`; `{status: refused, check, target, anchor,
+  kind, placement, frozen, stem}` (a draft finding on the full note);
+  `{status: failed, step, stem}` (exit 1); `{status: exists, step,
+  exists_path, frozen, stem}` (exit 3).
 - `drop`: `{status: ok, removed, steps_done, landed: [inbox path]}`.
 
 `problems` of `new` holds one or more of `in-inbox`, `anchor-templater` and

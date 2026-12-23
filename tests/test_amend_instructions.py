@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.2
+# version: 0.2.3
 """test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
@@ -23,6 +23,9 @@ Covers:
   identical text done, exists exit 3 with frozen, --restem (moved only after
   the re-read and checks pass; failed and exists name the stem) and its refusal,
   kado_config, at most 5 Kado calls (6 per amend), contract-only fields
+- deliver: changed and refused carry frozen and stem; a stage left by a
+  failed removal still answers delivered, and a re-deliver writes nothing
+- drafts: two kept drafts on one note under different headings
 - drop: removed, steps_done, landed; unknown and stale stems
 - amend_meta.step_targets and restem_stage
 """
@@ -445,7 +448,7 @@ def test_stage_write_failure_removes_the_stage_and_exits_2(inst, vault, capsys, 
     def fail(*_a, **_k):
         raise OSError("disk full")
 
-    monkeypatch.setattr(ai, "write_meta", fail)
+    monkeypatch.setattr(amend_meta, "write_meta", fail)
     rc, out, err = _new(capsys)
     assert rc == 2 and out is None
     assert _stages(inst) == []
@@ -554,6 +557,9 @@ KEYS_BY_STATUS = {
     "delivered": {"status", "instructions_json", "instructions_md", "target", "anchor"},
     "failed": {"status", "step", "stem"},
     "exists": {"status", "step", "exists_path", "frozen", "stem"},
+    "changed": {"status", "frozen", "stem"},
+    "unreadable": {"status", "problems", "frozen", "stem"},
+    "check": {"status", "check", "target", "anchor", "kind", "placement", "frozen", "stem"},
 }
 
 
@@ -691,7 +697,7 @@ def test_deliver_on_a_changed_note_writes_nothing(inst, vault, capsys):
     stem, stage = _drafted(inst, capsys)
     vault.files[TARGET] = NOTE.replace("Critique body.", "Critique body, edited.")
     rc, out, err = _deliver(capsys, stem)
-    assert rc == 0 and out == {"status": "changed"}
+    assert rc == 0 and out == {"status": "changed", "frozen": False, "stem": stem}
     assert vault.writes == [] and stage.is_dir()
     assert not (stage / "payloads.json").exists()
     _assert_clean_stderr(err)
@@ -706,7 +712,8 @@ def test_deliver_on_a_moved_or_deleted_note_is_unreadable(inst, vault, capsys, h
         vault.fail[("read_note", TARGET)] = KadoToolError(
             "kado-read returned an error: FORBIDDEN", code="FORBIDDEN")
     rc, out, err = _deliver(capsys, stem)
-    assert rc == 0 and out == {"status": "refused", "problems": ["unreadable"]}
+    assert rc == 0 and out == {"status": "refused", "problems": ["unreadable"],
+                               "frozen": False, "stem": stem}
     assert vault.writes == [] and stage.is_dir()
     assert amend_meta.read_meta(stage).steps_done == []
     _assert_clean_stderr(err)
@@ -810,7 +817,7 @@ def test_frozen_draft_still_answers_changed(inst, vault, capsys):
     del vault.fail[("write_note", md_path)]
     vault.files[TARGET] = NOTE + "\nAppended.\n"
     rc, out, _ = _deliver(capsys, stem)
-    assert rc == 0 and out == {"status": "changed"}
+    assert rc == 0 and out == {"status": "changed", "frozen": True, "stem": stem}
     assert md_path not in vault.files and stage.is_dir()
 
 
@@ -959,6 +966,23 @@ def test_failed_and_exists_carry_only_contract_fields(inst, vault, capsys):
     assert set(delivered) == KEYS_BY_STATUS["delivered"]
 
 
+def test_changed_and_refused_carry_frozen_and_stem(inst, vault, capsys):
+    stem, stage = _drafted(inst, capsys, draft="Sources body.\n")
+    _, check, _ = _deliver(capsys, stem)
+    assert set(check) == KEYS_BY_STATUS["check"] and check["stem"] == stem
+    assert check["frozen"] is False
+    vault.files[TARGET] = NOTE + "\nAppended.\n"
+    _, changed, _ = _deliver(capsys, stem)
+    assert set(changed) == KEYS_BY_STATUS["changed"] and changed["stem"] == stem
+    del vault.files[TARGET]
+    _freeze(stage, failed_step="instructions_json")
+    (stage / "payloads.json").write_text(
+        json.dumps({"instructions_json": "{}", "instructions_md": "x"}), encoding="utf-8")
+    _, unreadable, _ = _deliver(capsys, stem)
+    assert set(unreadable) == KEYS_BY_STATUS["unreadable"]
+    assert unreadable["frozen"] is True and unreadable["stem"] == stem
+
+
 def test_amend_meta_step_targets_name_the_inbox_top_level(inst, vault, capsys):
     stem, stage = _drafted(inst, capsys)
     targets = amend_meta.step_targets(amend_meta.read_meta(stage))
@@ -1052,3 +1076,35 @@ def test_restem_stage_failure_removes_the_new_stage(inst, vault, capsys, monkeyp
         amend_meta.restem_stage(inst, meta)
     assert _stages(inst) == [stem] and meta.stem == stem
     assert (stage / "draft.md").is_file() and amend_meta.read_meta(stage).stem == stem
+
+
+def test_delivered_even_when_the_stage_cannot_be_removed(inst, vault, capsys, monkeypatch):
+    stem, stage = _drafted(inst, capsys)
+    json_path, md_path = _paths(stem)
+
+    def busy(*_a, **_k):
+        raise OSError("resource busy")
+
+    monkeypatch.setattr(ai, "remove_stage", busy)
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered" and out["instructions_md"] == md_path
+    assert vault.writes == [json_path, md_path] and stage.is_dir()
+    _assert_clean_stderr(err, json_path, md_path)
+    monkeypatch.undo()
+    monkeypatch.chdir(inst)
+    monkeypatch.setattr(ai, "KadoClient", vault)
+    rc, listing, _ = _cmd(capsys, "drafts")
+    assert [d["stem"] for d in listing["drafts"]] == [stem]
+    vault.writes.clear()
+    rc, again, _ = _deliver(capsys, stem)
+    assert rc == 0 and again["status"] == "delivered"
+    assert vault.writes == [] and _stages(inst) == []
+
+
+def test_drafts_lists_two_drafts_on_one_note_under_different_headings(inst, vault, capsys):
+    first, _ = _drafted(inst, capsys)
+    second, _ = _drafted(inst, capsys, anchor="Kritik")
+    rc, out, _ = _cmd(capsys, "drafts")
+    assert rc == 0 and out["stale"] == []
+    listed = {(d["stem"], d["target"], d["anchor"]) for d in out["drafts"]}
+    assert listed == {(first, TARGET, ANCHOR), (second, TARGET, "Kritik")}

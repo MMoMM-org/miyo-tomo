@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_amend_privacy.py — No note text in the output of amend-instructions.py (spec 051 T2.3).
 
 CON-5 / F4-AC8: script stdout and stderr carry paths, states and the
@@ -319,9 +319,11 @@ def _stage_findings(w: Walk) -> str:
 def _deliver_every_answer(w: Walk, stem: str) -> None:
     vault = w.vault
     del vault.files[TARGET]
-    assert w.run("deliver", "--stem", stem)[1] == {"status": "refused", "problems": ["unreadable"]}
+    assert w.run("deliver", "--stem", stem)[1] == {"status": "refused", "problems": ["unreadable"],
+                                                   "frozen": False, "stem": stem}
     vault.files[TARGET] = NOTE_TEXT + f"\nAppended {NOTE}.\n"
-    assert w.run("deliver", "--stem", stem)[1] == {"status": "changed"}
+    assert w.run("deliver", "--stem", stem)[1] == {"status": "changed", "frozen": False,
+                                                   "stem": stem}
     vault.files[TARGET] = NOTE_TEXT
     w.draft(stem, FAR_DRAFT)
     rc, out = w.run("deliver", "--stem", stem)
@@ -443,7 +445,7 @@ def _unusable_config_and_local_io(w: Walk, monkeypatch) -> None:
     def disk_full(path, text):
         raise OSError(28, f"No space left writing {NOTE}", f"tomo-tmp/amend/{REQ}")
 
-    monkeypatch.setattr(w.mod, "atomic_write_text", disk_full)
+    monkeypatch.setattr(amend_meta, "atomic_write_text", disk_full)
     assert w.run_bad("new", "--target", TARGET, "--anchor", ANCHOR, "--kind", "insert") == 2
 
 

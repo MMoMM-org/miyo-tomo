@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.2.1
+# version: 0.2.2
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -19,8 +19,8 @@ clock, trying one second later each time for up to a minute. ``restem_stage``
 moves an unfrozen draft to a new stem: it writes the new meta.json first,
 copies section.md and draft.md, then removes the old stage; payloads.json is
 not carried over. If writing or copying fails, the new stage is removed and
-the old one is left as it was. ``step_targets`` names the two inbox files of a draft:
-``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
+the old one is left as it was. ``step_targets`` names the two inbox files of a
+draft: ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
 ``read_payloads`` keep the two inbox texts of a delivery in payloads.json;
 ``read_payloads`` raises MetaError when the file is missing or unusable.
 

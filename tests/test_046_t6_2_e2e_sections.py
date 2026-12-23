@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """test_046_t6_2_e2e_sections.py — a mapped /review end to end for week, month and quarter (spec 046 T6.2;
 PRD F6-AC6, F4-AC2, F4-AC3, F5-AC1, F5-AC2; SDD Runtime View "a mapped month, first review then re-run").
 
@@ -105,7 +105,6 @@ def _assert_one_block_each(walk: SectionWalk, k: Kind, expected: dict) -> str:
 
 
 @pytest.mark.parametrize("name", KIND_IDS)
-@pytest.mark.xfail(strict=True, reason="T3.3: review_actions emits expected_section_sha256")
 def test_a_mapped_review_runs_end_to_end_and_a_rerun_replaces_between_markers(walk: SectionWalk, name: str):
     k = KINDS[name]
     (h1, _), (h2, _), (h3, _) = k.rows

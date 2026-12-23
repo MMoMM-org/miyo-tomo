@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.7
+# version: 0.4.8
 r"""test_review_instructions.py — lib/review_actions.py (spec 045 T4.1; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3, Edge Cases; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -62,6 +62,7 @@ REPO = TESTS_DIR.parent
 sys.path.insert(0, str(REPO / "tomo" / "scripts"))
 sys.path.insert(0, str(TESTS_DIR))
 
+from lib import hashi_anchor  # noqa: E402
 from lib import review_actions as ra  # noqa: E402
 from lib import review_config as rc  # noqa: E402
 from lib import review_doc as rd  # noqa: E402
@@ -212,7 +213,9 @@ def test_actions_rerun_replaces_the_section_above_the_marker_and_hashi_sees_it_a
     assert p.mode == "replace" and p.problems == []
     [action] = p.actions
     assert action == {"id": "I01", "action": "replace_section", "target_path": TARGET,
-                      "anchor": {"type": "heading", "value": HEADING}, "content": action["content"]}
+                      "anchor": {"type": "heading", "value": HEADING}, "content": action["content"],
+                      "expected_section_sha256": hashi_anchor.section_fingerprint(
+                          landed_note(), hashi_anchor.locate(landed_note(), HEADING).heading)}
     assert action["content"].startswith(f"{MARKER}\n### Erledigt\n") and not action["content"].startswith("#")
     assert p.section_md == f"## {HEADING}\n" + action["content"]
     # Hashi's identical-body check: the body of the landed section is line-for-line the content
@@ -715,8 +718,7 @@ def test_actions_an_unapproved_gateless_or_empty_review_emits_nothing():
 
 # ---------------------------------------------------------------- the wire
 
-@pytest.mark.parametrize("mode", ["insert", pytest.param("replace", marks=pytest.mark.xfail(
-    strict=True, reason="T3.3: review_actions emits expected_section_sha256")), "new-note"])
+@pytest.mark.parametrize("mode", ["insert", "replace", "new-note"])
 @pytest.mark.parametrize("schema", SCHEMA_PARAMS)
 def test_actions_every_set_validates_against_both_schemas(mode, schema):
     p = {"insert": lambda: plan(), "replace": lambda: plan(target_text=landed_note()),

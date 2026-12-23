@@ -1,5 +1,5 @@
 # review_actions.py — the instruction set a /review delivery writes: where the section lands and what it holds.
-# version: 0.7.2
+# version: 0.8.0
 """Build the delivery plan of an approved review (spec 045; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -16,7 +16,9 @@ built instead, with the merge helper's reason), the problems (``not-approved``,
 ``place-too-deep``, ``heading-renamed``, ``user-heading-collision``) with the note's headings
 where the place is at fault, and the actions: one ``insert_under_marker`` (``before`` or ``inside``, never ``after``)
 when the target holds no marker of this period, one ``replace_section`` on the heading above the
-marker when it does — whatever that heading's text — or one ``move_note`` for a new note that
+marker when it does — whatever that heading's text, carrying ``expected_section_sha256``, the
+``hashi_anchor.section_fingerprint`` of that section in the text read (spec 051 ADR-4); a heading above the marker
+that ``hashi_anchor`` does not see (inside the leading frontmatter) is ``place-missing`` — or one ``move_note`` for a new note that
 waits in the inbox stamped rendered-note/pending-move. With mapped rows an existing note's set
 holds first one action per landing section, in mapping order, then that "Tomo Review" action, ids
 ``I01…In`` (``review_section_set.compose``, T5.4); a refused "Tomo Review" part leaves it empty.
@@ -50,6 +52,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from lib import hashi_anchor
 from lib import review_config as rc
 from lib import review_doc as rd
 from lib import review_hashi_text as rht
@@ -309,7 +312,7 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
     if marker_at is not None:
         plan.mode = REPLACE                    # the marker proves the rerun; a refusal reports what it found
         above = next((h for h in reversed(headings) if h[0] < marker_at), None)
-        if above is None:
+        if above is None or above not in hashi_anchor.headings(target.text or ""):
             plan.place = {"anchor": None, "placement": REPLACE, "level": None}
             return _refuse(plan, PLACE_MISSING, headings)
         _, level, text = above
@@ -329,7 +332,7 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
         plan.section_md, body = render_section(text, level, period, groups)
         plan.actions = rss.compose(plan.sections, target.path, {
             "action": "replace_section", "target_path": target.path, "anchor": {"type": "heading", "value": text},
-            "content": body})
+            "content": body, "expected_section_sha256": hashi_anchor.section_fingerprint(target.text or "", above)})
         return plan
     if not groups:
         plan.actions = rss.compose(plan.sections, target.path)

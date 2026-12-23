@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """test_046_t5_4_section_set.py — composing the instruction set of a mapped delivery (046 T5.4).
 
 PRD F4-AC1; SDD ADR-12 ("ids I01…In in a fixed order: sections in mapping order, then Tomo Review"),
@@ -117,7 +117,6 @@ def test_two_runs_with_shuffled_items_and_choices_are_byte_identical():
     assert "### Gone\n- Verloren" in one.actions[-1]["content"]
 
 
-@pytest.mark.xfail(strict=True, reason="T3.3: review_actions emits expected_section_sha256")
 def test_a_rerun_replaces_each_block_between_its_markers_then_tomo_review():
     note = plan().note_text.split("---\n", 2)[2]          # the new note as it lands, without its stamp
     again = plan(target_text=note)

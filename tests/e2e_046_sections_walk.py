@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.2.0
 """e2e_046_sections_walk.py — the driver of the mapped /review end-to-end tests (spec 046 T6.2).
 
 Lives in tests/, not tomo/scripts/lib/: never a production code path. Not named `test_*`, so pytest does not
@@ -16,7 +16,9 @@ folder added to the vault.
 fake's files. `insert_under_marker` and `replace_section` follow Hashi's insertUnderMarker.ts / replaceSection.ts
 with blockInsert.ts and sectionLocator.ts (heading anchors only: `before` at the heading line, `after` right below
 it, `inside` above the next heading of the same or a higher level, or at the end; the content split on `\\n` and
-spliced verbatim; a byte-identical block already present is `skipped-already`). `replace_between_markers` follows
+spliced verbatim; a byte-identical block already present is `skipped-already`; a `replace_section` whose
+section no longer hashes to its `expected_section_sha256` fails and writes nothing, checked before that skip as
+Hashi 0.35 does). `replace_between_markers` follows
 the contract handoff `_outbox/for-hashi/2026-11-14_tomo-to-hashi_replace-between-markers.md` §2-3 (marker lines
 unfenced, at column 0, `rstrip() == marker`; one start over the whole note; the first end after it; scope
 range level-aware; only the lines strictly between replaced). Actions run in Hashi's planner order
@@ -33,7 +35,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from review_e2e_walk import INBOX, Walk
+from review_e2e_walk import INBOX, Walk, section_sha256
 from review_privacy_fixture import MONTHLY, WEEKLY
 
 QUARTERLY = "Calendar/304 Quarterly/"
@@ -242,6 +244,8 @@ def _replace_section(text: str, action: dict) -> tuple[str, str]:
         return "failed", text
     body, trailing = _body(text)
     start, end = found[0] + 1, min(found[1], len(body))
+    if section_sha256(body[start:end]) != action["expected_section_sha256"]:
+        return "failed", text
     new = action["content"].split("\n")
     if body[start:end] == new:
         return "skipped-already", text

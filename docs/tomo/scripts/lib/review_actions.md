@@ -99,6 +99,38 @@ insert the section body Hashi sees on a rerun — marker to blank line — is
 line-for-line the replace content. A resumed delivery or a rerun of an
 unchanged review is a no-op in Hashi, without Tomo keeping any state.
 
+## WHY replace_section Carries the Section Fingerprint (spec 051 ADR-4)
+
+Wire v5 requires `expected_section_sha256` on every `replace_section`
+(spec 051 ADR-2, ADR-4): Hashi 0.35.0 hashes the section it resolved and
+refuses the action, writing nothing, when the hash differs. Without it, a
+user who wrote into "Tomo Review" between delivery and apply would lose that
+text to the rerun. An optional field would leave hand-written sets
+unguarded, so the field is required and `/review` computes it too.
+
+The value is `hashi_anchor.section_fingerprint` of the target text Pass 2
+read through Kado (one full `read_note`, frontmatter and line endings as
+stored), over the heading above the marker. `hashi_anchor` is the mirror of
+Hashi 0.34.4+'s heading rules (frontmatter skipped, one trailing `\r`
+ignored), so the span hashed is the span Hashi hashes; `review_hashi_text`
+keeps deciding everything else here.
+
+Why the text as read, not the text after the set's earlier actions: Hashi
+runs a set by kind (`planner.ts` `KIND_ORDER`: `insert_under_marker`, then
+`replace_section`, then `replace_between_markers`), and `/review` emits no
+other kind. The only actions that run before the replace are the section
+inserts, and `review_section_plan` stops every insert that would land after
+the Tomo Review heading line up to one line past the section's end
+(`block-in-review-section`). `hashi_anchor`'s span is never wider than the
+one that stop measures. So on an unchanged note the section Hashi hashes at
+apply is byte for byte the section Tomo read.
+
+A heading above the marker that `hashi_anchor` does not see — a `# …` line
+inside the leading frontmatter, which `review_hashi_text` alone reads as a
+heading — is refused `place-missing`, the same as no heading above the
+marker. Hashi 0.34.4+ skips frontmatter and could never resolve that anchor,
+so the set would fail at apply; refusing in Pass 2 says so before delivery.
+
 ## WHY `before` or `inside`, Never `after`
 
 Hashi's `after` on a heading inserts directly below the heading line — above

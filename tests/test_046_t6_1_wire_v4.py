@@ -1,30 +1,23 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.2.0
 """test_046_t6_1_wire_v4.py — the instruction wire moves to v4 with `replace_between_markers` (spec 046 T6.1, ADR-5).
 
-Hashi built the action on `feat/179-replace-between-markers`, commit abd92d6 (PR #181, not yet merged). The owner
-decided the vendored copy is taken from that commit, pre-release, because Hashi releases only after the joint
-test-vault run, and that run needs Tomo's v4 sets. Re-check byte-identity against the released tag before merge.
-
-Pinned hash derivation, recompute with:
-  git -C ../Hashi show 0.35.0:src/schema/instructions.schema.json | shasum -a 256
-Spec 051 T3.2 re-vendored the copy from Hashi's 0.35.0 release and moved the wire to "5"; the version pins
-below track that move, the test names keep their v4 origin.
+Hashi built the action on `feat/179-replace-between-markers`, commit abd92d6 (PR #181). The vendored copy was
+taken from that commit, pre-release, because the joint test-vault run needed Tomo's v4 sets. Spec 051 T3.2 moved
+the wire on to "5" and re-vendored the copy from Hashi's 0.35.0 release; the version, the vendored copy's bytes
+and the shape manifest's version are pinned in tests/test_051_t3_2_wire_v5.py. This file keeps what spec 046
+added: the `replace_between_markers` action on both committed schemas.
 
 Mechanisms each test falsifies:
-- the vendored copy re-vendored byte for byte (any edit, or the old c217f66 copy): ``test_vendored_copy_is_hashi_abd92d6``,
-  ``test_vendored_copy_matches_the_hashi_commit``
 - Hashi's `$def` drifting from the handoff fragment: ``test_hashi_def_is_the_handoff_fragment``
 - the producer schema lacking the action, or its `$def` differing from the contract's:
   ``test_producer_defines_the_action_as_the_contract_does``
 - the `$def`'s constraints (required, patterns, scope, no extra keys) on both committed schemas:
   ``test_committed_schemas_reject_a_malformed_action``
-- the producer still declaring "3": ``test_producer_declares_version_4``, ``test_wire_schema_version_reads_4``
-- a producer emitting a literal instead of reading the schema: ``test_every_instruction_producer_reads_the_schema``,
-  ``test_note_and_review_sets_carry_4``
-- the shape manifest left at "3": ``test_shape_manifest_is_at_version_4``
-- the vendored copy refusing waiting v3 sets, or the producer accepting one: ``test_vendored_accepts_v3_and_v4``,
-  ``test_producer_refuses_a_v3_set``
+- a producer emitting a literal instead of reading the schema: ``test_every_instruction_producer_reads_the_schema``
+- the shape manifest without the action: ``test_shape_manifest_carries_the_action``
+- the vendored copy refusing waiting v3 or v4 sets, or the producer accepting a v3 one:
+  ``test_vendored_accepts_v3_and_v4``, ``test_producer_refuses_a_v3_set``
 - the T5.3 test-only candidate left behind: ``test_the_test_only_candidate_is_gone``
 - Tomo's reference splice diverging from Hashi's own vectors: ``test_hashi_replace_vectors_through_the_reference``,
   ``test_hashi_insert_vectors_through_the_reference``
@@ -34,9 +27,7 @@ Ref: SDD/ADR-5; SDD/Cross-Component Boundaries
 """
 from __future__ import annotations
 
-import hashlib
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -50,9 +41,6 @@ SCHEMAS = REPO / "tomo" / "schemas"
 PRODUCER = SCHEMAS / "instructions.schema.json"
 VENDORED = SCHEMAS / "hashi-instructions.schema.json"
 MANIFEST = SCHEMAS / "shapes" / "instructions.shape.json"
-HASHI_REPO = REPO.parent / "Hashi"
-HASHI_COMMIT = "0.35.0"
-VENDORED_SHA256 = "9e834fddf8c8119149c90311fbf42c88d84aa78409cdac001fee8a268d4e9570"
 ACTION = "replace_between_markers"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
@@ -60,9 +48,6 @@ sys.path.insert(0, str(TESTS_DIR))
 
 from e2e_046_sections_walk import _insert_under_marker, _replace_between_markers  # noqa: E402
 
-from lib import note_actions, note_meta  # noqa: E402
-from lib import review_actions as ra  # noqa: E402
-from lib.wire_version import wire_schema_version  # noqa: E402
 
 # The `$def` of the handoff _outbox/for-hashi/2026-11-14_tomo-to-hashi_replace-between-markers.md §1, held as data.
 HANDOFF_DEF = {
@@ -110,18 +95,6 @@ def _errors(doc: dict, path: Path) -> list[str]:
 
 # ---------------------------------------------------------------- the vendored contract
 
-def test_vendored_copy_is_hashi_abd92d6():
-    assert hashlib.sha256(VENDORED.read_bytes()).hexdigest() == VENDORED_SHA256
-
-
-def test_vendored_copy_matches_the_hashi_commit():
-    if not (HASHI_REPO / ".git").exists():
-        pytest.skip(f"the Hashi checkout is absent: {HASHI_REPO} not found")
-    shown = subprocess.run(["git", "-C", str(HASHI_REPO), "show", f"{HASHI_COMMIT}:src/schema/instructions.schema.json"],
-                           capture_output=True, check=True).stdout
-    assert shown == VENDORED.read_bytes()
-
-
 def test_hashi_def_is_the_handoff_fragment():
     vendored = _load(VENDORED)
     assert vendored["$defs"][ACTION] == HANDOFF_DEF
@@ -129,7 +102,6 @@ def test_hashi_def_is_the_handoff_fragment():
 
 
 def test_vendored_accepts_v3_and_v4():
-    assert _load(VENDORED)["properties"]["schema_version"]["enum"] == ["3", "4", "5"]
     assert _errors(_set("4"), VENDORED) == []
     v3 = _set("3")
     v3["actions"] = [{"id": "I01", "action": "skip", "source_path": None, "reason": "nothing to do"}]
@@ -143,10 +115,6 @@ def test_producer_defines_the_action_as_the_contract_does():
     assert producer["$defs"][ACTION] == _load(VENDORED)["$defs"][ACTION]
     assert {"$ref": f"#/$defs/{ACTION}"} in producer["properties"]["actions"]["items"]["oneOf"]
     assert _errors(_set("5"), PRODUCER) == []
-
-
-def test_producer_declares_version_4():
-    assert _load(PRODUCER)["properties"]["schema_version"] == {"const": "5"}
 
 
 def test_producer_refuses_a_v3_set():
@@ -174,10 +142,6 @@ def test_committed_schemas_reject_a_malformed_action(mutate, path):
     assert _errors(doc, path) != []
 
 
-def test_wire_schema_version_reads_4():
-    assert wire_schema_version("instructions.schema.json") == "5"
-
-
 @pytest.mark.parametrize("path", ["instruction-render.py", "lib/note_actions.py", "lib/review_actions.py",
                                   "lib/review_delivery.py", "lib/amend_set.py"])
 def test_every_instruction_producer_reads_the_schema(path):
@@ -186,21 +150,8 @@ def test_every_instruction_producer_reads_the_schema(path):
     assert '"schema_version": "' not in text
 
 
-def test_note_and_review_sets_carry_4():
-    meta = note_meta.new_meta(stem="s", run_id="r", created="2026-11-04T17:30:05Z", generated="2026-11-04T17:30:05Z",
-                              template="Templates/t.md", template_stem="t", source_path=None, inbox="100 Inbox/",
-                              title="T", destination="Atlas", default_destination="Atlas/", profile="miyo")
-    assert note_actions.build_note_instruction_set(meta)["schema_version"] == "5"
-    plan = ra.ReviewPlan(mode="new", target=TARGET, target_moved=False, duplicates=[], place={})
-    doc = ra.build_review_instruction_set(plan, stem="2026-W13_review", generated="2026-03-30T09:00:00Z",
-                                          profile="miyo")
-    assert doc["schema_version"] == "5"
-
-
-def test_shape_manifest_is_at_version_4():
-    manifest = _load(MANIFEST)
-    assert manifest["schema_version"] == "5"
-    assert f"/$defs/{ACTION}" in manifest["nodes"]
+def test_shape_manifest_carries_the_action():
+    assert f"/$defs/{ACTION}" in _load(MANIFEST)["nodes"]
 
 
 def test_the_test_only_candidate_is_gone():

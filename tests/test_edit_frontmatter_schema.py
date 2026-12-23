@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_edit_frontmatter_schema.py — spec 032-up-source-routing T4.1.
 
 Registers `edit_frontmatter` in both instruction schemas (producer +
@@ -174,7 +174,7 @@ def test_edit_frontmatter_registered_in_actions_oneof():
         assert "#/$defs/edit_frontmatter" in refs, f"missing oneOf ref in {label}"
 
 
-def test_schema_version_unchanged():
+def test_producer_const_is_accepted_by_the_mirror():
     """CON-2: spec 032 T4.1 did not bump schema_version — it stayed '2'.
 
     Spec 036 T4.1 has since bumped the instruction wire "2" -> "3" for an

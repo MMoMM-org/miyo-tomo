@@ -1,4 +1,4 @@
-# version: 0.4.2
+# version: 0.4.3
 """test_wire_snapshot_parity.py — cross-repo wire-schema parity against
 Hashi's vendored copies (spec 035 T2.4/T4.2, ADR-7; Constitution L2).
 
@@ -785,13 +785,13 @@ class TestVendoredCopies:
         # prefix covering it ("") would hide everything.
         # Spec 051 T3.2: the contract accepts "3", "4" and "5", the producer
         # writes only "5", so the narrowing names two values.
-        version_narrowing = [
+        version_narrowings = [
             {"pointer": "", "kind": "removed_enum_value",
              "detail": f"schema_version: removed value '{value}'",
              "consumer_affecting": False}
             for value in ("3", "4")
         ]
-        assert reportable == version_narrowing, (
+        assert reportable == version_narrowings, (
             "an entry here is drift on the instructions wire that no handoff "
             f"has carried: {reportable}"
         )

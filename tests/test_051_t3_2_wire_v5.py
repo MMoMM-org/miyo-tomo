@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_051_t3_2_wire_v5.py — the instruction wire moves to v5: `replace_section` carries the section fingerprint
 (spec 051 T3.2, ADR-3, ADR-4, CON-6).
 
@@ -48,6 +48,7 @@ SCHEMA_PATHS = [PRODUCER, VENDORED]
 
 sys.path.insert(0, str(REPO / "tomo" / "scripts"))
 from lib import amend_set, hashi_anchor, note_actions, note_meta  # noqa: E402
+from lib import review_actions as ra  # noqa: E402
 from lib.amend_meta import AmendMeta  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
 
@@ -164,11 +165,15 @@ def _producer_sets() -> dict:
         "note": note_actions.build_note_instruction_set(meta),
         "amend-insert": amend_set.build_set(_amend_meta("insert", "inside"), "Added line\n", NOTE),
         "amend-replace": amend_set.build_set(_amend_meta("replace", None), "New line\n", NOTE),
+        "review-new": ra.build_review_instruction_set(
+            ra.ReviewPlan(mode="new", target="Calendar/Weekly/2026-W13.md", target_moved=False, duplicates=[],
+                          place={}),
+            stem="2026-W13_review", generated="2026-12-23T09:00:00Z", profile="miyo"),
     }
 
 
 @pytest.mark.parametrize("path", SCHEMA_PATHS, ids=lambda p: p.name)
-@pytest.mark.parametrize("producer", ["note", "amend-insert", "amend-replace"])
+@pytest.mark.parametrize("producer", ["note", "amend-insert", "amend-replace", "review-new"])
 def test_every_producer_set_validates_against_both_schemas(producer, path):
     doc = _producer_sets()[producer]
     assert doc["schema_version"] == "5"

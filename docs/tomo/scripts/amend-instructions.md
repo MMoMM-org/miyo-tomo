@@ -67,6 +67,11 @@ heading's section (F3-AC1). A replace has no placement: `amend_meta` requires
 None for a replace, and a `--placement` given with `--kind replace` is a usage
 error, not something silently dropped.
 
+`stage --placement` records the new placement before it checks the draft, and
+keeps it when the check then refuses. The placement is the user's choice, not
+part of the draft: a refusal asks them to fix the text, and the next `stage`
+should not ask for the placement again.
+
 ## WHY view.md Is Removed at the Start of Every Subcommand
 
 `tomo-tmp/amend/view.md` is the approval view the mod shows. Removing it first
@@ -134,10 +139,14 @@ F4-AC6). When the draft is not frozen, `deliver --restem` draws a new stem
 from the clock, moves the stage to it and delivers under the new names in the
 same run. The move happens only after the re-read, the SHA-256 comparison and
 the full-note draft check have passed, just before the payloads are built. A
-run that answers `changed`, `refused` or `failed` at `kado_config` prints no
-stem, so the skill still knows the draft only under its old stem; moving it
-earlier would leave a draft that `drop --stem <old>` cannot find. The run id and the times stay, so the set is the same apart from its
-names. A new name can collide again, and the user can rename again.
+run that answers `changed` or `refused` prints no stem, so the skill still
+knows the draft only under its old stem; moving it earlier would leave a draft
+that `drop --stem <old>` cannot find. Once moved, the delivery can still stop
+with `exists` (the new name is taken too) or `failed` at an upload step. So
+`failed` and `exists` always carry `stem`, the draft's stem as the run ended,
+and the skill takes the next `deliver` or `drop` from it. The run id and the
+times stay, so the set is the same apart from its names. A new name can
+collide again, and the user can rename again.
 
 ## WHY drop Reports landed
 
@@ -178,8 +187,8 @@ Every subcommand prints one JSON object with `status`:
 - `deliver`: `{status: delivered, instructions_json, instructions_md, target,
   anchor}`; `{status: changed}`; `{status: refused, problems: [unreadable]}`;
   `{status: refused, check, target, anchor, kind, placement}` (a draft finding
-  on the full note); `{status: failed, step}` (exit 1); `{status: exists,
-  step, exists_path, frozen}` (exit 3).
+  on the full note); `{status: failed, step, stem}` (exit 1); `{status:
+  exists, step, exists_path, frozen, stem}` (exit 3).
 - `drop`: `{status: ok, removed, steps_done, landed: [inbox path]}`.
 
 `problems` of `new` holds one or more of `in-inbox`, `anchor-templater` and

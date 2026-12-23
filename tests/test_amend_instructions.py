@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
@@ -21,7 +21,7 @@ Covers:
   draft check, json then md at the inbox top level, stop on failure, resume
   without a second write (also after a kill), payloads.json once frozen,
   identical text done, exists exit 3 with frozen, --restem (moved only after
-  the re-read and checks pass) and its refusal,
+  the re-read and checks pass; failed and exists name the stem) and its refusal,
   kado_config, at most 5 Kado calls (6 per amend), contract-only fields
 - drop: removed, steps_done, landed; unknown and stale stems
 - amend_meta.step_targets and restem_stage
@@ -552,8 +552,8 @@ FINDING_DRAFTS = {
 }
 KEYS_BY_STATUS = {
     "delivered": {"status", "instructions_json", "instructions_md", "target", "anchor"},
-    "failed": {"status", "step"},
-    "exists": {"status", "step", "exists_path", "frozen"},
+    "failed": {"status", "step", "stem"},
+    "exists": {"status", "step", "exists_path", "frozen", "stem"},
 }
 
 
@@ -738,7 +738,7 @@ def test_failure_at_md_stops_and_keeps_the_stage(inst, vault, capsys):
     json_path, md_path = _paths(stem)
     vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
     rc, out, err = _deliver(capsys, stem)
-    assert rc == 1 and out == {"status": "failed", "step": "instructions_md"}
+    assert rc == 1 and out == {"status": "failed", "step": "instructions_md", "stem": stem}
     meta = amend_meta.read_meta(stage)
     assert meta.steps_done == ["instructions_json"] and meta.failed_step == "instructions_md"
     assert vault.writes == [json_path]
@@ -833,7 +833,7 @@ def test_other_text_at_the_name_is_exists_exit_3(inst, vault, capsys):
     vault.files[json_path] = b"{}"
     rc, out, err = _deliver(capsys, stem)
     assert rc == 3 and out == {"status": "exists", "step": "instructions_json",
-                               "exists_path": json_path, "frozen": False}
+                               "exists_path": json_path, "frozen": False, "stem": stem}
     assert vault.writes == [] and vault.files[json_path] == b"{}" and stage.is_dir()
     _assert_clean_stderr(err, json_path)
 
@@ -844,7 +844,7 @@ def test_exists_at_md_after_json_landed_is_frozen(inst, vault, capsys):
     vault.files[md_path] = "someone else's note\n"
     rc, out, _ = _deliver(capsys, stem)
     assert rc == 3 and out == {"status": "exists", "step": "instructions_md",
-                               "exists_path": md_path, "frozen": True}
+                               "exists_path": md_path, "frozen": True, "stem": stem}
     assert vault.writes == [json_path]
 
 
@@ -885,7 +885,7 @@ def test_unconfigured_kado_fails_at_kado_config(inst, capsys, monkeypatch):
     monkeypatch.setattr(kado_client, "_resolve_config", lambda url, token: (None, None))
     monkeypatch.setattr(ai, "KadoClient", kado_client.KadoClient)
     rc, out, err = _deliver(capsys, stem)
-    assert rc == 1 and out == {"status": "failed", "step": "kado_config"}
+    assert rc == 1 and out == {"status": "failed", "step": "kado_config", "stem": stem}
     meta = amend_meta.read_meta(stage)
     assert meta.failed_step == "kado_config" and not meta.frozen()
     _assert_clean_stderr(err)
@@ -949,11 +949,11 @@ def test_failed_and_exists_carry_only_contract_fields(inst, vault, capsys):
     json_path, md_path = _paths(stem)
     vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
     _, failed, _ = _deliver(capsys, stem)
-    assert set(failed) == KEYS_BY_STATUS["failed"]
+    assert set(failed) == KEYS_BY_STATUS["failed"] and failed["stem"] == stem
     del vault.fail[("write_note", md_path)]
     vault.files[md_path] = "someone else's\n"
     _, exists, _ = _deliver(capsys, stem)
-    assert set(exists) == KEYS_BY_STATUS["exists"]
+    assert set(exists) == KEYS_BY_STATUS["exists"] and exists["stem"] == stem
     del vault.files[md_path]
     _, delivered, _ = _deliver(capsys, stem)
     assert set(delivered) == KEYS_BY_STATUS["delivered"]
@@ -996,3 +996,59 @@ def test_restem_that_stops_before_delivery_keeps_the_old_stem(inst, vault, capsy
     assert amend_meta.read_meta(stage).stem == stem
     assert (stage / "draft.md").is_file() and (stage / "section.md").is_file()
     assert vault.writes == []
+
+
+def _restemmed_stop(inst, vault, capsys, monkeypatch, stop):
+    """Take the old stem's json name, then deliver --restem into a stop at the new names."""
+    stem, stage = _drafted(inst, capsys)
+    vault.files[_paths(stem)[0]] = b"{}"
+    real = ai.restem_stage
+
+    def restem_then_block(base, meta):
+        new_stem, new_stage = real(base, meta)
+        json_path, md_path = _paths(new_stem)
+        if stop == "failed":
+            vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
+        else:
+            vault.files[json_path] = b"{}"
+        return new_stem, new_stage
+
+    monkeypatch.setattr(ai, "restem_stage", restem_then_block)
+    rc, out, err = _deliver(capsys, stem, restem=True)
+    return stem, stage, rc, out, err
+
+
+def test_restem_then_md_failure_names_the_new_stem_and_resumes(inst, vault, capsys, monkeypatch):
+    old, old_stage, rc, out, err = _restemmed_stop(inst, vault, capsys, monkeypatch, "failed")
+    assert rc == 1 and out["status"] == "failed" and out["step"] == "instructions_md"
+    assert not old_stage.exists() and _stages(inst) == [out["stem"]] and out["stem"] != old
+    vault.fail.clear()
+    rc, done, _ = _deliver(capsys, out["stem"])
+    assert rc == 0 and done["status"] == "delivered"
+    assert done["instructions_md"] == _paths(out["stem"])[1] and _stages(inst) == []
+    _assert_clean_stderr(err)
+
+
+def test_restem_then_exists_names_the_new_stem_and_resumes(inst, vault, capsys, monkeypatch):
+    old, old_stage, rc, out, _ = _restemmed_stop(inst, vault, capsys, monkeypatch, "exists")
+    new_json, _ = _paths(out["stem"])
+    assert rc == 3 and out == {"status": "exists", "step": "instructions_json",
+                               "exists_path": new_json, "frozen": False, "stem": out["stem"]}
+    assert not old_stage.exists() and _stages(inst) == [out["stem"]] and out["stem"] != old
+    del vault.files[new_json]
+    rc, done, _ = _deliver(capsys, out["stem"])
+    assert rc == 0 and done["status"] == "delivered" and done["instructions_json"] == new_json
+
+
+def test_restem_stage_failure_removes_the_new_stage(inst, vault, capsys, monkeypatch):
+    stem, stage = _drafted(inst, capsys)
+    meta = amend_meta.read_meta(stage)
+
+    def fail(*_a, **_k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(amend_meta, "write_meta", fail)
+    with pytest.raises(OSError):
+        amend_meta.restem_stage(inst, meta)
+    assert _stages(inst) == [stem] and meta.stem == stem
+    assert (stage / "draft.md").is_file() and amend_meta.read_meta(stage).stem == stem

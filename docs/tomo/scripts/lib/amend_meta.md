@@ -83,6 +83,9 @@ updated `meta.json` there first, copies `section.md` and `draft.md`, and only
 then removes the old stage. A crash midway leaves the old draft complete and
 at worst a second one; it never leaves a stage whose `meta.json` names
 another stem. `payloads.json` is not copied: an unfrozen draft rebuilds it.
+If writing the new `meta.json` or copying a file fails, the new stage is
+removed and `meta.stem` is set back before the error propagates (exit 2): the
+old stage is the only draft, and the failed run leaves no second one behind.
 
 ## WHY step_targets Lives Here
 

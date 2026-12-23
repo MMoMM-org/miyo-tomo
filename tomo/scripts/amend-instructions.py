@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -55,8 +55,10 @@ Subcommands:
              or {status: refused, problems: [unreadable]}
              or {status: refused, check, target, anchor, kind, placement}
              or {status: failed, step: kado_config|instructions_json|
-                 instructions_md}
-             or {status: exists, step, exists_path, frozen}
+                 instructions_md, stem}
+             or {status: exists, step, exists_path, frozen, stem}
+        stem: the draft's stem as the run ended (the new one after
+        --restem); later deliver and drop calls take it.
         Exit: 0 delivered, changed or refused; 1 failed or any Kado failure
               at the read (no JSON); 2 unknown stem, --restem or no usable
               payloads.json on a frozen draft, unusable stage; 3 exists
@@ -264,7 +266,7 @@ def _built_payloads(stage: Path, meta: AmendMeta, draft: str, note_text: str) ->
     return payloads
 
 
-def _client(stage: Path, meta: AmendMeta):
+def _kado_or_stop(stage: Path, meta: AmendMeta):
     try:
         return KadoClient()
     except KadoError as exc:
@@ -277,7 +279,7 @@ def _client(stage: Path, meta: AmendMeta):
 def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
     """Re-read, check, restem, then deliver json and md; None when delivered, else the answer."""
     stored = read_payloads(stage) if meta.frozen() else None
-    client = _client(stage, meta)
+    client = _kado_or_stop(stage, meta)
     read = amend_target.read_target(client, meta.target)
     if read is None:
         return {"status": "refused", "problems": ["unreadable"]}
@@ -309,6 +311,7 @@ def cmd_deliver(args: argparse.Namespace) -> int:
         out = {"status": stop.status, "step": stop.step}
         if stop.status == "exists":
             out.update(exists_path=stop.exists_path, frozen=meta.frozen())
+        out["stem"] = meta.stem
         _emit(out)
         return stop.code
     if answer is not None:

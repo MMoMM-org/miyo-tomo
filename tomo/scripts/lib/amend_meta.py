@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.2.0
+# version: 0.2.1
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -18,7 +18,8 @@ one whose meta.json is missing or unusable is stale. Names that are not stems
 clock, trying one second later each time for up to a minute. ``restem_stage``
 moves an unfrozen draft to a new stem: it writes the new meta.json first,
 copies section.md and draft.md, then removes the old stage; payloads.json is
-not carried over. ``step_targets`` names the two inbox files of a draft:
+not carried over. If writing or copying fails, the new stage is removed and
+the old one is left as it was. ``step_targets`` names the two inbox files of a draft:
 ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
 ``read_payloads`` keep the two inbox texts of a delivery in payloads.json;
 ``read_payloads`` raises MetaError when the file is missing or unusable.
@@ -120,11 +121,16 @@ def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
     """Move ``meta``'s stage to a new stem: new meta.json first, then the drafting files, then remove the old."""
     old = stage_dir(base, meta.stem)
     stem, stage = create_stage(base)
-    meta.stem = stem
-    write_meta(stage, meta)
-    for name in CARRIED_FILES:
-        if (old / name).is_file():
-            shutil.copyfile(old / name, stage / name)
+    old_stem, meta.stem = meta.stem, stem
+    try:
+        write_meta(stage, meta)
+        for name in CARRIED_FILES:
+            if (old / name).is_file():
+                shutil.copyfile(old / name, stage / name)
+    except OSError:
+        meta.stem = old_stem
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
     shutil.rmtree(old)
     return stem, stage
 

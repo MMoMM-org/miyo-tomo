@@ -1,8 +1,8 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.3"
-date: "2026-12-22"
+version: "1.4"
+date: "2026-12-23"
 ---
 
 # Solution Design Document
@@ -352,7 +352,9 @@ No database. Local stage under the instance root:
 ```
 tomo-tmp/amend/<stem>/
   meta.json      # AmendMeta (no note text)
-  section.md     # the target section plus its neighbours: what the model drafts from
+  section.md     # the heading block before the target, the target section with its subsections,
+                 # and the heading block after: what the model drafts from (a note of only
+                 # two or three heading blocks and no preamble is copied whole)
   draft.md       # the new text, written by the model
   payloads.json  # set JSON + readable file text during delivery (resume)
 tomo-tmp/amend/view.md  # approval view, rewritten by stage, removed at the start of every subcommand
@@ -369,7 +371,7 @@ The full note text is never stored. `deliver` re-reads it.
 | `drafts` | — | `ok`, `drafts:[{stem, target, anchor, kind, created, steps_done, failed_step, frozen}]`, `stale:[stem]` (from `AmendListing.stale_stages`) |
 | `new` | `--target <vault .md>` `--anchor "<heading>"` `--kind insert\|replace` `[--placement inside\|before]` | `ok`: `stem, target, anchor, level, kind, placement, section_file`; `refused`: `problems:[in-inbox \| unreadable \| anchor-missing \| anchor-duplicate \| anchor-templater \| marked-section \| replace-unavailable]`, `headings?:[{text, level}]`, `occurrences?:[{text, level, line}]` |
 | `stage` | `--stem S` `[--placement inside\|before]` | `ok` (view written) or `refused`: `check:{ok, findings:[{check, status: "FAIL", detail, fix}]}` (shape of `template_syntax._finding`), `target, anchor, kind, placement` |
-| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, anchor`; `changed` (note differs from `new`); `refused`: `problems:[unreadable]` (note moved or deleted since `new`; nothing written, stage kept); `failed`: `step` (exit 1); `exists`: `step, exists_path, frozen` (exit 3; `--restem` only when not frozen) |
+| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, anchor`; `changed` (note differs from `new`); `refused`: `problems:[unreadable]` (note moved or deleted since `new`; nothing written, stage kept) or `check:{ok: false, findings}, target, anchor, kind, placement` (the draft fails against the full re-read note; nothing written, stage kept); `failed`: `step, stem` (exit 1); `exists`: `step, exists_path, frozen, stem` (exit 3; `--restem` only when not frozen; `stem` is the draft's stem as the run ended, the new one after `--restem`) |
 | `drop` | `--stem S` | `ok`: `removed, steps_done, landed:[inbox paths]`; an unknown stem answers `ok` with `removed: false` |
 
 `new --placement` defaults to `inside` (end of section). `findings[].check` ∈ `blank | already-present | heading-level | open-fence | templater`. `detail` names the class and a draft line number, never text.
@@ -530,9 +532,9 @@ def test_new_refuses_duplicate_heading(fake_vault):
 3. Skill asks in plain text for anything missing (F1-AC3), then runs `new --target … --anchor … --kind insert --placement inside`.
 4. Script: inbox check → full Kado read → `locate` (CRLF lines read as Hashi's patched parser does) → marker check → writes `meta.json` (with `note_sha256`, `section_sha256`) and `section.md` → `ok`.
 5. Skill reads `section.md`, writes `draft.md` in the user's language, runs `stage`.
-6. Script: `draft_findings` → on pass writes `view.md` → `ok`. On a finding → `refused`, no Deliver (F3-AC6/7/8).
+6. Script (no Kado call): `draft_findings` against `section.md` → on pass writes `view.md` → `ok`. On a finding → `refused`, no Deliver (F3-AC6/7/8).
 7. Skill asks Deliver / Change something / Abort with the view in every option preview; the mod shows `view.md` (F3-AC4).
-8. Deliver → script re-reads the note; unreadable → `refused unreadable`, nothing written; `sha256(content) != note_sha256` → `changed`, nothing written (F4-AC5). Else builds the set and readable file, runs `StagedDelivery` (json, then md), removes the stage → `delivered`.
+8. Deliver → script re-reads the note; unreadable → `refused unreadable`, nothing written; `sha256(content) != note_sha256` → `changed`, nothing written (F4-AC5); `draft_findings` against the full note fails → `refused` with `check`, nothing written. Else (`--restem` moves the stage only now) builds the set and readable file, runs `StagedDelivery` (json, then md), removes the stage → `delivered`.
 9. Skill reports both inbox files, target, heading and the next step (F4-AC7).
 10. User applies in Hashi; Hashi re-resolves the heading in `vault.process`, inserts, writes the run-log row `target#heading (inside)`.
 
@@ -571,6 +573,7 @@ sequenceDiagram
 | Section holds a Tomo marker | `new` | `refused marked-section`; skill points to `/review` (ADR-7) |
 | Replace without v5 wire | `new` | `refused replace-unavailable`; skill offers insert (F5-AC4, ADR-5) |
 | Draft blank / present / heading level / open fence / Templater | `stage` | `refused` with findings; no view, no Deliver (F3-AC6/7/8) |
+| Draft present elsewhere in the note, or `draft.md` edited after `stage` | `deliver` | `refused` with `check`; nothing written, stage kept |
 | Note changed since `new` | `deliver` | `changed`; nothing written; skill offers to draft again (F4-AC5) |
 | Name taken in the inbox | `deliver` | `exists`, exit 3; not frozen: skill offers rename (`--restem`) or abort; frozen: only drop, naming the landed file (F4-AC6) |
 | Step write fails | `deliver` | `failed step`, exit 1; stage kept; resume later (F6-AC1/3) |

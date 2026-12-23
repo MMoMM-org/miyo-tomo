@@ -58,6 +58,7 @@
 | 2026-12-22 | Spec validation (Agent Team: val-complete, val-trace, val-align, val-const): 4 FAIL, ~30 WARN, all fixed in-document | FAILs: 0.35.0 not recorded; producer v5 shape broke schema parity (now Hashi's top-level if/then); ~25 v4-pinned tests unplanned (T3.2 list + rules); Kokoro record not a merge gate (now T5.3). |
 | 2026-12-22 | ADR-9: Kado read = visibility gate; approval + Hashi apply = write gate | Owner: "where is the difference to what we do now?" — every Tomo set (moves, MOC links, /review) is already applied by Hashi outside Kado; /amend is stricter (requires a Kado read). Kokoro records it in the v5 ADR. |
 | 2026-12-22 | PRD v1.2 (40 criteria), SDD v1.2, plan 22 tasks | F5-AC4 split (AC5 consumer-owned); line endings not a change; default placement end of section; frozen name clash only drops; engagement KPI ≥ 50 % round 1; new T3.5 producer sweep (Hashi 0.34.4 fails ambiguous headings for every producer); `lib/amend_target.py`, CLI ≤ ~400 LOC; ADR-7 also `%% /tomo:`; conservative `bare()` and whole-note presence check kept deliberately. T3.1 dry-run also registers the four /review and garden kinds (deliberate scope addition). |
+| 2026-12-23 | SDD v1.4: Phase 2 contract sync | `deliver` re-checks the draft against the full re-read note and answers `refused` with `check` (stage reads no Kado, so the 6-call budget holds); `failed`/`exists` carry `stem` (after `--restem` the skill must know the new one); `--restem` moves the stage only after the re-read and checks; section.md wording for small notes. |
 
 ## Context
 

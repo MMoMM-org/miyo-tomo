@@ -277,3 +277,11 @@ the first). The stop must fire exactly when Hashi would fail, so the count is Ha
 heading for the old mirror, none for Hashi — it made a false stop) and a CRLF heading line (none for the old
 mirror, a heading for Hashi — a CRLF twin went uncounted and the insert failed in Hashi). Aligning the
 positions themselves is the remaining half of the backlog entry on `review_hashi_text`.
+
+The landing check has the same blind spot, and it guards privacy: `_Note.covered(_Note.above(p))` judges a
+landing by the heading `review_hashi_text` sees above it, so an insert next to an off-limits CRLF heading, or
+a re-run's block sitting under one, passed the gate (found in the T3.5 review, older than T3.5). With
+off-limits rows, `_Note.sees_alike` now stops `landing-off-limits` unless Hashi sees the same heading directly
+above the landing line (the insertion index, or the block's start marker). It stops even when no row names
+the CRLF heading, because a heading the mirror does not see cannot be keyed, so "not covered" cannot be shown.
+Without off-limits rows there is no gate, and nothing changes.

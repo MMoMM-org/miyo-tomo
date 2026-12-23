@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.3
 """test_051_t3_5_ambiguous_anchors.py — no Tomo producer emits a heading anchor Hashi resolves as ambiguous (051 T3.5).
 
 SDD "Known Technical Issues": Hashi 0.34.4+ fails `insert_under_marker` and `replace_section` with
@@ -18,6 +18,10 @@ Mechanisms pinned, per producer, each on a target note that holds the anchor hea
   later -> `user-heading-collision`; the heading above the marker must be one both Hashi and
   `review_hashi_text` (which the off-limits gate reads) see at the same line, else `place-missing`: a CRLF
   heading above the marker is never replaced, so no replace lands in an off-limits section the gate missed;
+- /review "Tomo Review" insert with off-limits rows: where Hashi and `review_hashi_text` disagree on the line or
+  the section the insert lands in (a CRLF heading the gate cannot see), `landing-off-limits`, covered or not;
+  without off-limits rows there is no gate to pass and the insert is emitted as before; the same holds for a
+  mapped section's insert and its re-run's replace (`review_section_plan`);
 - /review mapped sections (`review_section_plan`): the duplicate count is Hashi's, so a CRLF twin stops
   `section-ambiguous` (also for the sub-heading an `end` insert anchors on) and a frontmatter `#` line no longer
   makes a false stop;
@@ -41,7 +45,7 @@ from lib import review_actions as ra  # noqa: E402
 from lib import review_delivery  # noqa: E402
 from test_review_instructions import HEADING, MARKER, OWN, PERIOD, plan, setup  # noqa: E402
 from test_review_section_plan import plan as section_plan  # noqa: E402
-from test_review_section_plan import row  # noqa: E402
+from test_review_section_plan import end, row, start  # noqa: E402
 from test_tag_handler_group_guards import (  # noqa: E402
     FakeKado,
     _approved_then_actions,
@@ -181,6 +185,45 @@ def test_an_off_limits_crlf_heading_between_review_and_marker_gets_no_replace():
     assert plan(target_text=CRLF_HIDDEN, setup=setup(off_limits=_off("Hidden"))).actions == []
 
 
+CRLF_PRIVATE = f"# {PERIOD}\n\n## Private\r\nsecret\n\n## {OWN}\nmeine Worte\n"
+
+
+def _inserts(p: ra.ReviewPlan) -> list:
+    return [a for a in p.actions if a["action"] == "insert_under_marker"]
+
+
+def test_an_insert_landing_in_an_off_limits_crlf_section_is_refused():
+    p = plan(target_text=CRLF_PRIVATE, setup=setup(off_limits=_off("Private")))
+    assert p.problems == ["landing-off-limits"] and p.actions == []
+
+
+def test_the_lf_control_still_emits_the_insert():
+    lf = CRLF_PRIVATE.replace("\r", "")
+    p = plan(target_text=lf, setup=setup(off_limits=_off("Elsewhere")))
+    assert p.problems == [] and len(_inserts(p)) == 1
+
+
+def test_a_crlf_section_not_off_limits_is_still_refused_while_the_gate_runs():
+    """The gate cannot key a heading `review_hashi_text` does not see, so it cannot tell whether the landing is
+    covered: refused whenever off-limits rows exist, even if none names that heading."""
+    p = plan(target_text=CRLF_PRIVATE, setup=setup(off_limits=_off("Elsewhere")))
+    assert p.problems == ["landing-off-limits"] and p.actions == []
+
+
+def test_a_crlf_section_without_off_limits_rows_keeps_its_insert():
+    p = plan(target_text=CRLF_PRIVATE)
+    assert p.problems == [] and len(_inserts(p)) == 1
+
+
+def test_an_inside_insert_whose_section_end_differs_between_mirrors_is_refused():
+    note = f"# {PERIOD}\n\n## {OWN}\nmeine Worte\n## Private\r\nsecret\n"
+    p = plan(target_text=note, setup=setup(placement="inside", own_sections=[], off_limits=_off("Private")))
+    assert p.problems == ["landing-off-limits"] and p.actions == []
+    lf = plan(target_text=note.replace("\r", ""), setup=setup(placement="inside", own_sections=[],
+                                                            off_limits=_off("Elsewhere")))
+    assert lf.problems == [] and len(_inserts(lf)) == 1
+
+
 # ---------------------------------------------------------------- /review: mapped sections
 
 def test_a_mapped_heading_with_a_crlf_twin_stops_ambiguous():
@@ -198,6 +241,24 @@ def test_a_frontmatter_hash_line_is_no_twin_of_a_mapped_heading():
     lines = ["---", "# A", "---", "## P", "### A", "text"]
     p = section_plan(row("s1", "A", 3, "P", "under"), lines)
     assert p.mode == "insert" and p.anchor == "A"
+
+
+def test_a_mapped_insert_landing_in_an_off_limits_crlf_section_stops():
+    off = _off("Private")
+    lf = ["## Private", "secret", "## A", "x"]
+    assert section_plan(row("s1", "A", 2, None, "before"), lf, off_limits=off).stop == "landing-off-limits"
+    crlf = section_plan(row("s1", "A", 2, None, "before"), ["## Private\r", *lf[1:]], off_limits=off)
+    assert crlf.stop == "landing-off-limits" and crlf.action("I01", "n.md") is None
+    control = section_plan(row("s1", "A", 2, None, "before"), lf, off_limits=_off("Elsewhere"))
+    assert control.mode == "insert"
+    assert section_plan(row("s1", "A", 2, None, "before"), ["## Private\r", *lf[1:]]).mode == "insert"
+
+
+def test_a_mapped_rerun_whose_block_sits_in_an_off_limits_crlf_section_stops():
+    lines = ["## Private\r", start(), "- alt", end(), "## B", "x"]
+    p = section_plan(row("s1", "B", 2, None, "before"), lines, off_limits=_off("Private"))
+    assert p.stop == "landing-off-limits" and p.action("I01", "n.md") is None
+    assert section_plan(row("s1", "B", 2, None, "before"), lines).mode == "replace"
 
 
 # ---------------------------------------------------------------- the user-facing reference

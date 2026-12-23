@@ -1,5 +1,5 @@
 # review_section_plan.py — whether one mapped review section goes into an existing note, and where.
-# version: 0.7.1
+# version: 0.7.2
 """Plan one kept, mapped section of a ``/review`` delivery into a note's text (spec 046 T5.1; PRD
 F4-AC2, F4-AC3, F4-AC4, F5-AC1, F5-AC2, F5-AC3, F5-AC5; Rules 3, 4, 8, 9; SDD Runtime View /
 Complex Logic, ADR-4, ADR-10, ADR-12).
@@ -25,7 +25,8 @@ An insert's block ends in a blank line unless the note has one at the insertion 
 
 The note is read as Hashi reads it (``review_hashi_text``: ``split_lines``, ``fenced_mask``,
 ``hashi_headings``, ``JS_WS``) and keyed by ``review_mapping.walk_headings``, the walk the template analysis
-keys by; an anchor is ambiguous when ``hashi_anchor.occurrences`` (Hashi's own count) exceeds one; markers are unfenced lines equal to the marker after JavaScript's
+keys by; an anchor is ambiguous when ``hashi_anchor.occurrences`` (Hashi's own count) exceeds one; with off-limits
+rows a landing whose heading directly above Hashi and ``review_hashi_text`` disagree on is ``landing-off-limits``; markers are unfenced lines equal to the marker after JavaScript's
 ``trimEnd``. Imports ``review_hashi_text``, never ``review_actions`` or ``review_section_set``. No Kado,
 no clock, no file I/O.
 
@@ -145,6 +146,12 @@ class _Note:
         """Whether Hashi fails heading ``n``'s text as an anchor: more than one heading carries it exactly."""
         return hashi_anchor.occurrences(self.text, self.heads[n][2]) > 1
 
+    def sees_alike(self, p: int) -> bool:
+        """Whether Hashi sees the heading ``review_hashi_text`` sees directly above line ``p`` (the gate reads the latter)."""
+        above = [next((h for h in reversed(heads) if h[0] < p), None)
+                 for heads in (self.heads, hashi_anchor.headings(self.text))]
+        return above[0] == above[1]
+
     def line(self, n: int) -> int:
         return self.heads[n][0]
 
@@ -239,7 +246,7 @@ def _first_delivery(plan, note: _Note, mapped: int, placement: str, choice, off_
     p, anchor, hashi = _insertion(note, mapped, placement)
     if anchor != mapped and note.ambiguous(anchor):
         return _stop(plan, AMBIGUOUS, choice, (SKIP, REVIEW))  # Rule 9 on the anchor sent; no block yet
-    if note.covered(note.above(p), off_limits):
+    if note.covered(note.above(p), off_limits) or (off_limits and not note.sees_alike(p)):
         return _stop(plan, OFF_LIMITS_LANDING, choice, ())
     if (tr is not None and tr[0] < p <= tr[1] + 1) or p == review_at:
         return _stop(plan, IN_REVIEW, choice)          # Hashi runs every insert before replace_section
@@ -266,7 +273,7 @@ def _rerun(plan, note: _Note, mapped: Optional[int], placement: str, block: Tupl
     if tr is not None and tr[0] < s <= tr[1]:
         return _stop(plan, IN_REVIEW, choice)
     near = note.above(s)
-    if note.covered(near, off_limits):
+    if note.covered(near, off_limits) or (off_limits and not note.sees_alike(s)):
         return _stop(plan, OFF_LIMITS_LANDING, choice, ())                  # where it actually sits
     if mapped is not None and _home(note, mapped, placement, tr, s) and (placement != "under" or near == mapped):
         _, level, text = note.heads[mapped]

@@ -396,6 +396,17 @@ would fail at apply time after the user approved it. Both actions are therefore 
   the gate uses. The price: a CRLF heading above the marker (the backlog's `## Hidden\r` case, an all-CRLF
   re-run) is `place-missing` — no replace and no second marker, but no delivery either, until the gate and
   positions move to `hashi_anchor` (backlog). The rule also covers T3.3's frontmatter case: a `#` line in the
-  frontmatter is never a Hashi heading. Another heading with that heading's exact text, earlier or later, is `user-heading-collision`; before
+  frontmatter is never a Hashi heading.
+- Insert with off-limits rows: the same gate (`review_section_plan.place_off_limits`) judges the landing by
+  the heading `review_hashi_text` sees directly above the insertion line. A CRLF heading there is invisible
+  to it, so an insert "before" the next heading could land at the end of an off-limits CRLF section (a gap
+  older than T3.5). `_lands_alike` refuses `landing-off-limits` unless Hashi sees the same heading directly
+  above that line; a heading only Hashi sees inside the anchor's section also moves Hashi's end of it, and
+  then stands above the line too, so one comparison covers `inside`. It refuses even when no row names the
+  CRLF heading: the gate cannot key a heading its mirror does not see, so "not covered" cannot be shown —
+  `landing-off-limits` (the user changes the place with `/review setup`) is the closest honest code, where
+  `place-missing` would claim the anchor is absent, which it is not. Without off-limits rows there is no gate
+  to pass, and the insert is emitted as before (near-MVP: nothing refused that was delivered).
+- Replace: another heading with that heading's exact text, earlier or later, is `user-heading-collision`; before
   T3.5 only an earlier one was caught (`_resolved` took the first exact match), so a later twin reached
   Hashi.

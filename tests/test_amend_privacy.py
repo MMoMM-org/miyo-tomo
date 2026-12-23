@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_amend_privacy.py — No note text in the output of amend-instructions.py (spec 051 T2.3).
 
 CON-5 / F4-AC8: script stdout and stderr carry paths, states and the
@@ -250,7 +250,7 @@ class _Clock(datetime):
 def walk(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(amend_meta, "datetime", _Clock)
-    monkeypatch.setattr(_Clock, "_ticks", 0)
+    monkeypatch.setattr(_Clock, "_ticks", 0)  # a class attribute: restart the stems per test
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "vault-config.yaml").write_text(CONFIG, encoding="utf-8")
     vault = nfv.NoteFakeVault({TARGET: NOTE_TEXT, DUP: DUP_TEXT, MARKED: MARKED_TEXT})
@@ -258,14 +258,15 @@ def walk(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(mod, "KadoClient", vault)
     w = Walk(capsys, mod, tmp_path, vault)
     assert w.run("drafts")[0] == 0
-    _new_refusals(w, monkeypatch, tmp_path)
+    _new_refusals(w)
     stem_a = _stage_findings(w)
-    _deliver_every_answer(w, monkeypatch, stem_a)
+    _deliver_every_answer(w, stem_a)
     _exists_then_restem(w)
     _kado_config_failure(w, monkeypatch)
     _replace(w, monkeypatch, tmp_path)
     _drops(w)
     _bad_invocations(w)
+    _unusable_config_and_local_io(w, monkeypatch)
     return w
 
 
@@ -284,7 +285,7 @@ def _refused(w: Walk, problem: str, target: str, anchor: str, kind: str = "inser
     assert rc == 0 and out["status"] == "refused" and out["problems"] == [problem], out
 
 
-def _new_refusals(w: Walk, monkeypatch, root: Path) -> None:
+def _new_refusals(w: Walk) -> None:
     _refused(w, "in-inbox", f"{INBOX}{REQ}.md", ANCHOR)
     _refused(w, "unreadable", f"Atlas/{REQ}/Gone.md", ANCHOR)
     _refused(w, "anchor-missing", TARGET, f"Typo {REQ}")
@@ -315,7 +316,7 @@ def _stage_findings(w: Walk) -> str:
     return stem
 
 
-def _deliver_every_answer(w: Walk, monkeypatch, stem: str) -> None:
+def _deliver_every_answer(w: Walk, stem: str) -> None:
     vault = w.vault
     del vault.files[TARGET]
     assert w.run("deliver", "--stem", stem)[1] == {"status": "refused", "problems": ["unreadable"]}
@@ -428,6 +429,33 @@ def _bad_invocations(w: Walk) -> None:
         assert w.run_bad(*argv) == 2, argv
 
 
+# A config whose YAML breaks on a line that carries a marker; yaml's error quotes that line.
+BROKEN_CONFIG = f'profile: "miyo"\nconcepts:\n  inbox: "100 Inbox/"\n  x: [{REQ} {NOTE}\n'
+
+
+def _unusable_config_and_local_io(w: Walk, monkeypatch) -> None:
+    """The ConfigError and OSError handlers: exit 2, no JSON, and the cause's text stays off stderr."""
+    config = w.root / "config" / "vault-config.yaml"
+    config.write_text(BROKEN_CONFIG, encoding="utf-8")
+    assert w.run_bad("new", "--target", TARGET, "--anchor", ANCHOR, "--kind", "insert") == 2
+    config.write_text(CONFIG, encoding="utf-8")
+
+    def disk_full(path, text):
+        raise OSError(28, f"No space left writing {NOTE}", f"tomo-tmp/amend/{REQ}")
+
+    monkeypatch.setattr(w.mod, "atomic_write_text", disk_full)
+    assert w.run_bad("new", "--target", TARGET, "--anchor", ANCHOR, "--kind", "insert") == 2
+
+
+def _handler(stderr: str) -> str:
+    """Which exit-2 handler of main() wrote a stderr line."""
+    for prefix, name in (("config unusable", "config"), ("local I/O failed", "local-io"),
+                         ("stage unusable", "stage")):
+        if stderr.startswith(f"amend-instructions: {prefix}"):
+            return name
+    return "usage"
+
+
 # ── output audit ─────────────────────────────────────────────────────────
 
 
@@ -493,7 +521,8 @@ def test_no_marker_on_stderr_of_any_call(walk):
 
 
 def test_bad_invocations_echo_no_marker(walk):
-    assert len(walk.bad_calls) == 10
+    assert {_handler(c["stderr"]) for c in walk.bad_calls} == {"usage", "config", "local-io", "stage"}
+    assert {c["rc"] for c in walk.bad_calls} == {2}
     leaks = [(_label(c), c["argv"], sorted(_kinds(c["stdout"] + c["stderr"])))
              for c in walk.bad_calls if _kinds(c["stdout"] + c["stderr"])]
     assert leaks == []
@@ -568,6 +597,8 @@ def test_every_marker_reached_the_script(walk):
              for v in _take(copy.deepcopy(_payload(c)), field.split("."))]
     assert {"request", "heading"} <= set().union(*(_kinds(str(v)) for v in named))
     assert NOTE in walk.section_text and FAR not in walk.section_text, "section.md is the section only"
+    assert ("read_note", TARGET) in walk.vault.events and FAR in walk.vault.text(TARGET), \
+        "the far marker was in the note the fake served"
     inbox_md = [walk.vault.text(p) for p in walk.vault.writes if p.endswith("_instructions.md")]
     assert any(NEW in text for text in inbox_md)
     refused = [c for c in walk.calls if _answer(c) == ("deliver", "refused", "check")]

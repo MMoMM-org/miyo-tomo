@@ -1,7 +1,7 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.4"
+version: "1.5"
 date: "2026-12-23"
 ---
 
@@ -371,7 +371,7 @@ The full note text is never stored. `deliver` re-reads it.
 | `drafts` | — | `ok`, `drafts:[{stem, target, anchor, kind, created, steps_done, failed_step, frozen}]`, `stale:[stem]` (from `AmendListing.stale_stages`) |
 | `new` | `--target <vault .md>` `--anchor "<heading>"` `--kind insert\|replace` `[--placement inside\|before]` | `ok`: `stem, target, anchor, level, kind, placement, section_file`; `refused`: `problems:[in-inbox \| unreadable \| anchor-missing \| anchor-duplicate \| anchor-templater \| marked-section \| replace-unavailable]`, `headings?:[{text, level}]`, `occurrences?:[{text, level, line}]` |
 | `stage` | `--stem S` `[--placement inside\|before]` | `ok` (view written) or `refused`: `check:{ok, findings:[{check, status: "FAIL", detail, fix}]}` (shape of `template_syntax._finding`), `target, anchor, kind, placement` |
-| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, anchor`; `changed` (note differs from `new`); `refused`: `problems:[unreadable]` (note moved or deleted since `new`; nothing written, stage kept) or `check:{ok: false, findings}, target, anchor, kind, placement` (the draft fails against the full re-read note; nothing written, stage kept); `failed`: `step, stem` (exit 1); `exists`: `step, exists_path, frozen, stem` (exit 3; `--restem` only when not frozen; `stem` is the draft's stem as the run ended, the new one after `--restem`) |
+| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, anchor`; `changed`: `frozen, stem` (note differs from `new`); `refused`: `problems:[unreadable], frozen, stem` (note moved or deleted since `new`; nothing written, stage kept) or `check:{ok: false, findings}, target, anchor, kind, placement, frozen, stem` (the draft fails against the full re-read note; nothing written, stage kept); `failed`: `step, stem` (exit 1; `step` is `kado_config` when Kado is not configured, else the upload step); `exists`: `step, exists_path, frozen, stem` (exit 3; `--restem` only when not frozen; `stem` is the draft's stem as the run ended, the new one after `--restem`) |
 | `drop` | `--stem S` | `ok`: `removed, steps_done, landed:[inbox paths]`; an unknown stem answers `ok` with `removed: false` |
 
 `new --placement` defaults to `inside` (end of section). `findings[].check` ∈ `blank | already-present | heading-level | open-fence | templater`. `detail` names the class and a draft line number, never text.
@@ -406,7 +406,9 @@ def render_view(meta: AmendMeta, content: str, note_text: str) -> str     # head
 def needs_blank_after(lines: List[str], point: int) -> bool               # review_section_plan rule, copied
 ```
 
-**`lib/amend_meta.py`**: `AMEND_STEPS = ("instructions_json", "instructions_md")`; `stage_root(base)`, `stage_dir(base, stem)` (ValueError on a malformed stem), `read_meta(stage) -> AmendMeta` (`MetaError`, class-only messages; enforces placement None iff kind == replace, insert placement in inside|before, non-empty stem/target/anchor), `write_meta(stage, meta)` (serialise first, atomic write), `list_stages(base) -> AmendListing(drafts, stale_stages)`, `remove_stage(base, stem) -> bool`.
+**`lib/amend_meta.py`**: `AMEND_STEPS = ("instructions_json", "instructions_md")`; `stage_root(base)`, `stage_dir(base, stem)` (ValueError on a malformed stem), `read_meta(stage) -> AmendMeta` (`MetaError`, class-only messages; enforces placement None iff kind == replace, insert placement in inside|before, non-empty stem/target/anchor), `write_meta(stage, meta)` (serialise first, atomic write), `list_stages(base) -> AmendListing(drafts, stale_stages)`, `remove_stage(base, stem) -> bool`, `create_stage(base, now=None) -> (stem, stage)` (draws from `note_meta.draw_stem`, skips taken seconds), `restem_stage(base, meta) -> (stem, stage)` (new meta first, copies `section.md`/`draft.md`, drops `payloads.json`, removes the old stage; on failure removes the new one), `step_targets(meta)` (`<inbox><stem>_instructions.json|.md`), `write_payloads(stage, payloads)` / `read_payloads(stage)` (`MetaError` when missing or unusable), plus the small stage-file helpers moved from the CLI.
+
+**`lib/amend_target.py`** (Kado through an injected client factory): `read_amend_config(path) -> {inbox, profile}` (`ConfigError`), `replace_available() -> bool` (ADR-5, reads `$defs.replace_section.properties` of the schema copy), `pre_read_problems(target, anchor, kind, inbox) -> [problem]` (no Kado), `read_target(client, target) -> TargetRead | None` (one full read; None on NOT_FOUND or a non-conflict tool error), `check_anchor(text, anchor) -> AnchorCheck`, `section_context(text, heading) -> str`, `check_new(client_factory, target, anchor, kind, inbox) -> NewCheck` (the client is built only after the pre-read checks pass).
 
 **Wire v5** (Hashi 0.35.0's shape; the producer `instructions.schema.json` uses the same conditional so `tests/test_tomo_schema_parity.py` rule 2 holds):
 
@@ -568,16 +570,19 @@ sequenceDiagram
 |-------|-------|-----------|
 | Target inside the inbox | `new` | `refused in-inbox`; nothing read or written (F1-AC4) |
 | Kado NOT_FOUND / FORBIDDEN / other tool error | `new`, `deliver` | `refused unreadable` ("may not exist or the key may lack read access") (F2-AC2) |
-| Kado transport, auth, rate limit (`KadoRateLimitError`) or budget (`KadoBudgetExhausted`) | any | exit 1, nothing written beyond completed steps |
+| Kado transport, auth, conflict (`KadoConflictError`), rate limit (`KadoRateLimitError`) or budget (`KadoBudgetExhausted`) | any | exit 1, nothing written beyond completed steps |
+| Kado not configured | `new`, `deliver` | `new`: exit 1, no JSON; `deliver`: `failed step: kado_config`, exit 1, stage kept, not frozen |
+| Target not a vault `.md` path (absolute, hidden, `..`, other extension) | `new` | exit 2, no JSON (usage error); the skill builds and checks the path before calling `new` |
 | Heading missing / duplicate / contains `<%` | `new` | `refused anchor-missing` + `headings` / `anchor-duplicate` + `occurrences` / `anchor-templater` (F2-AC3/4) |
 | Section holds a Tomo marker | `new` | `refused marked-section`; skill points to `/review` (ADR-7) |
 | Replace without v5 wire | `new` | `refused replace-unavailable`; skill offers insert (F5-AC4, ADR-5) |
 | Draft blank / present / heading level / open fence / Templater | `stage` | `refused` with findings; no view, no Deliver (F3-AC6/7/8) |
 | Draft present elsewhere in the note, or `draft.md` edited after `stage` | `deliver` | `refused` with `check`; nothing written, stage kept |
-| Note changed since `new` | `deliver` | `changed`; nothing written; skill offers to draft again (F4-AC5) |
+| Note changed since `new` | `deliver` | `changed` with `frozen`, `stem`; nothing written; not frozen: skill offers to draft again; frozen: only drop, naming the landed file (F4-AC5) |
+| `stage`, or `deliver --restem`, on a frozen draft | `stage`, `deliver` | exit 2, no JSON (the skill never offers it) |
 | Name taken in the inbox | `deliver` | `exists`, exit 3; not frozen: skill offers rename (`--restem`) or abort; frozen: only drop, naming the landed file (F4-AC6) |
 | Step write fails | `deliver` | `failed step`, exit 1; stage kept; resume later (F6-AC1/3) |
-| Local stage I/O fails (`write_meta`, stage removal) | any | exit 2; no partial `meta.json` (atomic write) |
+| Local stage I/O fails (`write_meta`, stage removal) | any | exit 2; no partial `meta.json` (atomic write). Exception: stage removal after both files landed still answers `delivered`; the left stage is listed by `drafts`, and a re-deliver counts both files as done |
 | Replace applied on a changed section | Hashi | action `failed`, nothing written, run-log row names target and heading (F5-AC2) |
 
 ### Complex Logic

@@ -178,6 +178,7 @@ def test_note_view_header_names_spec_051():
     [
         ("order", ["VIEW_PATHS", "only the first existing file", "amend first", "remove_view"]),
         ("title", ["Amend draft", "Note draft", "`note-draft`", "view-1", "types/"]),
+        ("refresh", ["after a Bash refresh", "reopened with the new title"]),
         ("trigger", ["render_view", "first line", "target", "heading", "any language",
                      "deliver", "only the winning view's marks", "MIN_TITLE"]),
         ("question", ["never changes the question", "every option", "fallback"]),

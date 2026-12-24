@@ -59,9 +59,9 @@ def _assert_once(path: Path, sentence: str) -> None:
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("path", [COMMAND, SKILL], ids=["command", "skill"])
-def test_carries_its_version_header(path):
-    assert re.search(r"^# version: 0\.1\.0$", _text(path), re.MULTILINE)
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.1")], ids=["command", "skill"])
+def test_carries_its_version_header(path, version):
+    assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
 
 @pytest.mark.parametrize("path", [COMMAND, SKILL], ids=["command", "skill"])
@@ -79,9 +79,9 @@ def test_skill_frontmatter_names_the_skill():
     assert _field(SKILL, "argument-hint")
 
 
-def test_skill_tools_are_read_bash_and_asking_only():
+def test_skill_tools_are_read_write_bash_and_asking_only():
     tools = {t.strip() for t in _field(SKILL, "allowed-tools").split(",")}
-    assert tools == {"Read", "Bash", "AskUserQuestion"}
+    assert tools == {"Read", "Write", "Bash", "AskUserQuestion"}
     assert "kado-write" not in _frontmatter(SKILL)
 
 
@@ -106,87 +106,132 @@ def test_command_invokes_the_skill_in_this_session():
 
 # ── Pinned sentences of the skill ───────────────────────────────────────────
 
-PINS = {
-    "drafts-first": "Run `python3 scripts/amend-instructions.py drafts` before anything else.",
-    "stale-dropped": ("For each stem in `stale`: say in one line that a draft whose state could not be read was "
-                      "discarded, then run `python3 scripts/amend-instructions.py drop --stem <stem>`."),
-    "resume-or-drop": ("For each entry in `drafts`, print its target, its heading (`anchor`) and its `created` time, "
-                       "then ask `1 Resume · 2 Drop`. Never drop a kept draft without asking."),
-    "kept-drop-names-landed": ("Drop: run `python3 scripts/amend-instructions.py drop --stem <stem>`. Name each path "
-                               "in `landed` and say the user can delete it in Obsidian; when `landed` is empty, say "
-                               "that nothing landed in the inbox."),
-    "missing-part-plain-text": ("Ask in plain text for exactly the missing part — the note, the heading, or whether "
-                                "to add or replace — and write nothing until all three are known."),
-    "path-asked": "When the user names a note without its vault path, ask in plain text for the vault path.",
-    "placement-in-words": ('An add goes "at the end of the section" (`--placement inside`) or "above the heading" '
-                           "(`--placement before`); when the user names no placement, it goes at the end of the "
-                           "section. Say the placement in these words, never `inside` or `before`."),
-    "replace-subsections": "A replace takes no `--placement`; say that subsections under the heading are replaced too.",
-    "in-inbox": ("`in-inbox`: say that inbox notes are changed through `/inbox` or `/note`, and that nothing was "
-                 "read or written. Stop."),
-    "anchor-templater": ("`anchor-templater`: say that a heading with Templater syntax (`<%`) cannot be amended, "
-                         "then ask in plain text for another heading, or Abort."),
-    "replace-unavailable": ("`replace-unavailable`: say that replacing a section is not available yet, then ask "
-                            "`1 Add instead · 2 Abort`."),
-    "unreadable-new": ("`unreadable`: say the note may not exist or the Kado key may lack read access; never say "
-                       "that it does not exist."),
-    "anchor-missing": ("`anchor-missing`: print `headings` as a numbered list with each level, then ask in plain "
-                       "text which heading, or 0 Abort; rerun `new` with it."),
-    "anchor-duplicate": ("`anchor-duplicate`: print each entry of `occurrences` with its level and line, say that "
-                         "this heading occurs more than once and cannot be the target, and never pick one."),
-    "marked-section": ("`marked-section`: say that this section is maintained by `/review` and changes to it go "
-                       "through `/review`. Stop."),
-    "draft-depth": "Every heading in the draft is deeper than level `level`; write no `<%`.",
-    "refused-no-deliver": ("`refused`: print each entry of `check.findings` with its `fix` in plain text, then ask "
-                           "`1 Change something · 2 Abort`; never offer Deliver."),
-    "finding-blank": "`blank`: say that the text is empty.",
-    "finding-present": "`already-present`: say that the text is already in the note word for word.",
-    "finding-structure": "`heading-level` and `open-fence`: say that the text would break the note's structure.",
-    "finding-templater": ("`templater`: say that Templater syntax cannot be amended into a note, and ask for the "
-                          "text without it."),
-    "approval": "Ask `1 Deliver · 2 Change something · 3 Abort` with the full `view.md` in the preview of every option.",
-    "view-fresh": "After every `stage` that answered `ok`, read `tomo-tmp/amend/view.md` fresh from disk.",
-    "revision-full-section": ("Rerun `stage`, read `view.md` again and show the full section again, never only the "
-                              "changed lines; then ask `1 Deliver · 2 Change something · 3 Abort` again."),
-    "delivered-report": ("`delivered`: name `instructions_json`, `instructions_md`, the `target` and the heading "
-                         '(`anchor`), then say: "Next: review and apply the instruction set in Hashi. The note '
-                         'stays unchanged until you apply it."'),
-    "changed-draft-again": ("`changed` with `frozen` false: say that the note changed since the draft and nothing "
-                            "was written, then ask `1 Draft again · 2 Abort`."),
-    "changed-frozen": ("`changed` with `frozen` true: say that the note changed since the draft and part of the set "
-                       "may already be in the inbox; offer Drop only."),
-    "unreadable-deliver": ("`refused` with `problems`: say the note may not exist or the Kado key may lack read "
-                           "access, and that nothing was written. Ask `1 Retry later · 2 Drop`."),
-    "refused-check-deliver": "`refused` with `check`: answer it as a refused `stage` in step 3b.",
-    "exists-rename": ("`exists` with `frozen` false: say that `exists_path` is already in the inbox and nothing was "
-                      "overwritten, then ask `1 Rename · 2 Abort`. Rename: run `python3 "
-                      "scripts/amend-instructions.py deliver --stem <stem> --restem` and answer it as this step."),
-    "exists-frozen": ("`exists` with `frozen` true: say that `exists_path` is already in the inbox and part of the "
-                      "set has landed; offer Drop only."),
-    "failed-step": ("`failed`: name the failed `step` (`kado_config`: Kado is not configured) and say the draft is "
-                    "kept for the next `/amend`."),
-    "language-headings": "Ask and draft in the language the user writes in; keep the note's headings verbatim.",
-    "plain-content": ("Content, lists and free-text questions are plain text only: a missing note, heading or kind, "
-                      "the `headings` list, the `occurrences` list and the findings of a refused check."),
-    "dialog-preview": ("A dialog about the draft carries the full `view.md` in the `preview` of every option, "
-                       "copied from the Read result, never a summary."),
-    "plain-fallback": ("Ask a dialog question in plain text, in that form, when AskUserQuestion is not available, "
-                       'and when the user says they cannot see the content (for example "show me the draft"): '
-                       "print the content as text and call no dialog for that question."),
-    "abort-drops": ("On Abort at any question once a stem exists, run `python3 scripts/amend-instructions.py drop "
-                    "--stem <stem>` and confirm in one line that the draft was discarded and nothing reached the "
-                    "inbox."),
-    "exit-1": ("Exit 1 of any call without a JSON answer: say that Kado failed, show the error verbatim, write "
-               "nothing and stop; a kept draft stays for the next `/amend`."),
-    "exit-2": "Exit 2 of any call: show the error verbatim and stop; do not drop the stem.",
-    "only-draft-written": ("Write only `tomo-tmp/amend/<stem>/draft.md` yourself; every other change goes through "
-                           "`python3 scripts/amend-instructions.py`. Never write to the target note."),
-}
+# Every sentence of the skill body, as the reviewer's sweep splits it: deleting any one turns a test red.
+SENTENCES = (
+    'Amend one section of an existing vault note with the user, then deliver the change to the inbox as an instruction set for Hashi.',
+    'Run the steps in order.',
+    "Run every script from the session's working directory (the instance root), never from the skill's base directory.",
+    'Write only `tomo-tmp/amend/<stem>/draft.md` yourself; every other change goes through `python3 scripts/amend-instructions.py`.',
+    'Never write to the target note.',
+    'The step 4 approval question is the only dialog question.',
+    'It calls AskUserQuestion with the options Deliver, Change something and Abort, in that order, and every option carries the full `view.md` in its `preview`, copied from the Read result, never a summary.',
+    'Every other question is plain text: the kept-draft question, the missing parts, the vault path, the heading lists, the findings of a refused check and every other numbered choice.',
+    'A plain-text question goes in the visible reply text: first the content, copied from the Read or Bash result, then the question, with its numbered option line such as `1 Resume · 2 Drop` as the last line when it has fixed options.',
+    'Then end the turn.',
+    'Ask the approval question in plain text, in that form, with the full `view.md` before it, when AskUserQuestion is not available, and when the user says they cannot see the draft (for example "show me the draft").',
+    'The next user message is the answer: the dialog choice, or a typed number or option word; when it is unclear, ask again in plain text.',
+    "Ask and draft in the language the user writes in; keep the note's headings verbatim.",
+    'On Abort at any question once a stem exists, run `python3 scripts/amend-instructions.py drop --stem <stem>` and confirm in one line that the draft was discarded and nothing reached the inbox.',
+    'Exit 1 of any call without a JSON answer: say that Kado failed, show the error verbatim, write nothing and stop; a kept draft stays for the next `/amend`.',
+    'Exit 2 of any call: show the error verbatim and stop; do not drop the stem.',
+    'Never run `deliver` before `stage` answered `ok` for the current `draft.md`.',
+    'Show script error text verbatim.',
+    'Run `python3 scripts/amend-instructions.py drafts` before anything else.',
+    'For each stem in `stale`: say in one line that a draft whose state could not be read was discarded, then run `python3 scripts/amend-instructions.py drop --stem <stem>`.',
+    'For each entry in `drafts`, print its target, its heading (`anchor`) and its `created` time, then ask `1 Resume · 2 Drop`.',
+    'Never drop a kept draft without asking.',
+    'Resume with `frozen` true: run step 5 for that stem.',
+    'Resume with `frozen` false: read `tomo-tmp/amend/<stem>/section.md` and take `level` from the number of `#` of the `anchor` heading line in it.',
+    'Then run `python3 scripts/amend-instructions.py stage --stem <stem>` and go on from the `stage` answer in step 3b.',
+    'Drop: run `python3 scripts/amend-instructions.py drop --stem <stem>`.',
+    'Name each path in `landed` and say the user can delete it in Obsidian; when `landed` is empty, say that nothing landed in the inbox.',
+    'Continue with the new request after the kept drafts; when the request is empty, stop.',
+    'Take the note, the heading and the kind (add or replace) from the request.',
+    'Ask in plain text for exactly the missing part — the note, the heading, or whether to add or replace — and write nothing until all three are known.',
+    'When the user names a note without its vault path, ask in plain text for the vault path.',
+    'The path is relative to the vault root, ends in `.md`, has no leading `/`, no segment starting with `.` and no `..`; ask again for any other path.',
+    'An add goes "at the end of the section" (`--placement inside`) or "above the heading" (`--placement before`); when the user names no placement, it goes at the end of the section.',
+    'Say the placement in these words, never `inside` or `before`.',
+    'A replace takes no `--placement`; say that subsections under the heading are replaced too.',
+    '`--kind` is `insert` for an add and `replace` for a replace; omit `--placement` for a replace.',
+    'Pass the heading text without the `#` marks.',
+    '`ok`: keep `stem`, `level` and `section_file`, then step 3b.',
+    '`refused`: answer every entry of `problems`.',
+    'When `in-inbox` is among them, answer it alone.',
+    '`in-inbox`: say that inbox notes are changed through `/inbox` or `/note`, and that nothing was read or written.',
+    '`anchor-templater`: say that a heading with Templater syntax (`<%`) cannot be amended, then ask in plain text for another heading, or Abort.',
+    '`replace-unavailable`: say that replacing a section is not available yet, then ask `1 Add instead · 2 Abort`.',
+    'Add instead: rerun `new` with `--kind insert` and the placement the user names, at the end of the section when they name none; say the placement in words.',
+    '`unreadable`: say the note may not exist or the Kado key may lack read access; never say that it does not exist.',
+    'Ask in plain text for another path, or Abort.',
+    '`anchor-missing`: print `headings` as a numbered list with each level, then ask in plain text which heading, or 0 Abort; rerun `new` with it.',
+    '`anchor-duplicate`: print each entry of `occurrences` with its level and line, say that this heading occurs more than once and cannot be the target, and never pick one.',
+    'Ask in plain text for another heading, or Abort.',
+    '`marked-section`: say that this section is maintained by `/review` and changes to it go through `/review`.',
+    'Read `section_file`.',
+    "Write `tomo-tmp/amend/<stem>/draft.md`: for an add, only the new text; for a replace, the section's new body without its heading line.",
+    'Every heading in the draft is deeper than level `level`; write no `<%`.',
+    '`ok`: step 4.',
+    '`refused`: print each entry of `check.findings` with its `fix` in plain text, then ask `1 Change something · 2 Abort`; never offer Deliver.',
+    'Change something: rewrite `draft.md` and rerun `stage`.',
+    '`blank`: say that the text is empty.',
+    '`already-present`: say that the text is already in the note word for word.',
+    "`heading-level` and `open-fence`: say that the text would break the note's structure.",
+    '`templater`: say that Templater syntax cannot be amended into a note, and ask for the text without it.',
+    'After every `stage` that answered `ok`, read `tomo-tmp/amend/view.md` fresh from disk.',
+    'Ask `1 Deliver · 2 Change something · 3 Abort` with the full `view.md` in the preview of every option.',
+    'Change something: apply the change to `draft.md`.',
+    'For an add, a new placement goes in `python3 scripts/amend-instructions.py stage --stem <stem> --placement before` (or `inside`); a replace has no placement.',
+    'Rerun `stage`, read `view.md` again and show the full section again, never only the changed lines; then ask `1 Deliver · 2 Change something · 3 Abort` again.',
+    'Deliver: step 5.',
+    'From here on, take the stem from the `stem` of the last `deliver` answer.',
+    '`delivered`: name `instructions_json`, `instructions_md`, the `target` and the heading (`anchor`), then say: "Next: review and apply the instruction set in Hashi.',
+    'The note stays unchanged until you apply it."',
+    '`changed` with `frozen` false: say that the note changed since the draft and nothing was written, then ask `1 Draft again · 2 Abort`.',
+    'Draft again: run `drop`, rerun step 3 with the same note, heading, kind and placement, then step 3b from the current section.',
+    '`changed` with `frozen` true: say that the note changed since the draft, that part of the set already landed and that this set can no longer be completed, so the draft is dropped now.',
+    '`refused` with `problems`: say the note may not exist or the Kado key may lack read access, and that nothing was written.',
+    'Ask `1 Retry later · 2 Drop`.',
+    'Retry later: the draft stays for the next `/amend`.',
+    'Drop: run `drop` and name each path in `landed`.',
+    '`refused` with `check`: answer it as a refused `stage` in step 3b.',
+    '`exists` with `frozen` false: say that `exists_path` is already in the inbox and nothing was overwritten, then ask `1 Rename · 2 Abort`.',
+    'Rename: run `python3 scripts/amend-instructions.py deliver --stem <stem> --restem` and answer it as this step.',
+    '`exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set already landed and that this set can no longer be completed under another name, so the draft is dropped now.',
+    '`failed`: name the failed `step` (`kado_config`: Kado is not configured) and say the draft is kept for the next `/amend`.',
+)
+
+# The two frozen stops share their last sentence, so each is pinned as its whole bullet.
+FROZEN_STOPS = (
+    '`changed` with `frozen` true: say that the note changed since the draft, that part of the set already landed and that this set can no longer be completed, so the draft is dropped now. Run `drop` without asking and name each path in `landed` so the user can delete it in Obsidian.',
+    '`exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set already landed and that this set can no longer be completed under another name, so the draft is dropped now. Run `drop` without asking and name each path in `landed` so the user can delete it in Obsidian.',
+)
+
+PINS = {f"s{i:02d}": s for i, s in enumerate(SENTENCES + FROZEN_STOPS, 1)}
 
 
 @pytest.mark.parametrize("sentence", PINS.values(), ids=PINS.keys())
 def test_skill_holds_the_pinned_sentence_once(sentence):
     _assert_once(SKILL, sentence)
+
+
+SECTIONS = ["Rules", "1. Kept drafts", "2. The request", "3. Check the note", "3b. Draft", "4. Approval",
+            "5. Deliver"]
+
+
+def test_steps_run_in_order_kept_drafts_request_new_draft_approval_deliver():
+    assert re.findall(r"^## (.+)$", _text(SKILL), re.MULTILINE) == SECTIONS
+
+
+def _step(name: str) -> str:
+    text = _text(SKILL)
+    begin = text.index(f"\n## {name}\n")
+    end = text.find("\n## ", begin + 1)
+    return text[begin:end if end != -1 else len(text)]
+
+
+@pytest.mark.parametrize(("step", "call"), [("1. Kept drafts", "drafts"), ("3. Check the note", "new"),
+                                            ("3b. Draft", "stage"), ("5. Deliver", "deliver")])
+def test_each_step_makes_its_own_call(step, call):
+    assert f"python3 scripts/amend-instructions.py {call}" in _step(step)
+
+
+def test_the_approval_is_the_only_dialog():
+    body = _text(SKILL).split("\n# Note Amend\n", 1)[1]
+    dialogs = [s for s in re.split(r"(?<=[.])\s+", _flat(body)) if "AskUserQuestion" in s]
+    assert len(dialogs) == 2, dialogs
+    assert all("approval question" in s or "Deliver, Change something and Abort" in s
+               or "AskUserQuestion is not available" in s for s in dialogs), dialogs
 
 
 # ── Every answer of the CLI has a branch ────────────────────────────────────

@@ -228,6 +228,22 @@ def test_script_mirror_names_kado_config_decision(path, heading, needles):
 
 
 @pytest.mark.parametrize(
+    "path, heading, needles",
+    [
+        # Spec 051 (#299): removing the /note view also removes a leftover /amend view.
+        (NOTE_INSTRUCTIONS, "stage Writes tomo-tmp/note/view.md",
+         ["tomo-tmp/amend/view.md", "lib/amend_meta.remove_view", "PRD Scenario 4",
+          "Amend draft", "costs no resume", "Continue runs `stage`"]),
+        (NOTE_INSTRUCTIONS, "NOTE_FILE Comes From", ["`VIEW_FILE`", "lib/amend_meta.py"]),
+        (NOTE_META, "VIEW_FILE", ["tomo-tmp/note/", "tomo-tmp/amend/", "remove_view",
+                                  "never coexist", "no cycle"]),
+    ],
+)
+def test_script_mirror_names_exclusive_views(path, heading, needles):
+    _assert_needles(_section(_text(path), heading), needles, f"{path.name} {heading!r}")
+
+
+@pytest.mark.parametrize(
     "stale",
     [
         # Exit 1 with an empty step is also the stamp or a withdrawn guard, not the check alone.

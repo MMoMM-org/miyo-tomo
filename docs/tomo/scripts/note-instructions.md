@@ -472,7 +472,9 @@ and a leftover directory would be offered again at the next `/note` (ADR-7).
 `stage` writes `note.md`, and `lib/note_meta.list_stages` reads its presence as
 the `staged` signal of an unfinished draft. The name is defined once in the
 library and imported here, so the writer and the listing cannot name different
-files.
+files. `VIEW_FILE` comes from there for the same reason: `lib/amend_meta.py`
+builds the `/amend` view's path from the same name, and one name is what lets
+one function remove both views (see the next section).
 
 ## WHY stage Writes tomo-tmp/note/view.md
 
@@ -509,5 +511,15 @@ terminal for a long draft. `view.md` is the deterministic copy the
 - `new`, `deliver` (at its start, whatever the outcome) and `drop` remove it:
   after each of them no approval question is due for the staged text. A
   restage after a failed delivery or a Rename writes it again.
+- Every removal also removes `tomo-tmp/amend/view.md`, and every
+  `amend-instructions.py` subcommand removes this file in turn: `remove_view`
+  calls `lib/amend_meta.remove_view`, one function for both scripts (spec 051,
+  #299). An `/amend` interrupted at its approval question (PRD Scenario 4)
+  leaves its view behind. The mod shows the amend view first, so that leftover
+  would win over this draft: a `/note` approval in another language would open
+  no pane, and an English one would show the old diff under "Amend draft".
+  Removing the other view costs no resume: each side writes its own view again
+  before its approval question (`/note` Continue runs `stage`; the resume of a
+  kept draft runs `deliver`, which asks no approval question).
 - It is local instance state like `note.md`; nothing on stdout or stderr
   changes (CON-3), and the exit codes are unchanged.

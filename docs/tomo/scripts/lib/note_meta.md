@@ -215,3 +215,13 @@ truncated file that lists as stale and loses a failed delivery. Writing a siblin
 temp file and `os.replace` keeps either the old or the new state on disk. The
 write is `lib/note_io.atomic_write_text`, the one atomic write of the /note
 scripts (see `docs/tomo/scripts/lib/note_io.md`).
+
+## WHY VIEW_FILE Is Defined Here
+
+`VIEW_FILE` (`view.md`) is the name of the approval view under both stage roots,
+`tomo-tmp/note/` and `tomo-tmp/amend/`. `note-instructions.py` and
+`lib/amend_meta.py` import it from here, and `lib/amend_meta.remove_view` removes
+both views with it, so the two views never coexist (spec 051, #299; see
+`docs/tomo/scripts/lib/amend_meta.md`). This module is the one both already
+import: `amend_meta` imports `note_meta`, never the reverse, so the constant adds
+no cycle.

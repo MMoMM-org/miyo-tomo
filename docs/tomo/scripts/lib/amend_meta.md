@@ -106,9 +106,27 @@ from the half already in the inbox.
 ## WHY the Small Stage Helpers Live Here
 
 `fill_stage`, `read_draft`, `remove_view`, `utc_now` and the stage file names
-(`section.md`, `draft.md`, `view.md`) moved here from `amend-instructions.py`.
+(`section.md`, `draft.md`) moved here from `amend-instructions.py`; `view.md`
+comes from `note_meta` (see the next section).
 They are stage state like `meta.json` and `payloads.json`, and the script
 must stay within its limit of about 400 lines (SDD ADR-1) while it keeps
 argparse, dispatch and the output contract. `note-instructions.py` keeps its
-own copies for now; merging the two is a backlog item, not part of this
-module.
+own copies of the others for now; merging the two is a backlog item, not part
+of this module. Its `remove_view` is the exception: it calls this one.
+
+## WHY remove_view Removes Both Views and VIEW_FILE Comes From note_meta
+
+`remove_view` unlinks `tomo-tmp/amend/view.md` and `tomo-tmp/note/view.md`, and
+both scripts call it wherever they remove a view, so the two approval views
+never coexist (spec 051, #299). An `/amend` interrupted at its approval question
+(PRD Scenario 4) leaves its view behind; the mod shows the amend view first, so
+without this the next `/note` approval would open no pane in another language,
+or show the old diff under "Amend draft" in English. Each workflow writes its
+own view again before its approval question, so removing the other one costs no
+resume.
+
+The function lives here because this module already imports `note_meta` and
+`note-instructions.py` can import this module without a cycle; the script itself
+has a hyphen in its name and cannot be imported. `VIEW_FILE` is defined once, in
+`note_meta`, and re-exported here, so both stage roots use one file name and
+`remove_view` cannot miss a view whose name drifted.

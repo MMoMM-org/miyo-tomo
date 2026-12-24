@@ -72,8 +72,10 @@ follows the same principle rather than re-learning it:
   questions are plain text.
 - When the user says they cannot see the content, or no dialog is available, the approval falls back to plain text.
 
-The options are numbered as in `/note`, with `0 Abort` below a numbered list, and a typed number or option word
-answers ([note-from-template](note-from-template.md), "Why Plain-Text Options Are Numbered"). The approval dialog lists
+The plain-text form follows `/note`: the content, then the question with its options numbered on the last line
+(`0 Abort` below a numbered list), then the turn ends; the next user message is the answer, a typed number or option
+word, and an unclear answer is asked again in plain text ([note-from-template](note-from-template.md), "Why Questions
+About a Draft or a List Are Plain Text" and "Why Plain-Text Options Are Numbered"). The approval dialog lists
 Deliver, Change something and Abort in the order of its numbered line, so a typed number and a click name the same
 option. The skill decides the exact form per question; this page records the principle and the numbering.
 
@@ -261,8 +263,9 @@ frozen by an upload in flight can drop with `landed` empty while a file of the s
 had `frozen` true the report then says that a file may still be in the inbox with a name starting `<stem>_`, and it
 says that nothing landed only when `frozen` was never true, as `/note` does
 ([note-from-template](note-from-template.md), "Why a Kept Draft Drop Names Landed Files by Kind"). The report gives
-the `<stem>_` prefix, not a path, because the skill learns the set's file names only from `delivered` and `landed`
-and builds no vault path itself, and it asks the user to check the inbox, because the upload in flight may not have
+the `<stem>_` prefix, not a path, because at a frozen drop the skill may hold only the stem: the view whose first
+line names both files is gone, because `drafts` and every other call remove it, no `delivered` came, and `landed`
+lists the recorded steps only. It asks the user to check the inbox, because the upload in flight may not have
 landed. Every chosen drop reports this way: the Abort rule, the kept-draft Drop and the three Drops of step 5
 (F6-AC4). Only an explicit Abort
 drops; a session that ends without an answer leaves the draft for the next `/amend` to offer. The frozen stops are

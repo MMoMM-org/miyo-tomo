@@ -194,14 +194,15 @@ what to do with them:
   period's next `/review` continues on it, or replaces it with a new read. A
   run stopped because Kado could not be reached stores nothing. During the
   setup, `rows-<kind>.json` in `tomo-tmp/review/` holds the headings of the
-  template and the section rows offered for mapping — setup text, no note text — until the setup is saved
-  or the next `/review` starts. While a delivery to the inbox is under way,
-  `payloads.json` beside `meta.json` holds the texts that delivery writes
-  (the new note, the instruction set and its readable instructions), so a
-  stopped delivery can be retried without being planned again; Tomo deletes
-  it once the delivery is complete or withdrawn. What stays afterwards
-  (`meta.json`) is metadata only. Other commands keep their working files there too, for
-  example the per-item results of `/inbox` and the draft of `/note`. An
+  template and the section rows offered for mapping — setup text, no note text
+  — until the setup is saved or the next `/review` starts. While a delivery to
+  the inbox is under way, `payloads.json` beside `meta.json` holds the texts
+  that delivery writes (the new note, the instruction set and its readable
+  instructions), so a stopped delivery can be retried without being planned
+  again; Tomo deletes it once the delivery is complete or withdrawn. What
+  stays afterwards (`meta.json`) is metadata only. Other commands keep their
+  working files there too, for example the per-item results of `/inbox` and
+  the draft of `/note`. An
   `/amend` run keeps its draft in `tomo-tmp/amend/`: the section it read with
   the text around it, your new text, the view, and while a delivery is under
   way the texts that delivery writes, but never a copy of the whole note. Tomo
@@ -211,8 +212,10 @@ what to do with them:
   or a Kado or script error. A delivery that stopped because the note changed,
   could not be read again or a file of that name was already in the inbox
   keeps the draft until you answer Tomo's question about it; your answer then
-  drops it, delivers it under a new name or keeps it for the next `/amend`. A
-  draft whose state could not be read is dropped without asking.
+  drops it, delivers it under a new name or keeps it for the next `/amend`. If
+  the session ends before you answer, the draft waits for the next `/amend`,
+  which asks whether to resume or drop it. A draft whose state could not be
+  read is dropped without asking.
 - **Your inbox.** The review document (`<period> Review.md`) holds the
   proposals built from your journal; the instruction set
   (`<period>_review_instructions.json` and `.md`) holds the items you

@@ -215,9 +215,10 @@ SKILL_SENTENCES = [
               "empty while a file of the set is in the inbox;"),
     ("Abort", "for a draft that had `frozen` true the report then says that a file may still be in the inbox with a "
               "name starting `<stem>_`, and it says that nothing landed only when `frozen` was never true"),
-    ("Abort", "The report gives the `<stem>_` prefix, not a path, because the skill learns the set's file names only "
-              "from `delivered` and `landed` and builds no vault path itself, and it asks the user to check the "
-              "inbox, because the upload in flight may not have landed."),
+    ("Abort", "The report gives the `<stem>_` prefix, not a path, because at a frozen drop the skill may hold only "
+              "the stem: the view whose first line names both files is gone, because `drafts` and every other call "
+              "remove it, no `delivered` came, and `landed` lists the recorded steps only."),
+    ("Abort", "It asks the user to check the inbox, because the upload in flight may not have landed."),
     ("Abort", "Every chosen drop reports this way: the Abort rule, the kept-draft Drop and the three Drops of step 5 "
               "(F6-AC4)."),
     ("Abort", "Only an explicit Abort drops"),
@@ -246,9 +247,11 @@ SKILL_SENTENCES = [
     ("Print-Before-Ask", "Every other question refers to content printed before it (a kept draft's target, heading and "
                          "time, a heading list, a finding, `exists_path`), and printed content does not reach the user "
                          "before a dialog, so those questions are plain text."),
-    ("Print-Before-Ask", "The options are numbered as in `/note`, with `0 Abort` below a numbered list, and a typed "
-                         "number or option word answers ([note-from-template](note-from-template.md), \"Why Plain-Text "
-                         "Options Are Numbered\")."),
+    ("Print-Before-Ask", "The plain-text form follows `/note`: the content, then the question with its options "
+                         "numbered on the last line (`0 Abort` below a numbered list), then the turn ends; the next "
+                         "user message is the answer, a typed number or option word, and an unclear answer is asked "
+                         "again in plain text ([note-from-template](note-from-template.md), \"Why Questions About a "
+                         "Draft or a List Are Plain Text\" and \"Why Plain-Text Options Are Numbered\")."),
     ("Print-Before-Ask", "The approval dialog lists Deliver, Change something and Abort in the order of its numbered "
                          "line, so a typed number and a click name the same option."),
     ("Missing Part", "`new` needs the note, the heading and the kind, and it is the first call that leaves a stage "
@@ -339,6 +342,7 @@ SKILL_STALE = [
     "confirms in one line: the draft is removed and nothing is written to the inbox",  # 0.1.3 reports the drop
     "says that nothing landed only when `landed` is empty",     # 0.1.5 hedges a frozen draft with landed empty
     "The kept-draft Drop uses the same report",                 # 0.1.5: every chosen drop reports
+    "the skill learns the set's file names only from `delivered` and `landed`",  # false: exists_path, view header
 ]
 
 
@@ -578,6 +582,8 @@ PRIVACY_AMEND = [
                                  "file of that name was already in the inbox keeps the draft until you answer Tomo's "
                                  "question about it; your answer then drops it, delivers it under a new name or keeps "
                                  "it for the next `/amend`."),
+    ("Where read content rests", "If the session ends before you answer, the draft waits for the next `/amend`, "
+                                 "which asks whether to resume or drop it."),
     ("Where read content rests", "A draft whose state could not be read is dropped without asking."),
     ("Where read content rests", "An `/amend` instruction set and its readable file hold your new text, the note's "
                                  "path and the heading, never the old text; for a replacement the instruction set "

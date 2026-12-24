@@ -81,6 +81,14 @@ This phase gives the user the conversation, the side-pane view and the documenta
   4. **Validate:** RED by deleting each pinned sentence.
   5. **Success:** users can read what `/amend` does, refuses and sends to the model, and which Hashi it needs `[ref: PRD/F7-AC1, F7-AC2, F5-AC5]`.
 
+- [ ] **T4.6 Delivery hardening and Phase 4 drift fixes** `[activity: backend-api]` (added 2026-12-24, owner decision at the Phase 4 drift check)
+
+  1. **Prime:** `tomo/scripts/amend-instructions.py` (`stage`, `deliver`, `_kado_or_stop`), `tomo/scripts/note-instructions.py`, `lib/note_meta.py` (`mark_step_failed`, `is_frozen`), `lib/amend_meta.py`, `lib/amend_set.py` (`_header`), the mod's `register.tsx` `amendMarks`; backlog entry "A `kado_config` failure unfreezes a draft whose upload may have landed". `[ref: SDD/Error Handling]` `[ref: SDD/Implementation Gotchas]`
+  2. **Test:** (A) a `draft.md` changed after an `ok` `stage` is refused at `deliver` with nothing written, for `/amend` (and `/note` if its deliver has the same gap — check); (B) a draft frozen by an upload in flight stays frozen after a later `kado_config` failure, for `/note` and `/amend`; (C) the real `amend_set.render_view` header matches the regex in `register.tsx`, target and heading as groups 1 and 2; (D) the skill's deliver-time unreadable branch on a frozen draft says part of the set may already be in the inbox.
+  3. **Implement:** (A) `stage` records the staged draft's hash, `deliver` compares it; (B) an upload step in `failed_step` is never replaced by `kado_config` (or "may have landed" is kept apart); (C) the test; (D) the SKILL.md clause; guide `docs/workflows/amend.md` states the frozen drop hedge and that "replacing is not available" needs an older instruction format; WHY pages for every change.
+  4. **Validate:** each new test RED against HEAD before the fix; the existing resume paths of both workflows stay green.
+  5. **Success:** what the user approved is what is delivered; a possibly landed upload is never reported as "nothing landed" `[ref: PRD/F3-AC4, F4-AC6, F6-AC1]`.
+
 - [ ] **T4.5 Phase Validation** `[activity: validate]`
 
   - Full suite and the mod tests; ruff clean. Confirm no eval-gated file in `git diff --name-only main` (CON-3). Every edited managed file bumped its version.

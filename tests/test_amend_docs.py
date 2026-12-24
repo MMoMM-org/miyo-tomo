@@ -185,7 +185,8 @@ SKILL_SENTENCES = [
     ("Draft Finding", "`stage` answers `refused` with `check.findings` (`blank`, `already-present`, "
                       "`heading-level`, `open-fence`, `templater`)"),
     ("Draft Finding", "offers no Deliver and asks for a changed draft"),
-    ("Draft Finding", "the text is already present elsewhere in the note, or `draft.md` was edited after `stage`."),
+    ("Draft Finding", "the text is already present elsewhere in the note, or a `draft.md` edited after `stage` now fails a "
+                      "check."),
     ("Draft Finding", "The skill treats a deliver-time `check` exactly like a refused `stage`"),
     # Exit 1 and exit 2
     ("Exit 1", "Exit 1 means Kado itself failed: transport, auth, rate limit, budget, a conflict, "
@@ -202,11 +203,90 @@ SKILL_SENTENCES = [
                     "as `/note` does with its stale stages."),
     # A note named without its vault path
     ("Checked Before", "When the user names a note without its vault path, the skill asks for the path in plain text."),
-    ("Checked Before", "Its tools are Read, Bash and AskUserQuestion, with no search tool: a `kado-search` grant "
-                       "would be a new read surface this spec does not include"),
+    ("Checked Before", "Its tools are Read, Write, Bash and AskUserQuestion, with no search tool: a `kado-search` "
+                       "grant would be a new read surface this spec does not include"),
     ("Abort", "On Abort at any question the skill runs `drop` when a stem exists and confirms in one line: "
               "the draft is removed and nothing is written to the inbox or the vault (F6-AC5)."),
     ("Abort", "Only an explicit Abort drops"),
+    # T4.1 round 3: the SKILL.md decisions of 0.1.1/0.1.2 that had no WHY sentence
+    ("Working Directory", "`scripts/` lies there, and the script reads `config/vault-config.yaml` and keeps its stages "
+                          "in `tomo-tmp/amend/` relative to the working directory."),
+    ("Working Directory", "The skill's base directory, which the Skill tool names, holds none of them;"),
+    ("Kept Drafts", "A frozen draft goes straight to `deliver`: `stage` exits 2 on a frozen draft, and `deliver` sends "
+                    "the `payloads.json` it built before its first upload, after the user's Deliver, so nothing is "
+                    "left to approve."),
+    ("Kept Drafts", "An unfrozen draft goes through `stage` first: `drafts` has removed `view.md`, and the draft may "
+                    "never have reached a Deliver answer, so `stage` checks `draft.md` again and writes the view the "
+                    "approval question shows."),
+    ("Kept Drafts", "Before that the skill reads `section.md` and takes `level` from the `#` marks of the anchor "
+                    "heading line in it: the `new` answer that carried `level` and `section_file` belongs to the "
+                    "earlier run, `drafts` lists neither, and a redraft after a refused `stage` or a Change something "
+                    "needs both."),
+    ("Print-Before-Ask", "The approval is the only question with fixed options that is a dialog, because its content "
+                         "goes into the dialog itself: the full `view.md` in the `preview` of every option, which the "
+                         "model fills reliably, with the mod's pane beside it."),
+    ("Print-Before-Ask", "Every other question refers to content printed before it (a kept draft's target, heading and "
+                         "time, a heading list, a finding, `exists_path`), and printed content does not reach the user "
+                         "before a dialog, so those questions are plain text."),
+    ("Print-Before-Ask", "The options are numbered as in `/note`, with `0 Abort` below a numbered list, and a typed "
+                         "number or option word answers ([note-from-template](note-from-template.md), \"Why Plain-Text "
+                         "Options Are Numbered\")."),
+    ("Print-Before-Ask", "The approval dialog lists Deliver, Change something and Abort in the order of its numbered "
+                         "line, so a typed number and a click name the same option."),
+    ("Missing Part", "`new` needs the note, the heading and the kind, and it is the first call that leaves a stage "
+                     "behind."),
+    ("Missing Part", "asks in plain text for exactly the part it lacks and writes nothing before all three are known "
+                     "(F1-AC3): a guessed part would draft against the wrong note or section"),
+    ("Checked Before", "`new` reports `in-inbox`, `anchor-templater` and `replace-unavailable` together, before any "
+                       "Kado call, so the skill answers every entry of `problems` in one reply; answering only the "
+                       "first would let the rerun of `new` refuse the next."),
+    ("Checked Before", "When `in-inbox` is among them, it is answered alone: the other two ask for another heading or "
+                       "offer an add, and their only way forward is a rerun of `new` on the same inbox note, which "
+                       "ends at `in-inbox` again."),
+    ("Placement", "A placement changed at Change something goes to `stage --placement`, which records it in the stage "
+                  "without a Kado call; a rerun of `new` would read the note again and leave the first stage behind "
+                  "as a kept draft."),
+    ("Placement", "Add instead after `replace-unavailable` follows the same rules: a replace request names no "
+                  "placement, so the add takes the one the user names, or the end of the section."),
+    ("Only the New Text", "An add is inserted as that block, so text copied from the section would stand in the note "
+                          "twice."),
+    ("Only the New Text", "A replace keeps the heading line and replaces only the body under it, so its draft is the "
+                          "new body; a copied heading line would stand twice, and `stage` refuses it as "
+                          "`heading-level`."),
+    ("Approval", "`deliver` builds the set from `draft.md` as it stands when it runs and never compares it with the "
+                 "view the user approved:"),
+    ("Approval", "a `draft.md` rewritten after the last `stage` that passes those checks would be delivered without "
+                 "the user having seen it."),
+    ("Approval", "So the skill runs `deliver` only after a `stage` that answered `ok` for the current `draft.md`, "
+                 "whose view is the one the user answered Deliver to."),
+    ("Revision", "The skill reads `view.md` fresh from disk after every `stage` that answered `ok`: after a revision "
+                 "the Read result already in the conversation holds the previous pass's view, and a preview copied "
+                 "from it would show the draft before the change."),
+    ("No kado-write", "skill's `allowed-tools` are Read, Write, Bash and AskUserQuestion, with no `kado-write`."),
+    ("No kado-write", "`Write` is there for `draft.md`, as `/note`'s skill has it for its draft; it cannot reach a "
+                      "note, because the container holds no vault file and reaches the vault only through Kado."),
+    ("Each Refusal", "A frozen stop asks `1 Drop` and drops only on that answer; any other answer, Abort included, "
+                     "keeps the draft for the next `/amend`."),
+    ("Each Refusal", "Part of the set has landed, so the Abort that discards a draft before delivery (F6-AC5) does "
+                     "not fit, and F4-AC6 has Tomo offer the drop, not make it: the stage that names the landed files "
+                     "stays until the user drops it."),
+    ("Each Refusal", "Draft again runs `drop` before it reruns `new` with the same note, heading, kind and placement: "
+                     "`new` always starts a new stage under a new stem, so the old stage, with its draft of the "
+                     "section as it was, would otherwise stay in `tomo-tmp/amend/` and come back as a kept draft at "
+                     "the next `/amend`."),
+    ("Each Refusal", "From `deliver` on, the skill takes the stem from the `stem` of the last `deliver` answer: a "
+                     "`--restem` run moves the draft to a new stem and can still stop with `exists` or `failed`, and "
+                     "a later `deliver` or `drop` under the old stem finds no draft"),
+    ("Shown Verbatim", "The script's stderr names only a problem class, never a path, a heading or note text"),
+    ("Shown Verbatim", "so the error is safe to show as it stands, and a paraphrase would hide which check failed"),
+    ("Language", "The heading goes to `new` without its `#` marks for the same reason: `new` finds the anchor as "
+                 "Hashi does, by the text after the marks,"),
+    ("Runtime Details", "`user-invocable: true` and the `argument-hint` show the skill itself in the `/` menu beside "
+                        "the `/amend` shim, as `/note` and `/review` do; the hint names the three parts a request "
+                        "needs."),
+    ("Runtime Details", "The skill pins no `model`: the draft is the model's work (ADR-1), so it runs on the session's "
+                        "model."),
+    ("Eval Gate", "its `draft.md` write under the existing `Edit(tomo-tmp/*)` one, as `/note`'s draft does"),
 ]
 
 
@@ -216,6 +296,32 @@ def test_skill_mirror_pins_sentence(heading, sentence):
     page = _text(SKILL_DOC)
     _assert_once(page, sentence, "skill page")
     assert _flat(sentence) in _flat(_section(page, heading)), f"{sentence!r} not under {heading!r}"
+
+
+SKILL_STALE = [
+    "Its tools are Read, Bash and AskUserQuestion",            # SKILL.md 0.1.1 added Write
+    "`allowed-tools` are Read, Bash and AskUserQuestion",
+    "(resume or drop of a kept draft, Deliver / Change something / Abort) may be a dialog",  # approval only
+    "or `draft.md` was edited after `stage`.",                  # deliver detects only an edit that fails a check
+]
+
+
+@pytest.mark.parametrize("stale", SKILL_STALE, ids=lambda v: v[:40])
+def test_skill_mirror_drops_the_claims_skill_0_1_1_made_wrong(stale):
+    assert _flat(stale) not in _flat(_text(SKILL_DOC)), f"stale claim {stale!r}"
+
+
+CLI_DOC = REPO / "docs" / "tomo" / "scripts" / "amend-instructions.md"
+
+
+def test_cli_page_says_deliver_never_compares_the_draft_with_the_approved_view():
+    """deliver re-checks draft.md but builds from it as it stands; the skill's stage-then-deliver order guards it."""
+    page = _text(CLI_DOC)
+    sentence = ("An edit that passes the checks is delivered as it stands: `deliver` never compares `draft.md` with "
+                "the view the user approved, so the skill runs it only after a `stage` of the current `draft.md`.")
+    _assert_once(page, sentence, "amend-instructions page")
+    assert _flat(sentence) in _flat(_section(page, "Re-reads"))
+    assert _flat("and so is a `draft.md` edited after `stage`.") not in _flat(page)
 
 
 def test_command_is_thin_shim_and_main_session():
@@ -426,9 +532,12 @@ PRIVACY_AMEND = [
     ("Where read content rests", "never the old text"),
     ("Where read content rests", "Tomo deletes the draft once it is delivered, and when you abort or drop it."),
     ("Where read content rests", "A run that stops before the delivery is complete keeps the draft until the next "
-                                 "`/amend` offers to resume or drop it: an interrupted session, or a delivery that "
-                                 "stopped because the note changed, could not be read again, a file of that name "
-                                 "was already in the inbox or a step failed."),
+                                 "`/amend` offers to resume or drop it: an interrupted session, a failed step, or a "
+                                 "Kado or script error."),
+    ("Where read content rests", "A delivery that stopped because the note changed, could not be read again or a "
+                                 "file of that name was already in the inbox keeps the draft until you answer Tomo's "
+                                 "question about it; your answer then drops it, delivers it under a new name or keeps "
+                                 "it for the next `/amend`."),
     ("Where read content rests", "A draft whose state could not be read is dropped without asking."),
     ("Where read content rests", "for a replacement the instruction set (`.json`) also holds a fingerprint of the "
                                  "old section, the readable file does not."),
@@ -439,6 +548,13 @@ PRIVACY_AMEND = [
 def test_privacy_names_what_amend_sends_and_where_it_rests(heading, sentence):
     """F7-AC2."""
     _pinned(PRIVACY, heading, sentence)
+
+
+def test_privacy_no_longer_keeps_an_answered_stop_until_the_next_amend():
+    """The skill asks at a changed, unreadable or exists stop; the answer, not the next /amend, decides."""
+    stale = ("or a delivery that stopped because the note changed, could not be read again, a file of that name was "
+             "already in the inbox or a step failed.")
+    assert _flat(stale) not in _flat(_text(PRIVACY))
 
 
 EXISTING_HASHI_LINES = [

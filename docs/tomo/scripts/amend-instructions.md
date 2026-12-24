@@ -121,9 +121,12 @@ and only `drop` is left.
 
 On the full text it then runs the draft checks once more. `stage` saw only the
 neighbourhood, so a block already present elsewhere in the note is caught
-here, and so is a `draft.md` edited after `stage`. A finding answers `refused`
-with the same `check` shape as `stage`: nothing is written, the stage is kept,
-and the skill treats it like a refused `stage`. This costs no Kado call.
+here, and so is a `draft.md` edited after `stage` that now fails a check. A
+finding answers `refused` with the same `check` shape as `stage`: nothing is
+written, the stage is kept, and the skill treats it like a refused `stage`.
+This costs no Kado call. An edit that passes the checks is delivered as it
+stands: `deliver` never compares `draft.md` with the view the user approved,
+so the skill runs it only after a `stage` of the current `draft.md`.
 
 ## WHY payloads.json
 

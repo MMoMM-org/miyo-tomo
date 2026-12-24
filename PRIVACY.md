@@ -207,10 +207,12 @@ what to do with them:
   way the texts that delivery writes, but never a copy of the whole note. Tomo
   deletes the draft once it is delivered, and when you abort or drop it. A run
   that stops before the delivery is complete keeps the draft until the next
-  `/amend` offers to resume or drop it: an interrupted session, or a delivery
-  that stopped because the note changed, could not be read again, a file of
-  that name was already in the inbox or a step failed. A draft whose state
-  could not be read is dropped without asking.
+  `/amend` offers to resume or drop it: an interrupted session, a failed step,
+  or a Kado or script error. A delivery that stopped because the note changed,
+  could not be read again or a file of that name was already in the inbox
+  keeps the draft until you answer Tomo's question about it; your answer then
+  drops it, delivers it under a new name or keeps it for the next `/amend`. A
+  draft whose state could not be read is dropped without asking.
 - **Your inbox.** The review document (`<period> Review.md`) holds the
   proposals built from your journal; the instruction set
   (`<period>_review_instructions.json` and `.md`) holds the items you

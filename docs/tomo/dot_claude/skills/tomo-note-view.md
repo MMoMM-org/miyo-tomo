@@ -5,8 +5,10 @@
 > Spec 044 (issue #169) ADR-9, PRD/SDD F4-AC5, SDD "Draft view pane"; answers
 > issue #182 ("Look if Claude Mods could be useful").
 > Spec 051 (issue #299) adds the `/amend` view (see "Why the Amend View").
-> Producers of the files it draws: [amend-instructions.py](../../scripts/amend-instructions.md)
-> (`tomo-tmp/amend/view.md`) and [note-instructions.py](../../scripts/note-instructions.md)
+> Producers of the files it draws:
+> [amend-instructions.py](../../scripts/amend-instructions.md)
+> (`tomo-tmp/amend/view.md`) and
+> [note-instructions.py](../../scripts/note-instructions.md)
 > (`tomo-tmp/note/view.md`).
 > Version: 0.2.2 (`dot_claude-plugin/plugin.json` `version` and the
 > `// version:` line of `hooks/register.tsx` move together).

@@ -18,6 +18,14 @@ of the note at rest (privacy). It is its own script with its own stage root `tom
 untouched (owner decision): `/note`'s stage metadata needs template fields and its session lists every folder under
 `tomo-tmp/note/`.
 
+## Why Scripts Run From the Session's Working Directory
+
+WHY: Every call is `python3 scripts/amend-instructions.py` from the session's working directory, the instance root:
+`scripts/` lies there, and the script reads `config/vault-config.yaml` and keeps its stages in `tomo-tmp/amend/`
+relative to the working directory. The skill's base directory, which the Skill tool names, holds none of them;
+`/note` saw the model `cd` into it and spend three calls finding `scripts/`
+([note-from-template](note-from-template.md), "Why Scripts Run from the Working Directory, Not the Skill Directory").
+
 ## Why /amend Runs in the Main Session, Not as a Subagent
 
 WHY: The skill asks the user for missing parts, for resume or drop and for approval, with plain text and
@@ -31,6 +39,14 @@ WHY: A failed or interrupted delivery keeps its stage (F6-AC1), and only the use
 skill runs `drafts` before anything else in every run and offers to resume or drop each kept draft, named by target,
 heading and time (F6-AC2). A new amend started past a kept draft would leave it orphaned in `tomo-tmp/amend/`, and a
 frozen one may already have a file in the inbox; `drop` names any landed file so the user can delete it (F6-AC4).
+
+A resume branches on the entry's `frozen`. A frozen draft goes straight to `deliver`: `stage` exits 2 on a frozen
+draft, and `deliver` sends the `payloads.json` it built before its first upload, after the user's Deliver, so nothing
+is left to approve. An unfrozen draft goes through `stage` first: `drafts` has removed `view.md`, and the draft may
+never have reached a Deliver answer, so `stage` checks `draft.md` again and writes the view the approval question
+shows. Before that the skill reads `section.md` and takes `level` from the `#` marks of the anchor heading line in
+it: the `new` answer that carried `level` and `section_file` belongs to the earlier run, `drafts` lists neither, and a
+redraft after a refused `stage` or a Change something needs both.
 
 `drafts` also lists `stale` stems: stages whose `meta.json` is missing or unusable, left by a stage removal that failed
 partway. Each gets one line and a `drop`, unasked. The line says that a draft whose state could not be read was
@@ -47,11 +63,24 @@ follows the same principle rather than re-learning it:
 
 - Content, lists and free-text questions (a missing target, heading or kind, a heading list, the draft itself when
   no dialog is open) go in plain text: the message the model writes is the one the user reads.
-- A choice with fixed options (resume or drop of a kept draft, Deliver / Change something / Abort) may be a dialog,
-  but then the content it refers to goes into the `preview` of every option.
-- When the user says they cannot see the content, or no dialog is available, the question falls back to plain text.
+- The approval is the only question with fixed options that is a dialog, because its content goes into the dialog
+  itself: the full `view.md` in the `preview` of every option, which the model fills reliably, with the mod's pane
+  beside it. Every other question refers to content printed before it (a kept draft's target, heading and time, a
+  heading list, a finding, `exists_path`), and printed content does not reach the user before a dialog, so those
+  questions are plain text.
+- When the user says they cannot see the content, or no dialog is available, the approval falls back to plain text.
 
-The skill decides the exact form per question; this page records only the principle.
+The options are numbered as in `/note`, with `0 Abort` below a numbered list, and a typed number or option word
+answers ([note-from-template](note-from-template.md), "Why Plain-Text Options Are Numbered"). The approval dialog lists
+Deliver, Change something and Abort in the order of its numbered line, so a typed number and a click name the same
+option. The skill decides the exact form per question; this page records the principle and the numbering.
+
+## Why the Skill Asks for Exactly the Missing Part
+
+WHY: `new` needs the note, the heading and the kind, and it is the first call that leaves a stage behind. So the skill
+takes all three from the request, asks in plain text for exactly the part it lacks and writes nothing before all
+three are known (F1-AC3): a guessed part would draft against the wrong note or section, and a question about a part
+the user already named costs a turn for nothing.
 
 ## Why the Target Path Is Checked Before `new`
 
@@ -60,9 +89,14 @@ extension): that is a usage error, not a refusal the skill could branch on. So t
 the user's words and checks it before calling `new`. A target inside the inbox comes back as `in-inbox`: inbox notes
 are changed through `/inbox` or `/note`, and nothing is read or written (F1-AC4).
 
+`new` reports `in-inbox`, `anchor-templater` and `replace-unavailable` together, before any Kado call, so the skill
+answers every entry of `problems` in one reply; answering only the first would let the rerun of `new` refuse the next.
+When `in-inbox` is among them, it is answered alone: the other two ask for another heading or offer an add, and their
+only way forward is a rerun of `new` on the same inbox note, which ends at `in-inbox` again.
+
 When the user names a note without its vault path, the skill asks for the path in plain text. Its tools are Read,
-Bash and AskUserQuestion, with no search tool: a `kado-search` grant would be a new read surface this spec does not
-include, and `new` reads only the one note the user named.
+Write, Bash and AskUserQuestion, with no search tool: a `kado-search` grant would be a new read surface this spec
+does not include, and `new` reads only the one note the user named.
 
 ## Why Placement Is Said in Words
 
@@ -70,6 +104,18 @@ WHY: The CLI takes `--placement inside|before`; the user never sees those values
 the section" and `before` as "above the heading", in the user's language, and `inside` is the default when the user
 names none (F3-AC1). "Directly below the heading line" is not offered: it is a Won't-Have of this spec. A replace has
 no placement; it says that subsections under the heading are replaced too.
+
+A placement changed at Change something goes to `stage --placement`, which records it in the stage without a Kado
+call; a rerun of `new` would read the note again and leave the first stage behind as a kept draft. Add instead after
+`replace-unavailable` follows the same rules: a replace request names no placement, so the add takes the one the user
+names, or the end of the section.
+
+## Why the Draft Holds Only the New Text
+
+WHY: The script builds the action's `content` from `draft.md`, with the blank lines at its ends trimmed. An add is
+inserted as that block, so text copied from the section would stand in the note twice. A replace keeps the heading
+line and replaces only the body under it, so its draft is the new body; a copied heading line would stand twice, and
+`stage` refuses it as `heading-level`.
 
 ## Why the Approval Carries the View in Every Preview
 
@@ -80,11 +126,18 @@ its content failed live in `/note`. The tomo-note-view mod also opens the view i
 preview box cuts a long draft; the pane is code, so it does not depend on the model. "show me the draft" stays the
 fallback, answered in plain text.
 
+`deliver` builds the set from `draft.md` as it stands when it runs and never compares it with the view the user
+approved: it checks the draft again, but a `draft.md` rewritten after the last `stage` that passes those checks would
+be delivered without the user having seen it. So the skill runs `deliver` only after a `stage` that answered `ok` for
+the current `draft.md`, whose view is the one the user answered Deliver to.
+
 ## Why a Revision Shows the Full Section Again
 
 WHY: After Change something, the skill rewrites `draft.md`, runs `stage` again and shows the full section again, never
 only the changed lines (F3-AC5). A partial view would let the user approve a section they have not read as a whole,
-and `stage` rewrites `view.md` on every pass, so the full view is what is current.
+and `stage` rewrites `view.md` on every pass, so the full view is what is current. The skill reads `view.md` fresh
+from disk after every `stage` that answered `ok`: after a revision the Read result already in the conversation holds
+the previous pass's view, and a preview copied from it would show the draft before the change.
 
 ## Why Templater Syntax Is Refused, Never Escaped (ADR-6)
 
@@ -111,7 +164,9 @@ replacement (F5-AC4).
 ## Why the Skill Has No kado-write Tool (ADR-8)
 
 WHY: `/amend` never writes the target note; Hashi applies every change after the user reviewed the set. So the
-skill's `allowed-tools` are Read, Bash and AskUserQuestion, with no `kado-write`. A PreToolUse hook that blocks
+skill's `allowed-tools` are Read, Write, Bash and AskUserQuestion, with no `kado-write`. `Write` is there for
+`draft.md`, as `/note`'s skill has it for its draft; it cannot reach a note, because the container holds no vault
+file and reaches the vault only through Kado. A PreToolUse hook that blocks
 `kado-write` outside the inbox would live in `settings.json`, which is eval-gated (CON-3), so there is none. The setup
 docs recommend an inbox-only write scope for Tomo's Kado key instead. The remaining risk, a session where no skill
 fires writing a filed note directly through Kado, predates this spec and is an OPEN backlog entry.
@@ -136,14 +191,27 @@ WHY: Each answer of the CLI has one reply, so the user always learns what to do 
 - `failed` with its `step`: the draft is kept and the reply names the step that failed (F6-AC1), so a later run
   resumes.
 
+A frozen stop asks `1 Drop` and drops only on that answer; any other answer, Abort included, keeps the draft for the
+next `/amend`. Part of the set has landed, so the Abort that discards a draft before delivery (F6-AC5) does not fit,
+and F4-AC6 has Tomo offer the drop, not make it: the stage that names the landed files stays until the user drops it.
+
+Draft again runs `drop` before it reruns `new` with the same note, heading, kind and placement: `new` always starts a
+new stage under a new stem, so the old stage, with its draft of the section as it was, would otherwise stay in
+`tomo-tmp/amend/` and come back as a kept draft at the next `/amend`.
+
+From `deliver` on, the skill takes the stem from the `stem` of the last `deliver` answer: a `--restem` run moves the
+draft to a new stem and can still stop with `exists` or `failed`, and a later `deliver` or `drop` under the old stem
+finds no draft ([amend-instructions](../../scripts/amend-instructions.md), "WHY exists and --restem").
+
 ## Why a Draft Finding Blocks Deliver
 
 WHY: `stage` answers `refused` with `check.findings` (`blank`, `already-present`, `heading-level`, `open-fence`,
 `templater`) when the draft would break the note or adds nothing (F3-AC6, F3-AC7). The skill names each finding with
 its `fix`, offers no Deliver and asks for a changed draft: a set with that text would either change nothing or break
 the note's structure. `deliver` can answer `refused` with `check` too, because it checks the draft again against the
-whole note: the text is already present elsewhere in the note, or `draft.md` was edited after `stage`. The skill
-treats a deliver-time `check` exactly like a refused `stage`: name the finding, no Deliver, ask for a changed draft.
+whole note: the text is already present elsewhere in the note, or a `draft.md` edited after `stage` now fails a
+check. The skill treats a deliver-time `check` exactly like a refused `stage`: name the finding, no Deliver, ask for a
+changed draft.
 
 ## Why Exit 1 Is a Kado Problem, Not a Note Problem
 
@@ -161,6 +229,13 @@ stage. The skill shows the error and stops; it does not drop the draft, because 
 and, once a step is recorded, the chance to resume. Same rule as `/note`'s deliver exit 2
 ([note-from-template](note-from-template.md), "Why deliver Exit 2 Stops and Keeps the Draft").
 
+## Why Script Errors Are Shown Verbatim
+
+WHY: The script's stderr names only a problem class, never a path, a heading or note text
+([amend-instructions](../../scripts/amend-instructions.md), "WHY stderr Names Only a Class"), so the error is safe to
+show as it stands, and a paraphrase would hide which check failed: the same rule as `/note`'s
+([note-from-template](note-from-template.md), "Why Script Errors Are Shown Verbatim").
+
 ## Why Abort Drops the Draft
 
 WHY: On Abort at any question the skill runs `drop` when a stem exists and confirms in one line: the draft is
@@ -172,6 +247,8 @@ a session that ends without an answer leaves the draft for the next `/amend` to 
 
 WHY: The skill asks and drafts in the language the user writes in (F3-AC9). The note's headings stay verbatim,
 untranslated: Hashi resolves the anchor by its exact text, so a translated or re-cased heading would not be found.
+The heading goes to `new` without its `#` marks for the same reason: `new` finds the anchor as Hashi does, by the
+text after the marks, so `--anchor "## Goals"` comes back `anchor-missing` for a note whose heading is `## Goals`.
 
 ## Why the Delivery Report Names Both Files and the Next Step
 
@@ -186,8 +263,15 @@ named existing note, as well as on `/amend`. It names what it is not, because th
 its own path: a new note from a template (`/note`), inbox notes (`inbox-author`, inbox docs), `/review` sections,
 templates and frontmatter.
 
+## Why the Runtime Details Look the Way They Do
+
+WHY: `user-invocable: true` and the `argument-hint` show the skill itself in the `/` menu beside the `/amend` shim, as
+`/note` and `/review` do; the hint names the three parts a request needs. The skill pins no `model`: the draft is the
+model's work (ADR-1), so it runs on the session's model.
+
 ## Why /amend Is Not in the Eval Gate (CON-3)
 
 WHY: No eval-gated file is touched (CON-3): not `settings.json`, not `inbox.md`, not the conductors. The skill's
-script calls run under the existing `Bash(python3 scripts/*.py*)` permission, so no settings entry is needed, and the
-skill's own checks are prose pins and the CLI's tests.
+script calls run under the existing `Bash(python3 scripts/*.py*)` permission and its `draft.md` write under the
+existing `Edit(tomo-tmp/*)` one, as `/note`'s draft does, so no settings entry is needed, and the skill's own checks
+are prose pins and the CLI's tests.

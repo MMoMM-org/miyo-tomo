@@ -246,12 +246,16 @@ SKILL_SENTENCES = [
                           "the new body; a copied heading line would stand twice, and `stage` refuses it as "
                           "`heading-level`."),
     # Why the Approval Carries the View in Every Preview
-    ("Approval", "`deliver` builds the set from `draft.md` as it stands when it runs and never compares it with "
-                 "the view the user approved:"),
-    ("Approval", "a `draft.md` rewritten after the last `stage` that passes those checks would be delivered "
-                 "without the user having seen it."),
-    ("Approval", "So the skill runs `deliver` only after a `stage` that answered `ok` for the current `draft.md`, "
-                 "whose view is the one the user answered Deliver to."),
+    ("Approval", "`deliver` builds the set from `draft.md` as it stands when it runs, so a `draft.md` rewritten "
+                 "after the last `stage` would be text the user never saw."),
+    ("Approval", "`stage` records the hash of the `draft.md` it checked, and `deliver` refuses a `draft.md` that no "
+                 "longer matches it with the finding `draft-changed`, before anything is written (T4.6)."),
+    ("Approval", "The skill still runs `deliver` only after a `stage` that answered `ok` for the current "
+                 "`draft.md`, whose view is the one the user answered Deliver to;"),
+    ("Each Refusal", "with `frozen` true an earlier run's upload may already be in the inbox, so the reply says so, "
+                     "like the frozen `changed` and `exists` stops."),
+    ("Draft Finding", "`draft-changed` is the one exception: the draft is not wrong, only unseen, so the skill reruns "
+                      "`stage` without asking and step 4 shows the new view for approval."),
     # Why a Revision Shows the Full Section Again
     ("Revision", "The skill reads `view.md` fresh from disk after every `stage` that answered `ok`: after a "
                  "revision the Read result already in the conversation holds the previous pass's view, and a "
@@ -379,11 +383,14 @@ def test_skill_mirror_has_no_stale_skill_claims(stale):
 CLI_DOC = REPO / "docs" / "tomo" / "scripts" / "amend-instructions.md"
 
 
-def test_cli_page_says_deliver_never_compares_the_draft_with_the_approved_view():
-    """deliver re-checks draft.md but builds from it as it stands; the skill's stage-then-deliver order guards it."""
-    _pinned(CLI_DOC, "Re-reads", "An edit that passes the checks is delivered as it stands: `deliver` never compares "
-                                 "`draft.md` with the view the user approved, so the skill runs it only after a "
-                                 "`stage` of the current `draft.md`.")
+def test_cli_page_says_deliver_refuses_a_draft_changed_after_stage():
+    """stage records the draft's hash; an unfrozen deliver refuses a changed draft.md (T4.6)."""
+    _pinned(CLI_DOC, "Re-reads", "a `draft.md` changed since the last `stage` answers `refused` with the `check` "
+                                 "finding `draft-changed` (nothing written, stage kept).")
+    _pinned(CLI_DOC, "Re-reads", "A frozen draft skips the comparison: it delivers `payloads.json`, built from the "
+                                 "draft that was approved before the first upload, so `draft.md` no longer matters "
+                                 "(T4.6).")
+    assert _flat("`deliver` never compares `draft.md` with the view") not in _flat(_text(CLI_DOC))
     assert _flat("and so is a `draft.md` edited after `stage`.") not in _flat(_text(CLI_DOC))
 
 
@@ -493,18 +500,21 @@ GUIDE_REFUSALS = [
     "The heading appears more than once: Tomo lists each one with its level and uses none of them.",
     "The heading contains Templater syntax.",
     "The section holds the markers of a `/review` section: change it through `/review`.",
-    "Replacing is not available yet: Tomo offers to add instead.",
+    "Replacing is not available with an older instruction format: Tomo offers to add instead.",
     "The new text is blank, or already in the note word for word.",
     "The new text holds a heading at the level of the target heading or above, or a code block that is not closed.",
     "The note changed after Tomo drafted the change: nothing is delivered, and Tomo offers to draft again "
     "from the current note.",
     "The new text already appears elsewhere in the note: nothing is delivered.",
     "The note changed after part of the set already reached your inbox: Tomo offers only to drop the draft "
-    "and names the files that landed.",
+    "and names the files that landed, or asks you to check the inbox for files starting with the draft's name.",
     "Tomo could not read the note again at delivery: nothing is written, and Tomo offers to retry later or "
-    "to drop the draft.",
+    "to drop the draft; if part of the set reached your inbox in an earlier attempt, Tomo says so.",
+    "The draft changed after you approved it: nothing is delivered, and Tomo shows the new draft for approval "
+    "again.",
     "A file of that name is already in your inbox: Tomo overwrites nothing and offers to rename or abort; "
-    "once part of the set has landed, it offers only to drop the draft and names the file that landed.",
+    "once part of the set has landed, it offers only to drop the draft and names the file that landed, or asks "
+    "you to check the inbox for files starting with the draft's name.",
     "A delivery step fails: Tomo keeps the draft and says which step failed, and the next `/amend` offers "
     "to resume it.",
     "Kado cannot be reached or refuses Tomo's key: Tomo says so, writes nothing and keeps the draft.",

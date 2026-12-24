@@ -41,7 +41,7 @@ For each of these Tomo says why and delivers nothing; where a different note, he
 - The heading appears more than once: Tomo lists each one with its level and uses none of them.
 - The heading contains Templater syntax.
 - The section holds the markers of a `/review` section: change it through `/review`.
-- Replacing is not available yet: Tomo offers to add instead.
+- Replacing is not available with an older instruction format: Tomo offers to add instead.
 - The new text is blank, or already in the note word for word.
 - The new text holds a heading at the level of the target heading or above, or a code block that is not closed.
 - The new text contains Templater syntax. Templater syntax cannot be amended into a note, the same limit as `/note`.
@@ -50,9 +50,10 @@ At delivery Tomo reads the note again, so a few refusals come only then:
 
 - The note changed after Tomo drafted the change: nothing is delivered, and Tomo offers to draft again from the current note.
 - The new text already appears elsewhere in the note: nothing is delivered.
-- The note changed after part of the set already reached your inbox: Tomo offers only to drop the draft and names the files that landed.
-- Tomo could not read the note again at delivery: nothing is written, and Tomo offers to retry later or to drop the draft.
-- A file of that name is already in your inbox: Tomo overwrites nothing and offers to rename or abort; once part of the set has landed, it offers only to drop the draft and names the file that landed.
+- The note changed after part of the set already reached your inbox: Tomo offers only to drop the draft and names the files that landed, or asks you to check the inbox for files starting with the draft's name.
+- Tomo could not read the note again at delivery: nothing is written, and Tomo offers to retry later or to drop the draft; if part of the set reached your inbox in an earlier attempt, Tomo says so.
+- The draft changed after you approved it: nothing is delivered, and Tomo shows the new draft for approval again.
+- A file of that name is already in your inbox: Tomo overwrites nothing and offers to rename or abort; once part of the set has landed, it offers only to drop the draft and names the file that landed, or asks you to check the inbox for files starting with the draft's name.
 - A delivery step fails: Tomo keeps the draft and says which step failed, and the next `/amend` offers to resume it.
 - Kado cannot be reached or refuses Tomo's key: Tomo says so, writes nothing and keeps the draft.
 

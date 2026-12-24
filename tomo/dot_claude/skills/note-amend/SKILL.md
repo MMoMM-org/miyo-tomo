@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion
 argument-hint: "the note, the heading, and what to add or replace"
 ---
 # Note Amend
-# version: 0.1.7
+# version: 0.1.8
 
 Amend one section of an existing vault note with the user, then deliver the change to the inbox as an instruction set for Hashi. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/amend/<stem>/draft.md` yourself; every other change goes through `python3 scripts/amend-instructions.py`. Never write to the target note.
 
@@ -75,6 +75,7 @@ python3 scripts/amend-instructions.py stage --stem <stem>
 ```
 
 - `ok`: step 4.
+- `refused` whose only finding is `draft-changed`: say that the text changed after it was shown for approval, then rerun `stage` without asking; step 4 shows it again.
 - `refused`: print each entry of `check.findings` with its `fix` in plain text, then ask `1 Change something · 2 Abort`; never offer Deliver. Change something: rewrite `draft.md` and rerun `stage`.
   - `blank`: say that the text is empty.
   - `already-present`: say that the text is already in the note word for word.
@@ -99,7 +100,7 @@ From here on, take the stem from the `stem` of the last `deliver` answer.
 - `delivered`: name `instructions_json`, `instructions_md`, the `target` and the heading (`anchor`), then say: "Next: review and apply the instruction set in Hashi. The note stays unchanged until you apply it."
 - `changed` with `frozen` false: say that the note changed since the draft and nothing was written, then ask `1 Draft again · 2 Abort`. Draft again: run `drop`, rerun step 3 with the same note, heading, kind and placement, then step 3b from the current section.
 - `changed` with `frozen` true: say that the note changed since the draft, that part of the set may already be in the inbox and that this set can no longer be completed, then ask `1 Drop`. Drop: run `drop`, then report the drop. Any other answer, Abort included: the draft stays; say that the next `/amend` offers it again.
-- `refused` with `problems`: say the note may not exist or the Kado key may lack read access, and that nothing was written. Ask `1 Retry later · 2 Drop`. Retry later: the draft stays for the next `/amend`. Drop: run `drop`, then report the drop.
+- `refused` with `problems`: say the note may not exist or the Kado key may lack read access, and that nothing was written in this run; with `frozen` true, also say that part of the set may already be in the inbox. Ask `1 Retry later · 2 Drop`. Retry later: the draft stays for the next `/amend`. Drop: run `drop`, then report the drop.
 - `refused` with `check`: answer it as a refused `stage` in step 3b.
 - `exists` with `frozen` false: say that `exists_path` is already in the inbox and nothing was overwritten, then ask `1 Rename · 2 Abort`. Rename: run `python3 scripts/amend-instructions.py deliver --stem <stem> --restem` and answer it as this step.
 - `exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set may already be in the inbox and that this set can no longer be completed under another name, then ask `1 Drop`. Drop: run `drop`, then report the drop. Any other answer, Abort included: the draft stays; say that the next `/amend` offers it again.

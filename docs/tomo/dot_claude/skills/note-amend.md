@@ -133,10 +133,11 @@ its content failed live in `/note`. The tomo-note-view mod also opens the view i
 preview box cuts a long draft; the pane is code, so it does not depend on the model. "show me the draft" stays the
 fallback, answered in plain text.
 
-`deliver` builds the set from `draft.md` as it stands when it runs and never compares it with the view the user
-approved: it checks the draft again, but a `draft.md` rewritten after the last `stage` that passes those checks would
-be delivered without the user having seen it. So the skill runs `deliver` only after a `stage` that answered `ok` for
-the current `draft.md`, whose view is the one the user answered Deliver to.
+`deliver` builds the set from `draft.md` as it stands when it runs, so a `draft.md` rewritten after the last `stage`
+would be text the user never saw. `stage` records the hash of the `draft.md` it checked, and `deliver` refuses a
+`draft.md` that no longer matches it with the finding `draft-changed`, before anything is written (T4.6). The skill
+still runs `deliver` only after a `stage` that answered `ok` for the current `draft.md`, whose view is the one the
+user answered Deliver to; the refusal is the backstop when that order slips.
 
 ## Why a Revision Shows the Full Section Again
 
@@ -187,7 +188,9 @@ WHY: Each answer of the CLI has one reply, so the user always learns what to do 
 - `unreadable` from `new`: the note may not exist or the Kado key may lack read access, never "does not exist"
   (F2-AC2). Kado gives the same answer for a missing note and for one outside the key's read scope.
 - `unreadable` from `deliver`: nothing was written and the stage is kept. The skill offers to retry once the note is
-  readable again, or to drop the draft; when `frozen`, the drop names the landed file.
+  readable again, or to drop the draft; when `frozen`, the drop names the landed file. "Nothing was written" holds
+  only for this run: with `frozen` true an earlier run's upload may already be in the inbox, so the reply says so,
+  like the frozen `changed` and `exists` stops.
 - `anchor-missing`: list the note's `headings` to choose from (F2-AC3); `anchor-duplicate`: list each occurrence with
   its level and never pick one (F2-AC4), because Hashi would fail an anchor more than one heading carries.
 - `changed`: the note changed since the draft, nothing was written; offer to draft again from the current note
@@ -226,7 +229,9 @@ its `fix`, offers no Deliver and asks for a changed draft: a set with that text 
 the note's structure. `deliver` can answer `refused` with `check` too, because it checks the draft again against the
 whole note: the text is already present elsewhere in the note, or a `draft.md` edited after `stage` now fails a
 check. The skill treats a deliver-time `check` exactly like a refused `stage`: name the finding, no Deliver, ask for a
-changed draft.
+changed draft. `draft-changed` is the one exception: the draft is not wrong, only unseen, so the skill reruns `stage`
+without asking and step 4 shows the new view for approval. It is a `check` finding rather than a new status so the
+script's answer keeps one shape for every draft refusal.
 
 ## Why Exit 1 Is a Kado Problem, Not a Note Problem
 

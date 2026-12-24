@@ -1,4 +1,4 @@
-// version: 0.1.3
+// version: 0.1.4
 // Tests for the tomo-note-view mod under `claude plugin test`: the draft
 // pane opens at an AskUserQuestion call while tomo-tmp/note/view.md or
 // tomo-tmp/amend/view.md exists, not without them, only for the approval
@@ -105,10 +105,17 @@ function engine(on: any, files: Record<string, string>): Engine {
     seen.closed.push(e.id)
     return { value: undefined }
   })
+  // One pane per id; opening an open id retitles it, as the engine does.
   on('ui.panes', () => ({
-    value: seen.opened
+    value: [...new Set(seen.opened)]
       .filter(id => !seen.closed.includes(id))
-      .map(id => ({ id, title: 'Note draft', isShown: true, isFocused: false, isPlaced: true })),
+      .map(id => ({
+        id,
+        title: seen.titles[seen.opened.lastIndexOf(id)],
+        isShown: true,
+        isFocused: false,
+        isPlaced: true,
+      })),
   }))
   on('fs.exists', (_: unknown, e: { path: string }) => ({ value: fileOf(seen.files, e.path) !== undefined }))
   on('fs.read', (_: unknown, e: { path: string }) => {
@@ -374,4 +381,25 @@ test('/note-draft with only the amend view opens the "Amend draft" pane', async 
   expect(seen.opened).toContain('note-draft')
   expect(lastTitle(seen)).toBe('Amend draft')
   expect(ran.text).not.toBe('engine')
+})
+
+test('a Bash call after the amend view is gone retitles the pane to the /note view', async ($, on) => {
+  const seen = engine(on, { [VIEW]: TEXT, [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  expect(lastTitle(seen)).toBe('Amend draft')
+  delete seen.files[AMEND_VIEW]
+  await $.tool.call({ tool: 'Bash', command: 'python3 scripts/amend-instructions.py drop --stem x' })
+  expect(lastTitle(seen)).toBe('Note draft')
+  expect(await drawn($)).toBe(TEXT)
+  expect(seen.closed).not.toContain('note-draft')
+})
+
+test('a Bash call that keeps the shown view does not reopen the pane', async ($, on) => {
+  const seen = engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  const opens = seen.opened.length
+  await $.tool.call({ tool: 'Bash', command: 'python3 scripts/amend-instructions.py stage --stem x' })
+  expect(seen.opened.length).toBe(opens)
 })

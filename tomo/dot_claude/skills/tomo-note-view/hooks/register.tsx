@@ -1,4 +1,4 @@
-// version: 0.2.0
+// version: 0.2.1
 // tomo-note-view: draws the staged /amend or /note draft in a side pane so
 // the user sees it whole at the approval question, whatever the model wrote.
 // WHY: docs/tomo/dot_claude/skills/tomo-note-view.md
@@ -94,9 +94,13 @@ async function readView($: EngineInterface): Promise<Shown | undefined> {
   return undefined
 }
 
-async function isOpen($: EngineInterface): Promise<boolean> {
+async function openTitle($: EngineInterface): Promise<string | undefined> {
   const panes = await $.ui.panes()
-  return panes.some(pane => pane.id === PANE)
+  return panes.find(pane => pane.id === PANE)?.title
+}
+
+async function isOpen($: EngineInterface): Promise<boolean> {
+  return (await openTitle($)) !== undefined
 }
 
 async function openPane($: EngineInterface, shown: Shown): Promise<void> {
@@ -136,9 +140,11 @@ export const register: Register = on => {
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
-    if (await isOpen($)) {
+    const title = await openTitle($)
+    if (title !== undefined) {
       const shown = await readView($)
       if (shown === undefined) await closePane($)
+      else if (shown.title !== title) await openPane($, shown)
       else await update($, view, () => ({ text: shown.text }))
     }
     return ran

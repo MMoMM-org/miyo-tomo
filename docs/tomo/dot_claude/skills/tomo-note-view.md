@@ -7,7 +7,7 @@
 > Producer of the file it draws: [note-instructions.py](../../scripts/note-instructions.md).
 > Spec 051 (issue #299) adds the `/amend` view; its producer:
 > [amend-instructions.py](../../scripts/amend-instructions.md) (see "Why the Amend View").
-> Version: 0.2.0 (`dot_claude-plugin/plugin.json` `version` and the
+> Version: 0.2.1 (`dot_claude-plugin/plugin.json` `version` and the
 > `// version:` line of `hooks/register.tsx` move together).
 
 ## Why a Mod

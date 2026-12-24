@@ -46,7 +46,9 @@ is left to approve. An unfrozen draft goes through `stage` first: `drafts` has r
 never have reached a Deliver answer, so `stage` checks `draft.md` again and writes the view the approval question
 shows. Before that the skill reads `section.md` and takes `level` from the `#` marks of the anchor heading line in
 it: the `new` answer that carried `level` and `section_file` belongs to the earlier run, `drafts` lists neither, and a
-redraft after a refused `stage` or a Change something needs both.
+redraft after a refused `stage` or a Change something needs both. `section.md` begins at the heading before the anchor
+when there is one, so the skill looks for the anchor's own line: it is the only heading there with that text, because
+`new` refuses a heading text that more than one heading of the note carries.
 
 `drafts` also lists `stale` stems: stages whose `meta.json` is missing or unusable, left by a stage removal that failed
 partway. Each gets one line and a `drop`, unasked. The line says that a draft whose state could not be read was
@@ -80,7 +82,9 @@ option. The skill decides the exact form per question; this page records the pri
 WHY: `new` needs the note, the heading and the kind, and it is the first call that leaves a stage behind. So the skill
 takes all three from the request, asks in plain text for exactly the part it lacks and writes nothing before all
 three are known (F1-AC3): a guessed part would draft against the wrong note or section, and a question about a part
-the user already named costs a turn for nothing.
+the user already named costs a turn for nothing. An empty request after the kept drafts is a request with all three
+parts missing, so step 2 asks for them; only a run that resumed a kept draft stops there, because the resume was the
+work that bare `/amend` came for.
 
 ## Why the Target Path Is Checked Before `new`
 
@@ -106,9 +110,10 @@ names none (F3-AC1). "Directly below the heading line" is not offered: it is a W
 no placement; it says that subsections under the heading are replaced too.
 
 A placement changed at Change something goes to `stage --placement`, which records it in the stage without a Kado
-call; a rerun of `new` would read the note again and leave the first stage behind as a kept draft. Add instead after
-`replace-unavailable` follows the same rules: a replace request names no placement, so the add takes the one the user
-names, or the end of the section.
+call; a rerun of `new` would read the note again and leave the first stage behind as a kept draft. For a replace
+Change something offers no placement: a replace has none, and `stage --placement` on a replace exits 2. Add instead
+after `replace-unavailable` follows the same rules: a replace request names no placement, so the add takes the one the
+user names, or the end of the section.
 
 ## Why the Draft Holds Only the New Text
 
@@ -165,8 +170,9 @@ replacement (F5-AC4).
 
 WHY: `/amend` never writes the target note; Hashi applies every change after the user reviewed the set. So the
 skill's `allowed-tools` are Read, Write, Bash and AskUserQuestion, with no `kado-write`. `Write` is there for
-`draft.md`, as `/note`'s skill has it for its draft; it cannot reach a note, because the container holds no vault
-file and reaches the vault only through Kado. A PreToolUse hook that blocks
+`draft.md`, the only file the skill writes: it lies under `tomo-tmp/`, which `settings.json` pre-approves as
+`Edit(tomo-tmp/*)`, as for `/note`'s draft. It cannot reach a note, because the container holds no vault file and
+reaches the vault only through Kado. A PreToolUse hook that blocks
 `kado-write` outside the inbox would live in `settings.json`, which is eval-gated (CON-3), so there is none. The setup
 docs recommend an inbox-only write scope for Tomo's Kado key instead. The remaining risk, a session where no skill
 fires writing a filed note directly through Kado, predates this spec and is an OPEN backlog entry.
@@ -191,9 +197,12 @@ WHY: Each answer of the CLI has one reply, so the user always learns what to do 
 - `failed` with its `step`: the draft is kept and the reply names the step that failed (F6-AC1), so a later run
   resumes.
 
-A frozen stop asks `1 Drop` and drops only on that answer; any other answer, Abort included, keeps the draft for the
-next `/amend`. Part of the set has landed, so the Abort that discards a draft before delivery (F6-AC5) does not fit,
-and F4-AC6 has Tomo offer the drop, not make it: the stage that names the landed files stays until the user drops it.
+Drop is the only option at a frozen stop: `stage` and `--restem` exit 2 on a frozen draft, so the draft can neither
+change nor move to a new name ([amend-instructions](../../scripts/amend-instructions.md), "WHY Frozen Refuses stage and
+--restem"). A frozen stop asks `1 Drop` and drops only on that answer; any other answer, Abort included, keeps the
+draft for the next `/amend`. Part of the set has landed, so the Abort that discards a draft before delivery (F6-AC5)
+does not fit, and F4-AC6 has Tomo offer the drop, not make it: the stage that names the landed files stays until the
+user drops it.
 
 Draft again runs `drop` before it reruns `new` with the same note, heading, kind and placement: `new` always starts a
 new stage under a new stem, so the old stage, with its draft of the section as it was, would otherwise stay in
@@ -241,7 +250,9 @@ show as it stands, and a paraphrase would hide which check failed: the same rule
 WHY: On Abort at any question the skill runs `drop` when a stem exists and confirms in one line: the draft is
 removed and nothing is written to the inbox or the vault (F6-AC5). A draft holds the user's text and a slice of the
 note and nothing deliverable until approved, so an aborted run leaves no stage behind. Only an explicit Abort drops;
-a session that ends without an answer leaves the draft for the next `/amend` to offer.
+a session that ends without an answer leaves the draft for the next `/amend` to offer. The frozen stops are the one
+exception: there part of the set is already in the inbox, and Abort keeps the draft (see "Why Each Refusal and Stop
+Is Answered This Way").
 
 ## Why the User's Language Is Kept and Headings Stay Verbatim
 

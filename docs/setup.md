@@ -233,7 +233,7 @@ The install script extracts auth from `~/.claude.json` and `~/.claude/.credentia
 
 ## Updating an Instance
 
-This version of Tomo writes every instruction set in wire v5: update Tomo Hashi to 0.35.0 first, then Tomo. An older Tomo Hashi refuses every v5 set with a version message and applies nothing.
+Update Tomo Hashi to 0.35.0 first, then Tomo: older Tomo Hashi releases refuse every instruction set this version of Tomo writes, with a version message, and nothing is applied.
 
 The quickest way is the **`update-tomo.sh` shim** that install renders into each instance directory, beside `begin-tomo.sh`. From the instance directory just run:
 

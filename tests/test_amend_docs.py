@@ -208,6 +208,8 @@ SKILL_SENTENCES = [
     ("Abort", "On Abort at any question the skill runs `drop` when a stem exists and confirms in one line: "
               "the draft is removed and nothing is written to the inbox or the vault (F6-AC5)."),
     ("Abort", "Only an explicit Abort drops"),
+    ("Abort", "The frozen stops are the one exception: there part of the set is already in the inbox, and Abort keeps "
+              "the draft"),
     # T4.1 round 3: the SKILL.md decisions of 0.1.1/0.1.2 that had no WHY sentence
     ("Working Directory", "`scripts/` lies there, and the script reads `config/vault-config.yaml` and keeps its stages "
                           "in `tomo-tmp/amend/` relative to the working directory."),
@@ -222,6 +224,9 @@ SKILL_SENTENCES = [
                     "heading line in it: the `new` answer that carried `level` and `section_file` belongs to the "
                     "earlier run, `drafts` lists neither, and a redraft after a refused `stage` or a Change something "
                     "needs both."),
+    ("Kept Drafts", "`section.md` begins at the heading before the anchor when there is one, so the skill looks for the "
+                    "anchor's own line: it is the only heading there with that text, because `new` refuses a heading "
+                    "text that more than one heading of the note carries."),
     ("Print-Before-Ask", "The approval is the only question with fixed options that is a dialog, because its content "
                          "goes into the dialog itself: the full `view.md` in the `preview` of every option, which the "
                          "model fills reliably, with the mod's pane beside it."),
@@ -237,6 +242,9 @@ SKILL_SENTENCES = [
                      "behind."),
     ("Missing Part", "asks in plain text for exactly the part it lacks and writes nothing before all three are known "
                      "(F1-AC3): a guessed part would draft against the wrong note or section"),
+    ("Missing Part", "An empty request after the kept drafts is a request with all three parts missing, so step 2 asks "
+                     "for them; only a run that resumed a kept draft stops there, because the resume was the work that "
+                     "bare `/amend` came for."),
     ("Checked Before", "`new` reports `in-inbox`, `anchor-templater` and `replace-unavailable` together, before any "
                        "Kado call, so the skill answers every entry of `problems` in one reply; answering only the "
                        "first would let the rerun of `new` refuse the next."),
@@ -248,6 +256,8 @@ SKILL_SENTENCES = [
                   "as a kept draft."),
     ("Placement", "Add instead after `replace-unavailable` follows the same rules: a replace request names no "
                   "placement, so the add takes the one the user names, or the end of the section."),
+    ("Placement", "For a replace Change something offers no placement: a replace has none, and `stage --placement` "
+                  "on a replace exits 2."),
     ("Only the New Text", "An add is inserted as that block, so text copied from the section would stand in the note "
                           "twice."),
     ("Only the New Text", "A replace keeps the heading line and replaces only the body under it, so its draft is the "
@@ -263,8 +273,12 @@ SKILL_SENTENCES = [
                  "the Read result already in the conversation holds the previous pass's view, and a preview copied "
                  "from it would show the draft before the change."),
     ("No kado-write", "skill's `allowed-tools` are Read, Write, Bash and AskUserQuestion, with no `kado-write`."),
-    ("No kado-write", "`Write` is there for `draft.md`, as `/note`'s skill has it for its draft; it cannot reach a "
-                      "note, because the container holds no vault file and reaches the vault only through Kado."),
+    ("No kado-write", "`Write` is there for `draft.md`, the only file the skill writes: it lies under `tomo-tmp/`, "
+                      "which `settings.json` pre-approves as `Edit(tomo-tmp/*)`, as for `/note`'s draft."),
+    ("No kado-write", "It cannot reach a note, because the container holds no vault file and reaches the vault only "
+                      "through Kado."),
+    ("Each Refusal", "Drop is the only option at a frozen stop: `stage` and `--restem` exit 2 on a frozen draft, so "
+                     "the draft can neither change nor move to a new name"),
     ("Each Refusal", "A frozen stop asks `1 Drop` and drops only on that answer; any other answer, Abort included, "
                      "keeps the draft for the next `/amend`."),
     ("Each Refusal", "Part of the set has landed, so the Abort that discards a draft before delivery (F6-AC5) does "
@@ -358,7 +372,6 @@ def test_note_view_page_names_amend_view(decision, needles):
     _assert_needles(section, ["tomo-tmp/amend/view.md", *needles], f"amend view {decision}")
 
 
-
 def test_note_view_page_says_the_views_are_exclusive():
     """impl-t43 37e6648e: lib/amend_meta.remove_view removes both views; the old reason is gone."""
     page = _text(VIEW_DOC)
@@ -372,6 +385,7 @@ def test_note_view_page_says_the_views_are_exclusive():
     for stale in ("removes only `/note`'s file", "therefore current", "No staged /note draft.",
                   "Note draft pane opened."):
         assert _flat(stale) not in _flat(page), f"stale claim {stale!r}"
+
 
 # ── User guide, PRIVACY.md and setup (T4.4) ────────────────────────────────
 
@@ -469,14 +483,6 @@ def test_guide_names_the_templater_limit():
     _pinned(GUIDE, "What Tomo refuses", "Templater syntax cannot be amended into a note, the same limit as `/note`.")
 
 
-GUIDE_DISCARD = [
-    "Before you apply it, delete the instruction set and its readable instructions file from the inbox; "
-    "the note has not changed.",
-    "After you applied it, the change is in the note: take the added text out by hand, and for a replacement "
-    "restore the old text from Obsidian's File recovery or your backup, because the set holds no copy of it.",
-]
-
-
 GUIDE_APPROVAL = [
     "You answer Deliver, Change something or Abort.",
     "- **Change something** shows the whole revised section again before asking again.",
@@ -492,6 +498,14 @@ def test_guide_describes_the_approval(sentence):
     _pinned(GUIDE, "The draft and your approval", sentence)
 
 
+GUIDE_DISCARD = [
+    "Before you apply it, delete the instruction set and its readable instructions file from the inbox; "
+    "the note has not changed.",
+    "After you applied it, the change is in the note: take the added text out by hand, and for a replacement "
+    "restore the old text from Obsidian's File recovery or your backup, because the set holds no copy of it.",
+]
+
+
 @pytest.mark.parametrize("sentence", GUIDE_DISCARD, ids=["before-apply", "after-apply"])
 def test_guide_says_how_to_discard_a_delivered_set(sentence):
     _pinned(GUIDE, "Discard a delivered set", sentence)
@@ -501,8 +515,11 @@ def test_guide_and_release_note_say_update_hashi_first():
     """F5-AC5, ADR-3: the guide, and the release note in setup.md's update section."""
     _pinned(GUIDE, "Before you start", "Update Tomo Hashi to 0.35.0 first: older Hashi releases refuse every "
                                        "instruction set this version of Tomo writes, and nothing is applied.")
-    _pinned(SETUP, "Updating an Instance", "This version of Tomo writes every instruction set in wire v5: "
-                                           "update Tomo Hashi to 0.35.0 first, then Tomo.")
+    _pinned(SETUP, "Updating an Instance", "Update Tomo Hashi to 0.35.0 first, then Tomo: older Tomo Hashi releases "
+                                           "refuse every instruction set this version of Tomo writes, with a "
+                                           "version message, and nothing is applied.")
+    for executor_word in ("wire v5", "v5 set"):
+        assert executor_word not in _flat(_text(SETUP)), f"setup.md names {executor_word!r}"
 
 
 def test_setup_recommends_an_inbox_only_write_key():
@@ -514,23 +531,25 @@ def test_setup_recommends_an_inbox_only_write_key():
 
 
 PRIVACY_AMEND = [
-    ("What vault content reaches the LLM", "During **`/amend`**"),
-    ("What vault content reaches the LLM", "- **The section you name** — the section you name, its subsections "
-                                           "included, with the text under the heading just before it and just "
-                                           "after it"),
+    ("What vault content reaches the LLM", "During **`/amend`** — when you ask Tomo to change a section of a note "
+                                           "you already filed:"),
+    ("What vault content reaches the LLM", "- **The section you name** — with its subsections, plus the heading just "
+                                           "before it and the heading just after it with the text under each, read "
+                                           "through Kado so the model can draft the change in context."),
+    ("What vault content reaches the LLM", "It is never the frontmatter or the rest of the note."),
+    ("What vault content reaches the LLM", "A script reads the whole note to check it and to fingerprint the "
+                                           "section; the rest of its text is not handed to the model."),
     ("What vault content reaches the LLM", "- **The note's headings** — when the heading you named is missing or "
                                            "appears more than once, the note's headings (with their level) reach "
                                            "the model so you can pick one."),
     ("What vault content reaches the LLM", "- **Your new text and the view** — the text you ask for, and the view "
                                            "of the section as it will read after the change."),
-    ("What vault content reaches the LLM", "never the frontmatter or the rest of the note"),
-    ("What vault content reaches the LLM", "A script reads the whole note to check it and to fingerprint the "
-                                           "section; the rest of its text is not handed to the model."),
-    ("Where read content rests", "the section an `/amend` run read"),
-    ("Where read content rests", "An `/amend` run keeps its draft in `tomo-tmp/amend/`"),
-    ("Where read content rests", "never a copy of the whole note"),
-    ("Where read content rests", "never the old text"),
-    ("Where read content rests", "Tomo deletes the draft once it is delivered, and when you abort or drop it."),
+    ("Where read content rests", "The same holds for the section an `/amend` run read and the text it drafted."),
+    ("Where read content rests", "An `/amend` run keeps its draft in `tomo-tmp/amend/`: the section it read with "
+                                 "the text around it, your new text, the view, and while a delivery is under way "
+                                 "the texts that delivery writes, but never a copy of the whole note."),
+    ("Where read content rests", "Tomo deletes the draft once it is delivered, when you drop it, and when you abort "
+                                 "it before anything reached your inbox."),
     ("Where read content rests", "A run that stops before the delivery is complete keeps the draft until the next "
                                  "`/amend` offers to resume or drop it: an interrupted session, a failed step, or a "
                                  "Kado or script error."),
@@ -539,8 +558,9 @@ PRIVACY_AMEND = [
                                  "question about it; your answer then drops it, delivers it under a new name or keeps "
                                  "it for the next `/amend`."),
     ("Where read content rests", "A draft whose state could not be read is dropped without asking."),
-    ("Where read content rests", "for a replacement the instruction set (`.json`) also holds a fingerprint of the "
-                                 "old section, the readable file does not."),
+    ("Where read content rests", "An `/amend` instruction set and its readable file hold your new text, the note's "
+                                 "path and the heading, never the old text; for a replacement the instruction set "
+                                 "(`.json`) also holds a fingerprint of the old section, the readable file does not."),
 ]
 
 

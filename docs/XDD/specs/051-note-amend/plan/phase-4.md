@@ -19,7 +19,7 @@ phase: 4
 
 **Key Decisions**:
 - CON-2: every WHY goes to `docs/tomo/` before the runtime file is written; the skill is authored with `tcs-helper:skill-author`; runtime files hold imperatives only.
-- CON-3: no eval-gated file changes. The skill uses the existing `Bash(python3 scripts/*.py*)` permission; its tools are Read, Bash and AskUserQuestion, never `kado-write`.
+- CON-3: no eval-gated file changes. The skill uses the existing `Bash(python3 scripts/*.py*)` permission; its tools are Read, Write, Bash and AskUserQuestion (Write only for `draft.md`; Decisions Log 2026-12-24), never `kado-write`.
 - The description triggers on plain words and names its boundaries (not `/note`, `inbox-author`, inbox docs, `/review` sections, templates, frontmatter).
 
 **Dependencies**:
@@ -70,7 +70,7 @@ This phase gives the user the conversation, the side-pane view and the documenta
   1. **Prime:** `tomo/dot_claude/skills/tomo-note-view/hooks/register.tsx` (`VIEW_PATH` 12, triggers 44-49, 102-115), its tests and plugin manifest. `[ref: SDD/Directory Map; tomo-note-view]`
   2. **Test:** in the mod's test file: an approval question whose preview carries the amend view's header line (target or heading) opens the pane, also with a non-English option label; with `tomo-tmp/amend/view.md` present the pane shows it titled "Amend draft"; with only `/note`'s view it behaves as today; amend wins when both exist; the plain-text fallback stays.
   3. **Implement:** `VIEW_PATHS` (amend first) with per-path titles; bump `plugin.json` and `register.tsx` together.
-  4. **Validate:** `npm test` in the mod; RED by reversing the order.
+  4. **Validate:** the mod tests through `tests/test_tomo_note_view_mod.py` (it wraps `claude plugin test`; there is no `npm test`); RED by reversing the order.
   5. **Success:** the draft is visible beside the approval question, new and removed lines marked `[ref: PRD/F3-AC4, F3-AC2, F3-AC3]`.
 
 - [x] **T4.4 User guide, PRIVACY.md and setup advice** `[activity: documentation]` `[parallel: true]`

@@ -1,7 +1,7 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.7"
+version: "1.8"
 date: "2026-12-24"
 ---
 
@@ -188,12 +188,12 @@ date: "2026-12-24"
 ### Implementation Boundaries
 
 - **Must Preserve:**
-  - `/note`: its stage root `tomo-tmp/note/`, `note-session` listing, `view.md`, STEPS and messages.
+  - `/note`: its stage root `tomo-tmp/note/`, `note-session` listing, `view.md`, STEPS and messages; only its view removal changes (it also removes `tomo-tmp/amend/view.md`, exclusive views, T4.3 review).
   - `/review` behaviour, except the added fingerprint on its `replace_section` (ADR-4) and the T3.5 refusals of anchors Hashi 0.34.4+ would fail or misplace (ambiguity counted through `hashi_anchor.occurrences`; with off-limits rows the whole-note `hashi_anchor.mirrors_agree` check; see Error Handling, T3.5 producer refusals). `tests/test_review_instructions.py` and `tests/test_review_section_plan.py` stay green without edits in Phases 1-2; in Phase 3 only the `schema_version` lines, the new-field assertions and the T3.5 refusal cases change (T3.2, T3.3, T3.5).
   - The exit-code meanings of `note-instructions.py` and `review-instructions.py`.
   - Every other producer's set shape (only `schema_version` moves to "5").
 - **Can Modify:**
-  - `instructions-dryrun.py`; `review_actions.py` (fingerprint, T3.5 refusals); `review_section_plan.py`, `review_delivery.py` and `periodic-review/reference/pass2.md` (T3.5 refusals); `suggestions-reducer.py` (T3.5 tag-handler marker guard); both instruction schemas (ADR-3); the `tomo-note-view` mod (second view path); `PRIVACY.md`; user docs.
+  - `instructions-dryrun.py`; `review_actions.py` (fingerprint, T3.5 refusals); `review_section_plan.py`, `review_delivery.py` and `periodic-review/reference/pass2.md` (T3.5 refusals); `suggestions-reducer.py` (T3.5 tag-handler marker guard); both instruction schemas (ADR-3); the `tomo-note-view` mod (second view path, neutral `/note-draft` replies); `note-instructions.py` and `lib/note_meta.py` (exclusive views: `VIEW_FILE` defined once, `remove_view` shared); `/tomo-help` (menu entry); `PRIVACY.md`; user docs (`docs/workflows/amend.md`, `docs/workflows/note.md`, `docs/setup.md`, `docs/usage.md`, `docs/README.md`, `README.md`).
 - **Must Not Touch:** eval-gated files (CON-3); `note-from-template` skill and `note.md`; Kado; Hashi (changes there go through the handoff).
 
 ### External Interfaces
@@ -294,11 +294,13 @@ graph TD
 ```
 tomo/scripts/
 ├── amend-instructions.py            # NEW: drafts / new / stage / deliver / drop
+├── note-instructions.py             # MODIFY: view removal also removes the amend view (T4.3 review)
 ├── instructions-dryrun.py           # MODIFY: modify-action kinds, v5 fingerprint
 ├── suggestions-reducer.py           # MODIFY: tag-handler marker_ambiguous / marker_missing guard (T3.5)
 └── lib/
     ├── hashi_anchor.py              # NEW: pure Hashi mirror (+ fingerprint)
-    ├── amend_meta.py                # NEW: AmendMeta, stage root tomo-tmp/amend/
+    ├── amend_meta.py                # NEW: AmendMeta, stage root tomo-tmp/amend/, remove_view (both views)
+    ├── note_meta.py                 # MODIFY: VIEW_FILE defined once for both stage roots
     ├── amend_set.py                 # NEW: action, envelope, readable file, view
     ├── amend_target.py              # NEW: target checks for `new`
     ├── review_actions.py            # MODIFY: fingerprint on replace_section (ADR-4), T3.5 refusals
@@ -309,12 +311,15 @@ tomo/schemas/
 └── hashi-instructions.schema.json   # REPLACE: byte copy of Hashi's v5 schema
 tomo/dot_claude/
 ├── commands/amend.md                # NEW: shim
+├── commands/tomo-help.md            # MODIFY: /amend menu entry and topic
 └── skills/
     ├── note-amend/SKILL.md          # NEW
     ├── periodic-review/reference/pass2.md  # MODIFY: place-ambiguous branch (T3.5)
     └── tomo-note-view/hooks/register.tsx  # MODIFY: VIEW_PATHS (amend first)
 docs/tomo/
 ├── scripts/amend-instructions.md    # NEW WHY page
+├── scripts/note-instructions.md     # MODIFY: exclusive views
+├── scripts/lib/note_meta.md         # MODIFY: VIEW_FILE
 ├── scripts/lib/hashi_anchor.md      # NEW
 ├── scripts/lib/amend_meta.md        # NEW
 ├── scripts/lib/amend_set.md         # NEW
@@ -323,6 +328,7 @@ docs/tomo/
 ├── scripts/lib/review_delivery.md   # MODIFY: place-ambiguous (T3.5)
 ├── scripts/suggestions-reducer.md   # MODIFY: marker_ambiguous guard (T3.5)
 ├── dot_claude/commands/amend.md     # NEW
+├── dot_claude/commands/tomo-help.md  # MODIFY: /amend entry
 ├── dot_claude/skills/periodic-review.md  # MODIFY: place-ambiguous (T3.5)
 └── dot_claude/skills/note-amend.md  # NEW (+ tomo-note-view.md update)
 tests/
@@ -339,6 +345,9 @@ tests/
 ├── test_051_t3_5_ambiguous_anchors.py  # NEW (no producer emits an ambiguous anchor; mirror agreement)
 ├── wire_v5_fixture.py               # NEW (shared fingerprint constant, pre-v5 schema helper; not collected)
 ├── test_tag_handler_group_guards.py  # MODIFY (marker_ambiguous, marker_missing on count 0)
+├── test_note_instructions.py        # MODIFY (exclusive views)
+├── test_tomo_note_view_mod.py       # MODIFY (amend view path, header regex)
+├── test_044_why_docs.py             # MODIFY (exclusive-view pins)
 ├── test_051_close_out_gaps.py       # NEW (close-out)
 ├── test-instructions-dryrun.py      # MODIFY
 ├── test_046_t6_1_wire_v4.py         # MODIFY (producer list + v5 version lines)
@@ -346,7 +355,8 @@ tests/
 tomo/schemas/shapes/instructions.shape.json  # MODIFY (v5)
 tests/fixtures/048-docs-shots/expected/instructions_json.json  # MODIFY (v5)
 tomo/dot_claude/skills/tomo-note-view/  # MODIFY: register.tsx, its test, plugin.json
-PRIVACY.md, docs/ (user guide, setup)  # MODIFY: "During /amend", inbox-only key, Hashi 0.35.0 first
+PRIVACY.md, docs/setup.md             # MODIFY: "During /amend", inbox-only key, Hashi 0.35.0 first
+docs/workflows/amend.md               # NEW: user guide (+ links in docs/README.md, docs/usage.md, README.md; docs/workflows/note.md reply text)
 docs/XDD/specs/051-note-amend/live-walk.md, close-out.md  # NEW (Phase 5)
 ```
 
@@ -427,7 +437,7 @@ def render_view(meta: AmendMeta, content: str, note_text: str) -> str     # head
 def needs_blank_after(lines: List[str], point: int) -> bool               # review_section_plan rule, copied
 ```
 
-**`lib/amend_meta.py`**: `AMEND_STEPS = ("instructions_json", "instructions_md")`; `stage_root(base)`, `stage_dir(base, stem)` (ValueError on a malformed stem), `read_meta(stage) -> AmendMeta` (`MetaError`, class-only messages; enforces placement None iff kind == replace, insert placement in inside|before, non-empty stem/target/anchor), `write_meta(stage, meta)` (serialise first, atomic write), `list_stages(base) -> AmendListing(drafts, stale_stages)`, `remove_stage(base, stem) -> bool`, `create_stage(base, now=None) -> (stem, stage)` (draws from `note_meta.draw_stem`, skips taken seconds), `restem_stage(base, meta) -> (stem, stage)` (new meta first, copies `section.md`/`draft.md`, drops `payloads.json`, removes the old stage; on failure removes the new one), `step_targets(meta)` (`<inbox><stem>_instructions.json|.md`), `write_payloads(stage, payloads)` / `read_payloads(stage)` (`MetaError` when missing or unusable), plus the small stage-file helpers moved from the CLI.
+**`lib/amend_meta.py`**: `AMEND_STEPS = ("instructions_json", "instructions_md")`; `stage_root(base)`, `stage_dir(base, stem)` (ValueError on a malformed stem), `read_meta(stage) -> AmendMeta` (`MetaError`, class-only messages; enforces placement None iff kind == replace, insert placement in inside|before, non-empty stem/target/anchor), `write_meta(stage, meta)` (serialise first, atomic write), `list_stages(base) -> AmendListing(drafts, stale_stages)`, `remove_stage(base, stem) -> bool`, `create_stage(base, now=None) -> (stem, stage)` (draws from `note_meta.draw_stem`, skips taken seconds), `restem_stage(base, meta) -> (stem, stage)` (new meta first, copies `section.md`/`draft.md`, drops `payloads.json`, removes the old stage; on failure removes the new one), `step_targets(meta)` (`<inbox><stem>_instructions.json|.md`), `write_payloads(stage, payloads)` / `read_payloads(stage)` (`MetaError` when missing or unusable), `remove_view(base)` (removes both `tomo-tmp/amend/view.md` and `tomo-tmp/note/view.md`; `VIEW_FILE` comes from `note_meta`), plus the small stage-file helpers moved from the CLI.
 
 **`lib/amend_target.py`** (Kado through an injected client factory): `read_amend_config(path) -> {inbox, profile}` (`ConfigError`), `replace_available() -> bool` (ADR-5, reads `$defs.replace_section.properties` of the schema copy), `pre_read_problems(target, anchor, kind, inbox) -> [problem]` (no Kado), `read_target(client, target) -> TargetRead | None` (one full read; None on NOT_FOUND or a non-conflict tool error), `check_anchor(text, anchor) -> AnchorCheck`, `section_context(text, heading) -> str`, `check_new(client_factory, target, anchor, kind, inbox) -> NewCheck` (the client is built only after the pre-read checks pass).
 
@@ -556,7 +566,7 @@ def test_new_refuses_duplicate_heading(fake_vault):
 4. Script: inbox check → full Kado read → `locate` (CRLF lines read as Hashi's patched parser does) → marker check → writes `meta.json` (with `note_sha256`, `section_sha256`) and `section.md` → `ok`.
 5. Skill reads `section.md`, writes `draft.md` in the user's language, runs `stage`.
 6. Script (no Kado call): `draft_findings` against `section.md` → on pass writes `view.md` → `ok`. On a finding → `refused`, no Deliver (F3-AC6/7/8).
-7. Skill asks Deliver / Change something / Abort with the view in every option preview; the mod shows `view.md` (F3-AC4).
+7. Skill asks Deliver / Change something / Abort with the view in every option preview; the mod shows `view.md` (F3-AC4). Without AskUserQuestion, or when the user asks to see the draft, the same question in plain text after the full view.
 8. Deliver → script re-reads the note; unreadable → `refused unreadable`, nothing written; `sha256(content) != note_sha256` → `changed`, nothing written (F4-AC5); `draft_findings` against the full note fails → `refused` with `check`, nothing written. Else (`--restem` moves the stage only now) builds the set and readable file, runs `StagedDelivery` (json, then md), removes the stage → `delivered`.
 9. Skill reports both inbox files, target, heading and the next step (F4-AC7).
 10. User applies in Hashi; Hashi re-resolves the heading in `vault.process`, inserts, writes the run-log row `target#heading (inside)`.
@@ -669,7 +679,9 @@ Release order (ADR-3, CON-6):
 
 ### User Interface & UX
 
-- Plain-language entry and `/amend` (F1). The skill asks in plain text for a missing target, heading or kind.
+- Plain-language entry and `/amend` (F1). The skill asks in plain text for a missing target, heading or kind; a bare `/amend` with no resumed draft asks for all three, and a named note without its vault path gets a plain-text question for the path.
+- Question forms: the approval is the only AskUserQuestion dialog (Deliver / Change something / Abort, the full view in every preview); every other question is plain text, the content first and a numbered option line last.
+- Frozen stops (`changed` or `exists` once part of the set may have landed) ask a one-option `1 Drop`; any other answer keeps the draft for the next `/amend`. A drop names the paths in `landed`; for a frozen draft with an empty `landed` it says a file starting `<stem>_` may still be in the inbox.
 - Approval view (`view.md`, shown by the mod and in every option preview): a header line `Target · Heading · Placement (end of section | above the heading | replaces the section) · Inbox files`, then a `diff` fence (longer than the longest backtick run in its body, so a code block in the section cannot close it) from the heading line to the next heading line: two spaces for context, `+ ` new, `- ` removed (replace), and for replace the line "Subsections under this heading are replaced too."
 - The readable instructions file says it is a view: changes happen in Tomo before delivery.
 

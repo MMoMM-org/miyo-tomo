@@ -117,7 +117,7 @@ When implementation requires changes from the specification:
 ./venv/bin/ruff check tomo/scripts tests
 
 # Mod (tomo-note-view)
-cd tomo/dot_claude/skills/tomo-note-view && npm test
+./venv/bin/python -m pytest -q -p no:cacheprovider tests/test_tomo_note_view_mod.py  # wraps claude plugin test
 
 # Wire check of a set
 python3 tomo/scripts/instructions-dryrun.py <set.json>

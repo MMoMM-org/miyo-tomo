@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.5
+# version: 0.1.6
 """test_note_amend_skill.py — spec 051 T4.2: the /amend command, its note-amend skill and the /tomo-help entry.
 
 The dialogue criteria of /amend are model behaviour; this file proves that each one has an imperative in the
@@ -60,7 +60,7 @@ def _assert_once(path: Path, sentence: str) -> None:
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.6")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.7")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -107,8 +107,8 @@ def test_command_invokes_the_skill_in_this_session():
 
 # ── Pinned sentences of the skill ───────────────────────────────────────────
 
-# Every sentence of the skill body, as the reviewer's sweep splits it, except those LINES pins: deleting any one
-# turns a test red.
+# Every sentence of the skill body, as the reviewer's sweep splits it, except the sentences of a line LINES pins
+# whole: deleting any one turns a test red.
 SENTENCES = (
     'Amend one section of an existing vault note with the user, then deliver the change to the inbox as an instruction set for Hashi.',
     'Run the steps in order.',
@@ -123,7 +123,7 @@ SENTENCES = (
     'Ask the approval question in plain text, in that form, with the full `view.md` before it, when AskUserQuestion is not available, and when the user says they cannot see the draft (for example "show me the draft").',
     'The next user message is the answer: the dialog choice, or a typed number or option word; when it is unclear, ask again in plain text.',
     "Ask and draft in the language the user writes in; keep the note's headings verbatim.",
-    'On Abort at any question once a stem exists, run `python3 scripts/amend-instructions.py drop --stem <stem>`, say in one line that the draft was discarded, then report the drop.',
+    'On Abort at any question once a stem exists, except at a frozen stop\'s `1 Drop` question in step 5, run `python3 scripts/amend-instructions.py drop --stem <stem>`, say in one line that the draft was discarded, then report the drop.',
     'Report a drop: name each path in `landed` and say the user can delete it in Obsidian.',
     'When `landed` is empty and the draft had `frozen` true, say that a file of the set may still be in the inbox with a name starting `<stem>_` and that the user should check the inbox and delete it in Obsidian if it is there.',
     'When `landed` is empty and `frozen` was never true, say that nothing landed in the inbox.',
@@ -153,7 +153,6 @@ SENTENCES = (
     '`ok`: keep `stem`, `level` and `section_file`, then step 3b.',
     '`refused`: answer every entry of `problems`.',
     'When `in-inbox` is among them, answer it alone.',
-    '`in-inbox`: say that inbox notes are changed through `/inbox` or `/note`, and that nothing was read or written.',
     '`anchor-templater`: say that a heading with Templater syntax (`<%`) cannot be amended, then ask in plain text for another heading, or Abort.',
     '`replace-unavailable`: say that replacing a section is not available yet, then ask `1 Add instead · 2 Abort`.',
     'Add instead: rerun `new` with `--kind insert` and the placement the user names, at the end of the section when they name none; say the placement in words.',
@@ -162,10 +161,6 @@ SENTENCES = (
     '`anchor-missing`: print `headings` as a numbered list with each level, then ask in plain text which heading, or 0 Abort; rerun `new` with it.',
     '`anchor-duplicate`: print each entry of `occurrences` with its level and line, say that this heading occurs more than once and cannot be the target, and never pick one.',
     'Ask in plain text for another heading, or Abort.',
-    '`marked-section`: say that this section is maintained by `/review` and changes to it go through `/review`.',
-    'Read `section_file`.',
-    "Write `tomo-tmp/amend/<stem>/draft.md`: for an add, only the new text; for a replace, the section's new body without its heading line.",
-    'Every heading in the draft is deeper than level `level`; write no `<%`.',
     '`ok`: step 4.',
     '`refused`: print each entry of `check.findings` with its `fix` in plain text, then ask `1 Change something · 2 Abort`; never offer Deliver.',
     'Change something: rewrite `draft.md` and rerun `stage`.',
@@ -184,14 +179,9 @@ SENTENCES = (
     'The note stays unchanged until you apply it."',
     '`changed` with `frozen` false: say that the note changed since the draft and nothing was written, then ask `1 Draft again · 2 Abort`.',
     'Draft again: run `drop`, rerun step 3 with the same note, heading, kind and placement, then step 3b from the current section.',
-    '`changed` with `frozen` true: say that the note changed since the draft, that part of the set may already be in the inbox and that this set can no longer be completed, then ask `1 Drop`.',
-    '`refused` with `problems`: say the note may not exist or the Kado key may lack read access, and that nothing was written.',
-    'Ask `1 Retry later · 2 Drop`.',
-    'Retry later: the draft stays for the next `/amend`.',
     '`refused` with `check`: answer it as a refused `stage` in step 3b.',
     '`exists` with `frozen` false: say that `exists_path` is already in the inbox and nothing was overwritten, then ask `1 Rename · 2 Abort`.',
     'Rename: run `python3 scripts/amend-instructions.py deliver --stem <stem> --restem` and answer it as this step.',
-    '`exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set may already be in the inbox and that this set can no longer be completed under another name, then ask `1 Drop`.',
     '`failed`: name the failed `step` (`kado_config`: Kado is not configured) and say the draft is kept for the next `/amend`.',
 )
 

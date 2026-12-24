@@ -2829,6 +2829,23 @@ on the whole list also let a frontmatter `##` line shift an off-limits heading's
 than T3.5). Close by moving the off-limits gate and the section positions to `hashi_anchor` together, then
 lifting the T3.5 agreement check.
 
+## OPEN — `/review` template analysis and Hashi parse disagree on fences and odd line ends (spec 051 T3.5 review)
+
+The T3.5 guard (`hashi_anchor.mirrors_agree`) compares Tomo's two heading mirrors; both agree with Hashi. The
+template analysis (`review_mapping.heading_tree`), which keys the off-limits rows, reads the note as Obsidian
+shows it, and three cases differ from Hashi's parse (all predate T3.5, reproduced on 33639f3e):
+
+- **Mixed fences:** `~~~` block holding a lone ```` ``` ```` line, then `## Private`, `secret`, ```` ``` ````.
+  Hashi toggles a fence on every ```` ``` ````/`~~~` line, so `## Private` is fenced for Hashi and invisible to
+  the gate; the template analysis keys it as a heading the user can mark off limits. An `inside` insert under
+  the heading above lands below `secret`, inside what the user sees as Private.
+- A heading containing U+2028.
+- A heading line ending in `\r\r`.
+
+Fix options: with off-limits rows, also require the template analysis heading list to equal
+`hashi_anchor.headings` (refuse otherwise), or hand Hashi a CommonMark fence-matching request. Probe:
+spec-051 T3.5 round-3 review (`probe7.py`).
+
 ## OPEN — Stage helpers duplicated between `note-instructions.py` and `amend-instructions.py` (spec 051 T2.1)
 
 `amend_meta.create_stage` repeats the stem-draw loop of `note-instructions.py::_create_stage`; `_fill_stage` and `_utc_now` are copied in `amend-instructions.py`. Move the loop next to `draw_stem` in `lib/note_meta.py` and have both CLIs call it. Left out of T2.1 so `/note` stays untouched mid-spec (code-quality review nit, 2026-12-23).

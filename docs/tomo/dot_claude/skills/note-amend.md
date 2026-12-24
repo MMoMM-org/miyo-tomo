@@ -200,9 +200,13 @@ WHY: Each answer of the CLI has one reply, so the user always learns what to do 
 Drop is the only option at a frozen stop: `stage` and `--restem` exit 2 on a frozen draft, so the draft can neither
 change nor move to a new name ([amend-instructions](../../scripts/amend-instructions.md), "WHY Frozen Refuses stage and
 --restem"). A frozen stop asks `1 Drop` and drops only on that answer; any other answer, Abort included, keeps the
-draft for the next `/amend`. Part of the set has landed, so the Abort that discards a draft before delivery (F6-AC5)
-does not fit, and F4-AC6 has Tomo offer the drop, not make it: the stage that names the landed files stays until the
-user drops it.
+draft for the next `/amend`. Part of the set may already be in the inbox, so the Abort that discards a draft before
+delivery (F6-AC5) does not fit, and F4-AC6 has Tomo offer the drop, not make it: the stage that names the landed
+files stays until the user drops it. A kept frozen draft comes back through `deliver` at the next `/amend`: a frozen
+`changed` answers `changed` again while the note differs from the text read at `new`, because `note_sha256` is set
+once at `new`, and a frozen `exists` delivers once the blocking file is gone and the note is unchanged. The landed
+paths come from `drop`'s `landed` alone, because neither `changed` nor `exists` carries them, so the skill names them
+after the drop.
 
 Draft again runs `drop` before it reruns `new` with the same note, heading, kind and placement: `new` always starts a
 new stage under a new stem, so the old stage, with its draft of the section as it was, would otherwise stay in
@@ -247,12 +251,16 @@ show as it stands, and a paraphrase would hide which check failed: the same rule
 
 ## Why Abort Drops the Draft
 
-WHY: On Abort at any question the skill runs `drop` when a stem exists and confirms in one line: the draft is
-removed and nothing is written to the inbox or the vault (F6-AC5). A draft holds the user's text and a slice of the
-note and nothing deliverable until approved, so an aborted run leaves no stage behind. Only an explicit Abort drops;
+WHY: On Abort at any question the skill runs `drop` when a stem exists, says in one line that the draft was
+discarded and reports the drop (F6-AC5). A draft holds the user's text and a slice of the note and nothing
+deliverable until approved, so an aborted run leaves no stage behind. The report names each path in `drop`'s
+`landed` and says that nothing landed only when `landed` is empty, rather than promising that nothing reached the
+inbox: an Abort before delivery finds `landed` empty, but Abort is also answered at questions about a frozen draft,
+the kept-draft question and the `1 Retry later · 2 Drop` question, where part of the set may already be in the inbox.
+The kept-draft Drop uses the same report, so every drop names what landed (F6-AC4). Only an explicit Abort drops;
 a session that ends without an answer leaves the draft for the next `/amend` to offer. The frozen stops are the one
-exception: there part of the set is already in the inbox, and Abort keeps the draft (see "Why Each Refusal and Stop
-Is Answered This Way").
+exception: there part of the set may already be in the inbox, and Abort keeps the draft (see "Why Each Refusal and
+Stop Is Answered This Way").
 
 ## Why the User's Language Is Kept and Headings Stay Verbatim
 

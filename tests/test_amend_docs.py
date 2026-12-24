@@ -205,11 +205,17 @@ SKILL_SENTENCES = [
     ("Checked Before", "When the user names a note without its vault path, the skill asks for the path in plain text."),
     ("Checked Before", "Its tools are Read, Write, Bash and AskUserQuestion, with no search tool: a `kado-search` "
                        "grant would be a new read surface this spec does not include"),
-    ("Abort", "On Abort at any question the skill runs `drop` when a stem exists and confirms in one line: "
-              "the draft is removed and nothing is written to the inbox or the vault (F6-AC5)."),
+    ("Abort", "On Abort at any question the skill runs `drop` when a stem exists, says in one line that the draft "
+              "was discarded and reports the drop (F6-AC5)."),
+    ("Abort", "The report names each path in `drop`'s `landed` and says that nothing landed only when `landed` is "
+              "empty, rather than promising that nothing reached the inbox:"),
+    ("Abort", "an Abort before delivery finds `landed` empty, but Abort is also answered at questions about a frozen "
+              "draft, the kept-draft question and the `1 Retry later · 2 Drop` question, where part of the set may "
+              "already be in the inbox."),
+    ("Abort", "The kept-draft Drop uses the same report, so every drop names what landed (F6-AC4)."),
     ("Abort", "Only an explicit Abort drops"),
-    ("Abort", "The frozen stops are the one exception: there part of the set is already in the inbox, and Abort keeps "
-              "the draft"),
+    ("Abort", "The frozen stops are the one exception: there part of the set may already be in the inbox, and Abort "
+              "keeps the draft"),
     # T4.1 round 3: the SKILL.md decisions of 0.1.1/0.1.2 that had no WHY sentence
     ("Working Directory", "`scripts/` lies there, and the script reads `config/vault-config.yaml` and keeps its stages "
                           "in `tomo-tmp/amend/` relative to the working directory."),
@@ -281,9 +287,15 @@ SKILL_SENTENCES = [
                      "the draft can neither change nor move to a new name"),
     ("Each Refusal", "A frozen stop asks `1 Drop` and drops only on that answer; any other answer, Abort included, "
                      "keeps the draft for the next `/amend`."),
-    ("Each Refusal", "Part of the set has landed, so the Abort that discards a draft before delivery (F6-AC5) does "
-                     "not fit, and F4-AC6 has Tomo offer the drop, not make it: the stage that names the landed files "
-                     "stays until the user drops it."),
+    ("Each Refusal", "Part of the set may already be in the inbox, so the Abort that discards a draft before delivery "
+                     "(F6-AC5) does not fit, and F4-AC6 has Tomo offer the drop, not make it: the stage that names the "
+                     "landed files stays until the user drops it."),
+    ("Each Refusal", "A kept frozen draft comes back through `deliver` at the next `/amend`: a frozen `changed` answers "
+                     "`changed` again while the note differs from the text read at `new`, because `note_sha256` is "
+                     "set once at `new`, and a frozen `exists` delivers once the blocking file is gone and the note is "
+                     "unchanged."),
+    ("Each Refusal", "The landed paths come from `drop`'s `landed` alone, because neither `changed` nor `exists` "
+                     "carries them, so the skill names them after the drop."),
     ("Each Refusal", "Draft again runs `drop` before it reruns `new` with the same note, heading, kind and placement: "
                      "`new` always starts a new stage under a new stem, so the old stage, with its draft of the "
                      "section as it was, would otherwise stay in `tomo-tmp/amend/` and come back as a kept draft at "
@@ -317,6 +329,7 @@ SKILL_STALE = [
     "`allowed-tools` are Read, Bash and AskUserQuestion",
     "(resume or drop of a kept draft, Deliver / Change something / Abort) may be a dialog",  # approval only
     "or `draft.md` was edited after `stage`.",                  # deliver detects only an edit that fails a check
+    "confirms in one line: the draft is removed and nothing is written to the inbox",  # 0.1.3 reports the drop
 ]
 
 
@@ -548,8 +561,7 @@ PRIVACY_AMEND = [
     ("Where read content rests", "An `/amend` run keeps its draft in `tomo-tmp/amend/`: the section it read with "
                                  "the text around it, your new text, the view, and while a delivery is under way "
                                  "the texts that delivery writes, but never a copy of the whole note."),
-    ("Where read content rests", "Tomo deletes the draft once it is delivered, when you drop it, and when you abort "
-                                 "it before anything reached your inbox."),
+    ("Where read content rests", "Tomo deletes the draft once it is delivered, and when you abort or drop it."),
     ("Where read content rests", "A run that stops before the delivery is complete keeps the draft until the next "
                                  "`/amend` offers to resume or drop it: an interrupted session, a failed step, or a "
                                  "Kado or script error."),

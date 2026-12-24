@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion
 argument-hint: "the note, the heading, and what to add or replace"
 ---
 # Note Amend
-# version: 0.1.1
+# version: 0.1.2
 
 Amend one section of an existing vault note with the user, then deliver the change to the inbox as an instruction set for Hashi. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/amend/<stem>/draft.md` yourself; every other change goes through `python3 scripts/amend-instructions.py`. Never write to the target note.
 
@@ -97,9 +97,9 @@ From here on, take the stem from the `stem` of the last `deliver` answer.
 
 - `delivered`: name `instructions_json`, `instructions_md`, the `target` and the heading (`anchor`), then say: "Next: review and apply the instruction set in Hashi. The note stays unchanged until you apply it."
 - `changed` with `frozen` false: say that the note changed since the draft and nothing was written, then ask `1 Draft again · 2 Abort`. Draft again: run `drop`, rerun step 3 with the same note, heading, kind and placement, then step 3b from the current section.
-- `changed` with `frozen` true: say that the note changed since the draft, that part of the set already landed and that this set can no longer be completed, so the draft is dropped now. Run `drop` without asking and name each path in `landed` so the user can delete it in Obsidian.
+- `changed` with `frozen` true: say that the note changed since the draft, that part of the set already landed and that this set can no longer be completed, then ask `1 Drop`. Drop: run `drop` and name each path in `landed` so the user can delete it in Obsidian. Any other answer, Abort included: the draft stays; say that the next `/amend` offers it again.
 - `refused` with `problems`: say the note may not exist or the Kado key may lack read access, and that nothing was written. Ask `1 Retry later · 2 Drop`. Retry later: the draft stays for the next `/amend`. Drop: run `drop` and name each path in `landed`.
 - `refused` with `check`: answer it as a refused `stage` in step 3b.
 - `exists` with `frozen` false: say that `exists_path` is already in the inbox and nothing was overwritten, then ask `1 Rename · 2 Abort`. Rename: run `python3 scripts/amend-instructions.py deliver --stem <stem> --restem` and answer it as this step.
-- `exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set already landed and that this set can no longer be completed under another name, so the draft is dropped now. Run `drop` without asking and name each path in `landed` so the user can delete it in Obsidian.
+- `exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set already landed and that this set can no longer be completed under another name, then ask `1 Drop`. Drop: run `drop` and name each path in `landed` so the user can delete it in Obsidian. Any other answer, Abort included: the draft stays; say that the next `/amend` offers it again.
 - `failed`: name the failed `step` (`kado_config`: Kado is not configured) and say the draft is kept for the next `/amend`.

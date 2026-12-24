@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_note_amend_skill.py — spec 051 T4.2: the /amend command, its note-amend skill and the /tomo-help entry.
 
 The dialogue criteria of /amend are model behaviour; this file proves that each one has an imperative in the
 runtime text, that every `python3 scripts/amend-instructions.py …` call in the skill parses with the script's own
 argparse parser (prefix abbreviations refused; the script is imported, never run), and that every answer the CLI
-can give has a branch. Each pin is one full sentence of the runtime text and must occur exactly once, so deleting
-the sentence or copying it to a second place turns its test red. A live walk records the behaviour itself.
+can give has a branch. Each pin is one full sentence of the runtime text, or a whole line where a sentence repeats
+or is too short, and must occur exactly once, so deleting it or copying it to a second place turns its test red. A
+live walk records the behaviour itself.
 
 RED before T4.2: neither tomo/dot_claude/commands/amend.md nor tomo/dot_claude/skills/note-amend/SKILL.md exists,
 and tomo-help.md does not list /amend.
@@ -59,7 +60,7 @@ def _assert_once(path: Path, sentence: str) -> None:
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.1")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.2")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -106,7 +107,8 @@ def test_command_invokes_the_skill_in_this_session():
 
 # ── Pinned sentences of the skill ───────────────────────────────────────────
 
-# Every sentence of the skill body, as the reviewer's sweep splits it: deleting any one turns a test red.
+# Every sentence of the skill body, as the reviewer's sweep splits it, except those LINES pins: deleting any one
+# turns a test red.
 SENTENCES = (
     'Amend one section of an existing vault note with the user, then deliver the change to the inbox as an instruction set for Hashi.',
     'Run the steps in order.',
@@ -179,7 +181,7 @@ SENTENCES = (
     'The note stays unchanged until you apply it."',
     '`changed` with `frozen` false: say that the note changed since the draft and nothing was written, then ask `1 Draft again · 2 Abort`.',
     'Draft again: run `drop`, rerun step 3 with the same note, heading, kind and placement, then step 3b from the current section.',
-    '`changed` with `frozen` true: say that the note changed since the draft, that part of the set already landed and that this set can no longer be completed, so the draft is dropped now.',
+    '`changed` with `frozen` true: say that the note changed since the draft, that part of the set already landed and that this set can no longer be completed, then ask `1 Drop`.',
     '`refused` with `problems`: say the note may not exist or the Kado key may lack read access, and that nothing was written.',
     'Ask `1 Retry later · 2 Drop`.',
     'Retry later: the draft stays for the next `/amend`.',
@@ -187,22 +189,36 @@ SENTENCES = (
     '`refused` with `check`: answer it as a refused `stage` in step 3b.',
     '`exists` with `frozen` false: say that `exists_path` is already in the inbox and nothing was overwritten, then ask `1 Rename · 2 Abort`.',
     'Rename: run `python3 scripts/amend-instructions.py deliver --stem <stem> --restem` and answer it as this step.',
-    '`exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set already landed and that this set can no longer be completed under another name, so the draft is dropped now.',
+    '`exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set already landed and that this set can no longer be completed under another name, then ask `1 Drop`.',
     '`failed`: name the failed `step` (`kado_config`: Kado is not configured) and say the draft is kept for the next `/amend`.',
 )
 
-# The two frozen stops share their last sentence, so each is pinned as its whole bullet.
-FROZEN_STOPS = (
-    '`changed` with `frozen` true: say that the note changed since the draft, that part of the set already landed and that this set can no longer be completed, so the draft is dropped now. Run `drop` without asking and name each path in `landed` so the user can delete it in Obsidian.',
-    '`exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set already landed and that this set can no longer be completed under another name, so the draft is dropped now. Run `drop` without asking and name each path in `landed` so the user can delete it in Obsidian.',
+# Lines holding a sentence that repeats or is too short for the sweep (`Stop.`, `Then run:`, `Abort: drop.`, the
+# shared tail of the two frozen stops): each is pinned as its whole line, bullet marker included, so deleting,
+# changing or extending any part turns it red.
+LINES = (
+    '- `in-inbox`: say that inbox notes are changed through `/inbox` or `/note`, and that nothing was read or written. Stop.',
+    '- `marked-section`: say that this section is maintained by `/review` and changes to it go through `/review`. Stop.',
+    "Read `section_file`. Write `tomo-tmp/amend/<stem>/draft.md`: for an add, only the new text; for a replace, the section's new body without its heading line. Every heading in the draft is deeper than level `level`; write no `<%`. Then run:",
+    '- Abort: drop.',
+    '- `changed` with `frozen` true: say that the note changed since the draft, that part of the set already landed and that this set can no longer be completed, then ask `1 Drop`. Drop: run `drop` and name each path in `landed` so the user can delete it in Obsidian. Any other answer, Abort included: the draft stays; say that the next `/amend` offers it again.',
+    '- `exists` with `frozen` true: say that `exists_path` is already in the inbox, that part of the set already landed and that this set can no longer be completed under another name, then ask `1 Drop`. Drop: run `drop` and name each path in `landed` so the user can delete it in Obsidian. Any other answer, Abort included: the draft stays; say that the next `/amend` offers it again.',
 )
 
-PINS = {f"s{i:02d}": s for i, s in enumerate(SENTENCES + FROZEN_STOPS, 1)}
+PINS = {f"s{i:02d}": s for i, s in enumerate(SENTENCES, 1)}
+LINE_PINS = {f"l{i:02d}": line for i, line in enumerate(LINES, 1)}
 
 
 @pytest.mark.parametrize("sentence", PINS.values(), ids=PINS.keys())
 def test_skill_holds_the_pinned_sentence_once(sentence):
     _assert_once(SKILL, sentence)
+
+
+@pytest.mark.parametrize("line", LINE_PINS.values(), ids=LINE_PINS.keys())
+def test_skill_holds_the_pinned_line_once(line):
+    count = sum(1 for own in _text(SKILL).splitlines() if own.strip() == line)
+    assert count == 1, f"{count} lines in {SKILL.name}: {line}"
+    _assert_once(SKILL, line)
 
 
 SECTIONS = ["Rules", "1. Kept drafts", "2. The request", "3. Check the note", "3b. Draft", "4. Approval",

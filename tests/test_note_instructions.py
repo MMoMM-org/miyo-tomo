@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.14
+# version: 0.2.15
 """test_note_instructions.py — Behavioural tests for note-instructions.py (spec 044 T2.5, T2.6).
 
 deliver (T2.6): order note → JSON → MD → source mark, a failure stops every
@@ -31,8 +31,9 @@ Covers the draft lifecycle subcommands new, stage and drop:
   runs on note.md
 - drop removes the stage directory
 - T4.6: stage records the raw draft's hash; an unfrozen deliver refuses a
-  changed or never-staged draft.md (failed, step ""); a frozen one skips the
-  check; kado_config keeps an upload in flight frozen
+  changed or never-staged draft.md (failed, step ""); a frozen one is checked
+  when a hash was recorded, skipped only with an empty hash; kado_config keeps
+  an upload in flight frozen
 - vault_folder validates every folder (--destination, process file,
   concepts.atomic_note, concepts.inbox): no absolute form (/, ~, drive
   letter), no backslash, no segment that is blank or starts with a dot, no
@@ -1894,7 +1895,7 @@ def test_deliver_refuses_an_unfrozen_draft_staged_by_an_older_version(inst, caps
 
 
 def test_frozen_deliver_skips_the_staged_draft_check(inst, capsys, vault):
-    """Guard (mutation: check also when frozen): a frozen draft resumes without a new stage."""
+    """Guard (mutation: check a frozen draft with an empty hash): a pre-T4.6 frozen draft resumes."""
     stem = _ready(inst, capsys, vault)
     _, _, js, _ = _paths(inst, stem)
     vault.fail[("write_file", js)] = KadoError("503")
@@ -1919,3 +1920,22 @@ def test_kado_config_failure_keeps_a_note_frozen_by_an_upload_in_flight(
     assert meta.failed_step == "note" and meta.steps_done == []
     res = _json(_stage(capsys, stem, "--title", "Other")[1])
     assert res["frozen"] is True and _meta(inst, stem).title == TITLE
+
+
+def test_frozen_deliver_refuses_a_draft_changed_after_stage(inst, capsys, vault):
+    """RED at HEAD: /note keeps no payloads, so a frozen resume rebuilt the note from the edited draft."""
+    stem = _ready(inst, capsys, vault)
+    _, note, _, _ = _paths(inst, stem)
+    vault.fail[("write_note", note)] = KadoError("503")
+    assert _deliver(capsys, stem)[2]["step"] == "note"
+    del vault.fail[("write_note", note)]
+    (note_meta.stage_dir(inst, stem) / "draft.md").write_text(EDITED_DRAFT, encoding="utf-8")
+    vault.events.clear()
+    rc, _, out, _, err = _deliver(capsys, stem)
+    assert rc == 1 and out["status"] == "failed" and out["step"] == "" and out["frozen"] is True
+    assert "changed after stage" in err and _write_events(vault) == []
+    meta = _meta(inst, stem)
+    assert meta.failed_step == "note" and meta.steps_done == []
+    assert _stage(capsys, stem)[0] == 0
+    rc, _, out, _, err = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered", err

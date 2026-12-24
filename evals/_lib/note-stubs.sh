@@ -641,7 +641,7 @@ def cmd_deliver(args):
               file=sys.stderr)
         stop(meta, "failed", "", 1)
     staged = meta.get("staged_sha256", "")
-    if not frozen(meta) and not (staged and staged == draft_sha256(stage)):
+    if (not frozen(meta) or staged) and not (staged and staged == draft_sha256(stage)):
         print("note-instructions: draft.md changed after stage; run stage again", file=sys.stderr)
         stop(meta, "failed", "", 1)
     if NOTE_DELIVER == "failed_kado_config":

@@ -325,16 +325,22 @@ gate, not a step the model is trusted to have run. A failing check, a missing
 
 A `draft.md` that passes the check can still differ from the `note.md` the
 user approved. So `stage` records the SHA-256 of the raw `draft.md` it checked
-(`staged_sha256`; a stage refused as frozen writes no meta.json, and a frozen
-draft skips the comparison anyway), and an unfrozen `deliver`
+(`staged_sha256`; a stage refused because a frozen field would change writes no
+meta.json, but a stage of a frozen draft that changes no frozen field is
+accepted and records the hash), and `deliver`
 refuses a `draft.md` changed since then like a failing check: `failed` with an
 empty step, nothing recorded, stderr "draft.md changed after stage". Reusing
 that answer keeps the skill unchanged: its empty-step branch already reruns
 `stage` and asks again. An empty hash (a draft staged before this field
 existed) matches nothing, so such a draft is staged once more before it
-delivers. A frozen draft skips the comparison: a resume must not be blocked
-by a stage it can no longer take, and its landed steps are compared by their
-text anyway (T4.6). The hash rule lives in `lib/note_meta`
+delivers. A frozen draft is compared too whenever a hash was recorded: `/note`
+keeps no payloads, so every resume rebuilds the note and the set from
+`draft.md`, and a step whose upload failed in flight is not compared by its
+text (it may not have landed), so an edited draft would reach the inbox
+unseen. Only a frozen draft with an empty hash (staged before this field
+existed) is not compared, so it still resumes; a new `stage` would record
+the hash, since a stage with no name change is accepted on a frozen draft
+(T4.6). The hash rule lives in `lib/note_meta`
 (`docs/tomo/scripts/lib/note_meta.md`).
 
 ## WHY Every Generated File Is Byte-Stable

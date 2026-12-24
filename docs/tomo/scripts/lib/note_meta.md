@@ -166,7 +166,10 @@ changes the resolved text) changes only through `stage`. An empty
 `staged_sha256` (a draft never staged, or staged before this field existed)
 matches nothing: the refusal sends the model back to `stage`, which records it,
 so an old draft heals with one stage and never delivers unseen text. A frozen
-draft skips the comparison (see the two scripts' WHY pages). `read_meta`
+`/amend` draft skips the comparison (it delivers its stored payloads); a frozen
+`/note` draft is compared whenever a hash was recorded, because `/note`
+rebuilds from `draft.md` on every resume; only its empty-hash case resumes
+uncompared (see the two scripts' WHY pages). `read_meta`
 accepts only `""` or a SHA-256 hex digest; the field holds a hash, never draft
 text (PRIVACY.md).
 

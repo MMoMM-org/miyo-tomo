@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.5
+# version: 0.3.6
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -32,8 +32,9 @@ Subcommands:
         Exit: 0 (findings are output); 2 bad invocation or unknown stem
   deliver --stem <stem>
         Resolves draft.md as stage does and refuses on a failing filled-note
-        check or, not frozen, on a draft.md that differs from the one the
-        last stage recorded (failed, step "", nothing recorded); checks the destination and the guards; then writes, in order,
+        check or on a draft.md that differs from the one the last stage
+        recorded (failed, step "", nothing recorded; a frozen draft with no
+        recorded hash is not compared); checks the destination and the guards; then writes, in order,
         the stamped note, <stem>_instructions.json and <stem>_instructions.md
         flat in the inbox and merges the source mark. A step already landed
         with identical text counts as done; meta.json records every step, and
@@ -414,7 +415,7 @@ def _checked_note(stage: Path, meta) -> str:
               file=sys.stderr)
         raise DeliveryStop("failed", "", 1)
     draft = (stage / DRAFT_FILE).read_text(encoding="utf-8")
-    if not is_frozen(meta) and not staged_matches(meta, draft):
+    if (not is_frozen(meta) or meta.staged_sha256) and not staged_matches(meta, draft):
         print("note-instructions: draft.md changed after stage; run stage again", file=sys.stderr)
         raise DeliveryStop("failed", "", 1)
     try:

@@ -63,7 +63,7 @@ This phase moves the shared wire to version 5 and makes every check that reads t
   4. **Validate:** full suite.
   5. **Success:** replacing is offered exactly when the shipped wire carries the fingerprint `[ref: PRD/F5-AC4, F4-AC2]`.
 
-- [ ] **T3.5 Producer sweep for ambiguous heading anchors** `[activity: backend-api]`
+- [x] **T3.5 Producer sweep for ambiguous heading anchors** `[activity: backend-api]`
 
   1. **Prime:** every Tomo producer of a heading-anchored `insert_under_marker` or `replace_section`: `lib/render_actions.py`, `tag-handler-resolve.py`, `lib/review_section_plan.py`, `lib/review_actions.py`. Hashi 0.34.4 fails these on duplicate heading text (`ambiguous anchor: heading '<text>' occurs N times`). `[ref: SDD/Known Technical Issues]`
   2. **Test:** per producer, a target note with the anchor heading twice: the producer refuses or reports it before emitting, instead of emitting a set Hashi now fails.

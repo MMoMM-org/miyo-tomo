@@ -39,7 +39,7 @@ This phase gives the user the conversation, the side-pane view and the documenta
   4. **Validate:** the docs test RED with one page missing.
   5. **Success:** every runtime decision has its WHY before the runtime text exists `[ref: SDD/CON-2]`.
 
-- [ ] **T4.2 `note-amend` skill and `/amend` command** `[activity: prompt-authoring]`
+- [x] **T4.2 `note-amend` skill and `/amend` command** `[activity: prompt-authoring]`
 
   1. **Prime:** `tomo/dot_claude/skills/note-from-template/SKILL.md`, `tomo/dot_claude/commands/note.md`, the memory notes on skill frontmatter, print-before-ask and prose pins. `[ref: SDD/Primary Flow]` `[ref: SDD/User Interface & UX]`
   2. **Test:** `tests/test_note_amend_skill.py` prose pins, each sentence-anchored and matched exactly once:

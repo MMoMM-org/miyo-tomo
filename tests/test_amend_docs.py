@@ -215,6 +215,9 @@ SKILL_SENTENCES = [
               "empty while a file of the set is in the inbox;"),
     ("Abort", "for a draft that had `frozen` true the report then says that a file may still be in the inbox with a "
               "name starting `<stem>_`, and it says that nothing landed only when `frozen` was never true"),
+    ("Abort", "The report gives the `<stem>_` prefix, not a path, because the skill learns the set's file names only "
+              "from `delivered` and `landed` and builds no vault path itself, and it asks the user to check the "
+              "inbox, because the upload in flight may not have landed."),
     ("Abort", "Every chosen drop reports this way: the Abort rule, the kept-draft Drop and the three Drops of step 5 "
               "(F6-AC4)."),
     ("Abort", "Only an explicit Abort drops"),

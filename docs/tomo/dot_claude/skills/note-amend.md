@@ -260,8 +260,11 @@ question, where part of the set may already be in the inbox. `landed` lists the 
 frozen by an upload in flight can drop with `landed` empty while a file of the set is in the inbox; for a draft that
 had `frozen` true the report then says that a file may still be in the inbox with a name starting `<stem>_`, and it
 says that nothing landed only when `frozen` was never true, as `/note` does
-([note-from-template](note-from-template.md), "Why a Kept Draft Drop Names Landed Files by Kind"). Every chosen drop
-reports this way: the Abort rule, the kept-draft Drop and the three Drops of step 5 (F6-AC4). Only an explicit Abort
+([note-from-template](note-from-template.md), "Why a Kept Draft Drop Names Landed Files by Kind"). The report gives
+the `<stem>_` prefix, not a path, because the skill learns the set's file names only from `delivered` and `landed`
+and builds no vault path itself, and it asks the user to check the inbox, because the upload in flight may not have
+landed. Every chosen drop reports this way: the Abort rule, the kept-draft Drop and the three Drops of step 5
+(F6-AC4). Only an explicit Abort
 drops; a session that ends without an answer leaves the draft for the next `/amend` to offer. The frozen stops are
 the one exception: there part of the set may already be in the inbox, and Abort keeps the draft (see "Why Each
 Refusal and Stop Is Answered This Way").

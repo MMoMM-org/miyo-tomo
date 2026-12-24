@@ -5,7 +5,8 @@
 > spec 044's.
 > Entry point: [amend](../commands/amend.md). The CLI the skill calls:
 > [amend-instructions](../../scripts/amend-instructions.md) (output contract, exit codes, frozen, `--restem`).
-> The pane beside the approval question: [tomo-note-view](tomo-note-view.md). Sibling flow: [note-from-template](note-from-template.md).
+> The pane beside the approval question: [tomo-note-view](tomo-note-view.md).
+> Sibling flow: [note-from-template](note-from-template.md).
 
 ## Why the Model Writes Only draft.md and Scripts Do the Rest (ADR-1)
 
@@ -32,7 +33,8 @@ heading and time (F6-AC2). A new amend started past a kept draft would leave it 
 frozen one may already have a file in the inbox; `drop` names any landed file so the user can delete it (F6-AC4).
 
 `drafts` also lists `stale` stems: stages whose `meta.json` is missing or unusable, left by a stage removal that failed
-partway. Each gets one line and a `drop`, unasked. A stale stage cannot be named by target, heading and time in a
+partway. Each gets one line and a `drop`, unasked. The line says that a draft whose state could not be read was
+discarded, as `/note` does with its stale stages. A stale stage cannot be named by target, heading and time in a
 question, and `drop` is the only thing that cleans it.
 
 ## Why Questions Follow /note's Print-Before-Ask Principle
@@ -57,6 +59,10 @@ WHY: `new` answers exit 2 with no JSON for a target that is not a vault `.md` pa
 extension): that is a usage error, not a refusal the skill could branch on. So the skill builds the vault path from
 the user's words and checks it before calling `new`. A target inside the inbox comes back as `in-inbox`: inbox notes
 are changed through `/inbox` or `/note`, and nothing is read or written (F1-AC4).
+
+When the user names a note without its vault path, the skill asks for the path in plain text. Its tools are Read,
+Bash and AskUserQuestion, with no search tool: a `kado-search` grant would be a new read surface this spec does not
+include, and `new` reads only the one note the user named.
 
 ## Why Placement Is Said in Words
 

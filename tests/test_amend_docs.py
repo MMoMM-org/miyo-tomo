@@ -198,6 +198,12 @@ SKILL_SENTENCES = [
     # Stale stages and Abort
     ("Kept Drafts", "`drafts` also lists `stale` stems: stages whose `meta.json` is missing or unusable"),
     ("Kept Drafts", "Each gets one line and a `drop`, unasked."),
+    ("Kept Drafts", "The line says that a draft whose state could not be read was discarded, "
+                    "as `/note` does with its stale stages."),
+    # A note named without its vault path
+    ("Checked Before", "When the user names a note without its vault path, the skill asks for the path in plain text."),
+    ("Checked Before", "Its tools are Read, Bash and AskUserQuestion, with no search tool: a `kado-search` grant "
+                       "would be a new read surface this spec does not include"),
     ("Abort", "On Abort at any question the skill runs `drop` when a stem exists and confirms in one line: "
               "the draft is removed and nothing is written to the inbox or the vault (F6-AC5)."),
     ("Abort", "Only an explicit Abort drops"),

@@ -254,13 +254,17 @@ show as it stands, and a paraphrase would hide which check failed: the same rule
 WHY: On Abort at any question the skill runs `drop` when a stem exists, says in one line that the draft was
 discarded and reports the drop (F6-AC5). A draft holds the user's text and a slice of the note and nothing
 deliverable until approved, so an aborted run leaves no stage behind. The report names each path in `drop`'s
-`landed` and says that nothing landed only when `landed` is empty, rather than promising that nothing reached the
-inbox: an Abort before delivery finds `landed` empty, but Abort is also answered at questions about a frozen draft,
-the kept-draft question and the `1 Retry later · 2 Drop` question, where part of the set may already be in the inbox.
-The kept-draft Drop uses the same report, so every drop names what landed (F6-AC4). Only an explicit Abort drops;
-a session that ends without an answer leaves the draft for the next `/amend` to offer. The frozen stops are the one
-exception: there part of the set may already be in the inbox, and Abort keeps the draft (see "Why Each Refusal and
-Stop Is Answered This Way").
+`landed` rather than promising that nothing reached the inbox: an Abort before delivery finds `landed` empty, but
+Abort is also answered at questions about a frozen draft, the kept-draft question and the `1 Retry later · 2 Drop`
+question, where part of the set may already be in the inbox. `landed` lists the recorded steps only, so a draft
+frozen by an upload in flight can drop with `landed` empty while a file of the set is in the inbox; for a draft that
+had `frozen` true the report then says that a file may still be in the inbox with a name starting `<stem>_`, and it
+says that nothing landed only when `frozen` was never true, as `/note` does
+([note-from-template](note-from-template.md), "Why a Kept Draft Drop Names Landed Files by Kind"). Every chosen drop
+reports this way: the Abort rule, the kept-draft Drop and the three Drops of step 5 (F6-AC4). Only an explicit Abort
+drops; a session that ends without an answer leaves the draft for the next `/amend` to offer. The frozen stops are
+the one exception: there part of the set may already be in the inbox, and Abort keeps the draft (see "Why Each
+Refusal and Stop Is Answered This Way").
 
 ## Why the User's Language Is Kept and Headings Stay Verbatim
 

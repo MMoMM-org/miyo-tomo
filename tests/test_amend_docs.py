@@ -207,12 +207,16 @@ SKILL_SENTENCES = [
                        "grant would be a new read surface this spec does not include"),
     ("Abort", "On Abort at any question the skill runs `drop` when a stem exists, says in one line that the draft "
               "was discarded and reports the drop (F6-AC5)."),
-    ("Abort", "The report names each path in `drop`'s `landed` and says that nothing landed only when `landed` is "
-              "empty, rather than promising that nothing reached the inbox:"),
+    ("Abort", "The report names each path in `drop`'s `landed` rather than promising that nothing reached the inbox:"),
     ("Abort", "an Abort before delivery finds `landed` empty, but Abort is also answered at questions about a frozen "
               "draft, the kept-draft question and the `1 Retry later · 2 Drop` question, where part of the set may "
               "already be in the inbox."),
-    ("Abort", "The kept-draft Drop uses the same report, so every drop names what landed (F6-AC4)."),
+    ("Abort", "`landed` lists the recorded steps only, so a draft frozen by an upload in flight can drop with `landed` "
+              "empty while a file of the set is in the inbox;"),
+    ("Abort", "for a draft that had `frozen` true the report then says that a file may still be in the inbox with a "
+              "name starting `<stem>_`, and it says that nothing landed only when `frozen` was never true"),
+    ("Abort", "Every chosen drop reports this way: the Abort rule, the kept-draft Drop and the three Drops of step 5 "
+              "(F6-AC4)."),
     ("Abort", "Only an explicit Abort drops"),
     ("Abort", "The frozen stops are the one exception: there part of the set may already be in the inbox, and Abort "
               "keeps the draft"),
@@ -330,6 +334,8 @@ SKILL_STALE = [
     "(resume or drop of a kept draft, Deliver / Change something / Abort) may be a dialog",  # approval only
     "or `draft.md` was edited after `stage`.",                  # deliver detects only an edit that fails a check
     "confirms in one line: the draft is removed and nothing is written to the inbox",  # 0.1.3 reports the drop
+    "says that nothing landed only when `landed` is empty",     # 0.1.5 hedges a frozen draft with landed empty
+    "The kept-draft Drop uses the same report",                 # 0.1.5: every chosen drop reports
 ]
 
 

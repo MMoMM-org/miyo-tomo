@@ -1,7 +1,7 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.6"
+version: "1.7"
 date: "2026-12-24"
 ---
 
@@ -234,7 +234,7 @@ graph LR
 # Lint
 ./venv/bin/ruff check tomo/scripts tests
 # Mod tests (tomo-note-view)
-cd tomo/dot_claude/skills/tomo-note-view && npm test
+./venv/bin/python -m pytest -q -p no:cacheprovider tests/test_tomo_note_view_mod.py  # wraps `claude plugin test` on an installed-layout copy; the mod has no package.json
 # Dry-run a delivered set
 python3 tomo/scripts/instructions-dryrun.py <set.json>
 # Sync to the test instance (owner starts live checks)
@@ -792,7 +792,7 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 - Always a full Kado read; a `partial` read hashes a different string (CON-7).
 - Every insert ends in one blank line and every replace content ends in `"\n"`, so the block never glues to the next heading. `needs_blank_after` copies `review_section_plan`'s rule; through `build_action` it is always true (both insertion points are a heading line or EOF).
 - One shared helper splits lines (one trailing `\r` dropped) and trims blank lines with `JS_WS`, for both the presence check and the emitted block.
-- The mod's `VIEW_PATHS` order: amend first. `note-instructions.remove_view` only removes `/note`'s file.
+- The two approval views never coexist: every subcommand of `note-instructions.py` and `amend-instructions.py` that removes its own view also removes the other one (`lib/amend_meta.remove_view`), so a view left by an interrupted `/amend` or `/note` (PRD Scenario 4) never wins over the next run's draft. The mod's `VIEW_PATHS` order (amend first) is only a fallback.
 - Templater may also act on the readable file through other triggers (spec 046 walk); refusal of `<%` does not cover a user's own template rules on the inbox folder.
 
 ## Glossary

@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.2: F1–F6 Must, F7 Should; 40 criteria (F5-AC4 split into AC4/AC5 on 2026-12-22) |
-| solution.md | completed | v1.6: ADR-1 to ADR-9 confirmed; 4 new lib modules + 1 new script; all 40 criteria owned |
+| solution.md | completed | v1.7 (exclusive approval views, mod test command): ADR-1 to ADR-9 confirmed; 4 new lib modules + 1 new script; all 40 criteria owned |
 | plan/ | completed | Incremental tier; 5 phases, 22 tasks (17 deliverables + 5 phase validations); Hashi gate met (0.35.0); merge waits for Kokoro's record |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -66,6 +66,7 @@
 | 2026-12-24 | Accepted deviation (T3.5): `user-heading-collision` fires on any heading with the exact text of the heading above the marker, not only an earlier one | Hashi 0.34.4+ fails an anchor whose text more than one heading carries, wherever the twin stands; `review_actions` counts through `hashi_anchor.occurrences`. `pass2.md` says "another heading in the note has the same name". |
 | 2026-12-24 | Accepted deviation (T3.5): the tag-handler guard sits in the Pass 1 reducer (`suggestions-reducer.annotate_tag_handler_group_guards`), not in `render_actions` / `tag-handler-resolve`; a configured marker that is no heading Hashi sees is now `marker_missing` (no Approve box; was `ok`), one that occurs twice `marker_ambiguous` | The guard already gates Pass 2 by the missing Approve box. Residual: the note can change between Pass 1 and Pass 2, and with `--no-kado` there is no check (guard stays `ok`). |
 | 2026-12-24 | Accepted deviation (T3.5): CRLF over-refusals | With off-limits rows any CRLF body heading fails `hashi_anchor.mirrors_agree` and refuses every landing (`landing-off-limits`; the "Tomo Review" replace `place-missing`); an insert into an all-CRLF note, an all-CRLF re-run and a replace under a CRLF heading are `place-missing` though Hashi would resolve them. Safe direction (no wrong landing); tracked in `docs/XDD/backlog.md` (T3.5 update of the `review_hashi_text` frontmatter entry). |
+| 2026-12-24 | T4.3 review: the /note and /amend approval views made exclusive (owner choice "Views exklusiv") | An `/amend` interrupted at the approval question (PRD Scenario 4) left `tomo-tmp/amend/view.md`, which won over the next `/note` view (no pane on a non-English approval, the old diff on a "Deliver" one). `lib/amend_meta.remove_view` now removes both views and both scripts call it; each workflow re-renders its own view on resume (37e6648e). SDD 1.7. |
 
 ## Context
 

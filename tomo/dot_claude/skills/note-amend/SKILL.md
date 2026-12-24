@@ -35,7 +35,7 @@ For each entry in `drafts`, print its target, its heading (`anchor`) and its `cr
 - Resume with `frozen` false: read `tomo-tmp/amend/<stem>/section.md` and take `level` from the number of `#` of the `anchor` heading line in it. Then run `python3 scripts/amend-instructions.py stage --stem <stem>` and go on from the `stage` answer in step 3b.
 - Drop: run `python3 scripts/amend-instructions.py drop --stem <stem>`. Name each path in `landed` and say the user can delete it in Obsidian; when `landed` is empty, say that nothing landed in the inbox.
 
-Continue with the new request after the kept drafts; when the request is empty, stop.
+After the kept drafts, go on to step 2 with the new request. When the request is empty, stop if a kept draft was resumed; otherwise ask in step 2 for all three parts.
 
 ## 2. The request
 

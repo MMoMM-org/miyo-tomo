@@ -2813,15 +2813,21 @@ anchor is picked among the headings Hashi sees, and every ambiguity check (`plac
 `user-heading-collision`, `section-ambiguous`, the tag-handler `marker_ambiguous` guard) counts through
 `hashi_anchor.occurrences`. Still open: `review_section_plan` places mapped sections by `review_hashi_text`
 positions (a CRLF heading line is no heading there, so a CRLF-only mapped heading stops `section-missing` and
-a mixed-ending section's range can run past a heading Hashi sees; a frontmatter `#` line can be keyed as the
-mapped heading), an insert into an all-CRLF note and a re-run under a CRLF heading are `place-missing`
+a mixed-ending section's range can run past a heading Hashi sees; without off-limits rows a frontmatter `#`
+line can still be keyed as the mapped heading, and a new note's "Tomo Review" anchor can still be found in the
+template's frontmatter), an insert into an all-CRLF note and a re-run under a CRLF heading are `place-missing`
 though Hashi would resolve them, and the off-limits gate (`review_off_limits`, `place_off_limits`,
-`_Note.review_range`) judges by `review_hashi_text` positions. T3.5 guards that gate on both "Tomo Review"
-paths: the replace refuses `place-missing` and the insert (with off-limits rows) refuses `landing-off-limits`
-wherever the two mirrors disagree on the heading above the landing line — so an insert next to any CRLF
-heading is refused while off-limits rows exist, covered or not; `review_section_plan`'s own landing check
-(mapped inserts and re-run replaces) stops `landing-off-limits` on the same disagreement. Close by moving the off-limits gate and the
-section positions to `hashi_anchor` together, then lifting the T3.5 agreement checks.
+`_Note.review_range`) judges by `review_hashi_text` positions. T3.5 guards that gate with one whole-note check
+while off-limits rows exist: the gate keys `review_hashi_text`'s headings after the frontmatter
+(`hashi_anchor.body_headings`), and `hashi_anchor.mirrors_agree` requires that list to be Hashi's (line,
+level, text). Where it is not, the "Tomo Review" insert (an existing note or a new note's template) and the
+mapped inserts and re-run replaces stop `landing-off-limits`, and the "Tomo Review" replace is
+`place-missing`. So any CRLF heading in the body refuses every landing while off-limits rows exist, covered or
+not, even one below the landing that cannot move it. The earlier T3.5 guard compared only the heading directly
+above the landing line: it missed a CRLF ancestor and refused a frontmatter `# comment` line. Keying the gate
+on the whole list also let a frontmatter `##` line shift an off-limits heading's occurrence or parent (older
+than T3.5). Close by moving the off-limits gate and the section positions to `hashi_anchor` together, then
+lifting the T3.5 agreement check.
 
 ## OPEN — Stage helpers duplicated between `note-instructions.py` and `amend-instructions.py` (spec 051 T2.1)
 

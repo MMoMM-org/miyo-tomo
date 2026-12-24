@@ -383,7 +383,7 @@ def test_remove_view_without_any_view_is_no_error(tmp_path):
 
 @pytest.mark.parametrize("step", amend_meta.AMEND_STEPS)
 def test_kado_config_never_replaces_an_amend_step_whose_upload_may_have_landed(step):
-    """RED at HEAD: kado_config overwrote failed_step and unfroze the draft."""
+    """kado_config never replaces a recorded amend step: the draft stays frozen."""
     meta = _meta()
     note_meta.mark_step_failed(meta, step, steps=amend_meta.AMEND_STEPS)
     note_meta.mark_step_failed(meta, note_meta.KADO_CONFIG, steps=amend_meta.AMEND_STEPS)
@@ -391,7 +391,7 @@ def test_kado_config_never_replaces_an_amend_step_whose_upload_may_have_landed(s
 
 
 def test_staged_sha256_round_trips_and_a_non_digest_is_unusable(tmp_path):
-    """RED at HEAD: the field does not exist."""
+    """staged_sha256 round-trips; a value that is not a SHA-256 digest is unusable."""
     stage = _write(tmp_path, _meta(staged_sha256=_sha("draft\n")))
     assert amend_meta.read_meta(stage).staged_sha256 == _sha("draft\n")
     raw = json.loads((stage / "meta.json").read_text(encoding="utf-8"))

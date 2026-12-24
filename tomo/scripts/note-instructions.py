@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.6
+# version: 0.3.7
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -34,8 +34,8 @@ Subcommands:
         Resolves draft.md as stage does and refuses on a failing filled-note
         check or on a draft.md that differs from the one the last stage
         recorded (failed, step "", nothing recorded; a frozen draft with no
-        recorded hash is not compared); checks the destination and the guards; then writes, in order,
-        the stamped note, <stem>_instructions.json and <stem>_instructions.md
+        recorded hash is not compared); checks the destination and the
+        guards; then writes, in order, the stamped note, <stem>_instructions.json and <stem>_instructions.md
         flat in the inbox and merges the source mark. A step already landed
         with identical text counts as done; meta.json records every step, and
         names a step as failed_step before uploading it.
@@ -325,12 +325,16 @@ def _missing_draft() -> dict:
         "fix": "Write draft.md, then run stage again."}]}
 
 
+def _draft_text(stage: Path) -> str | None:
+    """Return draft.md as written, None when it is missing."""
+    draft = stage / DRAFT_FILE
+    return draft.read_text(encoding="utf-8") if draft.is_file() else None
+
+
 def _resolved_draft(stage: Path, meta) -> str | None:
     """Return draft.md with {{source_link}} resolved, None when draft.md is missing."""
-    draft = stage / DRAFT_FILE
-    if not draft.is_file():
-        return None
-    return resolve_source_link(draft.read_text(encoding="utf-8"), meta)
+    draft = _draft_text(stage)
+    return None if draft is None else resolve_source_link(draft, meta)
 
 
 def _resolve_and_check(stage: Path, meta) -> dict:
@@ -367,8 +371,8 @@ def cmd_stage(args: argparse.Namespace) -> int:
     meta = _stage_meta(stage)
     frozen = apply_stage_update(meta, title=title, destination=destination, keep_source=keep)
     if not frozen:
-        draft = stage / DRAFT_FILE
-        meta.staged_sha256 = staged_sha256(draft.read_text(encoding="utf-8")) if draft.is_file() else ""
+        draft = _draft_text(stage)
+        meta.staged_sha256 = "" if draft is None else staged_sha256(draft)
         write_meta(stage, meta)
     check = _resolve_and_check(stage, meta)
     _write_view(stage, meta, check)
@@ -414,8 +418,8 @@ def _checked_note(stage: Path, meta) -> str:
         print("note-instructions: filled-note check failed; fix the draft and run stage",
               file=sys.stderr)
         raise DeliveryStop("failed", "", 1)
-    draft = (stage / DRAFT_FILE).read_text(encoding="utf-8")
-    if (not is_frozen(meta) or meta.staged_sha256) and not staged_matches(meta, draft):
+    # Frozen with no recorded hash (staged before staged_sha256 existed): resume uncompared.
+    if (not is_frozen(meta) or meta.staged_sha256) and not staged_matches(meta, _draft_text(stage)):
         print("note-instructions: draft.md changed after stage; run stage again", file=sys.stderr)
         raise DeliveryStop("failed", "", 1)
     try:

@@ -1868,14 +1868,14 @@ def _assert_refused_unchanged(inst, stem, rc, out, err, vault) -> None:
 
 
 def test_stage_records_the_hash_of_the_raw_draft(inst, capsys):
-    """RED at HEAD: stage records nothing about the draft it checked."""
+    """stage records the SHA-256 of the raw draft.md it checked."""
     stem = _staged(inst, capsys)
     assert _stage(capsys, stem, "--title", TITLE)[0] == 0
     assert _meta(inst, stem).staged_sha256 == note_meta.staged_sha256(GOOD_DRAFT)
 
 
 def test_deliver_refuses_a_valid_draft_changed_after_stage(inst, capsys, vault):
-    """RED at HEAD: the edited draft passed the filled-note check and was delivered unseen."""
+    """A draft.md that passes the check but changed after stage is refused, nothing written."""
     stem = _ready(inst, capsys, vault)
     (note_meta.stage_dir(inst, stem) / "draft.md").write_text(EDITED_DRAFT, encoding="utf-8")
     rc, exists, out, _, err = _deliver(capsys, stem)
@@ -1884,7 +1884,7 @@ def test_deliver_refuses_a_valid_draft_changed_after_stage(inst, capsys, vault):
 
 
 def test_deliver_refuses_an_unfrozen_draft_staged_by_an_older_version(inst, capsys, vault):
-    """RED at HEAD (delivered); an empty hash matches nothing, a new stage cures it."""
+    """An unfrozen draft with no recorded hash is refused; a new stage cures it."""
     stem = _ready(inst, capsys, vault)
     _as_staged_by_an_older_version(inst, stem)
     rc, _, out, _, err = _deliver(capsys, stem)
@@ -1895,7 +1895,7 @@ def test_deliver_refuses_an_unfrozen_draft_staged_by_an_older_version(inst, caps
 
 
 def test_frozen_deliver_skips_the_staged_draft_check(inst, capsys, vault):
-    """Guard (mutation: check a frozen draft with an empty hash): a pre-T4.6 frozen draft resumes."""
+    """A frozen draft with no recorded hash (staged before the field existed) resumes uncompared."""
     stem = _ready(inst, capsys, vault)
     _, _, js, _ = _paths(inst, stem)
     vault.fail[("write_file", js)] = KadoError("503")
@@ -1908,7 +1908,7 @@ def test_frozen_deliver_skips_the_staged_draft_check(inst, capsys, vault):
 
 def test_kado_config_failure_keeps_a_note_frozen_by_an_upload_in_flight(
         inst, capsys, vault, monkeypatch):
-    """RED at HEAD: kado_config replaced failed_step note and unfroze title and destination."""
+    """A kado_config stop keeps failed_step note: title and destination stay frozen."""
     stem = _ready(inst, capsys, vault)
     _, note, _, _ = _paths(inst, stem)
     vault.fail[("write_note", note)] = KadoError("503")
@@ -1923,7 +1923,7 @@ def test_kado_config_failure_keeps_a_note_frozen_by_an_upload_in_flight(
 
 
 def test_frozen_deliver_refuses_a_draft_changed_after_stage(inst, capsys, vault):
-    """RED at HEAD: /note keeps no payloads, so a frozen resume rebuilt the note from the edited draft."""
+    """A frozen draft with a recorded hash is compared too: /note rebuilds from draft.md on resume."""
     stem = _ready(inst, capsys, vault)
     _, note, _, _ = _paths(inst, stem)
     vault.fail[("write_note", note)] = KadoError("503")

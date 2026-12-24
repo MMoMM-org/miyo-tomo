@@ -272,7 +272,7 @@ def _amend_marks_regex() -> re.Pattern:
 @pytest.mark.parametrize("kind,placement", [("insert", "inside"), ("insert", "before"),
                                             ("replace", None)])
 def test_amend_view_header_matches_the_mod_regex(kind, placement):
-    """Guard (mutation: rename a header label in amend_set._header): target and heading are groups 1, 2."""
+    """The header amend_set writes matches amendMarks; target and heading are groups 1 and 2."""
     import hashlib
     from lib import amend_set, hashi_anchor
     sha = hashlib.sha256(b"x").hexdigest()

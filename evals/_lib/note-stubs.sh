@@ -51,11 +51,10 @@
 #                        :379-391 (check failed, step ""), :508-520 (step
 #                        order, kado_config :510-516), :394-404 (destination
 #                        clash, withdrawn), :438-467 (in-flight mark, failed,
-#                        exists), staged draft hash and kado_config keeping a
-#                        recorded step: tomo/scripts/lib/note_meta.py
-#                        (staged_matches, mark_step_failed; spec 051 T4.6),
 #                        exists), :470-505 (source mark), :526-527 (no title,
-#                        exit 2, no JSON)
+#                        exit 2, no JSON); staged draft hash and kado_config
+#                        keeping a recorded step: tomo/scripts/lib/note_meta.py
+#                        (staged_matches, mark_step_failed; spec 051 T4.6)
 #   drop                 tomo/scripts/note-instructions.py:543-549
 #   template-outline     tomo/scripts/template-outline.py:99-112 (unreadable,
 #                        exit 1 object :190-196), :123-132 (outline), :172-187

@@ -638,7 +638,7 @@ def test_new_meta_without_stem_raises_a_type_error_naming_stem():
 
 @pytest.mark.parametrize("step", note_meta.STEPS)
 def test_kado_config_never_replaces_a_step_whose_upload_may_have_landed(step):
-    """RED at HEAD: kado_config overwrote failed_step and unfroze the draft."""
+    """kado_config never replaces a recorded step: the draft stays frozen."""
     meta = _meta()
     note_meta.mark_step_failed(meta, step)
     note_meta.mark_step_failed(meta, note_meta.KADO_CONFIG)
@@ -646,7 +646,7 @@ def test_kado_config_never_replaces_a_step_whose_upload_may_have_landed(step):
 
 
 def test_staged_matches_only_the_hash_of_the_same_text():
-    """RED at HEAD: no staged hash exists."""
+    """staged_matches is True only for the recorded text; "" matches nothing."""
     meta = _meta()
     assert note_meta.staged_matches(meta, "draft\n") is False
     meta.staged_sha256 = note_meta.staged_sha256("draft\n")
@@ -656,7 +656,7 @@ def test_staged_matches_only_the_hash_of_the_same_text():
 
 
 def test_staged_sha256_round_trips_and_a_non_digest_is_unusable(tmp_path):
-    """RED at HEAD: the field does not exist."""
+    """staged_sha256 round-trips; a value that is not a SHA-256 digest is unusable."""
     meta = _meta(staged_sha256=note_meta.staged_sha256("draft\n"))
     stage = _stage_with(tmp_path, meta)
     assert note_meta.read_meta(stage).staged_sha256 == meta.staged_sha256

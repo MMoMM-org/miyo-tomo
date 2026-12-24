@@ -1189,14 +1189,14 @@ def _refused_draft_changed(stem: str) -> dict:
 
 
 def test_stage_records_the_hash_of_the_staged_draft(inst, vault, capsys):
-    """RED at HEAD: stage records nothing about the draft it checked."""
+    """stage records the SHA-256 of the draft.md it checked."""
     stem, stage = _drafted(inst, capsys)
     assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
     assert amend_meta.read_meta(stage).staged_sha256 == _sha(DRAFT)
 
 
 def test_deliver_refuses_a_valid_draft_changed_after_an_ok_stage(inst, vault, capsys):
-    """RED at HEAD: the edited draft passed the full-note check and was delivered unseen."""
+    """A draft.md that passes the checks but changed after stage is refused as draft-changed, no Kado call."""
     stem, stage = _drafted(inst, capsys)
     assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
     (stage / "draft.md").write_text(EDITED_DRAFT, encoding="utf-8")
@@ -1211,7 +1211,7 @@ def test_deliver_refuses_a_valid_draft_changed_after_an_ok_stage(inst, vault, ca
 
 
 def test_deliver_without_a_stage_is_refused_and_a_stage_cures_it(inst, vault, capsys):
-    """RED at HEAD (first deliver delivered); the cure is a guard (mutation: never record)."""
+    """A never-staged draft is refused as draft-changed; a stage cures it."""
     stem, stage = _drafted(inst, capsys, draft=None)
     (stage / "draft.md").write_text(DRAFT, encoding="utf-8")
     rc, out, _ = _deliver(capsys, stem)
@@ -1222,7 +1222,7 @@ def test_deliver_without_a_stage_is_refused_and_a_stage_cures_it(inst, vault, ca
 
 
 def test_frozen_deliver_sends_the_stored_payloads_whatever_draft_md_says(inst, vault, capsys):
-    """Guard (mutation: check the draft also when frozen): payloads.json is the frozen truth."""
+    """A frozen draft delivers payloads.json whatever draft.md holds now."""
     stem, stage = _drafted(inst, capsys)
     assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
     json_path, md_path = _paths(stem)
@@ -1239,7 +1239,7 @@ def test_frozen_deliver_sends_the_stored_payloads_whatever_draft_md_says(inst, v
 
 def test_kado_config_failure_keeps_a_draft_frozen_by_an_upload_in_flight(
         inst, vault, capsys, monkeypatch):
-    """RED at HEAD: kado_config replaced failed_step instructions_json and unfroze the draft."""
+    """A kado_config stop keeps failed_step instructions_json: the draft stays frozen."""
     stem, stage = _drafted(inst, capsys)
     assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
     json_path, _ = _paths(stem)

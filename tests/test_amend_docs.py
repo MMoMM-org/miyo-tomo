@@ -253,3 +253,163 @@ def test_note_view_page_names_amend_view(decision, needles):
 
 
 # ── User guide, PRIVACY.md and setup (T4.4) ────────────────────────────────
+
+GUIDE = REPO / "docs" / "workflows" / "amend.md"
+PRIVACY = REPO / "PRIVACY.md"
+SETUP = REPO / "docs" / "setup.md"
+README = REPO / "README.md"
+DOCS_INDEX = REPO / "docs" / "README.md"
+USAGE = REPO / "docs" / "usage.md"
+CONTRACT = REPO / "docs" / "instructions-json.md"
+CHANGELOG = REPO / "tomo" / "CHANGELOG.md"
+
+
+def _pinned(path: Path, heading: str, sentence: str) -> None:
+    """Exactly once in the file, inside its '## ' section (heading=None: anywhere)."""
+    text = _text(path)
+    label = str(path.relative_to(REPO))
+    _assert_once(text, sentence, label)
+    if heading is not None:
+        assert _flat(sentence) in _flat(_section(text, heading)), f"{label}: {sentence!r} not under {heading!r}"
+
+
+INDEX_ENTRIES = [
+    (DOCS_INDEX, "- [Change a note you already filed](workflows/amend.md)"),
+    (USAGE, "- [Change a note you already filed](workflows/amend.md)"),
+    (USAGE, "| `/amend` | Change one section of a note you already filed. "
+            "See [Change a note you already filed](workflows/amend.md)."),
+    (README, "- **`/amend`** — Changes one section of a note you already filed"),
+    (README, "| `/amend` | Change one section of a note you already filed: add text under a heading or replace "
+             "the text under it, delivered as an instruction set for Tomo Hashi to apply. "
+             "See [Change a note you already filed](docs/workflows/amend.md). |"),
+]
+
+
+def test_guide_title():
+    assert _text(GUIDE).startswith("# Change a note you already filed")
+
+
+@pytest.mark.parametrize("index, entry", INDEX_ENTRIES, ids=["docs-index", "usage-list", "usage-table",
+                                                              "readme-bullet", "readme-table"])
+def test_guide_is_linked_from_every_index(index, entry):
+    _pinned(index, None, entry)
+
+
+GUIDE_KINDS = [
+    ("Two kinds", "An addition goes at the end of the heading's section, or directly above the heading; "
+                  "the end of the section is the default."),
+    ("Two kinds", "A replacement replaces the heading's whole section, its subsections included."),
+]
+
+
+@pytest.mark.parametrize("heading, sentence", GUIDE_KINDS, ids=["placements", "replace"])
+def test_guide_names_both_kinds_and_placements(heading, sentence):
+    _pinned(GUIDE, heading, sentence)
+
+
+def test_guide_asks_for_a_missing_vault_path():
+    _pinned(GUIDE, "Ask for a change", "If you name a note without its vault path, Tomo asks you for the path.")
+
+
+GUIDE_REFUSALS = [
+    "The note lies in your inbox: inbox notes are changed through `/inbox` or `/note`.",
+    "Tomo could not read the note: it may not exist, or your Kado key may lack read access.",
+    "The heading is not in the note: Tomo lists the note's headings to choose from.",
+    "The heading appears more than once: Tomo lists each one with its level and uses none of them.",
+    "The heading contains Templater syntax.",
+    "The section holds the markers of a `/review` section: change it through `/review`.",
+    "Replacing is not available yet: Tomo offers to add instead.",
+    "The new text is blank, or already in the note word for word.",
+    "The new text holds a heading at the level of the target heading or above, or a code block that is not closed.",
+    "The note changed after Tomo drafted the change: nothing is delivered, and Tomo offers to draft again "
+    "from the current note.",
+    "The new text now appears elsewhere in the note: nothing is delivered.",
+    "A file of that name is already in your inbox: Tomo overwrites nothing and offers to rename or abort; "
+    "once part of the set has landed, it offers only to drop the draft and names the file that landed.",
+    "A delivery step fails: Tomo keeps the draft and says which step failed, and the next `/amend` offers "
+    "to resume it.",
+    "Kado cannot be reached or refuses Tomo's key: Tomo says so, writes nothing and keeps the draft.",
+    "Tomo Hashi refuses a replacement whose section changed after Tomo read it: it writes nothing to the "
+    "note and names the note and the heading.",
+]
+
+
+@pytest.mark.parametrize("sentence", GUIDE_REFUSALS, ids=lambda s: s[:40])
+def test_guide_names_every_refusal(sentence):
+    _pinned(GUIDE, "What Tomo refuses", sentence)
+
+
+def test_guide_names_the_templater_limit():
+    """ADR-6: Templater syntax is refused, never escaped."""
+    _pinned(GUIDE, "What Tomo refuses", "Templater syntax cannot be amended into a note, the same limit as `/note`.")
+
+
+GUIDE_DISCARD = [
+    "Before you apply it, delete the instruction set and its readable instructions file from the inbox; "
+    "the note has not changed.",
+    "After you applied it, the change is in the note: take the added text out by hand, and for a replacement "
+    "restore the old text from Obsidian's File recovery or your backup, because the set holds no copy of it.",
+]
+
+
+@pytest.mark.parametrize("sentence", GUIDE_DISCARD, ids=["before-apply", "after-apply"])
+def test_guide_says_how_to_discard_a_delivered_set(sentence):
+    _pinned(GUIDE, "Discard a delivered set", sentence)
+
+
+def test_guide_and_release_note_say_update_hashi_first():
+    """F5-AC5, ADR-3: the guide, and the release note in setup.md's update section."""
+    _pinned(GUIDE, "Before you start", "Update Tomo Hashi to 0.35.0 first: older Hashi releases refuse every "
+                                       "instruction set this version of Tomo writes, and nothing is applied.")
+    _pinned(SETUP, "Updating an Instance", "This version of Tomo writes every instruction set in wire v5: "
+                                           "update Tomo Hashi to 0.35.0 first, then Tomo.")
+
+
+def test_setup_recommends_an_inbox_only_write_key():
+    """ADR-8: no hook blocks kado-write; the key's write scope is the guard."""
+    _pinned(SETUP, None, "Give Tomo's Kado key write access to your inbox folder only: Tomo writes nothing "
+                         "outside the inbox, and every change to a note elsewhere is applied by Tomo Hashi "
+                         "after you approve it.")
+    _assert_once(_section(_text(GUIDE), "Before you start"), "(../setup.md#4-kado-connection)", "guide")
+
+
+PRIVACY_AMEND = [
+    ("What vault content reaches the LLM", "During **`/amend`**"),
+    ("What vault content reaches the LLM", "the section you name, with the text under the heading just before "
+                                           "it and just after it"),
+    ("What vault content reaches the LLM", "never the frontmatter or the rest of the note"),
+    ("What vault content reaches the LLM", "A script reads the whole note to check it and to fingerprint the "
+                                           "section; the rest of its text is not handed to the model."),
+    ("Where read content rests", "the section an `/amend` run read"),
+    ("Where read content rests", "An `/amend` run keeps its draft in `tomo-tmp/amend/`"),
+    ("Where read content rests", "never a copy of the whole note"),
+    ("Where read content rests", "never the old text"),
+]
+
+
+@pytest.mark.parametrize("heading, sentence", PRIVACY_AMEND, ids=lambda v: v[:30])
+def test_privacy_names_what_amend_sends_and_where_it_rests(heading, sentence):
+    """F7-AC2."""
+    _pinned(PRIVACY, heading, sentence)
+
+
+EXISTING_HASHI_LINES = [
+    (README, "Part of MiYo", "Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.35.0 or later; "
+                             "older releases refuse them with a version message, so update Tomo Hashi first."),
+    (CONTRACT, "Schema and version evolution", "Hashi 0.35.0 and later execute v3, v4 and v5 sets; older Hashi "
+                                               "releases refuse v5 sets with a version message."),
+    (CONTRACT, "Schema and version evolution", "Update Tomo Hashi to 0.35.0 first, then Tomo."),
+]
+
+
+@pytest.mark.parametrize("path, heading, sentence", EXISTING_HASHI_LINES, ids=["readme", "contract", "contract-order"])
+def test_existing_hashi_version_lines(path, heading, sentence):
+    _pinned(path, heading, sentence)
+
+
+def test_changelog_v5_row_carries_the_release_note():
+    rows = [line for line in _section(_text(CHANGELOG), "History").splitlines()
+            if line.startswith("|") and '`"4"` → `"5"`' in line]
+    assert len(rows) == 1, f"{len(rows)} History rows move 4 -> 5"
+    _assert_once(rows[0], "Hashi 0.35.0 and later execute v3, v4 and v5 sets; older Hashi releases refuse v5 sets "
+                          "with a version message, so update Tomo Hashi first, then Tomo.", "CHANGELOG v5 row")

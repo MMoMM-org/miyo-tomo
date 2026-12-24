@@ -62,6 +62,8 @@ The directory browser lets you navigate: number keys descend into a subfolder, `
 - **Port** — Kado port (default: `23026`, matching Kado's desktop-only bind on `127.0.0.1:23026`)
 - **Bearer token** — your Kado API key (must start with `kado_`)
 
+Give Tomo's Kado key write access to your inbox folder only: Tomo writes nothing outside the inbox, and every change to a note elsewhere is applied by Tomo Hashi after you approve it. Read access can stay as wide as the workflows you use need, for example the notes you want `/amend` to change. A wider write scope adds risk without any use: a conversation in which no Tomo workflow runs could otherwise write a filed note directly.
+
 ### 5. Git User Configuration
 
 Tomo sets up a git identity so commits made inside the Docker container are attributed correctly. The script reads your host's global git config and offers three options:
@@ -230,6 +232,8 @@ The install script extracts auth from `~/.claude.json` and `~/.claude/.credentia
 4. See [Troubleshooting](troubleshooting.md) if the auth callback fails
 
 ## Updating an Instance
+
+This version of Tomo writes every instruction set in wire v5: update Tomo Hashi to 0.35.0 first, then Tomo. An older Tomo Hashi refuses every v5 set with a version message and applies nothing.
 
 The quickest way is the **`update-tomo.sh` shim** that install renders into each instance directory, beside `begin-tomo.sh`. From the instance directory just run:
 

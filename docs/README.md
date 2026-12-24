@@ -31,6 +31,7 @@ The documentation is organised around the user journey:
   - [Audit your vault](workflows/garden-audit.md) — `/garden-audit`, exclusions
   - [Author a Hashi hook](workflows/hashi-hooks.md) — `/hashi-hook`, risk tiers, putting a hook in place
   - [Write a note from a template](workflows/note.md) — `/note`, process files, discarding a delivered note
+  - [Change a note you already filed](workflows/amend.md) — `/amend`, adding or replacing a section, what it refuses, discarding a delivered set
   - [Review a week, month or quarter](workflows/review.md) — `/review`, setup and section mapping, the marks, open reviews
 - [FAQ](faq.md) — short answers to common questions
 - [Troubleshooting](troubleshooting.md) — common errors and recovery

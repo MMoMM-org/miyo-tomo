@@ -2829,6 +2829,16 @@ on the whole list also let a frontmatter `##` line shift an off-limits heading's
 than T3.5). Close by moving the off-limits gate and the section positions to `hashi_anchor` together, then
 lifting the T3.5 agreement check.
 
+## OPEN — A `kado_config` failure unfreezes a draft whose upload may have landed (`/note` and `/amend`, spec 051 T4.2 review)
+
+`lib/note_meta.mark_step_failed` overwrites `failed_step`. A draft frozen only by an upload in flight
+(`failed_step = instructions_json`, `steps_done` empty) becomes unfrozen when a later `deliver` fails at
+`kado_config` (`amend-instructions.py` `_kado_or_stop`; `/note` shares the helper). After that `drafts` reports
+`frozen: false`, `stage` and `--restem` are allowed again, and the drop report says "nothing landed" though an
+instruction file may be in the inbox. Rare: the Kado configuration has to vanish between runs. Repro:
+spec-051 T4.2 round-3 review (`frozen_repro.py`). Fix: never replace an upload step in `failed_step` with
+`kado_config`, or record "an upload may have landed" separately from `failed_step`; test both scripts.
+
 ## OPEN — `/review` template analysis and Hashi parse disagree on fences and odd line ends (spec 051 T3.5 review)
 
 The T3.5 guard (`hashi_anchor.mirrors_agree`) compares Tomo's two heading mirrors; both agree with Hashi. The

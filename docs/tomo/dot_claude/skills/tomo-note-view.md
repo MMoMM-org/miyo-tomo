@@ -5,6 +5,8 @@
 > Spec 044 (issue #169) ADR-9, PRD/SDD F4-AC5, SDD "Draft view pane"; answers
 > issue #182 ("Look if Claude Mods could be useful").
 > Producer of the file it draws: [note-instructions.py](../../scripts/note-instructions.md).
+> Spec 051 (issue #299) adds the `/amend` view; its producer:
+> [amend-instructions.py](../../scripts/amend-instructions.md) (see "Why the Amend View").
 > Version: 0.2.0 (`dot_claude-plugin/plugin.json` `version` and the
 > `// version:` line of `hooks/register.tsx` move together).
 
@@ -104,6 +106,33 @@ leading `dot_claude-plugin/` when it syncs skill support files bytewise (a JSON
 or TSX file cannot carry a `# version:` header, so the version gate does not
 apply). `.claude-plugin/types/`, which the engine writes beside a loaded mod,
 is gitignored, never copied and never compared.
+
+## Why the Amend View (Spec 051)
+
+WHY: `/amend` asks for approval of a change to a filed note the same way `/note`
+asks for a new note (Deliver / Change something / Abort), and its view has the
+same problem: a terminal preview cuts a long section. `amend-instructions.py
+stage` writes `tomo-tmp/amend/view.md` (a header line `Target: … · Heading: … ·
+Placement: … · Inbox files: …`, then a `diff` fence), and the mod draws it.
+
+- `VIEW_PATHS` lists `tomo-tmp/amend/view.md`, then `tomo-tmp/note/view.md`,
+  each with its own pane title; the amend pane is titled "Amend draft". The
+  one-fixed-path rule above holds per workflow: the mod still never decides
+  which draft of one workflow is current.
+- Amend first, for the reason the SDD records: `note-instructions.remove_view`
+  removes only `/note`'s file, so a leftover `/note` view can sit beside a
+  current amend view, while every `amend-instructions.py` subcommand removes
+  `tomo-tmp/amend/view.md` first and `stage` writes it again only on a pass. A
+  present amend view is therefore current.
+- The amend approval is recognised by the header line: an option's `preview`
+  that carries the view's target or heading. An amend view has no frontmatter
+  title or `# ` heading of a new note, and the skill asks in the user's
+  language, so the signal comes from the draft itself and works in any
+  language. The `deliver` label signal stays.
+- `/note-draft` opens whichever view `VIEW_PATHS` finds first.
+- The skill keeps the view in every option's preview, so without the pane
+  (a narrow terminal, `claude -p`, an eval run) the approval still shows it;
+  "show me the draft" in plain text stays the fallback.
 
 ## Limits
 

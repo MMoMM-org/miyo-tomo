@@ -832,6 +832,21 @@ def test_note_deliver_of_a_draft_changed_after_stage_matches(tmp_path):
     assert stage_files(stub_ws) == stage_files(real_ws)
 
 
+def test_note_deliver_of_a_frozen_draft_changed_after_stage_matches(tmp_path):
+    """T4.6: frozen by an upload in flight, a draft.md edited after stage is still refused, step ""."""
+    stub_ws, real_ws = titled(tmp_path, deliver="failed_note")
+    kw = _real_kw(real_ws, DELIVER_CASES["failed_note"])
+    first = note_both(stub_ws, real_ws, "note-instructions.py", "deliver", "--stem", nk.STEM, **kw)
+    assert json.loads(first.stdout)["step"] == "note"
+    for ws in (stub_ws, real_ws):
+        (ws / "tomo-tmp" / "note" / nk.STEM / "draft.md").write_text(
+            NOTE_DRAFT.replace("Ship the importer", "Ship the exporter"), encoding="utf-8")
+    out = note_both(stub_ws, real_ws, "note-instructions.py", "deliver", "--stem", nk.STEM, **kw)
+    payload = json.loads(out.stdout)
+    assert (out.returncode, payload["status"], payload["step"], payload["frozen"]) == (1, "failed", "", True)
+    assert stage_files(stub_ws) == stage_files(real_ws)
+
+
 def test_note_deliver_kado_config_keeps_an_upload_in_flight_frozen(tmp_path):
     """T4.6: the stub, like the real script, never replaces an upload step with kado_config."""
     stub_ws, real_ws = nk.pair(tmp_path, drafts="kept", deliver="failed_kado_config")

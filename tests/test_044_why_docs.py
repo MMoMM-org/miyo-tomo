@@ -232,7 +232,7 @@ def test_script_mirror_names_kado_config_decision(path, heading, needles):
     [
         # Spec 051 (#299): removing the /note view also removes a leftover /amend view.
         (NOTE_INSTRUCTIONS, "stage Writes tomo-tmp/note/view.md",
-         ["tomo-tmp/amend/view.md", "lib/amend_meta.remove_view", "PRD Scenario 4",
+         ["tomo-tmp/amend/view.md", "lib/amend_meta.remove_view", "PRD Secondary User Journey 4, Interrupted delivery",
           "Amend draft", "costs no resume", "Continue runs `stage`"]),
         (NOTE_INSTRUCTIONS, "NOTE_FILE Comes From", ["`VIEW_FILE`", "lib/amend_meta.py"]),
         (NOTE_META, "VIEW_FILE", ["tomo-tmp/note/", "tomo-tmp/amend/", "remove_view",

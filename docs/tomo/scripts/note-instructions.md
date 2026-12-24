@@ -514,8 +514,8 @@ terminal for a long draft. `view.md` is the deterministic copy the
 - Every removal also removes `tomo-tmp/amend/view.md`, and every
   `amend-instructions.py` subcommand removes this file in turn: `remove_view`
   calls `lib/amend_meta.remove_view`, one function for both scripts (spec 051,
-  #299). An `/amend` interrupted at its approval question (PRD Scenario 4)
-  leaves its view behind. The mod shows the amend view first, so that leftover
+  #299). An `/amend` interrupted at its approval question (PRD Secondary
+  User Journey 4, Interrupted delivery) leaves its view behind. The mod shows the amend view first, so that leftover
   would win over this draft: a `/note` approval in another language would open
   no pane, and an English one would show the old diff under "Amend draft".
   Removing the other view costs no resume: each side writes its own view again

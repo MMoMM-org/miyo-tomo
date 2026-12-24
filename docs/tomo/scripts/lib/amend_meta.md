@@ -119,11 +119,11 @@ of this module. Its `remove_view` is the exception: it calls this one.
 `remove_view` unlinks `tomo-tmp/amend/view.md` and `tomo-tmp/note/view.md`, and
 both scripts call it wherever they remove a view, so the two approval views
 never coexist (spec 051, #299). An `/amend` interrupted at its approval question
-(PRD Scenario 4) leaves its view behind; the mod shows the amend view first, so
-without this the next `/note` approval would open no pane in another language,
-or show the old diff under "Amend draft" in English. Each workflow writes its
-own view again before its approval question, so removing the other one costs no
-resume.
+(PRD Secondary User Journey 4, Interrupted delivery) leaves its view behind;
+the mod shows the amend view first, so without this the next `/note` approval
+would open no pane in another language, or show the old diff under "Amend draft"
+in English. Each workflow writes its own view again before its approval
+question, so removing the other one costs no resume.
 
 The function lives here because this module already imports `note_meta` and
 `note-instructions.py` can import this module without a cycle; the script itself

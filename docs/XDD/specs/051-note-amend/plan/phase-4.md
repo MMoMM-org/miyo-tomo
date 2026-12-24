@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: Runtime: skill, command, view mod, docs"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 4
 ---
@@ -89,6 +89,6 @@ This phase gives the user the conversation, the side-pane view and the documenta
   4. **Validate:** each new test RED against HEAD before the fix; the existing resume paths of both workflows stay green.
   5. **Success:** what the user approved is what is delivered; a possibly landed upload is never reported as "nothing landed" `[ref: PRD/F3-AC4, F4-AC6, F6-AC1]`.
 
-- [ ] **T4.5 Phase Validation** `[activity: validate]`
+- [x] **T4.5 Phase Validation** `[activity: validate]`
 
   - Full suite and the mod tests; ruff clean. Confirm no eval-gated file in `git diff --name-only main` (CON-3). Every edited managed file bumped its version.

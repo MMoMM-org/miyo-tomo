@@ -134,6 +134,42 @@ caller. `read_meta` keeps the default: it reads `NoteDraftMeta`, which is
 `/note`'s file. The reasons for the extraction are in
 `docs/tomo/scripts/lib/staged_delivery.md`.
 
+## WHY kado_config Never Replaces a Step Whose Upload May Have Landed (spec 051, T4.6)
+
+`failed_step` carries two meanings at once: "the run stopped here" and "this
+step's upload may have landed". A draft frozen only by an upload in flight
+(`failed_step = instructions_json`, `steps_done` empty) is frozen through that
+second meaning alone. When a later `deliver` then stopped at `kado_config` and
+`mark_step_failed` overwrote the field, the draft became unfrozen: a rename,
+a `--restem` or a new `stage` were allowed again, and the drop report said
+"nothing landed" though an instruction file could be in the inbox. So
+`mark_step_failed` keeps a recorded step of the caller's step set when the new
+stop is `kado_config`; the run still answers `kado_config` (the stop travels
+in `DeliveryStop`, not in meta.json). The alternative, a separate "may have
+landed" field, would add a second source for the frozen rule; keeping the step
+needs no new field and no reader change.
+
+## WHY the Staged Draft's Hash Lives Here (spec 051, T4.6)
+
+The user approves the view `stage` writes, but `deliver` builds the inbox files
+from `draft.md` again. A `draft.md` changed between the two (a model that edits
+the draft and skips `stage`, or a hand edit) passed every check at delivery and
+was delivered without being shown. `stage` therefore records `staged_sha256`,
+the SHA-256 of the raw `draft.md` it checked, and `deliver` compares it before
+anything is written. `staged_sha256` and `staged_matches` live here because
+`/note` and `/amend` both need them and `amend_meta` already builds on this
+module; one helper keeps the hash rule the same for both workflows.
+
+The hash is of the raw `draft.md`, not of `note.md` or the view: `draft.md` is
+the only file changed outside `stage`, and `keep_source` (the one input that
+changes the resolved text) changes only through `stage`. An empty
+`staged_sha256` (a draft never staged, or staged before this field existed)
+matches nothing: the refusal sends the model back to `stage`, which records it,
+so an old draft heals with one stage and never delivers unseen text. A frozen
+draft skips the comparison (see the two scripts' WHY pages). `read_meta`
+accepts only `""` or a SHA-256 hex digest; the field holds a hash, never draft
+text (PRIVACY.md).
+
 ## WHY read_meta Checks Every Field's Type
 
 meta.json sits on disk where a crash, a hand edit or a future writer bug can

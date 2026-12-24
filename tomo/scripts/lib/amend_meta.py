@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.2.4
+# version: 0.2.5
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -7,7 +7,8 @@ and lists it (drafts). This module holds the field set, the frozen rule, the
 shape check and the listing once, apart from ``/note``'s ``tomo-tmp/note/``.
 
 Frozen: any amend step done, or ``failed_step`` naming an amend step (its
-upload may have landed); ``kado_config`` does not freeze.
+upload may have landed); ``kado_config`` does not freeze. ``staged_sha256``:
+the draft.md the last ``stage`` checked (lib/note_meta.staged_sha256).
 
 Listing: every stage with a readable meta.json is a draft, reported as
 ``{stem, target, anchor, kind, created, steps_done, failed_step, frozen}``;
@@ -65,7 +66,8 @@ _STEM_ATTEMPTS = 60
 _STEM_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}")
 _SHA_RE = re.compile(r"[0-9a-f]{64}")
 _STR_FIELDS = ("stem", "run_id", "created", "generated", "inbox", "target",
-               "anchor", "kind", "note_sha256", "section_sha256", "failed_step")
+               "anchor", "kind", "note_sha256", "section_sha256", "failed_step",
+               "staged_sha256")
 _REQUIRED_TEXT = ("stem", "target", "anchor")
 
 
@@ -87,6 +89,7 @@ class AmendMeta:
     profile: str | None = None
     steps_done: list[str] = field(default_factory=list)
     failed_step: str = ""
+    staged_sha256: str = ""
 
     def frozen(self) -> bool:
         """True once any amend step is done or a step's upload may have landed."""
@@ -207,6 +210,8 @@ def _optional_problem(raw: dict) -> str | None:
         return "steps_done is not a list of distinct known steps"
     if raw.get("failed_step") and raw["failed_step"] not in FAILED_STEPS:
         return "failed_step is not a known step"
+    if not note_meta.staged_sha256_ok(raw.get("staged_sha256", "")):
+        return "staged_sha256 is not a SHA-256 hex digest"
     return None
 
 

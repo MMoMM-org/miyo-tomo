@@ -2829,7 +2829,13 @@ on the whole list also let a frontmatter `##` line shift an off-limits heading's
 than T3.5). Close by moving the off-limits gate and the section positions to `hashi_anchor` together, then
 lifting the T3.5 agreement check.
 
-## OPEN — A `kado_config` failure unfreezes a draft whose upload may have landed (`/note` and `/amend`, spec 051 T4.2 review)
+## RESOLVED (spec 051 T4.6, 2026-12-24) — A `kado_config` failure unfreezes a draft whose upload may have landed (`/note` and `/amend`, spec 051 T4.2 review)
+
+Resolved: `lib/note_meta.mark_step_failed` keeps a recorded step of the caller's step set when the new stop is
+`kado_config`, so the draft stays frozen and the run still answers `kado_config`. Tests: `test_note_meta.py`,
+`test_amend_meta.py`, `test_note_instructions.py`, `test_amend_instructions.py` (`kado_config` tests under T4.6),
+and the `/note` stub contract (`test_stub_contract.py`).
+
 
 `lib/note_meta.mark_step_failed` overwrites `failed_step`. A draft frozen only by an upload in flight
 (`failed_step = instructions_json`, `steps_done` empty) becomes unfrozen when a later `deliver` fails at

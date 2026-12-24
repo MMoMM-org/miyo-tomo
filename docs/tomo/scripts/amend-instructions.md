@@ -124,9 +124,20 @@ neighbourhood, so a block already present elsewhere in the note is caught
 here, and so is a `draft.md` edited after `stage` that now fails a check. A
 finding answers `refused` with the same `check` shape as `stage`: nothing is
 written, the stage is kept, and the skill treats it like a refused `stage`.
-This costs no Kado call. An edit that passes the checks is delivered as it
-stands: `deliver` never compares `draft.md` with the view the user approved,
-so the skill runs it only after a `stage` of the current `draft.md`.
+This costs no Kado call.
+
+An edit that passes the checks would still be text the user never saw. So
+`stage` records the SHA-256 of the `draft.md` it checked (`staged_sha256`,
+on every run, ok or refused), and an unfrozen `deliver` compares it before
+any Kado call: a `draft.md` changed since the last `stage` answers `refused`
+with the `check` finding `draft-changed` (nothing written, stage kept). It
+reuses the `check` shape so the skill answers it like a refused `stage` and
+reruns `stage`, which shows the new view for approval; a new status would
+need a new branch for the same cure. A draft with no recorded hash (never
+staged) is refused the same way. A frozen draft skips the comparison: it
+delivers `payloads.json`, built from the draft that was approved before the
+first upload, so `draft.md` no longer matters (T4.6). The hash rule lives in
+`lib/note_meta` (`docs/tomo/scripts/lib/note_meta.md`).
 
 ## WHY payloads.json
 

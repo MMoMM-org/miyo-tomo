@@ -820,6 +820,30 @@ def test_note_deliver_check_failure_matches(tmp_path):
     assert (out.returncode, json.loads(out.stdout)["step"]) == (1, "")
 
 
+def test_note_deliver_of_a_draft_changed_after_stage_matches(tmp_path):
+    """T4.6: a draft.md edited after stage is refused like a failing check, nothing recorded."""
+    stub_ws, real_ws = titled(tmp_path)
+    for ws in (stub_ws, real_ws):
+        (ws / "tomo-tmp" / "note" / nk.STEM / "draft.md").write_text(
+            NOTE_DRAFT.replace("Ship the importer", "Ship the exporter"), encoding="utf-8")
+    out = note_both(stub_ws, real_ws, "note-instructions.py", "deliver", "--stem", nk.STEM)
+    payload = json.loads(out.stdout)
+    assert (out.returncode, payload["step"], payload["steps_done"]) == (1, "", [])
+    assert stage_files(stub_ws) == stage_files(real_ws)
+
+
+def test_note_deliver_kado_config_keeps_an_upload_in_flight_frozen(tmp_path):
+    """T4.6: the stub, like the real script, never replaces an upload step with kado_config."""
+    stub_ws, real_ws = nk.pair(tmp_path, drafts="kept", deliver="failed_kado_config")
+    r = note_both(stub_ws, real_ws, "note-instructions.py", "deliver", "--stem", KEPT_STEM,
+                  **_real_kw(real_ws, DELIVER_CASES["failed_kado_config"]))
+    payload = json.loads(r.stdout)
+    assert (r.returncode, payload["step"], payload["frozen"]) == (1, "kado_config", True)
+    assert stage_files(stub_ws, KEPT_STEM) == stage_files(real_ws, KEPT_STEM)
+    meta = json.loads(stage_files(stub_ws, KEPT_STEM)["meta.json"])
+    assert meta["failed_step"] == "instructions_json"
+
+
 @pytest.mark.parametrize("stem", [nk.STEM, "2026-01-01_000000"])
 def test_note_deliver_without_title_or_stage_exits_2_without_json(tmp_path, stem):
     stub_ws, real_ws = drafted(tmp_path)

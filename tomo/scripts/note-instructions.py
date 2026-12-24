@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.4
+# version: 0.3.5
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -22,7 +22,8 @@ Subcommands:
         Updates meta.json unless a frozen field would change; writes note.md,
         which is draft.md with every {{source_link}} resolved from keep_source
         ([[<source stem>]] when kept, empty otherwise; draft.md is never
-        changed); runs the filled-note check on note.md. Removes both views
+        changed); runs the filled-note check on note.md; records draft.md's
+        SHA-256 in meta.json unless the update was refused. Removes both views
         first, and writes tomo-tmp/note/view.md again (the approval header
         and note.md in a fence) only when a title is staged and the check
         passes; a refused stage leaves none.
@@ -31,7 +32,8 @@ Subcommands:
         Exit: 0 (findings are output); 2 bad invocation or unknown stem
   deliver --stem <stem>
         Resolves draft.md as stage does and refuses on a failing filled-note
-        check; checks the destination and the guards; then writes, in order,
+        check or, not frozen, on a draft.md that differs from the one the
+        last stage recorded (failed, step "", nothing recorded); checks the destination and the guards; then writes, in order,
         the stamped note, <stem>_instructions.json and <stem>_instructions.md
         flat in the inbox and merges the source mark. A step already landed
         with identical text counts as done; meta.json records every step, and
@@ -89,7 +91,8 @@ from lib.note_actions import build_note_actions, build_note_instruction_set  # n
 from lib.note_io import ConfigError, atomic_write_text, load_vault_config  # noqa: E402
 from lib.note_meta import (  # noqa: E402
     KADO_CONFIG, STEPS, MetaError, apply_stage_update, draw_stem, is_frozen,
-    mark_step_failed, new_meta, read_meta, remove_stage, stage_dir, write_meta,
+    mark_step_failed, new_meta, read_meta, remove_stage, stage_dir, staged_matches,
+    staged_sha256, write_meta,
 )
 from lib import amend_meta  # noqa: E402
 from lib.note_meta import NOTE_FILE, VIEW_FILE, stage_root  # noqa: E402
@@ -363,6 +366,8 @@ def cmd_stage(args: argparse.Namespace) -> int:
     meta = _stage_meta(stage)
     frozen = apply_stage_update(meta, title=title, destination=destination, keep_source=keep)
     if not frozen:
+        draft = stage / DRAFT_FILE
+        meta.staged_sha256 = staged_sha256(draft.read_text(encoding="utf-8")) if draft.is_file() else ""
         write_meta(stage, meta)
     check = _resolve_and_check(stage, meta)
     _write_view(stage, meta, check)
@@ -407,6 +412,10 @@ def _checked_note(stage: Path, meta) -> str:
     if resolved is None or not filled_note_check(resolved).ok:
         print("note-instructions: filled-note check failed; fix the draft and run stage",
               file=sys.stderr)
+        raise DeliveryStop("failed", "", 1)
+    draft = (stage / DRAFT_FILE).read_text(encoding="utf-8")
+    if not is_frozen(meta) and not staged_matches(meta, draft):
+        print("note-instructions: draft.md changed after stage; run stage again", file=sys.stderr)
         raise DeliveryStop("failed", "", 1)
     try:
         return merge_tomo_block_into_markdown(

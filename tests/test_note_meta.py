@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.7
+# version: 0.1.8
 """test_note_meta.py — Behavioural tests for lib.note_meta (spec 044 T1.3).
 
 Covers the draft state owner for tomo-tmp/note/<stem>/meta.json:
@@ -77,6 +77,7 @@ def test_meta_json_round_trip_keeps_every_field(tmp_path):
         "stem", "run_id", "created", "generated", "template", "template_stem",
         "source_path", "title", "inbox_file", "destination",
         "default_destination", "profile", "keep_source", "steps_done", "failed_step",
+        "staged_sha256",
     }
 
 
@@ -630,3 +631,37 @@ def test_new_meta_without_stem_raises_a_type_error_naming_stem():
 
     with pytest.raises(TypeError, match="stem"):
         note_meta.new_meta(**fields)
+
+
+# --- T4.6: kado_config never unfreezes; the staged draft's hash ---------
+
+
+@pytest.mark.parametrize("step", note_meta.STEPS)
+def test_kado_config_never_replaces_a_step_whose_upload_may_have_landed(step):
+    """RED at HEAD: kado_config overwrote failed_step and unfroze the draft."""
+    meta = _meta()
+    note_meta.mark_step_failed(meta, step)
+    note_meta.mark_step_failed(meta, note_meta.KADO_CONFIG)
+    assert meta.failed_step == step and note_meta.is_frozen(meta) is True
+
+
+def test_staged_matches_only_the_hash_of_the_same_text():
+    """RED at HEAD: no staged hash exists."""
+    meta = _meta()
+    assert note_meta.staged_matches(meta, "draft\n") is False
+    meta.staged_sha256 = note_meta.staged_sha256("draft\n")
+    assert len(meta.staged_sha256) == 64
+    assert note_meta.staged_matches(meta, "draft\n") is True
+    assert note_meta.staged_matches(meta, "draft, edited\n") is False
+
+
+def test_staged_sha256_round_trips_and_a_non_digest_is_unusable(tmp_path):
+    """RED at HEAD: the field does not exist."""
+    meta = _meta(staged_sha256=note_meta.staged_sha256("draft\n"))
+    stage = _stage_with(tmp_path, meta)
+    assert note_meta.read_meta(stage).staged_sha256 == meta.staged_sha256
+    raw = json.loads((stage / "meta.json").read_text(encoding="utf-8"))
+    raw["staged_sha256"] = "not-a-digest"
+    (stage / "meta.json").write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(note_meta.MetaError):
+        note_meta.read_meta(stage)

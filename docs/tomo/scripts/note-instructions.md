@@ -304,6 +304,11 @@ The filled-note check and the frontmatter stamp stop with an empty step and
 the script records nothing for them: the fix is in `draft.md` and `stage`
 reruns first, so there is no delivery state to keep.
 
+A `kado_config` stop never replaces a step already recorded as `failed_step`:
+that step's upload may have landed, and replacing it would unfreeze the draft
+(`docs/tomo/scripts/lib/note_meta.md`, T4.6). The answer still names
+`kado_config`.
+
 Known leftover: a resume that connects and then stops on exit 3 (name taken)
 or `withdrawn` leaves the old `kado_config` in `failed_step`, because only a
 step marked done clears its own failed entry. This is harmless: the stage is
@@ -317,6 +322,20 @@ the next failed step or a successful delivery replaces or removes it.
 rewritten `draft.md` after the last `stage`, and the check is the script's
 gate, not a step the model is trusted to have run. A failing check, a missing
 `draft.md` or a draft with no title refuses delivery before Kado is asked.
+
+A `draft.md` that passes the check can still differ from the `note.md` the
+user approved. So `stage` records the SHA-256 of the raw `draft.md` it checked
+(`staged_sha256`; a stage refused as frozen writes no meta.json, and a frozen
+draft skips the comparison anyway), and an unfrozen `deliver`
+refuses a `draft.md` changed since then like a failing check: `failed` with an
+empty step, nothing recorded, stderr "draft.md changed after stage". Reusing
+that answer keeps the skill unchanged: its empty-step branch already reruns
+`stage` and asks again. An empty hash (a draft staged before this field
+existed) matches nothing, so such a draft is staged once more before it
+delivers. A frozen draft skips the comparison: a resume must not be blocked
+by a stage it can no longer take, and its landed steps are compared by their
+text anyway (T4.6). The hash rule lives in `lib/note_meta`
+(`docs/tomo/scripts/lib/note_meta.md`).
 
 ## WHY Every Generated File Is Byte-Stable
 

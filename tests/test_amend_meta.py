@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """test_amend_meta.py — Behavioural tests for lib.amend_meta (spec 051 T1.2).
 
 Covers the stage state owner for tomo-tmp/amend/<stem>/meta.json:
@@ -290,7 +290,7 @@ def test_amend_meta_field_set_is_pinned():
     assert {f.name for f in fields(AmendMeta)} == {
         "stem", "run_id", "created", "generated", "profile", "inbox", "target",
         "anchor", "anchor_level", "kind", "placement", "note_sha256",
-        "section_sha256", "note_modified", "steps_done", "failed_step",
+        "section_sha256", "note_modified", "steps_done", "failed_step", "staged_sha256",
     }
 
 
@@ -376,3 +376,26 @@ def test_remove_view_removes_the_amend_and_the_note_view(tmp_path):
 def test_remove_view_without_any_view_is_no_error(tmp_path):
     amend_meta.remove_view(tmp_path)
     assert not amend_meta.stage_root(tmp_path).exists()
+
+
+# --- T4.6: kado_config never unfreezes; the staged draft's hash ---------
+
+
+@pytest.mark.parametrize("step", amend_meta.AMEND_STEPS)
+def test_kado_config_never_replaces_an_amend_step_whose_upload_may_have_landed(step):
+    """RED at HEAD: kado_config overwrote failed_step and unfroze the draft."""
+    meta = _meta()
+    note_meta.mark_step_failed(meta, step, steps=amend_meta.AMEND_STEPS)
+    note_meta.mark_step_failed(meta, note_meta.KADO_CONFIG, steps=amend_meta.AMEND_STEPS)
+    assert meta.failed_step == step and meta.frozen() is True
+
+
+def test_staged_sha256_round_trips_and_a_non_digest_is_unusable(tmp_path):
+    """RED at HEAD: the field does not exist."""
+    stage = _write(tmp_path, _meta(staged_sha256=_sha("draft\n")))
+    assert amend_meta.read_meta(stage).staged_sha256 == _sha("draft\n")
+    raw = json.loads((stage / "meta.json").read_text(encoding="utf-8"))
+    raw["staged_sha256"] = "not-a-digest"
+    (stage / "meta.json").write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(MetaError):
+        amend_meta.read_meta(stage)

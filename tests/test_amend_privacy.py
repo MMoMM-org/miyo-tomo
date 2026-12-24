@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.5
+# version: 0.1.6
 """test_amend_privacy.py — No note text in the output of amend-instructions.py (spec 051 T2.3).
 
 CON-5 / F4-AC8: script stdout and stderr carry paths, states and the
@@ -52,7 +52,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(TESTS_DIR))
 
 import note_fake_vault as nfv  # noqa: E402
-from lib import amend_meta, amend_target  # noqa: E402
+from lib import amend_meta, amend_target, note_meta  # noqa: E402
 from lib.kado_client import KadoConnectionError, KadoError  # noqa: E402
 from wire_v5_fixture import redirect_to_pre_v5_wire  # noqa: E402
 
@@ -103,9 +103,12 @@ FILE_KINDS = {
 }
 INBOX_KINDS = {"request", "heading", "new"}
 
-FINDING_CHECKS = ("blank", "already-present", "heading-level", "open-fence", "templater")
-DETAIL_RE = re.compile(rf"({'|'.join(FINDING_CHECKS)}) at draft line \d+")
+FINDING_CHECKS = ("blank", "already-present", "heading-level", "open-fence", "templater",
+                  "draft-changed")
+DETAIL_RE = re.compile(rf"({'|'.join(FINDING_CHECKS[:-1])}) at draft line \d+"
+                       r"|draft-changed since the last stage")
 FIXES = {"Write the text to add.", "The text is already in the note.",
+         "Run stage again and approve the new view.",
          "Use a deeper heading level than the anchor.", "Close the code fence.",
          "Remove the Templater syntax."}
 ALL_PROBLEMS = ("in-inbox", "unreadable", "anchor-missing", "anchor-duplicate",
@@ -222,6 +225,12 @@ class Walk:
     def draft(self, stem: str, text: str) -> None:
         (self.stage_path(stem) / "draft.md").write_text(text, encoding="utf-8")
 
+    def record_staged(self, stem: str, text: str) -> None:
+        """The hash a stage of ``text`` records, without the view a stage would write."""
+        meta = amend_meta.read_meta(self.stage_path(stem))
+        meta.staged_sha256 = note_meta.staged_sha256(text)
+        amend_meta.write_meta(self.stage_path(stem), meta)
+
     def inbox_paths(self, stem: str) -> dict:
         return amend_meta.step_targets(amend_meta.read_meta(self.stage_path(stem)))
 
@@ -321,6 +330,9 @@ def _deliver_every_answer(w: Walk, stem: str) -> None:
     vault.files[TARGET] = NOTE_TEXT
     w.draft(stem, FAR_DRAFT)
     rc, out = w.run("deliver", "--stem", stem)
+    assert rc == 0 and [f["check"] for f in out["check"]["findings"]] == ["draft-changed"], out
+    w.record_staged(stem, FAR_DRAFT)
+    rc, out = w.run("deliver", "--stem", stem)
     assert rc == 0 and out["status"] == "refused" and out["check"]["ok"] is False, out
     vault.fail[("read_note", TARGET)] = KadoConnectionError(f"unreachable {NOTE}")
     assert w.run("deliver", "--stem", stem) == (1, None)
@@ -360,6 +372,7 @@ def _exists_then_restem(w: Walk) -> None:
 def _kado_config_failure(w: Walk, monkeypatch) -> None:
     stem = w.new("--kind", "insert")
     w.draft(stem, GOOD_DRAFT)
+    assert w.run("stage", "--stem", stem)[1]["status"] == "ok"
 
     def no_kado():
         raise KadoError(f"no URL for {NOTE}")
@@ -391,6 +404,7 @@ def _drops(w: Walk) -> None:
     w.record_gone("aborted", stem)
     stem = w.new("--kind", "insert")
     w.draft(stem, GOOD_DRAFT)
+    assert w.run("stage", "--stem", stem)[1]["status"] == "ok"
     paths = w.inbox_paths(stem)
     w.vault.fail[("write_note", paths["instructions_md"])] = KadoConnectionError(f"503 {NOTE}")
     assert w.run("deliver", "--stem", stem)[0] == 1
@@ -597,4 +611,5 @@ def test_every_marker_reached_the_script(walk):
     inbox_md = [walk.vault.text(p) for p in walk.vault.writes if p.endswith("_instructions.md")]
     assert any(NEW in text for text in inbox_md)
     refused = [c for c in walk.calls if _answer(c) == ("deliver", "refused", "check")]
-    assert [f["check"] for f in _payload(refused[0])["check"]["findings"]] == ["already-present"]
+    assert [[f["check"] for f in _payload(c)["check"]["findings"]] for c in refused] == [
+        ["draft-changed"], ["already-present"]]

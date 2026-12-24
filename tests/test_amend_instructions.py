@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.2
+# version: 0.3.3
 """test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2, T3.4).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
@@ -31,6 +31,9 @@ Covers:
 - amend_meta.step_targets and restem_stage
 - replace on the shipped v5 wire: available, and the delivered set validates
   against both schemas and passes the dry-run CLI; a pre-v5 wire refuses it
+- T4.6: stage records the draft's hash; an unfrozen deliver refuses a changed
+  or never-staged draft.md (draft-changed) before any Kado call; a frozen one
+  delivers payloads.json; kado_config keeps an upload in flight frozen
 """
 from __future__ import annotations
 
@@ -569,10 +572,14 @@ def _calls(vault) -> list[tuple[str, str]]:
 
 
 def _drafted(inst, capsys, draft=DRAFT, **new_args) -> tuple[str, Path]:
+    """A new draft with draft.md written and its hash recorded as stage records it."""
     _, out, _ = _new(capsys, **new_args)
     stage = amend_meta.stage_dir(inst, out["stem"])
     if draft is not None:
         (stage / "draft.md").write_text(draft, encoding="utf-8")
+        meta = amend_meta.read_meta(stage)
+        meta.staged_sha256 = note_meta.staged_sha256(draft)
+        amend_meta.write_meta(stage, meta)
     return out["stem"], stage
 
 
@@ -1165,3 +1172,85 @@ def test_resumed_stage_writes_the_amend_view_and_removes_a_leftover_note_view(in
     assert rc == 0 and out["status"] == "ok", err
     assert _view(inst).read_text(encoding="utf-8").startswith(f"Target: {TARGET} · ")
     assert not _note_view(inst).exists()
+
+
+# ── T4.6: what the user approved is what is delivered ────────────────────
+
+EDITED_DRAFT = "Origin of the diagram, first told in 2012.\n"
+DRAFT_CHANGED = {"check": "draft-changed", "status": "FAIL",
+                 "detail": "draft-changed since the last stage",
+                 "fix": "Run stage again and approve the new view."}
+
+
+def _refused_draft_changed(stem: str) -> dict:
+    return {"status": "refused", "check": {"ok": False, "findings": [DRAFT_CHANGED]},
+            "target": TARGET, "anchor": ANCHOR, "kind": "insert", "placement": "inside",
+            "frozen": False, "stem": stem}
+
+
+def test_stage_records_the_hash_of_the_staged_draft(inst, vault, capsys):
+    """RED at HEAD: stage records nothing about the draft it checked."""
+    stem, stage = _drafted(inst, capsys)
+    assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
+    assert amend_meta.read_meta(stage).staged_sha256 == _sha(DRAFT)
+
+
+def test_deliver_refuses_a_valid_draft_changed_after_an_ok_stage(inst, vault, capsys):
+    """RED at HEAD: the edited draft passed the full-note check and was delivered unseen."""
+    stem, stage = _drafted(inst, capsys)
+    assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
+    (stage / "draft.md").write_text(EDITED_DRAFT, encoding="utf-8")
+    meta_before = (stage / "meta.json").read_text(encoding="utf-8")
+    vault.events.clear()
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 0 and out == _refused_draft_changed(stem)
+    assert vault.events == [] and vault.writes == []
+    assert (stage / "meta.json").read_text(encoding="utf-8") == meta_before
+    assert not (stage / "payloads.json").exists() and _stages(inst) == [stem]
+    _assert_clean_stderr(err, EDITED_DRAFT.strip())
+
+
+def test_deliver_without_a_stage_is_refused_and_a_stage_cures_it(inst, vault, capsys):
+    """RED at HEAD (first deliver delivered); the cure is a guard (mutation: never record)."""
+    stem, stage = _drafted(inst, capsys, draft=None)
+    (stage / "draft.md").write_text(DRAFT, encoding="utf-8")
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 0 and out == _refused_draft_changed(stem) and vault.writes == []
+    assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered", err
+
+
+def test_frozen_deliver_sends_the_stored_payloads_whatever_draft_md_says(inst, vault, capsys):
+    """Guard (mutation: check the draft also when frozen): payloads.json is the frozen truth."""
+    stem, stage = _drafted(inst, capsys)
+    assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
+    json_path, md_path = _paths(stem)
+    vault.fail[("write_note", md_path)] = KadoConnectionError("unreachable")
+    assert _deliver(capsys, stem)[1]["status"] == "failed"
+    stored = json.loads((stage / "payloads.json").read_text(encoding="utf-8"))
+    (stage / "draft.md").write_text(EDITED_DRAFT, encoding="utf-8")
+    del vault.fail[("write_note", md_path)]
+    rc, out, err = _deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered", err
+    assert vault.text(md_path) == stored["instructions_md"]
+    assert EDITED_DRAFT.strip() not in vault.text(json_path)
+
+
+def test_kado_config_failure_keeps_a_draft_frozen_by_an_upload_in_flight(
+        inst, vault, capsys, monkeypatch):
+    """RED at HEAD: kado_config replaced failed_step instructions_json and unfroze the draft."""
+    stem, stage = _drafted(inst, capsys)
+    assert _cmd(capsys, "stage", "--stem", stem)[1]["status"] == "ok"
+    json_path, _ = _paths(stem)
+    vault.fail[("write_file", json_path)] = KadoConnectionError("unreachable")
+    assert _deliver(capsys, stem)[1] == {"status": "failed", "step": "instructions_json",
+                                         "stem": stem}
+    monkeypatch.setattr(kado_client, "_resolve_config", lambda url, token: (None, None))
+    monkeypatch.setattr(ai, "KadoClient", kado_client.KadoClient)
+    rc, out, _ = _deliver(capsys, stem)
+    assert rc == 1 and out == {"status": "failed", "step": "kado_config", "stem": stem}
+    meta = amend_meta.read_meta(stage)
+    assert meta.failed_step == "instructions_json" and meta.frozen() is True
+    assert [d["frozen"] for d in _cmd(capsys, "drafts")[1]["drafts"]] == [True]
+    assert _cmd(capsys, "stage", "--stem", stem)[0] == 2

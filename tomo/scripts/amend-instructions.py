@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.5
+# version: 0.2.6
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -33,7 +33,8 @@ Subcommands:
               local I/O (no JSON on stdout)
   stage --stem S [--placement inside|before]
         Checks draft.md (lib/hashi_anchor.draft_findings) against section.md;
-        no Kado call. A missing draft.md is a blank draft. On a pass writes
+        no Kado call. A missing draft.md is a blank draft. Records the
+        draft's SHA-256 in meta.json. On a pass writes
         tomo-tmp/amend/view.md (lib/amend_set.render_view). --placement
         changes an insert's placement.
         Output: {status: ok|refused, check: {ok, findings: [{check, status,
@@ -41,6 +42,8 @@ Subcommands:
         Exit: 0; 2 unknown stem, a placement on a replace, a frozen draft,
               unusable stage
   deliver --stem S [--restem]
+        Not frozen: draft.md differs from the one the last stage checked,
+        refused with check finding draft-changed, before any Kado call.
         Reads the whole target once: Kado cannot show it, refused
         unreadable; its SHA-256 differs from meta.note_sha256, changed. Not
         frozen: checks the draft against the whole note (a finding: refused
@@ -99,11 +102,14 @@ from lib.amend_meta import (  # noqa: E402
 )
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
-from lib.note_meta import KADO_CONFIG, mark_step_failed  # noqa: E402
+from lib.note_meta import KADO_CONFIG, mark_step_failed, staged_matches, staged_sha256  # noqa: E402
 from lib.note_paths import vault_note  # noqa: E402
 from lib.staged_delivery import DeliveryStop, StagedDelivery  # noqa: E402
 
 SCRIPT = "amend-instructions"
+DRAFT_CHANGED = {"check": "draft-changed", "status": "FAIL",
+                 "detail": "draft-changed since the last stage",
+                 "fix": "Run stage again and approve the new view."}
 
 
 class UsageError(Exception):
@@ -224,9 +230,10 @@ def cmd_stage(args: argparse.Namespace) -> int:
         if meta.kind == "replace":
             raise UsageError("--placement is not used with a replace")
         meta.placement = args.placement
-        write_meta(stage, meta)
     section = (stage / SECTION_FILE).read_text(encoding="utf-8")
     draft = read_draft(stage)
+    meta.staged_sha256 = staged_sha256(draft)
+    write_meta(stage, meta)
     check = _check(meta, draft, section)
     if check["ok"]:
         atomic_write_text(stage.parent / VIEW_FILE,
@@ -260,6 +267,8 @@ def _kado_or_stop(stage: Path, meta: AmendMeta):
 def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
     """Re-read, check, restem, then deliver json and md; None when delivered, else the answer."""
     stored = read_payloads(stage) if meta.frozen() else None
+    if stored is None and not staged_matches(meta, read_draft(stage)):
+        return _check_output(meta, {"ok": False, "findings": [dict(DRAFT_CHANGED)]})
     client = _kado_or_stop(stage, meta)
     read = amend_target.read_target(client, meta.target)
     if read is None:

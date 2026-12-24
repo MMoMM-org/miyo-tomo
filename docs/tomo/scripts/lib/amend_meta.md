@@ -39,6 +39,8 @@ step that is one of the amend steps (`instructions_json`, `instructions_md`),
 may already have a file in the inbox; changing it then would leave a landed set
 that no longer matches the stage. `kado_config` does not freeze: it stops before
 any upload, so nothing can have landed.
+A `kado_config` stop after such a failure leaves the recorded step in place
+(`note_meta.mark_step_failed`), so the draft stays frozen (T4.6).
 
 ## WHY read_meta Checks the Kind/Placement Pairing
 
@@ -55,6 +57,15 @@ SHA-256 of the full note and of the section at `new`. `deliver` re-reads the
 note and compares the hash, so the full text never needs to sit in
 `tomo-tmp/`. Vault content stays in the vault (MiYo constitution, privacy). Error
 messages name the problem class only, never a value read from `meta.json`.
+
+## WHY AmendMeta Carries staged_sha256
+
+`stage` records the SHA-256 of the `draft.md` it checked; an unfrozen
+`deliver` refuses when `draft.md` no longer matches, so the approved view is
+what is delivered. The hash rule and its reasons live in `note_meta`
+(`docs/tomo/scripts/lib/note_meta.md`, "WHY the Staged Draft's Hash Lives
+Here"); `read_meta` checks the field like the other fingerprints: `""` or a
+SHA-256 hex digest.
 
 ## WHY write_meta Serialises Before Writing
 

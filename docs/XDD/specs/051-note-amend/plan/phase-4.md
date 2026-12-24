@@ -81,7 +81,7 @@ This phase gives the user the conversation, the side-pane view and the documenta
   4. **Validate:** RED by deleting each pinned sentence.
   5. **Success:** users can read what `/amend` does, refuses and sends to the model, and which Hashi it needs `[ref: PRD/F7-AC1, F7-AC2, F5-AC5]`.
 
-- [ ] **T4.6 Delivery hardening and Phase 4 drift fixes** `[activity: backend-api]` (added 2026-12-24, owner decision at the Phase 4 drift check)
+- [x] **T4.6 Delivery hardening and Phase 4 drift fixes** `[activity: backend-api]` (added 2026-12-24, owner decision at the Phase 4 drift check)
 
   1. **Prime:** `tomo/scripts/amend-instructions.py` (`stage`, `deliver`, `_kado_or_stop`), `tomo/scripts/note-instructions.py`, `lib/note_meta.py` (`mark_step_failed`, `is_frozen`), `lib/amend_meta.py`, `lib/amend_set.py` (`_header`), the mod's `register.tsx` `amendMarks`; backlog entry "A `kado_config` failure unfreezes a draft whose upload may have landed". `[ref: SDD/Error Handling]` `[ref: SDD/Implementation Gotchas]`
   2. **Test:** (A) a `draft.md` changed after an `ok` `stage` is refused at `deliver` with nothing written, for `/amend` (and `/note` if its deliver has the same gap — check); (B) a draft frozen by an upload in flight stays frozen after a later `kado_config` failure, for `/note` and `/amend`; (C) the real `amend_set.render_view` header matches the regex in `register.tsx`, target and heading as groups 1 and 2; (D) the skill's deliver-time unreadable branch on a frozen draft says part of the set may already be in the inbox.

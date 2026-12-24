@@ -3,9 +3,9 @@
 > Rationale for `tomo/dot_claude/skills/note-amend/SKILL.md`.
 > Spec 051 (issue #299, `docs/XDD/specs/051-note-amend/`). ADR numbers refer to its `solution.md`, not to
 > spec 044's.
-> Entry point: [amend](../commands/amend.md). The CLI the skill calls: [amend-instructions](../../scripts/amend-instructions.md)
-> (output contract, exit codes, frozen, `--restem`). The pane beside the approval question:
-> [tomo-note-view](tomo-note-view.md). Sibling flow: [note-from-template](note-from-template.md).
+> Entry point: [amend](../commands/amend.md). The CLI the skill calls:
+> [amend-instructions](../../scripts/amend-instructions.md) (output contract, exit codes, frozen, `--restem`).
+> The pane beside the approval question: [tomo-note-view](tomo-note-view.md). Sibling flow: [note-from-template](note-from-template.md).
 
 ## Why the Model Writes Only draft.md and Scripts Do the Rest (ADR-1)
 
@@ -30,6 +30,10 @@ WHY: A failed or interrupted delivery keeps its stage (F6-AC1), and only the use
 skill runs `drafts` before anything else in every run and offers to resume or drop each kept draft, named by target,
 heading and time (F6-AC2). A new amend started past a kept draft would leave it orphaned in `tomo-tmp/amend/`, and a
 frozen one may already have a file in the inbox; `drop` names any landed file so the user can delete it (F6-AC4).
+
+`drafts` also lists `stale` stems: stages whose `meta.json` is missing or unusable, left by a stage removal that failed
+partway. Each gets one line and a `drop`, unasked. A stale stage cannot be named by target, heading and time in a
+question, and `drop` is the only thing that cleans it.
 
 ## Why Questions Follow /note's Print-Before-Ask Principle
 
@@ -111,14 +115,52 @@ fires writing a filed note directly through Kado, predates this spec and is an O
 WHY: Each answer of the CLI has one reply, so the user always learns what to do next. The output contract is on the
 [amend-instructions](../../scripts/amend-instructions.md) page; this is why the replies are worded as they are:
 
-- `unreadable`: the note may not exist or the Kado key may lack read access, never "does not exist" (F2-AC2): Kado
-  gives the same answer for a missing note and a denied one.
+- `unreadable` from `new`: the note may not exist or the Kado key may lack read access, never "does not exist"
+  (F2-AC2). Kado gives the same answer for a missing note and for one outside the key's read scope.
+- `unreadable` from `deliver`: nothing was written and the stage is kept. The skill offers to retry once the note is
+  readable again, or to drop the draft; when `frozen`, the drop names the landed file.
 - `anchor-missing`: list the note's `headings` to choose from (F2-AC3); `anchor-duplicate`: list each occurrence with
   its level and never pick one (F2-AC4), because Hashi would fail an anchor more than one heading carries.
 - `changed`: the note changed since the draft, nothing was written; offer to draft again from the current note
-  (F4-AC5). When `frozen`, a file may already be in the inbox, so only drop is offered, naming the landed file.
-- `exists`: a file of that name is in the inbox; offer rename (`--restem`) or abort (F4-AC6). When `frozen`, only drop.
-- `failed step`: the draft is kept and the reply names the step that failed (F6-AC1), so a later run resumes.
+  (F4-AC5).
+- `changed` with `frozen`: a file may already be in the inbox, so only drop is offered, naming the landed file.
+- `exists`: a file of that name is in the inbox; offer rename (`--restem`) or abort (F4-AC6).
+- `exists` with `frozen`: only drop is offered, because a new name would leave the landed instruction set in the
+  inbox with no readable partner and no stage that knows it.
+- `failed` with its `step`: the draft is kept and the reply names the step that failed (F6-AC1), so a later run
+  resumes.
+
+## Why a Draft Finding Blocks Deliver
+
+WHY: `stage` answers `refused` with `check.findings` (`blank`, `already-present`, `heading-level`, `open-fence`,
+`templater`) when the draft would break the note or adds nothing (F3-AC6, F3-AC7). The skill names each finding with
+its `fix`, offers no Deliver and asks for a changed draft: a set with that text would either change nothing or break
+the note's structure. `deliver` can answer `refused` with `check` too, because it checks the draft again against the
+whole note: the text is already present elsewhere in the note, or `draft.md` was edited after `stage`. The skill
+treats a deliver-time `check` exactly like a refused `stage`: name the finding, no Deliver, ask for a changed draft.
+
+## Why Exit 1 Is a Kado Problem, Not a Note Problem
+
+WHY: Exit 1 means Kado itself failed: transport, auth, rate limit, budget, a conflict, or no Kado configured. It says
+nothing about the note, so the skill reports a Kado problem, writes nothing and keeps the draft for a later run. At
+`new` exit 1 comes with no JSON and no stage exists yet. At `deliver` a Kado failure at the re-read exits 1 with no
+JSON, and a missing Kado configuration answers `failed` with `step: kado_config`; either way the stage stays and
+nothing new reaches the inbox.
+
+## Why Exit 2 Stops and Keeps the Draft
+
+WHY: Exit 2 is never a user choice: a bad invocation, `stage` or `--restem` on a frozen draft, an unknown stem, an
+unusable stage or config. The skill never offers the calls that cause it, so exit 2 is a skill bug or a broken local
+stage. The skill shows the error and stops; it does not drop the draft, because that would discard the user's text
+and, once a step is recorded, the chance to resume. Same rule as `/note`'s deliver exit 2
+([note-from-template](note-from-template.md), "Why deliver Exit 2 Stops and Keeps the Draft").
+
+## Why Abort Drops the Draft
+
+WHY: On Abort at any question the skill runs `drop` when a stem exists and confirms in one line: the draft is
+removed and nothing is written to the inbox or the vault (F6-AC5). A draft holds the user's text and a slice of the
+note and nothing deliverable until approved, so an aborted run leaves no stage behind. Only an explicit Abort drops;
+a session that ends without an answer leaves the draft for the next `/amend` to offer.
 
 ## Why the User's Language Is Kept and Headings Stay Verbatim
 

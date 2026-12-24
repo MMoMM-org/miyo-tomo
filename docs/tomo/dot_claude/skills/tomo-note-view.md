@@ -129,8 +129,9 @@ first line `Target: … · Heading: … · Placement: … · Inbox files: …`, 
 - The pane title follows the view shown: "Amend draft" or "Note draft". It
   follows after a Bash refresh too: when an open pane's title differs from the
   view now shown (an amend view appeared or went away), the pane is reopened
-  with the new title instead of only redrawing its text. The pane id stays `note-draft` and the state shape stays `view-1`, so an open
-  pane and the engine-written `types/` carry over unchanged.
+  with the new title instead of only redrawing its text. The pane id stays
+  `note-draft` and the state shape stays `view-1`, so an open pane and the
+  engine-written `types/` carry over unchanged.
 - The approval dialog is recognised by the shared `deliver` label signal or by
   a mark of the view shown in an option's `preview`. The amend marks are the
   target and the heading from the view's first line: an amend view has no

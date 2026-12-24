@@ -63,6 +63,16 @@ def _assert_needles(section: str, needles: list[str], label: str) -> None:
         assert needle.lower() in body, f"{label} lacks {needle!r}"
 
 
+def _flat(text: str) -> str:
+    return re.sub(r"\s+", " ", text)
+
+
+def _assert_once(text: str, sentence: str, label: str) -> None:
+    """The sentence occurs exactly once (whitespace collapsed): deleting or copying it fails."""
+    count = _flat(text).count(_flat(sentence))
+    assert count == 1, f"{label}: {sentence!r} occurs {count} times, expected once"
+
+
 def _mirror(runtime: Path) -> Path:
     """The WHY page of a runtime file (repo CLAUDE.md: docs/tomo/<mirrored-path>.md).
 
@@ -140,12 +150,11 @@ def test_adr_named_on_matching_page(adr, heading, needles):
         ("Revision", ["full section", "stage", "F3-AC5"]),
         ("Templater", ["ADR-6", "<%", "readable file", "anchor-templater"]),
         ("Tomo Marker", ["ADR-7", "marked-section", "replace_section", "code fence"]),
-        ("Replace Unavailable", ["ADR-5", "replace-unavailable", "insert", "schema", "F5-AC4"]),
+        ("Replace Unavailable", ["ADR-5", "replace-unavailable", "offers to add instead", "schema",
+                                 "F5-AC4"]),
         ("No kado-write", ["ADR-8", "allowed-tools", "CON-3", "eval-gated",
                            "inbox-only", "backlog", "no skill fires"]),
-        ("Each Refusal", ["unreadable", "never", "read access", "anchor-missing", "headings",
-                          "anchor-duplicate", "level", "changed", "frozen", "exists",
-                          "--restem", "failed step", "amend-instructions.md"]),
+        ("Each Refusal", ["one reply", "amend-instructions.md"]),  # bullets: SKILL_SENTENCES
         ("Language", ["language", "headings", "verbatim", "F3-AC9"]),
         ("Delivery Report", ["both inbox files", "target", "heading", "Hashi", "F4-AC7"]),
         ("Description", ["plain words", "/amend", "/note", "inbox-author", "/review",
@@ -155,6 +164,52 @@ def test_adr_named_on_matching_page(adr, heading, needles):
 )
 def test_skill_mirror_names_decision(heading, needles):
     _assert_needles(_section(_text(SKILL_DOC), heading), needles, f"{heading!r} section")
+
+
+SKILL_SENTENCES = [
+    # Each refusal and stop
+    ("Each Refusal", 'never "does not exist" (F2-AC2).'),
+    ("Each Refusal", "`unreadable` from `deliver`: nothing was written and the stage is kept."),
+    ("Each Refusal", "The skill offers to retry once the note is readable again, or to drop the draft; "
+                     "when `frozen`, the drop names the landed file."),
+    ("Each Refusal", "`anchor-missing`: list the note's `headings` to choose from (F2-AC3);"),
+    ("Each Refusal", "`anchor-duplicate`: list each occurrence with its level and never pick one (F2-AC4)"),
+    ("Each Refusal", "`changed`: the note changed since the draft, nothing was written; "
+                     "offer to draft again from the current note (F4-AC5)."),
+    ("Each Refusal", "`changed` with `frozen`: a file may already be in the inbox, so only drop is offered, "
+                     "naming the landed file."),
+    ("Each Refusal", "`exists`: a file of that name is in the inbox; offer rename (`--restem`) or abort (F4-AC6)."),
+    ("Each Refusal", "`exists` with `frozen`: only drop is offered"),
+    ("Each Refusal", "`failed` with its `step`: the draft is kept and the reply names the step that failed (F6-AC1)"),
+    # A draft finding blocks Deliver
+    ("Draft Finding", "`stage` answers `refused` with `check.findings` (`blank`, `already-present`, "
+                      "`heading-level`, `open-fence`, `templater`)"),
+    ("Draft Finding", "offers no Deliver and asks for a changed draft"),
+    ("Draft Finding", "the text is already present elsewhere in the note, or `draft.md` was edited after `stage`."),
+    ("Draft Finding", "The skill treats a deliver-time `check` exactly like a refused `stage`"),
+    # Exit 1 and exit 2
+    ("Exit 1", "Exit 1 means Kado itself failed: transport, auth, rate limit, budget, a conflict, "
+               "or no Kado configured."),
+    ("Exit 1", "the skill reports a Kado problem, writes nothing and keeps the draft for a later run."),
+    ("Exit 1", "a missing Kado configuration answers `failed` with `step: kado_config`"),
+    ("Exit 2", "Exit 2 is never a user choice: a bad invocation, `stage` or `--restem` on a frozen draft, "
+               "an unknown stem, an unusable stage or config."),
+    ("Exit 2", "The skill shows the error and stops; it does not drop the draft"),
+    # Stale stages and Abort
+    ("Kept Drafts", "`drafts` also lists `stale` stems: stages whose `meta.json` is missing or unusable"),
+    ("Kept Drafts", "Each gets one line and a `drop`, unasked."),
+    ("Abort", "On Abort at any question the skill runs `drop` when a stem exists and confirms in one line: "
+              "the draft is removed and nothing is written to the inbox or the vault (F6-AC5)."),
+    ("Abort", "Only an explicit Abort drops"),
+]
+
+
+@pytest.mark.parametrize("heading, sentence", SKILL_SENTENCES, ids=lambda v: v[:40])
+def test_skill_mirror_pins_sentence(heading, sentence):
+    """Sentence-anchored: exactly once on the page, inside its own section."""
+    page = _text(SKILL_DOC)
+    _assert_once(page, sentence, "skill page")
+    assert _flat(sentence) in _flat(_section(page, heading)), f"{sentence!r} not under {heading!r}"
 
 
 def test_command_is_thin_shim_and_main_session():

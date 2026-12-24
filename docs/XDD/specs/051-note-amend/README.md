@@ -8,14 +8,14 @@
 | **Current Phase** | PLAN |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
-| **Last Updated** | 2026-12-22 |
+| **Last Updated** | 2026-12-24 |
 
 ## Documents
 
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.2: F1–F6 Must, F7 Should; 40 criteria (F5-AC4 split into AC4/AC5 on 2026-12-22) |
-| solution.md | completed | v1.2: ADR-1 to ADR-9 confirmed; 4 new lib modules + 1 new script; all 40 criteria owned |
+| solution.md | completed | v1.6: ADR-1 to ADR-9 confirmed; 4 new lib modules + 1 new script; all 40 criteria owned |
 | plan/ | completed | Incremental tier; 5 phases, 22 tasks (17 deliverables + 5 phase validations); Hashi gate met (0.35.0); merge waits for Kokoro's record |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -62,6 +62,10 @@
 | 2026-12-23 | Phase 2 drift check: 0 FAIL, 9 WARN; owner: fix impl + update spec (SDD v1.5) | `changed`/`refused` carry `frozen`, `stem` (a frozen + changed draft can only be dropped); `delivered` even when stage removal fails; stage helpers moved to `amend_meta` (script 396 → 376 LOC); SDD records `kado_config`, conflict exit 1, frozen `stage`/`--restem` exit 2, non-.md target exit 2 (usage; the skill checks the path), full `amend_meta`/`amend_target` API. |
 | 2026-12-23 | T3.3 deliberate behaviour fix: `/review` refuses `place-missing` when the heading above the marker exists only in the frontmatter (a YAML `# …` line) | Before, `/review` emitted a `replace_section` Hashi 0.34.4+ cannot resolve (it skips frontmatter); the fingerprint (ADR-4) cannot be computed over a span Hashi never finds. A re-run in that state is refused as a whole, like a note with no heading above the marker. |
 | 2026-12-23 | Model ladder: T3.5 escalated opus → opus@max after two consecutive spec-review FAILs | Round 1: CRLF replace bypassed the /review off-limits gate. Round 2: the directly-above agreement check missed CRLF ancestors (with_subsections) and refused LF notes with a frontmatter `#` comment. Fix specified as one whole-note heading agreement check whenever off-limits rows exist. |
+| 2026-12-24 | Phase 3 drift check: 1 FAIL, 10 WARN; owner: "Docs + Spec nachziehen" (no code change); SDD v1.6 "Phase 3 sync" | FAIL: `tomo/CHANGELOG.md` had no v5 row (added, and its "currently `"4"`" note corrected). WARNs: the SDD did not show T3.5 (producer refusals in Error Handling, `hashi_anchor.occurrences`/`body_headings`/`mirrors_agree`, the T3.5 component and directory rows, boundaries, stale `_resolved` and line refs, the guarded `review_hashi_text` divergence) and three Decisions Log rows were missing (below). |
+| 2026-12-24 | Accepted deviation (T3.5): `user-heading-collision` fires on any heading with the exact text of the heading above the marker, not only an earlier one | Hashi 0.34.4+ fails an anchor whose text more than one heading carries, wherever the twin stands; `review_actions` counts through `hashi_anchor.occurrences`. `pass2.md` says "another heading in the note has the same name". |
+| 2026-12-24 | Accepted deviation (T3.5): the tag-handler guard sits in the Pass 1 reducer (`suggestions-reducer.annotate_tag_handler_group_guards`), not in `render_actions` / `tag-handler-resolve`; a configured marker that is no heading Hashi sees is now `marker_missing` (no Approve box; was `ok`), one that occurs twice `marker_ambiguous` | The guard already gates Pass 2 by the missing Approve box. Residual: the note can change between Pass 1 and Pass 2, and with `--no-kado` there is no check (guard stays `ok`). |
+| 2026-12-24 | Accepted deviation (T3.5): CRLF over-refusals | With off-limits rows any CRLF body heading fails `hashi_anchor.mirrors_agree` and refuses every landing (`landing-off-limits`; the "Tomo Review" replace `place-missing`); an insert into an all-CRLF note, an all-CRLF re-run and a replace under a CRLF heading are `place-missing` though Hashi would resolve them. Safe direction (no wrong landing); tracked in `docs/XDD/backlog.md` (T3.5 update of the `review_hashi_text` frontmatter entry). |
 
 ## Context
 

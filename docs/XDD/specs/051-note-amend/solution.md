@@ -1,8 +1,8 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.5"
-date: "2026-12-23"
+version: "1.6"
+date: "2026-12-24"
 ---
 
 # Solution Design Document
@@ -149,7 +149,7 @@ date: "2026-12-23"
   why: "split_lines (65), fenced_mask (74), hashi_headings (88), bare (103); section_end (96)"
 - file: tomo/scripts/lib/review_actions.py
   relevance: HIGH
-  why: "replace_section emission (322-331) gains the fingerprint (ADR-4); _first/_resolved (183-192) stay"
+  why: "replace_section emission (342-344) carries the fingerprint (ADR-4); `_resolved` was removed in T3.5, `_first` (192-196) stays beside `hashi_anchor.headings`/`occurrences` (T3.5 refusals: `_insertion` 218-244, `_existing_note` 314-364)"
 - file: tomo/scripts/lib/template_syntax.py
   relevance: MEDIUM
   why: "TEMPLATER_RE (32) for the refusal (ADR-6)"
@@ -189,11 +189,11 @@ date: "2026-12-23"
 
 - **Must Preserve:**
   - `/note`: its stage root `tomo-tmp/note/`, `note-session` listing, `view.md`, STEPS and messages.
-  - `/review` behaviour, except the added fingerprint on its `replace_section` (ADR-4). `tests/test_review_instructions.py` and `tests/test_review_section_plan.py` stay green without edits in Phases 1-2; in Phase 3 only the `schema_version` lines and the new-field assertions change (T3.2, T3.3).
+  - `/review` behaviour, except the added fingerprint on its `replace_section` (ADR-4) and the T3.5 refusals of anchors Hashi 0.34.4+ would fail or misplace (ambiguity counted through `hashi_anchor.occurrences`; with off-limits rows the whole-note `hashi_anchor.mirrors_agree` check; see Error Handling, T3.5 producer refusals). `tests/test_review_instructions.py` and `tests/test_review_section_plan.py` stay green without edits in Phases 1-2; in Phase 3 only the `schema_version` lines, the new-field assertions and the T3.5 refusal cases change (T3.2, T3.3, T3.5).
   - The exit-code meanings of `note-instructions.py` and `review-instructions.py`.
   - Every other producer's set shape (only `schema_version` moves to "5").
 - **Can Modify:**
-  - `instructions-dryrun.py`; `review_actions.py` (fingerprint only); both instruction schemas (ADR-3); the `tomo-note-view` mod (second view path); `PRIVACY.md`; user docs.
+  - `instructions-dryrun.py`; `review_actions.py` (fingerprint, T3.5 refusals); `review_section_plan.py`, `review_delivery.py` and `periodic-review/reference/pass2.md` (T3.5 refusals); `suggestions-reducer.py` (T3.5 tag-handler marker guard); both instruction schemas (ADR-3); the `tomo-note-view` mod (second view path); `PRIVACY.md`; user docs.
 - **Must Not Touch:** eval-gated files (CON-3); `note-from-template` skill and `note.md`; Kado; Hashi (changes there go through the handoff).
 
 ### External Interfaces
@@ -277,12 +277,16 @@ graph TD
 | `commands/amend.md` | Shim: invokes the skill in this session. |
 | `amend-instructions.py` | CLI: argparse, dispatch, output contract, exit codes; stage files, delivery and drop (≤ ~400 LOC). |
 | `lib/amend_target.py` | Target checks for `new`: inbox path, full Kado read, `unreadable` mapping, `locate`, marker, availability (ADR-5). |
-| `lib/hashi_anchor.py` | Pure Hashi mirror: headings, anchor location, section span and body, fingerprint, block presence, draft findings, marker detection. |
+| `lib/hashi_anchor.py` | Pure Hashi mirror: headings, anchor location, ambiguity count (`occurrences`), agreement with `review_hashi_text` (`body_headings`, `mirrors_agree`), section span and body, fingerprint, block presence, draft findings, marker detection. |
 | `lib/amend_meta.py` | Stage state: `AmendMeta`, stage root, read/write `meta.json`, list stages. |
 | `lib/amend_set.py` | Build the action, the set envelope, the readable file and the view text. |
 | `instructions-dryrun.py` | Accepts and describes `insert_under_marker` and `replace_section` (with the fingerprint in v5). |
 | Wire schemas | `instructions.schema.json` `const "5"` with the required fingerprint; `hashi-instructions.schema.json` = Hashi's v5 copy. |
-| `review_actions.py` | Adds the fingerprint to its `replace_section` through `hashi_anchor.section_fingerprint`. |
+| `review_actions.py` | Adds the fingerprint to its `replace_section` through `hashi_anchor.section_fingerprint`; T3.5: `place-ambiguous`, the "Tomo Review" replace's `place-missing` / `user-heading-collision` checks, `landing-off-limits` on mirror disagreement. |
+| `lib/review_section_plan.py` | T3.5: `section-ambiguous` counted through `hashi_anchor.occurrences`; with off-limits rows headings read after the frontmatter (`body_headings`) and mapped inserts and re-run replaces stop `landing-off-limits` unless `mirrors_agree`. |
+| `lib/review_delivery.py` | T3.5: `place-ambiguous` joins `REFUSING`. |
+| `suggestions-reducer.py` | T3.5: `annotate_tag_handler_group_guards` counts the marker heading through `hashi_anchor.occurrences`: more than one → `marker_ambiguous`, none → `marker_missing` (no Approve box either way). |
+| `periodic-review/reference/pass2.md` | T3.5: the `place-ambiguous` branch; `user-heading-collision` worded for any same-name heading. |
 | `tomo-note-view` mod | Shows `tomo-tmp/amend/view.md` beside the approval question, as it does `/note`'s view. |
 
 ### Directory Map
@@ -291,12 +295,15 @@ graph TD
 tomo/scripts/
 ├── amend-instructions.py            # NEW: drafts / new / stage / deliver / drop
 ├── instructions-dryrun.py           # MODIFY: modify-action kinds, v5 fingerprint
+├── suggestions-reducer.py           # MODIFY: tag-handler marker_ambiguous / marker_missing guard (T3.5)
 └── lib/
     ├── hashi_anchor.py              # NEW: pure Hashi mirror (+ fingerprint)
     ├── amend_meta.py                # NEW: AmendMeta, stage root tomo-tmp/amend/
     ├── amend_set.py                 # NEW: action, envelope, readable file, view
     ├── amend_target.py              # NEW: target checks for `new`
-    └── review_actions.py            # MODIFY: fingerprint on replace_section (ADR-4)
+    ├── review_actions.py            # MODIFY: fingerprint on replace_section (ADR-4), T3.5 refusals
+    ├── review_section_plan.py       # MODIFY: occurrences, body_headings, mirrors_agree (T3.5)
+    └── review_delivery.py           # MODIFY: place-ambiguous in REFUSING (T3.5)
 tomo/schemas/
 ├── instructions.schema.json         # MODIFY: const "5", fingerprint required on replace_section
 └── hashi-instructions.schema.json   # REPLACE: byte copy of Hashi's v5 schema
@@ -304,13 +311,19 @@ tomo/dot_claude/
 ├── commands/amend.md                # NEW: shim
 └── skills/
     ├── note-amend/SKILL.md          # NEW
+    ├── periodic-review/reference/pass2.md  # MODIFY: place-ambiguous branch (T3.5)
     └── tomo-note-view/hooks/register.tsx  # MODIFY: VIEW_PATHS (amend first)
 docs/tomo/
 ├── scripts/amend-instructions.md    # NEW WHY page
 ├── scripts/lib/hashi_anchor.md      # NEW
 ├── scripts/lib/amend_meta.md        # NEW
 ├── scripts/lib/amend_set.md         # NEW
+├── scripts/lib/review_actions.md    # MODIFY: fingerprint (ADR-4), T3.5 refusals
+├── scripts/lib/review_section_plan.md  # MODIFY: T3.5 ambiguity and mirror agreement
+├── scripts/lib/review_delivery.md   # MODIFY: place-ambiguous (T3.5)
+├── scripts/suggestions-reducer.md   # MODIFY: marker_ambiguous guard (T3.5)
 ├── dot_claude/commands/amend.md     # NEW
+├── dot_claude/skills/periodic-review.md  # MODIFY: place-ambiguous (T3.5)
 └── dot_claude/skills/note-amend.md  # NEW (+ tomo-note-view.md update)
 tests/
 ├── test_hashi_anchor.py             # NEW (+ shared fingerprint vectors)
@@ -321,6 +334,11 @@ tests/
 ├── test_amend_docs.py               # NEW (WHY pages, guide, PRIVACY, Hashi version)
 ├── test_note_amend_skill.py         # NEW (prose pins)
 ├── test_amend_e2e.py                # NEW
+├── test_051_t3_2_wire_v5.py         # NEW (v5 schemas, producers, vendored pin)
+├── test_051_t3_3_review_fingerprint.py  # NEW (/review replace fingerprint)
+├── test_051_t3_5_ambiguous_anchors.py  # NEW (no producer emits an ambiguous anchor; mirror agreement)
+├── wire_v5_fixture.py               # NEW (shared fingerprint constant, pre-v5 schema helper; not collected)
+├── test_tag_handler_group_guards.py  # MODIFY (marker_ambiguous, marker_missing on count 0)
 ├── test_051_close_out_gaps.py       # NEW (close-out)
 ├── test-instructions-dryrun.py      # MODIFY
 ├── test_046_t6_1_wire_v4.py         # MODIFY (producer list + v5 version lines)
@@ -381,6 +399,9 @@ The full note text is never stored. `deliver` re-reads it.
 ```python
 Heading = Tuple[int, int, str]                       # (line, level, hashi_text)
 def headings(text: str) -> List[Heading]            # Hashi 0.34.4 rules: one trailing \r ignored, frontmatter headings dropped
+def body_headings(lines: Sequence[str]) -> List[Heading]   # review_hashi_text.hashi_headings(lines) without the leading frontmatter's headings
+def mirrors_agree(text: str) -> bool               # body_headings(split_lines(text)[0]) == headings(text): same line, level, text; differs only on a body line ending in \r
+def occurrences(text: str, value: str) -> int      # headings(text) whose text is exactly value (closing hashes kept): Hashi's ambiguous-anchor count
 @dataclass(frozen=True)
 class Located:
     status: Literal["found", "missing", "duplicate"]
@@ -585,6 +606,19 @@ sequenceDiagram
 | Local stage I/O fails (`write_meta`, stage removal) | any | exit 2; no partial `meta.json` (atomic write). Exception: stage removal after both files landed still answers `delivered`; the left stage is listed by `drafts` and a re-deliver counts both files as done (a partial removal without `meta.json` shows under `stale`, and once Hashi applied the set a re-deliver answers `changed` with `frozen: true`; `drop` cleans both) |
 | Replace applied on a changed section | Hashi | action `failed`, nothing written, run-log row names target and heading (F5-AC2) |
 
+**T3.5 producer refusals.** Hashi 0.34.4+ fails a heading anchor whose exact text more than one heading carries; Tomo's other producers refuse such an anchor before it reaches a set. Every count goes through `hashi_anchor.occurrences`.
+
+| Error | Where | Behaviour |
+|-------|-------|-----------|
+| The insert anchor's heading text occurs more than once in the existing target note | `/review` `review_actions._insertion` (emitted anchor) | `place-ambiguous`, no action; `pass2.md` offers the numbered heading list |
+| A mapped section's heading, or the heading an insert is sent to, occurs more than once | `/review` `review_section_plan` | `section-ambiguous` stop, no block |
+| Off-limits rows exist and `hashi_anchor.mirrors_agree(text)` is false (any CRLF body heading) | `/review`: "Tomo Review" insert into an existing note or a new note's template, mapped inserts, re-run replaces | `landing-off-limits`, no action for that landing |
+| The heading above the Tomo marker (the last `hashi_anchor.headings` heading before it) is missing or not in `review_hashi_text.hashi_headings` at the same line; with off-limits rows also when `mirrors_agree` is false | `/review` "Tomo Review" replace | `place-missing`, mode `replace`, no action |
+| Another heading carries the exact text of the heading above the marker, or it is an own section | `/review` "Tomo Review" replace | `user-heading-collision`, no action |
+| Tag-handler marker heading occurs more than once in the target (`occurrences > 1`) | Pass 1 reducer `suggestions-reducer.annotate_tag_handler_group_guards` | guard `marker_ambiguous`: block without an Approve box, so Pass 2 emits no instruction |
+| Tag-handler marker is no heading Hashi sees (`occurrences == 0`: absent, not a heading, fenced, frontmatter only) | same | guard `marker_missing`, no Approve box |
+| No Kado client (`--no-kado`, fan-resolve) or a read error | same | guard stays `ok` (fail-open; the note can also change between passes) |
+
 ### Complex Logic
 
 **Draft findings (`draft_findings`)**, all over `split_lines(content)` and Hashi's fence toggle:
@@ -740,13 +774,13 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 ### Known Technical Issues
 
 - Before Hashi PR #222 no heading anchor resolved in a CRLF note; the patch fixes it and keeps the note's CRLF endings on insert and replace. `hashi_anchor` follows the patched rule (one trailing `\r` ignored when parsing a heading line), so CRLF notes are amendable; the fingerprint already drops one trailing `\r` per line (ADR-2), so CRLF and LF notes hash the same.
-- Hashi 0.34.4 (PR #222) skips frontmatter when parsing headings, fails `insert_under_marker` and `replace_section` on an ambiguous heading (`ambiguous anchor: heading '<text>' occurs N times`), scopes the duplicate check to the section and limits cleanup to the inbox; a heading anchor never matched a callout (Hashi's correction). `hashi_anchor` mirrors the heading rules. The ambiguous-heading failure also applies to Tomo's existing producers (tag handlers, `render_actions`, `/review`); T3.5 sweeps them.
+- Hashi 0.34.4 (PR #222) skips frontmatter when parsing headings, fails `insert_under_marker` and `replace_section` on an ambiguous heading (`ambiguous anchor: heading '<text>' occurs N times`), scopes the duplicate check to the section and limits cleanup to the inbox; a heading anchor never matched a callout (Hashi's correction). `hashi_anchor` mirrors the heading rules. The ambiguous-heading failure also applies to Tomo's existing producers. T3.5 made them refuse it first: `/review` answers `place-ambiguous`, `section-ambiguous` or `user-heading-collision`, and the tag-handler guard in the Pass 1 reducer renders `marker_ambiguous` without an Approve box, so `render_actions` emits no such anchor (Error Handling, T3.5 producer refusals). What T3.5 left open (mapped section positions and the off-limits gate still on `review_hashi_text` positions, CRLF over-refusals, the template analysis's fence parse) is in `docs/XDD/backlog.md`.
 - `md_peer`: Hashi derives the peer by stem and never reads the field. Tomo keeps writing it and corrects the schema description in v5 (owner decision 2026-12-21).
 
 ### Technical Debt
 
-- Two callers of the Hashi mirror (`review_actions._first/_resolved` and `hashi_anchor.locate`) until a later merge (spec option C).
-- `review_hashi_text.hashi_headings` still has the pre-0.34.4 rules: frontmatter `#` lines count as H1 and a CRLF heading line is no heading; `/review` diverges from Hashi on notes with YAML comments or CRLF endings (backlog).
+- Two ways to pick a heading: `review_actions._first` (a `bare()` match over a heading list, filtered by `hashi_anchor.headings` and counted by `hashi_anchor.occurrences`) and `hashi_anchor.locate`, until a later merge (spec option C). `_resolved` was removed in T3.5.
+- `review_hashi_text.hashi_headings` still has the pre-0.34.4 rules: frontmatter `#` lines count as H1 and a CRLF heading line is no heading. The divergence is guarded, not removed: T3.3 refuses a replace under a heading that exists only in the frontmatter; T3.5 takes the heading above the marker from `hashi_anchor.headings` and requires `review_hashi_text` to see it at the same line, and with off-limits rows requires `hashi_anchor.mirrors_agree` for the whole note. Open → `docs/XDD/backlog.md`: the T3.5 update of "`/review`'s Hashi mirror still counts frontmatter `#` lines as headings" and "`/review` template analysis and Hashi parse disagree on fences and odd line ends".
 - `/review` sets may hold actions before their `replace_section`; if one lands inside the replaced span, the fingerprint (computed before the set) refuses the replace. T3.3 proves no earlier action touches the span, or guards it.
 - A session where no skill fires can write the target directly if the Kado key allows it (ADR-8).
 

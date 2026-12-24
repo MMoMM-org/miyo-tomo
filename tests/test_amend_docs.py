@@ -237,7 +237,7 @@ def test_note_view_header_names_spec_051():
 @pytest.mark.parametrize(
     "decision, needles",
     [
-        ("order", ["VIEW_PATHS", "only the first existing file", "amend first", "remove_view"]),
+        ("order", ["VIEW_PATHS", "only the first existing file"]),
         ("title", ["Amend draft", "Note draft", "`note-draft`", "view-1", "types/"]),
         ("refresh", ["after a Bash refresh", "reopened with the new title"]),
         ("trigger", ["render_view", "first line", "target", "heading", "any language",
@@ -251,6 +251,21 @@ def test_note_view_page_names_amend_view(decision, needles):
     section = _section(_text(VIEW_DOC), "Amend View")
     _assert_needles(section, ["tomo-tmp/amend/view.md", *needles], f"amend view {decision}")
 
+
+
+def test_note_view_page_says_the_views_are_exclusive():
+    """impl-t43 37e6648e: lib/amend_meta.remove_view removes both views; the old reason is gone."""
+    page = _text(VIEW_DOC)
+    section = _section(page, "Amend View")
+    sentence = ("The two views never coexist: every subcommand of `note-instructions.py` and "
+                "`amend-instructions.py` that removes its own view also removes the other one "
+                "(`lib/amend_meta.remove_view`), so a view left by an interrupted `/amend` or `/note` never "
+                "wins over the next run's draft; amend-first in `VIEW_PATHS` is only a fallback order.")
+    _assert_once(page, sentence, "tomo-note-view page")
+    assert _flat(sentence) in _flat(section)
+    for stale in ("removes only `/note`'s file", "therefore current", "No staged /note draft.",
+                  "Note draft pane opened."):
+        assert _flat(stale) not in _flat(page), f"stale claim {stale!r}"
 
 # ── User guide, PRIVACY.md and setup (T4.4) ────────────────────────────────
 

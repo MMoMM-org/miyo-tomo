@@ -121,11 +121,14 @@ first line `Target: … · Heading: … · Placement: … · Inbox files: …`, 
   only the first existing file is shown. The one-fixed-path rule above holds
   per workflow: the mod still never decides which draft of one workflow is
   current.
-- Amend first, for the reason the SDD records: `note-instructions.remove_view`
-  removes only `/note`'s file, so a leftover `/note` view can sit beside a
-  current amend view, while every `amend-instructions.py` subcommand removes
-  `tomo-tmp/amend/view.md` first and `stage` writes it again only on a pass. A
-  present amend view is therefore current.
+- The two views never coexist: every subcommand of `note-instructions.py`
+  and `amend-instructions.py` that removes its own view also removes the other
+  one (`lib/amend_meta.remove_view`), so a view left by an interrupted
+  `/amend` or `/note` never wins over the next run's draft; amend-first in
+  `VIEW_PATHS` is only a fallback order. This was needed because a session may
+  end while an `/amend` draft waits for approval (PRD secondary journey 4,
+  interrupted delivery), which would otherwise leave a stale view beside the
+  next `/note` draft.
 - The pane title follows the view shown: "Amend draft" or "Note draft". It
   follows after a Bash refresh too: when an open pane's title differs from the
   view now shown (an amend view appeared or went away), the pane is reopened

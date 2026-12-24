@@ -31,7 +31,7 @@ phase: 4
 
 This phase gives the user the conversation, the side-pane view and the documentation.
 
-- [ ] **T4.1 WHY pages for the runtime files** `[activity: documentation]`
+- [x] **T4.1 WHY pages for the runtime files** `[activity: documentation]`
 
   1. **Prime:** repo CLAUDE.md Rules (runtime vs docs), `docs/tomo/dot_claude/skills/note-from-template.md` and `docs/tomo/dot_claude/commands/note.md` as models. `[ref: SDD/CON-2]`
   2. **Test:** `tests/test_amend_docs.py`: each new runtime file has its `docs/tomo/<mirrored-path>.md`; each ADR that shapes prose (1, 6, 7, 8) is named on the matching page.
@@ -73,7 +73,7 @@ This phase gives the user the conversation, the side-pane view and the documenta
   4. **Validate:** `npm test` in the mod; RED by reversing the order.
   5. **Success:** the draft is visible beside the approval question, new and removed lines marked `[ref: PRD/F3-AC4, F3-AC2, F3-AC3]`.
 
-- [ ] **T4.4 User guide, PRIVACY.md and setup advice** `[activity: documentation]` `[parallel: true]`
+- [x] **T4.4 User guide, PRIVACY.md and setup advice** `[activity: documentation]` `[parallel: true]`
 
   1. **Prime:** `PRIVACY.md` (per-workflow sections, "Where read content rests"), the user guide pages for `/note` and `/review`, setup docs for the Kado key. `[ref: SDD/System-Wide Patterns]` `[ref: PRD/Feature 7]`
   2. **Test:** `tests/test_amend_docs.py` pins: the guide names both kinds, both placements, every refusal, and how to discard a delivered set; `PRIVACY.md` has "During `/amend`" naming what reaches the model and where it rests; setup docs recommend an inbox-only Kado write scope (ADR-8); the Templater limit is named (ADR-6); the guide and the release note say "update Hashi to 0.35.0 first" (F5-AC5). The docs test also pins `README.md`'s Tomo Hashi line naming 0.35.0 (line 223), the v5 / Hashi 0.35.0 line of `docs/instructions-json.md` ("Schema and version evolution") and the v5 row of `tomo/CHANGELOG.md`'s History table, each sentence-anchored and matched exactly once.

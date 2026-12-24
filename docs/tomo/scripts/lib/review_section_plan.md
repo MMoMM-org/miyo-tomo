@@ -279,9 +279,38 @@ mirror, a heading for Hashi — a CRLF twin went uncounted and the insert failed
 positions themselves is the remaining half of the backlog entry on `review_hashi_text`.
 
 The landing check has the same blind spot, and it guards privacy: `_Note.covered(_Note.above(p))` judges a
-landing by the heading `review_hashi_text` sees above it, so an insert next to an off-limits CRLF heading, or
-a re-run's block sitting under one, passed the gate (found in the T3.5 review, older than T3.5). With
-off-limits rows, `_Note.sees_alike` now stops `landing-off-limits` unless Hashi sees the same heading directly
-above the landing line (the insertion index, or the block's start marker). It stops even when no row names
-the CRLF heading, because a heading the mirror does not see cannot be keyed, so "not covered" cannot be shown.
-Without off-limits rows there is no gate, and nothing changes.
+landing by the headings `review_hashi_text` keys, so an insert next to an off-limits CRLF heading, or a
+re-run's block sitting under one, passed the gate (found in the T3.5 review, older than T3.5). The next
+section is how the gate is guarded.
+
+## WHY One Whole-Note Agreement Check While Off-Limits Rows Exist (spec 051 T3.5)
+
+The off-limits rows name headings as the template analysis keys them, with the frontmatter skipped and a CRLF
+heading seen, which is also how Hashi 0.34.4 reads a note. The gate (`_Note.covered`, `place_off_limits`,
+`review_off_limits`, `_Note.review_range`) keyed `review_hashi_text`'s whole heading list. The earlier guard
+(`_Note.sees_alike`, and `review_actions`' `_lands_alike`) compared only the heading directly above the landing
+line, and the re-review failed it. It never looked at the ancestors that `with_subsections` coverage runs on, so
+a CRLF `## Private` two levels up still let a mapped insert, a mapped re-run and both "Tomo Review" paths
+through. It also counted a frontmatter `# comment` line as the heading above, and refused a note Hashi reads
+cleanly (a regression against 33639f3e).
+
+So, while off-limits rows exist:
+
+- The gate keys `hashi_anchor.body_headings`, the headings after the leading frontmatter, through
+  `_Note.read(text, body=True)`. `plan_section` asks for it whenever rows exist; `place_off_limits` and
+  `review_off_limits` always do, since they run only with rows. On the whole list, a frontmatter line got past
+  the gate on an LF note in three ways, all older than T3.5. `## Private` there made the off-limits body
+  heading occurrence 2. `## yaml` became the parent of a body `### Private`. `# In my own words` was found as
+  the anchor instead of the body heading.
+- One check, `hashi_anchor.mirrors_agree(text)`, compares that list with Hashi's as (line, level, text). When
+  it holds, the gate keys exactly the headings Hashi resolves: the keys, ancestors, ranges and landing lines
+  are Hashi's. When it fails (in practice, a CRLF heading line anywhere in the body), a mapped insert and a
+  re-run's replace stop `landing-off-limits`, covered or not. A heading the mirror does not see cannot be
+  keyed, so "not covered" cannot be shown.
+
+The price: while off-limits rows exist, a CRLF heading anywhere in the body refuses every landing, even one
+below the landing that cannot move it (pinned by a test). One rule over the whole note replaced the per-landing
+comparisons, which the re-review found incomplete. A CRLF line inside a fence costs nothing: both mirrors mask a fence
+alike. Without off-limits rows the planner reads the note as before (the whole list, no check), so nothing
+that was delivered is refused. The check is lifted once the gate and the positions move to `hashi_anchor`
+(backlog).

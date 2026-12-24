@@ -1,5 +1,5 @@
 # hashi_anchor.py — a filed note's headings, sections and fingerprint as Hashi 0.34.4 reads them.
-# version: 0.2.0
+# version: 0.3.0
 """The Hashi mirror /amend checks a note and a draft through (spec 051).
 
 An /amend proposal names a heading anchor; Hashi resolves it later, so every check before Deliver
@@ -7,6 +7,8 @@ An /amend proposal names a heading anchor; Hashi resolves it later, so every che
 ``replace_section`` fingerprint must read the note exactly as Hashi does. Builds on
 ``review_hashi_text`` and ``review_md.section_end`` (imported, never changed) and adds Hashi
 0.34.4's rules: one trailing ``\\r`` ignored per heading line, the leading frontmatter skipped.
+``body_headings`` is ``review_hashi_text``'s heading list after the frontmatter, the list /review's
+off-limits gate keys; ``mirrors_agree`` tells whether that list is Hashi's.
 Lines come from ``split_lines`` only; never ``str.splitlines``.
 
 No Kado, no clock, no file I/O.
@@ -67,11 +69,21 @@ def _frontmatter_close(lines: Sequence[str]) -> int:
     return next((i for i in range(1, len(lines)) if lines[i].rstrip(rht.JS_WS) == _FRONTMATTER), -1)
 
 
+def body_headings(lines: Sequence[str]) -> List[Heading]:
+    """``review_hashi_text.hashi_headings(lines)`` without the headings in the leading frontmatter."""
+    close = _frontmatter_close(lines)
+    return [h for h in rht.hashi_headings(lines) if h[0] > close]
+
+
 def headings(text: str) -> List[Heading]:
     """Every heading Hashi 0.34.4 parses: fenced lines and the frontmatter skipped, closing hashes kept."""
-    note = hashi_lines(text)
-    close = _frontmatter_close(note)
-    return [h for h in rht.hashi_headings(note) if h[0] > close]
+    return body_headings(hashi_lines(text))
+
+
+def mirrors_agree(text: str) -> bool:
+    """Whether ``body_headings`` of the raw lines equals ``headings(text)``, every heading at the same line,
+    level and text; the two lists can differ only on a body line ending in ``\\r``."""
+    return body_headings(rht.split_lines(text)[0]) == headings(text)
 
 
 def locate(text: str, wanted: str) -> Located:

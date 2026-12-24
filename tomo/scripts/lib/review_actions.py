@@ -1,5 +1,5 @@
 # review_actions.py — the instruction set a /review delivery writes: where the section lands and what it holds.
-# version: 0.9.2
+# version: 0.9.3
 """Build the delivery plan of an approved review (spec 045; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -19,17 +19,18 @@ when the target holds no marker of this period, one ``replace_section`` on the h
 marker when it does — whatever that heading's text, carrying ``expected_section_sha256``,
 the ``hashi_anchor.section_fingerprint`` of that section in the text read (spec 051 ADR-4);
 the heading above the marker is the last one ``hashi_anchor`` sees before it, and ``review_hashi_text`` must
-see it too, at the same line (else ``place-missing``) — or one ``move_note`` for a new note that waits in the
+see it too, at the same line; with off-limits rows ``hashi_anchor.mirrors_agree`` must hold for the whole note
+(else ``place-missing``) — or one ``move_note`` for a new note that waits in the
 inbox stamped rendered-note/pending-move. With mapped rows an existing note's set
 holds first one action per landing section, in mapping order, then that "Tomo Review" action, ids
 ``I01…In`` (``review_section_set.compose``, T5.4); a refused "Tomo Review" part leaves it empty.
 The marker counts at column 0 only (trailing whitespace tolerated); an indented copy is an item's continuation line. A heading
 with the review's text but no marker, a marker under an own section, or a marker under a
-heading another heading of the same exact text twins is a collision: nothing is emitted. An insert's
-anchor is picked among the headings ``hashi_anchor`` sees; more than one heading with the emitted text is
-``place-ambiguous`` (Hashi fails such an anchor), none is ``place-missing``; with off-limits rows, an insert
-whose landing line or section Hashi and ``review_hashi_text`` disagree on is ``landing-off-limits``. A
-refused replace (the marker proves the rerun) reports mode ``replace`` and the heading found
+heading another heading of the same exact text twins is a collision: nothing is emitted. An existing note's
+insert anchor is picked among the headings ``hashi_anchor`` sees, with off-limits rows a new note's too; more than
+one heading with the emitted text is ``place-ambiguous`` (Hashi fails such an anchor), none is ``place-missing``;
+with off-limits rows an insert is ``landing-off-limits`` unless ``hashi_anchor.mirrors_agree`` holds for the
+whole note. A refused replace (the marker proves the rerun) reports mode ``replace`` and the heading found
 above the marker as the place. Every heading matched or emitted is the heading as Hashi's parser
 reads the file (``review_hashi_text``); a configured anchor, the review heading and the own
 sections match a note heading with or without closing hashes, the emitted anchor value is Hashi's
@@ -214,22 +215,12 @@ def _level_or_refuse(plan: ReviewPlan, placement: str, anchor_level: int, headin
         return None
 
 
-def _lands_alike(text: str, headings: rht.Headings, seen: rht.Headings, found: Tuple[int, int, str],
-                 placement: str) -> bool:
-    """Whether Hashi (``seen``) and ``review_hashi_text`` (``headings``, which the off-limits gate reads) see the
-    same heading directly above the line the insert lands at. A heading only Hashi sees inside the anchor's section
-    also moves Hashi's end of it (``inside``); it then stands above that line too, so one comparison covers both."""
-    at = found[0] if placement == rc.BEFORE else review_md.section_end(
-        (headings, []), headings.index(found), len(rht.split_lines(text)[0]))
-    above = [next((h for h in reversed(heads) if h[0] < at), None) for heads in (headings, seen)]
-    return above[0] == above[1]
-
-
 def _insertion(plan: ReviewPlan, setup: rc.ReviewSetup, anchor: str, headings: rht.Headings, text: str,
                emitted: bool = False) -> Optional[Tuple[str, int, int]]:
     """``(Hashi's heading text, level, line index)`` of an insert at ``anchor`` into ``text``; None on a problem.
-    ``emitted``: the anchor goes to Hashi, so it is picked among the headings Hashi sees and must be unique."""
-    seen = hashi_anchor.headings(text) if emitted else headings
+    ``emitted``: the anchor goes to Hashi and must be unique. The anchor is picked among the headings Hashi sees
+    when ``emitted`` or with off-limits rows: ``place_off_limits`` judges no heading in the frontmatter."""
+    seen = hashi_anchor.headings(text) if emitted or setup.off_limits else headings
     found = _first([h for h in headings if h in seen], anchor)
     if found is None:
         _refuse(plan, PLACE_MISSING, headings)
@@ -237,8 +228,8 @@ def _insertion(plan: ReviewPlan, setup: rc.ReviewSetup, anchor: str, headings: r
     if emitted and hashi_anchor.occurrences(text, found[2]) > 1:
         _refuse(plan, PLACE_AMBIGUOUS, headings)
         return None
-    if setup.off_limits and (rsp.place_off_limits(text, anchor, setup.placement, setup.off_limits) is not None
-                             or (emitted and not _lands_alike(text, headings, seen, found, setup.placement))):
+    if setup.off_limits and (not hashi_anchor.mirrors_agree(text)
+                             or rsp.place_off_limits(text, anchor, setup.placement, setup.off_limits) is not None):
         plan.problems.append(rsp.STOPS[rsp.OFF_LIMITS_LANDING])   # "Tomo Review" and its sub-parts would land off limits
         return None
     if setup.placement == rc.INSIDE and _own(setup, found[2]):
@@ -329,7 +320,8 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
     if marker_at is not None:
         plan.mode = REPLACE                    # the marker proves the rerun; a refusal reports what it found
         above = next((h for h in reversed(hashi_anchor.headings(target.text or "")) if h[0] < marker_at), None)
-        if above is None or above not in headings:   # the off-limits gate reads review_hashi_text: judge alike
+        if above is None or above not in headings or (   # both mirrors name it; with off-limits rows the whole note
+                setup.off_limits and not hashi_anchor.mirrors_agree(target.text or "")):
             plan.place = {"anchor": None, "placement": REPLACE, "level": None}
             return _refuse(plan, PLACE_MISSING, headings)
         _, level, text = above

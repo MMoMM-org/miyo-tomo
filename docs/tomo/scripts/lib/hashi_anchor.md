@@ -131,3 +131,22 @@ them `locate` would answer wrongly both ways: `found` for a note holding only `#
 finds no `Captures`, and `duplicate` for `## X` + `## X ##` while Hashi resolves `X` to the one heading.
 They ask `occurrences` of the exact value they emit: 0 is missing, more than 1 is ambiguous (owner decision,
 T3.5 Q1: never refuse what Hashi resolves).
+
+## WHY `body_headings` and `mirrors_agree` Live Here (spec 051 T3.5)
+
+`/review`'s off-limits gate still reads `review_hashi_text`. That mirror differs from Hashi on two inputs: a
+`#` line in the leading frontmatter, and a heading line ending in `\r`. `body_headings(lines)` is
+`review_hashi_text.hashi_headings` with this module's frontmatter rule applied. `headings(text)` is
+`body_headings` of the lines with one `\r` removed each, so the two mirrors share one parse and only the `\r`
+sets them apart. `mirrors_agree(text)` compares the two lists as (line, level, text). While off-limits rows
+exist, `/review` refuses every landing unless it holds, and the gate keys `body_headings`
+(docs/tomo/scripts/lib/review_section_plan.md, "WHY One Whole-Note Agreement Check While Off-Limits Rows
+Exist"). The frontmatter rule lives in this module, so the helper does too: both `/review` planners call this
+one place.
+
+The check compares parsed headings, not lines. A line-based test ("a body line ends in `\r`") would refuse a
+CRLF line inside a fence, which neither mirror reads as a heading (pinned by a test). It would refuse more and
+catch no disagreement the comparison misses, since the two lists can differ only on a body line ending in
+`\r`. The frontmatter is dropped on both sides: Hashi never reads a frontmatter `# comment` as a heading, and
+the gate keys `body_headings`, so such a line is no disagreement. Comparing `review_hashi_text`'s whole list
+instead refused every note with such a line while off-limits rows existed.

@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion
 argument-hint: "the note, the heading, and what to add or replace"
 ---
 # Note Amend
-# version: 0.1.2
+# version: 0.1.3
 
 Amend one section of an existing vault note with the user, then deliver the change to the inbox as an instruction set for Hashi. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/amend/<stem>/draft.md` yourself; every other change goes through `python3 scripts/amend-instructions.py`. Never write to the target note.
 
@@ -18,7 +18,8 @@ Amend one section of an existing vault note with the user, then deliver the chan
 - Ask the approval question in plain text, in that form, with the full `view.md` before it, when AskUserQuestion is not available, and when the user says they cannot see the draft (for example "show me the draft").
 - The next user message is the answer: the dialog choice, or a typed number or option word; when it is unclear, ask again in plain text.
 - Ask and draft in the language the user writes in; keep the note's headings verbatim.
-- On Abort at any question once a stem exists, run `python3 scripts/amend-instructions.py drop --stem <stem>` and confirm in one line that the draft was discarded and nothing reached the inbox.
+- On Abort at any question once a stem exists, run `python3 scripts/amend-instructions.py drop --stem <stem>`, say in one line that the draft was discarded, then report the drop.
+- Report a drop: name each path in `landed` and say the user can delete it in Obsidian; when `landed` is empty, say that nothing landed in the inbox.
 - Exit 1 of any call without a JSON answer: say that Kado failed, show the error verbatim, write nothing and stop; a kept draft stays for the next `/amend`.
 - Exit 2 of any call: show the error verbatim and stop; do not drop the stem.
 - Never run `deliver` before `stage` answered `ok` for the current `draft.md`.
@@ -33,7 +34,7 @@ For each stem in `stale`: say in one line that a draft whose state could not be 
 For each entry in `drafts`, print its target, its heading (`anchor`) and its `created` time, then ask `1 Resume · 2 Drop`. Never drop a kept draft without asking.
 - Resume with `frozen` true: run step 5 for that stem.
 - Resume with `frozen` false: read `tomo-tmp/amend/<stem>/section.md` and take `level` from the number of `#` of the `anchor` heading line in it. Then run `python3 scripts/amend-instructions.py stage --stem <stem>` and go on from the `stage` answer in step 3b.
-- Drop: run `python3 scripts/amend-instructions.py drop --stem <stem>`. Name each path in `landed` and say the user can delete it in Obsidian; when `landed` is empty, say that nothing landed in the inbox.
+- Drop: run `python3 scripts/amend-instructions.py drop --stem <stem>`, then report the drop.
 
 After the kept drafts, go on to step 2 with the new request. When the request is empty, stop if a kept draft was resumed; otherwise ask in step 2 for all three parts.
 

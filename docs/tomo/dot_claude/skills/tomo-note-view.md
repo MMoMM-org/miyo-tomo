@@ -5,7 +5,7 @@
 > Spec 044 (issue #169) ADR-9, PRD/SDD F4-AC5, SDD "Draft view pane"; answers
 > issue #182 ("Look if Claude Mods could be useful").
 > Producer of the file it draws: [note-instructions.py](../../scripts/note-instructions.md).
-> Version: 0.1.2 (`dot_claude-plugin/plugin.json` `version` and the
+> Version: 0.2.0 (`dot_claude-plugin/plugin.json` `version` and the
 > `// version:` line of `hooks/register.tsx` move together).
 
 ## Why a Mod

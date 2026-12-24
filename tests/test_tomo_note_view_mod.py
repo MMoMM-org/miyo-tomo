@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_tomo_note_view_mod.py — the tomo-note-view mod ships whole (spec 044 T4.5, F4-AC5).
 
 Verifies:
@@ -7,8 +7,8 @@ Verifies:
   dot_claude-plugin/ and no generated .claude-plugin/ or types/ tracked
 - plugin.json names the mod, and its version agrees with the `// version:`
   line of register.tsx and the Version line of the WHY doc
-- the hooks module reads the view file note-instructions.py writes and
-  registers /note-draft
+- the hooks module reads the view files note-instructions.py and
+  amend-instructions.py write and registers /note-draft
 - `claude plugin validate` and `claude plugin test` pass on an
   installed-layout copy (skipped when ~/.local/bin/claude is absent or the
   environment refuses it; a failing plugin test fails)
@@ -45,7 +45,7 @@ INSTALLED = [".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/register.t
              "types/index.d.ts"]
 
 sys.path.insert(0, str(REPO_ROOT / "tomo" / "scripts"))
-from lib import note_meta  # noqa: E402
+from lib import amend_meta, note_meta  # noqa: E402
 
 
 def _manifest() -> dict:
@@ -81,6 +81,8 @@ def test_hooks_read_the_view_file_the_script_writes():
     register = (MOD / "hooks" / "register.tsx").read_text(encoding="utf-8")
     view = (note_meta.STAGE_ROOT / "view.md").as_posix()
     assert f"'{view}'" in register
+    amend_view = (amend_meta.STAGE_ROOT / amend_meta.VIEW_FILE).as_posix()
+    assert f"'{amend_view}'" in register
     assert "'note-draft'" in register and "'AskUserQuestion'" in register
 
 

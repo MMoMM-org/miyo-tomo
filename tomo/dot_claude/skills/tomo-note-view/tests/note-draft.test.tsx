@@ -1,9 +1,10 @@
-// version: 0.1.2
+// version: 0.1.3
 // Tests for the tomo-note-view mod under `claude plugin test`: the draft
-// pane opens at an AskUserQuestion call while tomo-tmp/note/view.md exists,
-// not without it, only for the approval dialog (an option labelled deliver,
-// or a preview holding the note's title, in any language),
-// /note-draft opens it, and the pane draws the file's text.
+// pane opens at an AskUserQuestion call while tomo-tmp/note/view.md or
+// tomo-tmp/amend/view.md exists, not without them, only for the approval
+// dialog (an option labelled deliver, or a preview holding the note's title
+// or the amend target or heading, in any language), /note-draft opens it,
+// the pane draws the file's text, and the amend view wins over the note view.
 import { expect, test } from 'claude-code/testing'
 
 const VIEW = 'tomo-tmp/note/view.md'
@@ -75,7 +76,14 @@ async function drawn($: any, surface: 'terminal' | 'desktop' = 'terminal') {
 // presentation for a typed command, which a test does not model.
 const NOTE_DRAFT = { command: 'note-draft' } as any
 
-type Engine = { files: Record<string, string>; opened: string[]; closed: string[]; commands: string[] }
+type Engine = {
+  files: Record<string, string>
+  opened: string[]
+  titles: string[]
+  closed: string[]
+  commands: string[]
+  asked: unknown[]
+}
 
 // The engine hands fs ops the path resolved against the working directory.
 const fileOf = (files: Record<string, string>, path: string) =>
@@ -83,13 +91,14 @@ const fileOf = (files: Record<string, string>, path: string) =>
 
 // Nothing sits beneath the plugin: these hooks stand for the engine.
 function engine(on: any, files: Record<string, string>): Engine {
-  const seen: Engine = { files, opened: [], closed: [], commands: [] }
+  const seen: Engine = { files, opened: [], titles: [], closed: [], commands: [], asked: [] }
   on('command.register', (_: unknown, e: { name: string }) => {
     seen.commands.push(e.name)
     return { value: { command: e.name } }
   })
-  on('ui.open', (_: unknown, e: { id: string }) => {
+  on('ui.open', (_: unknown, e: { id: string; title: string }) => {
     seen.opened.push(e.id)
+    seen.titles.push(e.title)
     return { value: { isPlaced: true } }
   })
   on('ui.close', (_: unknown, e: { id: string }) => {
@@ -108,7 +117,10 @@ function engine(on: any, files: Record<string, string>): Engine {
     return { value: seen.files[rel] }
   })
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
-  on('tool.call', () => ({ result: {} }))
+  on('tool.call', (_: unknown, e: { tool: string; questions?: unknown }) => {
+    if (e.tool === 'AskUserQuestion') seen.asked.push(e.questions)
+    return { result: { engine: true } }
+  })
   on('command.run', () => ({ text: 'engine' }))
   return seen
 }
@@ -258,4 +270,108 @@ test('a lower-case deliver label opens the pane', async ($, on) => {
   await start($)
   await $.tool.call(numbered('deliver'))
   expect(seen.opened).toContain('note-draft')
+})
+
+// ── the /amend view (tomo-tmp/amend/view.md, written by amend-instructions.py stage) ──
+
+const AMEND_VIEW = 'tomo-tmp/amend/view.md'
+const AMEND_TARGET = 'Atlas/Ikigai.md'
+const AMEND_HEADING = 'Hintergrund: Ikigai'
+const AMEND_HEADER =
+  `Target: ${AMEND_TARGET} · Heading: ${AMEND_HEADING} · Placement: replaces the section · ` +
+  'Inbox files: 2026-12-24_101500_instructions.json, 2026-12-24_101500_instructions.md'
+const AMEND_TEXT =
+  AMEND_HEADER + '\n\n````diff\n  ## Hintergrund: Ikigai\n- alt\n+ neu\n  ## Notizen\n````\n\n' +
+  'Subsections under this heading are replaced too.\n'
+
+const lastTitle = (seen: Engine) => seen.titles[seen.titles.length - 1]
+
+test('the amend view opens the pane titled "Amend draft" at a Deliver question', async ($, on) => {
+  const seen = engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  expect(seen.opened).toContain('note-draft')
+  expect(lastTitle(seen)).toBe('Amend draft')
+})
+
+test('German labels with the amend header in the preview open the pane', async ($, on) => {
+  const seen = engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(german(AMEND_HEADER))
+  expect(seen.opened).toContain('note-draft')
+  expect(lastTitle(seen)).toBe('Amend draft')
+})
+
+test('a German preview naming only the amend target opens the pane', async ($, on) => {
+  const seen = engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(german(`Ziel: ${AMEND_TARGET}`))
+  expect(seen.opened).toContain('note-draft')
+})
+
+test('a German preview naming only the amend heading opens the pane', async ($, on) => {
+  const seen = engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(german(`Überschrift: ${AMEND_HEADING}`))
+  expect(seen.opened).toContain('note-draft')
+})
+
+test('a German preview without the amend target or heading opens no pane', async ($, on) => {
+  const seen = engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(german('note_include: t_*\nmatched: 4'))
+  expect(seen.opened).not.toContain('note-draft')
+})
+
+test('the pane draws the amend view with its new and removed lines', async ($, on) => {
+  engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  const text = await drawn($)
+  expect(text).toBe(AMEND_TEXT)
+  expect(text).toContain('\n+ neu\n')
+  expect(text).toContain('\n- alt\n')
+})
+
+test('with only the /note view the pane is titled "Note draft" and draws it', async ($, on) => {
+  const seen = engine(on, { [VIEW]: TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  expect(lastTitle(seen)).toBe('Note draft')
+  expect(await drawn($)).toBe(TEXT)
+})
+
+test('the amend view wins when both views exist', async ($, on) => {
+  const seen = engine(on, { [VIEW]: TEXT, [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  expect(lastTitle(seen)).toBe('Amend draft')
+  expect(await drawn($)).toBe(AMEND_TEXT)
+})
+
+test('with both views only the amend marks count', async ($, on) => {
+  const seen = engine(on, { [VIEW]: TITLED, [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(german('Template: t_meeting\n\n---\ntitle: "Design review"\n---\n'))
+  expect(seen.opened).not.toContain('note-draft')
+})
+
+test('the question reaches the engine unchanged, previews included', async ($, on) => {
+  const seen = engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  const asked = german(AMEND_TEXT)
+  const sent = JSON.parse(JSON.stringify(asked.questions))
+  const ran = await $.tool.call(asked)
+  expect(seen.opened).toContain('note-draft')
+  expect(seen.asked).toEqual([sent])
+  expect(ran).toEqual({ result: { engine: true } })
+})
+
+test('/note-draft with only the amend view opens the "Amend draft" pane', async ($, on) => {
+  const seen = engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  const ran = await $.command.run(NOTE_DRAFT)
+  expect(seen.opened).toContain('note-draft')
+  expect(lastTitle(seen)).toBe('Amend draft')
+  expect(ran.text).not.toBe('engine')
 })

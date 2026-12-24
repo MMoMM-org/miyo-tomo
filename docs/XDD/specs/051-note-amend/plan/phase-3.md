@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: Wire v5, dry-run and review fingerprint"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 3
 ---
@@ -71,6 +71,6 @@ This phase moves the shared wire to version 5 and makes every check that reads t
   4. **Validate:** RED by removing each check; full suite.
   5. **Success:** no Tomo producer emits an anchor Hashi resolves as ambiguous `[ref: SDD/Known Technical Issues]`.
 
-- [ ] **T3.6 Phase Validation** `[activity: validate]`
+- [x] **T3.6 Phase Validation** `[activity: validate]`
 
   - Full suite in one invocation; ruff clean. `git grep '"schema_version": "4"'` in `tomo/scripts` finds no hard-coded producer version. The release note names Hashi 0.35.0 as the version users need first.

@@ -167,20 +167,27 @@ def test_command_is_thin_shim_and_main_session():
 def test_note_view_header_names_spec_051():
     _assert_needles(
         _preamble(_text(VIEW_DOC)),
-        ["Spec 051", "#299", "amend-instructions.md"],
+        ["Spec 051", "#299", "amend-instructions.md", "tomo-tmp/amend/view.md",
+         "note-instructions.md", "tomo-tmp/note/view.md"],
         "tomo-note-view header",
     )
 
 
-def test_note_view_page_names_amend_view():
+@pytest.mark.parametrize(
+    "decision, needles",
+    [
+        ("order", ["VIEW_PATHS", "only the first existing file", "amend first", "remove_view"]),
+        ("title", ["Amend draft", "Note draft", "`note-draft`", "view-1", "types/"]),
+        ("trigger", ["render_view", "first line", "target", "heading", "any language",
+                     "deliver", "only the winning view's marks", "MIN_TITLE"]),
+        ("question", ["never changes the question", "every option", "fallback"]),
+        ("command", ["/note-draft", "Show the staged /amend or /note draft in a side pane"]),
+        ("tests", ["claude plugin test", "no npm test", "test_tomo_note_view_mod.py"]),
+    ],
+)
+def test_note_view_page_names_amend_view(decision, needles):
     section = _section(_text(VIEW_DOC), "Amend View")
-    _assert_needles(
-        section,
-        ["tomo-tmp/amend/view.md", "VIEW_PATHS", "amend first", "Amend draft",
-         "header line", "target", "heading", "any language", "remove_view",
-         "/note-draft", "every option", "fallback"],
-        "amend view section",
-    )
+    _assert_needles(section, ["tomo-tmp/amend/view.md", *needles], f"amend view {decision}")
 
 
 # ── User guide, PRIVACY.md and setup (T4.4) ────────────────────────────────

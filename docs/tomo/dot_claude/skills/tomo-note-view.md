@@ -4,9 +4,10 @@
 > (function-hooks plugin), not a skill: it has no `SKILL.md`.
 > Spec 044 (issue #169) ADR-9, PRD/SDD F4-AC5, SDD "Draft view pane"; answers
 > issue #182 ("Look if Claude Mods could be useful").
-> Producer of the file it draws: [note-instructions.py](../../scripts/note-instructions.md).
-> Spec 051 (issue #299) adds the `/amend` view; its producer:
-> [amend-instructions.py](../../scripts/amend-instructions.md) (see "Why the Amend View").
+> Spec 051 (issue #299) adds the `/amend` view (see "Why the Amend View").
+> Producers of the files it draws: [amend-instructions.py](../../scripts/amend-instructions.md)
+> (`tomo-tmp/amend/view.md`) and [note-instructions.py](../../scripts/note-instructions.md)
+> (`tomo-tmp/note/view.md`).
 > Version: 0.2.1 (`dot_claude-plugin/plugin.json` `version` and the
 > `// version:` line of `hooks/register.tsx` move together).
 
@@ -112,27 +113,41 @@ is gitignored, never copied and never compared.
 WHY: `/amend` asks for approval of a change to a filed note the same way `/note`
 asks for a new note (Deliver / Change something / Abort), and its view has the
 same problem: a terminal preview cuts a long section. `amend-instructions.py
-stage` writes `tomo-tmp/amend/view.md` (a header line `Target: … · Heading: … ·
-Placement: … · Inbox files: …`, then a `diff` fence), and the mod draws it.
+stage` writes `tomo-tmp/amend/view.md` through `lib/amend_set.render_view` (a
+first line `Target: … · Heading: … · Placement: … · Inbox files: …`, then a
+`diff` fence), and the mod draws it as it draws `/note`'s view.
 
-- `VIEW_PATHS` lists `tomo-tmp/amend/view.md`, then `tomo-tmp/note/view.md`,
-  each with its own pane title; the amend pane is titled "Amend draft". The
-  one-fixed-path rule above holds per workflow: the mod still never decides
-  which draft of one workflow is current.
+- `VIEW_PATHS` lists `tomo-tmp/amend/view.md`, then `tomo-tmp/note/view.md`;
+  only the first existing file is shown. The one-fixed-path rule above holds
+  per workflow: the mod still never decides which draft of one workflow is
+  current.
 - Amend first, for the reason the SDD records: `note-instructions.remove_view`
   removes only `/note`'s file, so a leftover `/note` view can sit beside a
   current amend view, while every `amend-instructions.py` subcommand removes
   `tomo-tmp/amend/view.md` first and `stage` writes it again only on a pass. A
   present amend view is therefore current.
-- The amend approval is recognised by the header line: an option's `preview`
-  that carries the view's target or heading. An amend view has no frontmatter
-  title or `# ` heading of a new note, and the skill asks in the user's
-  language, so the signal comes from the draft itself and works in any
-  language. The `deliver` label signal stays.
-- `/note-draft` opens whichever view `VIEW_PATHS` finds first.
-- The skill keeps the view in every option's preview, so without the pane
-  (a narrow terminal, `claude -p`, an eval run) the approval still shows it;
-  "show me the draft" in plain text stays the fallback.
+- The pane title follows the view shown: "Amend draft" or "Note draft". The
+  pane id stays `note-draft` and the state shape stays `view-1`, so an open
+  pane and the engine-written `types/` carry over unchanged.
+- The approval dialog is recognised by the shared `deliver` label signal or by
+  a mark of the view shown in an option's `preview`. The amend marks are the
+  target and the heading from the view's first line: an amend view has no
+  frontmatter title or `# ` heading of a new note, and the skill asks in the
+  user's language, so the signal comes from the draft itself and works in any
+  language (`Abliefern` as well as `Deliver`). The `/note` mark stays its title
+  or first heading. Only the winning view's marks count, so a leftover `/note`
+  title cannot open the amend pane; a mark shorter than three characters
+  (`MIN_TITLE`) is not used.
+- The mod never changes the question: the call reaches the engine unchanged,
+  pane or not. The skill keeps the view in every option's preview, so without
+  the pane (a narrow terminal, `claude -p`, an eval run) the approval still
+  shows it; "show me the draft" in plain text stays the fallback.
+- `/note-draft` keeps its name and opens whichever view `VIEW_PATHS` finds
+  first; its description reads "Show the staged /amend or /note draft in a
+  side pane".
+- The mod has no `package.json` and no npm test: its tests run through
+  `claude plugin test` on an installed-layout copy, wrapped by
+  `tests/test_tomo_note_view_mod.py`.
 
 ## Limits
 

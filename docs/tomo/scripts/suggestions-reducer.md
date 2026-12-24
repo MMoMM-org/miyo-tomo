@@ -2060,3 +2060,9 @@ ambiguous to Hashi (it matches any level), so "the heading `## Captures` occurs 
 wrong; "a heading with the text `Captures`" is what is true.
 
 The guard stays fail-open on a read it cannot interpret, as before.
+
+`marker_ambiguous` is registered in the `tally` dict and printed in the stderr summary line, after
+`marker_missing`. Until the T3.5 code review it was counted but not printed, which is the trap the spec 036
+note on `target_unresolved` describes: a key that tallies correctly but never prints, because the summary
+names each key in its own f-string segment. `test_marker_ambiguous_tallied_and_logged` pins the printed
+segment.

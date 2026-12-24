@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.71.1
+# version: 1.71.2
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -2855,8 +2855,8 @@ def main() -> int:
         tag_handler_updates, kado_client
     )
     # spec 024 T4.2: guard each group — target_missing (FR-11) / marker_missing
-    # (FR-12) / target_unresolved (spec 036 F4) render without an Approve box,
-    # so Pass-2 emits no instruction.
+    # (FR-12) / marker_ambiguous (spec 051 T3.5) / target_unresolved (spec 036 F4)
+    # render without an Approve box, so Pass-2 emits no instruction.
     # Fail-open via the shared kado_client; --no-kado / fan-resolve → all "ok".
     guard_tally = annotate_tag_handler_group_guards(tag_handler_updates, kado_client)
     rendered_tag_handler_updates_md = render_tag_handler_updates_block(tag_handler_updates)
@@ -2985,6 +2985,7 @@ def main() -> int:
         f"tag_handler_guards=ok:{guard_tally['ok']}/"
         f"target_missing:{guard_tally['target_missing']}/"
         f"marker_missing:{guard_tally['marker_missing']}/"
+        f"marker_ambiguous:{guard_tally['marker_ambiguous']}/"
         f"target_unresolved:{guard_tally['target_unresolved']} "
         f"classification_candidates_dropped={classification_drops} "
         f"duplicate_proposals_converted={duplicate_conversions} "

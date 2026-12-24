@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.3.2
 """test_tag_handler_group_guards.py — T4.2 (spec 024 Phase 4) + T3.2 (spec 036 Phase 3).
 
 The three Pass-1 guards that stop an unappliable tag-handler group from reaching
@@ -443,10 +443,9 @@ def test_full_chain_ok_via_fake_vault():
 # ── Tally + stderr summary (spec 036 F4 / T3.2 step 3c) ───────────────────────
 
 
-def test_target_unresolved_tallied_and_logged(tmp_path, capsys):
-    """target_unresolved is counted in the tally dict AND printed in the
-    stderr summary line — an unregistered value would survive tally.get but
-    never appear there (the summary uses three literal f-string keys)."""
+def _run_reducer_main(tmp_path, group: dict, *, kado: bool = False) -> None:
+    """Run the reducer's main() on one staged tag-handler group; without
+    ``kado`` it runs with --no-kado."""
     state_path = tmp_path / "state.jsonl"
     state_path.write_text("\n", encoding="utf-8")
     items_dir = tmp_path / "items"
@@ -454,9 +453,7 @@ def test_target_unresolved_tallied_and_logged(tmp_path, capsys):
     groups_dir = tmp_path / "groups"
     groups_dir.mkdir()
     out_path = tmp_path / "doc.json"
-
-    g = _group(target_path=None)
-    (groups_dir / "g1.json").write_text(json.dumps(g), encoding="utf-8")
+    (groups_dir / "g1.json").write_text(json.dumps(group), encoding="utf-8")
 
     argv = [
         "suggestions-reducer.py",
@@ -465,7 +462,7 @@ def test_target_unresolved_tallied_and_logged(tmp_path, capsys):
         "--run-id", "test-run",
         "--profile", "miyo",
         "--output", str(out_path),
-        "--no-kado",
+        *([] if kado else ["--no-kado"]),
         "--tag-handler-groups-dir", str(groups_dir),
     ]
     old_argv = sys.argv
@@ -475,8 +472,38 @@ def test_target_unresolved_tallied_and_logged(tmp_path, capsys):
     finally:
         sys.argv = old_argv
 
+
+def test_target_unresolved_tallied_and_logged(tmp_path, capsys):
+    """target_unresolved is counted in the tally dict AND printed in the
+    stderr summary line — an unregistered value would survive tally.get but
+    never appear there (the summary names each key in its own literal
+    f-string segment)."""
+    _run_reducer_main(tmp_path, _group(target_path=None))
+
     captured = capsys.readouterr()
     assert "target_unresolved:1" in captured.err
+
+
+class _VaultKado(FakeKado):
+    """FakeKado plus the source-existence probe main() runs before the guards."""
+
+    def path_exists(self, path: str) -> bool:
+        return True
+
+
+def test_marker_ambiguous_tallied_and_logged(tmp_path, capsys, monkeypatch):
+    """marker_ambiguous (spec 051 T3.5) is printed in the stderr summary line
+    next to marker_missing, not only counted. Falsified by dropping its
+    segment from the summary f-string."""
+    note = _NOTE_WITH_MARKER + "\n## Captures\n\n- a twin\n"
+    kado = _VaultKado({"Efforts/400 On/Tomo Dev Log.md": note})
+    monkeypatch.setattr(_reducer_mod, "KadoClient", lambda: kado)
+    _run_reducer_main(tmp_path, _group(), kado=True)
+
+    captured = capsys.readouterr()
+    assert kado.reads == ["Efforts/400 On/Tomo Dev Log.md"]     # the guard read the note through the fake
+    assert ("tag_handler_guards=ok:0/target_missing:0/marker_missing:0/"
+            "marker_ambiguous:1/target_unresolved:0 ") in captured.err
 
 
 if __name__ == "__main__":

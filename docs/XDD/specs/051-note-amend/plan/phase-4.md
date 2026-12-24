@@ -65,7 +65,7 @@ This phase gives the user the conversation, the side-pane view and the documenta
      - Placement, approval, revision, language `[ref: PRD/F3-AC1, F3-AC4, F3-AC5, F3-AC9]`.
      - Report after delivery `[ref: PRD/F4-AC7]`.
 
-- [ ] **T4.3 View mod shows the amend view** `[activity: frontend-ui]` `[parallel: true]`
+- [x] **T4.3 View mod shows the amend view** `[activity: frontend-ui]` `[parallel: true]`
 
   1. **Prime:** `tomo/dot_claude/skills/tomo-note-view/hooks/register.tsx` (`VIEW_PATH` 12, triggers 44-49, 102-115), its tests and plugin manifest. `[ref: SDD/Directory Map; tomo-note-view]`
   2. **Test:** in the mod's test file: an approval question whose preview carries the amend view's header line (target or heading) opens the pane, also with a non-English option label; with `tomo-tmp/amend/view.md` present the pane shows it titled "Amend draft"; with only `/note`'s view it behaves as today; amend wins when both exist; the plain-text fallback stays.

@@ -49,7 +49,9 @@ For each of these Tomo says why and delivers nothing; where a different note, he
 At delivery Tomo reads the note again, so a few refusals come only then:
 
 - The note changed after Tomo drafted the change: nothing is delivered, and Tomo offers to draft again from the current note.
-- The new text now appears elsewhere in the note: nothing is delivered.
+- The new text already appears elsewhere in the note: nothing is delivered.
+- The note changed after part of the set already reached your inbox: Tomo offers only to drop the draft and names the files that landed.
+- Tomo could not read the note again at delivery: nothing is written, and Tomo offers to retry later or to drop the draft.
 - A file of that name is already in your inbox: Tomo overwrites nothing and offers to rename or abort; once part of the set has landed, it offers only to drop the draft and names the file that landed.
 - A delivery step fails: Tomo keeps the draft and says which step failed, and the next `/amend` offers to resume it.
 - Kado cannot be reached or refuses Tomo's key: Tomo says so, writes nothing and keeps the draft.

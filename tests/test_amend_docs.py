@@ -338,7 +338,11 @@ GUIDE_REFUSALS = [
     "The new text holds a heading at the level of the target heading or above, or a code block that is not closed.",
     "The note changed after Tomo drafted the change: nothing is delivered, and Tomo offers to draft again "
     "from the current note.",
-    "The new text now appears elsewhere in the note: nothing is delivered.",
+    "The new text already appears elsewhere in the note: nothing is delivered.",
+    "The note changed after part of the set already reached your inbox: Tomo offers only to drop the draft "
+    "and names the files that landed.",
+    "Tomo could not read the note again at delivery: nothing is written, and Tomo offers to retry later or "
+    "to drop the draft.",
     "A file of that name is already in your inbox: Tomo overwrites nothing and offers to rename or abort; "
     "once part of the set has landed, it offers only to drop the draft and names the file that landed.",
     "A delivery step fails: Tomo keeps the draft and says which step failed, and the next `/amend` offers "
@@ -367,6 +371,21 @@ GUIDE_DISCARD = [
 ]
 
 
+GUIDE_APPROVAL = [
+    "You answer Deliver, Change something or Abort.",
+    "- **Change something** shows the whole revised section again before asking again.",
+    "- **Abort** discards the draft; nothing reaches the inbox or the vault.",
+    "If you cannot see the draft, say \"show me the draft\" and Tomo prints it as text.",
+    "After delivery Tomo names both inbox files, the note and the heading.",
+]
+
+
+@pytest.mark.parametrize("sentence", GUIDE_APPROVAL, ids=lambda s: s[:30])
+def test_guide_describes_the_approval(sentence):
+    """F3-AC4, F3-AC5, F6-AC5, F4-AC7 in the user's words."""
+    _pinned(GUIDE, "The draft and your approval", sentence)
+
+
 @pytest.mark.parametrize("sentence", GUIDE_DISCARD, ids=["before-apply", "after-apply"])
 def test_guide_says_how_to_discard_a_delivered_set(sentence):
     _pinned(GUIDE, "Discard a delivered set", sentence)
@@ -390,8 +409,14 @@ def test_setup_recommends_an_inbox_only_write_key():
 
 PRIVACY_AMEND = [
     ("What vault content reaches the LLM", "During **`/amend`**"),
-    ("What vault content reaches the LLM", "the section you name, with the text under the heading just before "
-                                           "it and just after it"),
+    ("What vault content reaches the LLM", "- **The section you name** — the section you name, its subsections "
+                                           "included, with the text under the heading just before it and just "
+                                           "after it"),
+    ("What vault content reaches the LLM", "- **The note's headings** — when the heading you named is missing or "
+                                           "appears more than once, the note's headings (with their level) reach "
+                                           "the model so you can pick one."),
+    ("What vault content reaches the LLM", "- **Your new text and the view** — the text you ask for, and the view "
+                                           "of the section as it will read after the change."),
     ("What vault content reaches the LLM", "never the frontmatter or the rest of the note"),
     ("What vault content reaches the LLM", "A script reads the whole note to check it and to fingerprint the "
                                            "section; the rest of its text is not handed to the model."),
@@ -399,6 +424,14 @@ PRIVACY_AMEND = [
     ("Where read content rests", "An `/amend` run keeps its draft in `tomo-tmp/amend/`"),
     ("Where read content rests", "never a copy of the whole note"),
     ("Where read content rests", "never the old text"),
+    ("Where read content rests", "Tomo deletes the draft once it is delivered, and when you abort or drop it."),
+    ("Where read content rests", "A run that stops before the delivery is complete keeps the draft until the next "
+                                 "`/amend` offers to resume or drop it: an interrupted session, or a delivery that "
+                                 "stopped because the note changed, could not be read again, a file of that name "
+                                 "was already in the inbox or a step failed."),
+    ("Where read content rests", "A draft whose state could not be read is dropped without asking."),
+    ("Where read content rests", "for a replacement the instruction set (`.json`) also holds a fingerprint of the "
+                                 "old section, the readable file does not."),
 ]
 
 

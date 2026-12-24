@@ -121,8 +121,9 @@ chooses which daily sections are read; sections it does not name stay out.
 During **`/amend`** — when you ask Tomo to change a section of a note you
 already filed:
 
-- **The section you name** — the section you name, with the text under the
-  heading just before it and just after it, read through Kado, so the model
+- **The section you name** — the section you name, its subsections included,
+  with the text under the heading just before it and just after it, read
+  through Kado, so the model
   can draft the change in context. It is never the frontmatter or the rest of
   the note. A script reads the whole note to check it and to fingerprint the
   section; the rest of its text is not handed to the model.
@@ -204,8 +205,12 @@ what to do with them:
   `/amend` run keeps its draft in `tomo-tmp/amend/`: the section it read with
   the text around it, your new text, the view, and while a delivery is under
   way the texts that delivery writes, but never a copy of the whole note. Tomo
-  deletes the draft once it is delivered, and when you abort or drop it; an
-  interrupted run keeps it until the next `/amend` offers to resume or drop it.
+  deletes the draft once it is delivered, and when you abort or drop it. A run
+  that stops before the delivery is complete keeps the draft until the next
+  `/amend` offers to resume or drop it: an interrupted session, or a delivery
+  that stopped because the note changed, could not be read again, a file of
+  that name was already in the inbox or a step failed. A draft whose state
+  could not be read is dropped without asking.
 - **Your inbox.** The review document (`<period> Review.md`) holds the
   proposals built from your journal; the instruction set
   (`<period>_review_instructions.json` and `.md`) holds the items you
@@ -215,8 +220,9 @@ what to do with them:
   A review you discard stays there too: Tomo only marks it `discarded` in its
   frontmatter, deletes nothing, and no longer lists it.
   An `/amend` instruction set and its readable file hold your new text, the
-  note's path and the heading, and for a replacement a fingerprint of the old
-  section, never the old text.
+  note's path and the heading, never the old text; for a replacement the
+  instruction set (`.json`) also holds a fingerprint of the old section, the
+  readable file does not.
 
 Beyond the review's working files, Tomo does not remove any of this; whether and
 when to remove it is **your choice**. Because the transcripts and the working folder can hold your journal

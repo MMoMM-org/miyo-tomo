@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.3.2
 """test_amend_instructions.py — amend-instructions.py subcommands (spec 051 T2.1, T2.2, T3.4).
 
 Runs in tmp_path against tests/note_fake_vault.NoteFakeVault; never a live vault.
@@ -16,7 +16,8 @@ Covers:
 - drafts lists amend stages only (never /note stages), stale meta as stale
 - amend_target.section_context directly
 - stage: each finding refused with no view, no Kado call, placement rules,
-  frozen refused; every subcommand removes view.md
+  frozen refused; every subcommand removes view.md and a leftover /note
+  view.md; a resumed stage writes the amend view again
 - deliver: re-read (unreadable, changed, also when frozen), the full-note
   draft check, json then md at the inbox top level, stop on failure, resume
   without a second write (also after a kill), payloads.json once frozen,
@@ -50,7 +51,7 @@ SCRIPT_PATH = SCRIPTS_DIR / "amend-instructions.py"
 sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(TESTS_DIR))
 
-from lib import amend_meta, amend_target, hashi_anchor, kado_client  # noqa: E402
+from lib import amend_meta, amend_target, hashi_anchor, kado_client, note_meta  # noqa: E402
 from lib.kado_client import (  # noqa: E402
     KadoAuthError, KadoBudgetExhausted, KadoConnectionError, KadoRateLimitError,
     KadoToolError,
@@ -1128,3 +1129,39 @@ def test_drafts_lists_two_drafts_on_one_note_under_different_headings(inst, vaul
     assert rc == 0 and out["stale"] == []
     listed = {(d["stem"], d["target"], d["anchor"]) for d in out["drafts"]}
     assert listed == {(first, TARGET, ANCHOR), (second, TARGET, "Kritik")}
+
+
+# ── the two approval views are exclusive ─────────────────────────────────
+
+
+def _note_view(inst) -> Path:
+    return note_meta.stage_root(inst) / "view.md"
+
+
+def _leave_note_view(inst) -> None:
+    """The view a /note interrupted at its approval question leaves behind."""
+    path = _note_view(inst)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("Template: t_meeting · Final name: Atlas/Design review.md\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("command", ["drafts", "new", "stage", "deliver", "drop"])
+def test_every_subcommand_removes_a_leftover_note_view(inst, vault, capsys, command):
+    stem, _ = _drafted(inst, capsys, draft=FINDING_DRAFTS["blank"])
+    _leave_note_view(inst)
+    if command == "drafts":
+        _run(["drafts"], capsys)
+    elif command == "new":
+        _run(["new", "--target", TARGET, "--anchor", "Nope", "--kind", "insert"], capsys)
+    else:
+        _cmd(capsys, command, "--stem", stem)
+    assert not _note_view(inst).exists()
+
+
+def test_resumed_stage_writes_the_amend_view_and_removes_a_leftover_note_view(inst, vault, capsys):
+    stem, _ = _drafted(inst, capsys)
+    _leave_note_view(inst)
+    rc, out, err = _cmd(capsys, "stage", "--stem", stem)
+    assert rc == 0 and out["status"] == "ok", err
+    assert _view(inst).read_text(encoding="utf-8").startswith(f"Target: {TARGET} · ")
+    assert not _note_view(inst).exists()

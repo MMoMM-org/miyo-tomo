@@ -1,4 +1,4 @@
-// version: 0.1.4
+// version: 0.1.5
 // Tests for the tomo-note-view mod under `claude plugin test`: the draft
 // pane opens at an AskUserQuestion call while tomo-tmp/note/view.md or
 // tomo-tmp/amend/view.md exists, not without them, only for the approval
@@ -156,14 +156,14 @@ test('/note-draft is registered and opens the pane', async ($, on) => {
   expect(seen.commands).toContain('note-draft')
   const ran = await $.command.run(NOTE_DRAFT)
   expect(seen.opened).toContain('note-draft')
-  expect(ran.text).not.toBe('engine')
+  expect(ran.text).toBe('Draft pane opened.')
 })
 
 test('/note-draft without a staged draft says so and opens nothing', async ($, on) => {
   const seen = engine(on, {})
   await start($)
   const ran = await $.command.run(NOTE_DRAFT)
-  expect(ran.text).toBe('No staged /note draft.')
+  expect(ran.text).toBe('No staged /amend or /note draft.')
   expect(seen.opened).not.toContain('note-draft')
 })
 
@@ -380,7 +380,7 @@ test('/note-draft with only the amend view opens the "Amend draft" pane', async 
   const ran = await $.command.run(NOTE_DRAFT)
   expect(seen.opened).toContain('note-draft')
   expect(lastTitle(seen)).toBe('Amend draft')
-  expect(ran.text).not.toBe('engine')
+  expect(ran.text).toBe('Draft pane opened.')
 })
 
 test('a Bash call after the amend view is gone retitles the pane to the /note view', async ($, on) => {

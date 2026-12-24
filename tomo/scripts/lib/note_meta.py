@@ -1,5 +1,5 @@
 # note_meta.py — draft state of one /note draft and the stage directory listing.
-# version: 0.3.0
+# version: 0.3.1
 """Own ``tomo-tmp/note/<stem>/meta.json`` and the listing of stage directories.
 
 ``note-instructions.py`` writes the draft state (new, stage, deliver, drop);
@@ -17,6 +17,9 @@ Paths are built from a base directory (the instance root, i.e. the scripts'
 working directory) and a stem of the form ``YYYY-MM-DD_HHMMSS``; any other stem
 raises ValueError before a path is built. Error messages name the problem
 class only, never a caller-supplied value or text read from meta.json.
+
+``VIEW_FILE`` is the file name of the approval view under ``tomo-tmp/note/``
+and ``tomo-tmp/amend/`` alike.
 
 Stdlib only.
 
@@ -38,6 +41,7 @@ from lib.obsidian_filename import sanitize_stem
 STAGE_ROOT = Path("tomo-tmp") / "note"
 META_FILE = "meta.json"
 NOTE_FILE = "note.md"
+VIEW_FILE = "view.md"
 STEPS = ("note", "instructions_json", "instructions_md", "source_mark")
 # A delivery can fail before its first step: no Kado URL or token. Never a done step.
 KADO_CONFIG = "kado_config"

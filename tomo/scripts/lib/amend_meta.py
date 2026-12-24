@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.2.3
+# version: 0.2.4
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -25,7 +25,8 @@ draft: ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
 ``read_payloads`` raises MetaError when the file is missing or unusable.
 ``fill_stage`` writes section.md and meta.json into a new stage and removes
 the stage when either write fails; ``read_draft`` returns draft.md or ``""``;
-``remove_view`` removes ``tomo-tmp/amend/view.md``; ``utc_now`` is the
+``remove_view`` removes both approval views, ``tomo-tmp/amend/view.md`` and
+``tomo-tmp/note/view.md``, so only one draft is ever shown; ``utc_now`` is the
 ``Z``-suffixed UTC second a draft records as created and generated.
 
 meta.json holds no note text: only paths, the heading and SHA-256 hashes.
@@ -45,13 +46,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from lib.note_io import atomic_write_text
-from lib.note_meta import KADO_CONFIG, MetaError, draw_stem  # noqa: F401 (MetaError re-exported)
+from lib import note_meta
+from lib.note_meta import KADO_CONFIG, VIEW_FILE, MetaError, draw_stem  # noqa: F401 (re-exported)
 
 STAGE_ROOT = Path("tomo-tmp") / "amend"
 META_FILE = "meta.json"
 SECTION_FILE = "section.md"
 DRAFT_FILE = "draft.md"
-VIEW_FILE = "view.md"
 PAYLOADS_FILE = "payloads.json"
 CARRIED_FILES = (SECTION_FILE, DRAFT_FILE)
 STEP_SUFFIXES = {"instructions_json": "_instructions.json", "instructions_md": "_instructions.md"}
@@ -146,8 +147,9 @@ def read_draft(stage: Path) -> str:
 
 
 def remove_view(base: Path) -> None:
-    """Remove ``tomo-tmp/amend/view.md``; no error when it is absent."""
-    (stage_root(base) / VIEW_FILE).unlink(missing_ok=True)
+    """Remove ``tomo-tmp/amend/view.md`` and ``tomo-tmp/note/view.md``; no error when absent."""
+    for root in (stage_root(base), note_meta.stage_root(base)):
+        (root / VIEW_FILE).unlink(missing_ok=True)
 
 
 def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:

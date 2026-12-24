@@ -8,7 +8,7 @@
 > Producers of the files it draws: [amend-instructions.py](../../scripts/amend-instructions.md)
 > (`tomo-tmp/amend/view.md`) and [note-instructions.py](../../scripts/note-instructions.md)
 > (`tomo-tmp/note/view.md`).
-> Version: 0.2.1 (`dot_claude-plugin/plugin.json` `version` and the
+> Version: 0.2.2 (`dot_claude-plugin/plugin.json` `version` and the
 > `// version:` line of `hooks/register.tsx` move together).
 
 ## Why a Mod

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-# version: 0.2.4
+# version: 0.2.5
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
 skill itself only writes draft.md. Run from the instance root (paths are
 relative to the working directory). Every subcommand first removes
-tomo-tmp/amend/view.md.
+tomo-tmp/amend/view.md and tomo-tmp/note/view.md, so a view left by an
+interrupted /note never stands beside this draft.
 
 Subcommands:
   drafts

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.12
+# version: 0.2.13
 """test_note_instructions.py — Behavioural tests for note-instructions.py (spec 044 T2.5, T2.6).
 
 deliver (T2.6): order note → JSON → MD → source mark, a failure stops every
@@ -64,7 +64,7 @@ SCRIPTS_DIR = TESTS_DIR.parent / "tomo" / "scripts"
 SCRIPT_PATH = SCRIPTS_DIR / "note-instructions.py"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from lib import note_meta  # noqa: E402
+from lib import amend_meta, note_meta  # noqa: E402
 from lib.kado_client import KadoError, KadoNotFoundError  # noqa: E402
 
 MARKER = "ZZ-PRIVATE-MARKER-7f3a"
@@ -1804,3 +1804,38 @@ def test_failed_deliver_removes_the_view_and_a_restage_writes_it(inst, capsys, v
     (note_meta.stage_dir(inst, stem) / "draft.md").write_text(GOOD_DRAFT, encoding="utf-8")
     rc, _, _ = _stage(capsys, stem)
     assert rc == 0 and _view(inst).exists()
+
+
+# ── the two approval views are exclusive (spec 051 T4.3) ─────────────────
+
+
+def _amend_view(inst) -> Path:
+    return amend_meta.stage_root(inst) / "view.md"
+
+
+def _leave_amend_view(inst) -> None:
+    """The view an /amend interrupted at its approval question leaves behind."""
+    path = _amend_view(inst)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("Target: Atlas/Ikigai.md · Heading: Notizen · Placement: end of section\n",
+                    encoding="utf-8")
+
+
+@pytest.mark.parametrize("command", ["new", "stage", "deliver", "drop"])
+def test_every_view_removal_also_removes_a_leftover_amend_view(inst, capsys, command):
+    stem = _staged(inst, capsys)
+    _leave_amend_view(inst)
+    if command == "new":
+        _new(capsys)
+    else:
+        _run([command, "--stem", stem], capsys)
+    assert not _amend_view(inst).exists()
+
+
+def test_continue_stage_writes_the_note_view_and_removes_a_leftover_amend_view(inst, capsys):
+    stem = _staged_view(inst, capsys)
+    _leave_amend_view(inst)
+    rc, _, err = _stage(capsys, stem)
+    assert rc == 0, err
+    assert _view(inst).read_text(encoding="utf-8").startswith(_header(stem) + "\n")
+    assert not _amend_view(inst).exists()

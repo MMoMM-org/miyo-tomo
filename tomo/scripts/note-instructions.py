@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.3
+# version: 0.3.4
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -12,8 +12,8 @@ Subcommands:
         concepts.inbox, concepts.atomic_note and profile from
         config/vault-config.yaml and the destination of
         config/note-processes/<template-stem>.md; stages source.md (read via
-        Kado) and writes meta.json (profile included); removes
-        tomo-tmp/note/view.md. Every vault path must
+        Kado) and writes meta.json (profile included); removes both views.
+        Every vault path must
         be relative (lib/note_paths: vault_note, vault_folder); --source must
         lie inside concepts.inbox.
         Output: {stem, run_id, default_destination, inbox}
@@ -22,8 +22,8 @@ Subcommands:
         Updates meta.json unless a frozen field would change; writes note.md,
         which is draft.md with every {{source_link}} resolved from keep_source
         ([[<source stem>]] when kept, empty otherwise; draft.md is never
-        changed); runs the filled-note check on note.md. Removes
-        tomo-tmp/note/view.md first, and writes it again (the approval header
+        changed); runs the filled-note check on note.md. Removes both views
+        first, and writes tomo-tmp/note/view.md again (the approval header
         and note.md in a fence) only when a title is staged and the check
         passes; a refused stage leaves none.
         Output: {stem, title, inbox_file, destination_file, keep_source, frozen,
@@ -37,8 +37,7 @@ Subcommands:
         with identical text counts as done; meta.json records every step, and
         names a step as failed_step before uploading it.
         A source gone before the mark counts as delivered, source_marked false.
-        Removes tomo-tmp/note/view.md at its start and the stage directory on
-        success.
+        Removes both views at its start and the stage directory on success.
         No Kado URL or token: failed at step kado_config, recorded as
         failed_step, nothing written. Kado down: failed at step note.
         A failing check or stamp: failed with step "", nothing recorded.
@@ -55,9 +54,13 @@ Subcommands:
               unknown stem or meta.json write failure (no JSON on stdout);
               3 name taken (nothing more written)
   drop  --stem <stem>
-        Removes the stage directory and tomo-tmp/note/view.md.
+        Removes the stage directory and both views.
         Output: {stem, removed}
         Exit: 0; 2 malformed stem
+
+Both views: the approval views tomo-tmp/note/view.md and
+tomo-tmp/amend/view.md (lib/amend_meta.remove_view), so a view left by an
+interrupted /amend never stands beside this draft.
 
 stdout carries one JSON object; stderr carries diagnostics that name the
 problem class only, never a title, a path or note text.
@@ -88,7 +91,8 @@ from lib.note_meta import (  # noqa: E402
     KADO_CONFIG, STEPS, MetaError, apply_stage_update, draw_stem, is_frozen,
     mark_step_failed, new_meta, read_meta, remove_stage, stage_dir, write_meta,
 )
-from lib.note_meta import NOTE_FILE, stage_root  # noqa: E402
+from lib import amend_meta  # noqa: E402
+from lib.note_meta import NOTE_FILE, VIEW_FILE, stage_root  # noqa: E402
 from lib.note_paths import (  # noqa: E402
     has_template_syntax, has_unsafe_char, is_inside, vault_folder, vault_note,
 )
@@ -108,7 +112,6 @@ CONFIG_PATH = Path("config") / "vault-config.yaml"
 SOURCE_FILE = "source.md"
 DRAFT_FILE = "draft.md"
 SOURCE_LINK = "source_link"
-VIEW_FILE = "view.md"
 _STEM_ATTEMPTS = 60
 
 
@@ -166,7 +169,7 @@ def _view_path() -> Path:
 
 
 def remove_view() -> None:
-    _view_path().unlink(missing_ok=True)
+    amend_meta.remove_view(Path.cwd())
 
 
 def render_view(meta, note_text: str) -> str:

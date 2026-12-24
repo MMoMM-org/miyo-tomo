@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_amend_meta.py — Behavioural tests for lib.amend_meta (spec 051 T1.2).
 
 Covers the stage state owner for tomo-tmp/amend/<stem>/meta.json:
@@ -359,3 +359,20 @@ def test_create_stage_gives_up_after_a_minute_of_taken_stems(tmp_path):
     with pytest.raises(FileExistsError):
         amend_meta.create_stage(tmp_path, now=NOW)
     assert len(list(amend_meta.stage_root(tmp_path).iterdir())) == 60
+
+
+# --- remove_view: the two approval views are exclusive ------------------
+
+
+def test_remove_view_removes_the_amend_and_the_note_view(tmp_path):
+    views = [amend_meta.stage_root(tmp_path) / "view.md", note_meta.stage_root(tmp_path) / "view.md"]
+    for view in views:
+        view.parent.mkdir(parents=True, exist_ok=True)
+        view.write_text("view", encoding="utf-8")
+    amend_meta.remove_view(tmp_path)
+    assert [view.exists() for view in views] == [False, False]
+
+
+def test_remove_view_without_any_view_is_no_error(tmp_path):
+    amend_meta.remove_view(tmp_path)
+    assert not amend_meta.stage_root(tmp_path).exists()

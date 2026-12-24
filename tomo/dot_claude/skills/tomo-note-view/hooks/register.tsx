@@ -1,4 +1,4 @@
-// version: 0.2.1
+// version: 0.2.2
 // tomo-note-view: draws the staged /amend or /note draft in a side pane so
 // the user sees it whole at the approval question, whatever the model wrote.
 // WHY: docs/tomo/dot_claude/skills/tomo-note-view.md
@@ -8,7 +8,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { NoteDraftView } from '../types'
 
 const PANE = 'note-draft'
-const NO_DRAFT = 'No staged /note draft.'
+const NO_DRAFT = 'No staged /amend or /note draft.'
 // The approval dialog: an option labelled Deliver, or, in any language, a
 // preview holding one of the shown view's marks.
 const APPROVAL_LABEL = /deliver/i
@@ -128,7 +128,7 @@ export const register: Register = on => {
     const shown = await readView($)
     if (shown === undefined) return { text: NO_DRAFT }
     await openPane($, shown)
-    return { text: 'Note draft pane opened.' }
+    return { text: 'Draft pane opened.' }
   })
 
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {

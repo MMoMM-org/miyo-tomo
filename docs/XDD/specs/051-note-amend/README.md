@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.2: F1–F6 Must, F7 Should; 40 criteria (F5-AC4 split into AC4/AC5 on 2026-12-22) |
-| solution.md | completed | v1.8 (Phase 4 sync; exclusive approval views, mod test command): ADR-1 to ADR-9 confirmed; 4 new lib modules + 1 new script; all 40 criteria owned |
+| solution.md | completed | v1.9 (T4.6 delivery hardening; Phase 4 sync; exclusive approval views, mod test command): ADR-1 to ADR-9 confirmed; 4 new lib modules + 1 new script; all 40 criteria owned |
 | plan/ | completed | Incremental tier; 5 phases, 22 tasks (17 deliverables + 5 phase validations); Hashi gate met (0.35.0); merge waits for Kokoro's record |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`

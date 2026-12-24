@@ -1,7 +1,7 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.8"
+version: "1.9"
 date: "2026-12-24"
 ---
 
@@ -608,7 +608,9 @@ sequenceDiagram
 | Section holds a Tomo marker | `new` | `refused marked-section`; skill points to `/review` (ADR-7) |
 | Replace without v5 wire | `new` | `refused replace-unavailable`; skill offers insert (F5-AC4, ADR-5) |
 | Draft blank / present / heading level / open fence / Templater | `stage` | `refused` with findings; no view, no Deliver (F3-AC6/7/8) |
-| Draft present elsewhere in the note, or a `draft.md` edited after `stage` that now fails a check (`deliver` re-checks the draft but never compares it with the approved view; the skill runs `deliver` only after an `ok` `stage` for the current draft) | `deliver` | `refused` with `check`; nothing written, stage kept |
+| Draft present elsewhere in the note | `deliver` | `refused` with `check`; nothing written, stage kept |
+| `draft.md` changed since the last `stage`, or never staged (unfrozen draft; `stage` records `staged_sha256`, T4.6) | `deliver` | `refused` with `check` finding `draft-changed`, before any Kado call; nothing written, stage kept; the skill reruns `stage` and shows the view again. `/note` answers the same case `failed` with an empty `step`. A frozen draft skips the check (`payloads.json` is the truth) |
+| `kado_config` stop on a draft frozen by an upload in flight | `deliver` | `failed` with `step: kado_config`; `meta.json` keeps the upload step in `failed_step`, so the draft stays frozen (`lib/note_meta.mark_step_failed`, T4.6; `/note` too) |
 | Note changed since `new` | `deliver` | `changed` with `frozen`, `stem`; nothing written; not frozen: skill offers to draft again; frozen: only drop, naming the landed file (F4-AC5) |
 | `stage`, or `deliver --restem`, on a frozen draft | `stage`, `deliver` | exit 2, no JSON (the skill never offers it) |
 | Name taken in the inbox | `deliver` | `exists`, exit 3; not frozen: skill offers rename (`--restem`) or abort; frozen: only drop, naming the landed file (F4-AC6) |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.1.5
 """test_note_amend_skill.py — spec 051 T4.2: the /amend command, its note-amend skill and the /tomo-help entry.
 
 The dialogue criteria of /amend are model behaviour; this file proves that each one has an imperative in the
@@ -60,7 +60,7 @@ def _assert_once(path: Path, sentence: str) -> None:
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.5")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.6")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -125,7 +125,7 @@ SENTENCES = (
     "Ask and draft in the language the user writes in; keep the note's headings verbatim.",
     'On Abort at any question once a stem exists, run `python3 scripts/amend-instructions.py drop --stem <stem>`, say in one line that the draft was discarded, then report the drop.',
     'Report a drop: name each path in `landed` and say the user can delete it in Obsidian.',
-    'When `landed` is empty and the draft had `frozen` true, say that a file of the set may still be in the inbox with a name starting `<stem>_` and that the user can delete it in Obsidian.',
+    'When `landed` is empty and the draft had `frozen` true, say that a file of the set may still be in the inbox with a name starting `<stem>_` and that the user should check the inbox and delete it in Obsidian if it is there.',
     'When `landed` is empty and `frozen` was never true, say that nothing landed in the inbox.',
     'Exit 1 of any call without a JSON answer: say that Kado failed, show the error verbatim, write nothing and stop; a kept draft stays for the next `/amend`.',
     'Exit 2 of any call: show the error verbatim and stop; do not drop the stem.',
@@ -258,6 +258,7 @@ def test_the_drop_report_of_a_frozen_draft_never_says_nothing_landed():
     frozen = report[report.index("When `landed` is empty and the draft had `frozen` true"):]
     frozen = frozen[:frozen.index(". ") + 1]
     assert "nothing landed" not in frozen and "may still be in the inbox with a name starting `<stem>_`" in frozen
+    assert "should check the inbox" in frozen
 
 
 def test_the_frozen_stops_hedge_what_landed():

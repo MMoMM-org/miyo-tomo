@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_amend_e2e.py — /amend end to end on the fake vault, driven the way the skill drives it
-(spec 051 T5.1; PRD F4-AC1, F4-AC2, F4-AC3).
+(spec 051 T5.1; PRD F4-AC1, F4-AC2, F4-AC3, F4-AC4).
 
 Every `new`, `stage` and `deliver` runs amend-instructions.py as its own process, with the
 argv the note-amend skill passes, from an instance root in tmp_path. A subprocess cannot see an
@@ -14,6 +14,7 @@ Covers, for an insert inside, an insert before and a replace:
   one action, and the readable file carries `tomo.sources: []` with the target in no sources
 - a resume after a Kado failure at the json write or the md write writes each file once, and
   the files equal the frozen payloads.json and a clean run with NORMALISED fields swapped in
+  (F4-AC4); a draft.md rewritten after the freeze is ignored: payloads.json is delivered
 - the replace fingerprint equals a SHA-256 computed here on the section text the fake served
   (LF and CRLF), independently of lib.hashi_anchor
 """
@@ -241,6 +242,7 @@ def test_flow_delivers_one_valid_action_set(tmp_path, flow):
 
     front = _frontmatter(inst.raw(md_path).decode("utf-8"))
     assert front["tomo"]["sources"] == []
+    assert _sources_values(front)
     assert all(TARGET not in json.dumps(v) for v in _sources_values(front) + _sources_values(doc))
 
 
@@ -299,3 +301,29 @@ def test_replace_fingerprint_equals_the_vector_of_the_served_text(tmp_path, eol)
     assert doc["actions"][0]["expected_section_sha256"] == vector
     assert meta["section_sha256"] == vector
     assert inst.raw(TARGET) == served.encode("utf-8")
+
+
+def test_frozen_resume_delivers_payloads_json_not_a_rewritten_draft(tmp_path):
+    inst = Instance(tmp_path)
+    stem, _ = inst.drafted("insert-inside")
+    json_path, md_path = _paths(stem)
+    state = inst.state()
+    state["fail"] = {f"write_note|{md_path}": "KadoConnectionError"}
+    inst.save(state)
+    rc, out, _ = inst.run("deliver", "--stem", stem)
+    assert rc == 1 and out == {"status": "failed", "step": "instructions_md", "stem": stem}
+    payloads = json.loads((inst.stage_dir(stem) / "payloads.json").read_text(encoding="utf-8"))
+
+    rewritten = "A different paragraph, written after the freeze.\n"
+    (inst.stage_dir(stem) / "draft.md").write_text(rewritten, encoding="utf-8")
+    state = inst.state()
+    state["fail"] = {}
+    inst.save(state)
+    rc, out, err = inst.run("deliver", "--stem", stem)
+    assert rc == 0 and out["status"] == "delivered", (out, err)
+
+    assert inst.state()["writes"] == [json_path, md_path]
+    assert inst.raw(json_path) == payloads["instructions_json"].encode("utf-8")
+    assert inst.raw(md_path) == payloads["instructions_md"].encode("utf-8")
+    assert rewritten.strip() not in inst.raw(md_path).decode("utf-8")
+    assert DRAFT.strip() in inst.raw(md_path).decode("utf-8")

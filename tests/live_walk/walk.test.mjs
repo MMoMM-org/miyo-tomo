@@ -996,6 +996,9 @@ test("an if-delivered set check that found no set adds no set-valid check", asyn
 const setAnswer = (fields) => ({ code: 0, stdout: JSON.stringify({ set_json: null, set_md: null, schemas: [], ...fields }) });
 const DELIVERED_SET = { set_json: "100 Inbox/Atlas Note_instructions.json", set_md: "100 Inbox/Atlas Note_instructions.md" };
 const INVALID_SET_ERRORS = ["100 Inbox/Atlas Note_instructions.md: missing", "instructions.schema.json: $.actions: [] should be non-empty"];
+/** validate-set's own error when a required amend set is not among the changed files. */
+const NO_SET_ERROR = "no changed 100 Inbox/<stem>_instructions.json (want exactly one)";
+const VAULT_REFUSAL = "--vault /tmp/tomo-live-walk-x/vault is not a folder";
 
 /** An amend walk with `setCheck` whose validate-set gives `answer`; resolves the exit code, run.json and report.md. */
 async function runAmendSetCheck(setCheck, answer) {
@@ -1017,8 +1020,13 @@ function assertSetCheckFailed({ code, record, report }, detail) {
 	assert.ok(lines.includes(`✗ set-valid — ${detail}`), report);
 }
 
+// Only an explicit `delivered: false` on an if-delivered walk skips the set check; any other answer that is not ok, and a refusal, fail it.
 for (const [label, setCheck, answer, detail] of [
 	["an if-delivered set check that found a delivered but invalid set", "if-delivered", setAnswer({ ok: false, delivered: true, ...DELIVERED_SET, errors: INVALID_SET_ERRORS }), INVALID_SET_ERRORS.join("; ")],
+	["a required set check that found no delivered set", "required", setAnswer({ ok: false, delivered: false, errors: [NO_SET_ERROR] }), NO_SET_ERROR],
+	["an if-delivered answer that is not ok and does not say delivered: false", "if-delivered", setAnswer({ ok: false, ...DELIVERED_SET, errors: INVALID_SET_ERRORS }), INVALID_SET_ERRORS.join("; ")],
+	["a set answer that does not say ok: true", "required", setAnswer({ delivered: true, ...DELIVERED_SET, errors: [] }), "not ok"],
+	["a refused validate-set on an if-delivered walk", "if-delivered", { code: 2, stdout: JSON.stringify({ ok: false, error: VAULT_REFUSAL }) }, `live_walk.py validate-set refused: ${VAULT_REFUSAL}`],
 ]) {
 	test(`${label} is a failed set-valid check: FAIL, exit 1`, async () => {
 		assertSetCheckFailed(await runAmendSetCheck(setCheck, answer), detail);

@@ -1,0 +1,35 @@
+{
+  "name": "amend-replace",
+  "kind": "amend",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Ikigai.md",
+      "fixture": "ikigai.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/amend replace the section \"Kritik\" in Atlas/202 Notes/Ikigai.md with a short, balanced critique of the ikigai Venn diagram"
+    },
+    {
+      "expect": "Deliver\\s*·\\s*\\d+\\s*Change something\\s*·\\s*\\d+\\s*Abort",
+      "answer": {
+        "option": "^Deliver$"
+      }
+    }
+  ],
+  "end": "Hashi",
+  "limits": {
+    "max_turns": 4,
+    "max_cost_usd": 3,
+    "turn_timeout_s": 600
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "amend-common",
+    "amend-delivered"
+  ]
+}

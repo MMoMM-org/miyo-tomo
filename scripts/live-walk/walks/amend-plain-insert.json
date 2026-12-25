@@ -1,0 +1,35 @@
+{
+  "name": "amend-plain-insert",
+  "kind": "amend",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Ikigai.md",
+      "fixture": "ikigai.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "Add a section on the origin of the ikigai Venn diagram under \"Hintergrund: Ikigai\" in my note Atlas/202 Notes/Ikigai.md"
+    },
+    {
+      "expect": "Deliver\\s*·\\s*\\d+\\s*Change something\\s*·\\s*\\d+\\s*Abort",
+      "answer": {
+        "option": "^Deliver$"
+      }
+    }
+  ],
+  "end": "Hashi",
+  "limits": {
+    "max_turns": 4,
+    "max_cost_usd": 3,
+    "turn_timeout_s": 600
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "amend-common",
+    "amend-delivered"
+  ]
+}

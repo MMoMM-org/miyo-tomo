@@ -1,4 +1,4 @@
-// version: 0.2.0
+// version: 0.3.0
 // definition.mjs — loads a walk file (scripts/live-walk/walks/<name>.json) and
 // validates it statically, so that a walk which could only fail, or could
 // write outside the inbox, is refused before a container, a vault copy or a
@@ -14,8 +14,15 @@
 //            "YYYY-Qn"; always explicit, "today" never decides the period.
 //            Required for a review walk; an amend walk may leave it out
 //            (then period and periodRange are null)
-//   seed     list of {kind: "dailies", from, to} with YYYY-MM-DD dates inside
-//            the period, from <= to (needs a period); may be empty
+//   seed     list, may be empty, of
+//              {kind: "dailies", from, to} with YYYY-MM-DD dates inside the
+//              period, from <= to (needs a period), or
+//              {kind: "note", path, fixture}: a filed note written into the
+//              run's vault copy before Obsidian starts (spec 051). `fixture`
+//              is a file name in the `_seed/` folder beside the walk file;
+//              loadWalk reads it and the loaded seed is {kind, path, content}.
+//              `path` is a vault-relative `.md` path outside the inbox with no
+//              segment starting with "."; one path per walk
 //   steps    ordered, the first one a `send`; each step is exactly one kind:
 //              {send: text}
 //              {expect: regex, answer: {option: regex} | {free: text}}
@@ -41,6 +48,7 @@
 // RegExp without flags; one that does not compile refuses the walk.
 
 import { readFileSync } from "node:fs";
+import path from "node:path";
 
 export const INBOX_FOLDER = "100 Inbox";
 export const LIMIT_NAMES = Object.freeze(["max_turns", "max_cost_usd", "turn_timeout_s"]);
@@ -49,7 +57,9 @@ const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "en
 export const WALK_KINDS = Object.freeze(["review", "amend"]);
 const STEP_FIELDS = new Set(["send", "expect", "answer", "expect_end_of_pass", "vault"]);
 const VAULT_ACTIONS = new Set(["tick", "replace", "create"]);
-const SEED_KINDS = new Set(["dailies"]);
+const SEED_KINDS = new Set(["dailies", "note"]);
+export const SEED_FOLDER = "_seed";
+const FIXTURE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.md$/;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const CONTROL_CHARACTER = /[\u0000-\u001f]/;
 /** Date.UTC maps years 0-99 onto 1900-1999; no walk reviews a year before 1000. */
@@ -82,7 +92,23 @@ export function loadWalk(walkPath) {
 	} catch (error) {
 		throw new WalkError("invalid_json", `walk file ${walkPath} is not JSON (${error.message})`);
 	}
-	return validateWalk(raw);
+	return withSeedContent(validateWalk(raw), path.dirname(walkPath));
+}
+
+/** The walk with each note seed's fixture read from `<walk dir>/_seed/` into `content`. */
+function withSeedContent(walk, walkDir) {
+	if (!walk.seed.some((entry) => entry.kind === "note")) return walk;
+	const seed = walk.seed.map((entry, index) => {
+		if (entry.kind !== "note") return entry;
+		let content;
+		try {
+			content = readFileSync(path.join(walkDir, SEED_FOLDER, entry.fixture), "utf8");
+		} catch (error) {
+			throw new WalkError("missing_seed_fixture", `cannot read ${SEED_FOLDER}/${entry.fixture} (${error.code ?? error.message})`, `seed[${index}].fixture`);
+		}
+		return Object.freeze({ kind: "note", path: entry.path, content });
+	});
+	return Object.freeze({ ...walk, seed: Object.freeze(seed) });
 }
 
 /** Validates an already parsed walk object; returns the normalised Walk. */
@@ -167,12 +193,34 @@ function isRealDate(value) {
 	return isoDate(date) === value;
 }
 
+/** True for a vault-relative `.md` path outside the inbox, with no empty, "." or ".." segment and none starting with ".". */
+export function isSeedNotePath(target) {
+	if (!isNonEmptyString(target) || !target.endsWith(".md")) return false;
+	if (target.includes("\\") || CONTROL_CHARACTER.test(target)) return false;
+	const segments = target.split("/");
+	if (segments.some((segment) => segment === "" || segment.startsWith("."))) return false;
+	return segments[0] !== INBOX_FOLDER;
+}
+
+function validateNoteSeed(entry, field, seen) {
+	for (const key of Object.keys(entry)) {
+		if (!["kind", "path", "fixture"].includes(key)) throw new WalkError("invalid_seed", `unknown seed field "${key}"`, `${field}.${key}`);
+	}
+	if (!isSeedNotePath(entry.path)) throw new WalkError("seed_path_refused", `"${entry.path}" is not a vault .md path outside "${INBOX_FOLDER}/" without dot segments`, `${field}.path`);
+	if (seen.has(entry.path)) throw new WalkError("invalid_seed", `"${entry.path}" is seeded twice`, `${field}.path`);
+	seen.add(entry.path);
+	if (typeof entry.fixture !== "string" || !FIXTURE_NAME.test(entry.fixture)) throw new WalkError("invalid_seed", `fixture must be a .md file name in ${SEED_FOLDER}/`, `${field}.fixture`);
+	return Object.freeze({ kind: "note", path: entry.path, fixture: entry.fixture });
+}
+
 function validateSeed(seed, periodRange) {
 	if (!Array.isArray(seed)) throw new WalkError("invalid_seed", "seed must be a list (it may be empty)", "seed");
+	const seen = new Set();
 	return seed.map((entry, index) => {
 		const field = `seed[${index}]`;
 		if (!isPlainObject(entry)) throw new WalkError("invalid_seed", "a seed entry must be an object", field);
 		if (!SEED_KINDS.has(entry.kind)) throw new WalkError("invalid_seed", `unknown seed kind "${entry.kind}"`, `${field}.kind`);
+		if (entry.kind === "note") return validateNoteSeed(entry, field, seen);
 		for (const key of Object.keys(entry)) {
 			if (!["kind", "from", "to"].includes(key)) throw new WalkError("invalid_seed", `unknown seed field "${key}"`, `${field}.${key}`);
 		}

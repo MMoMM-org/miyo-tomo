@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.2.0
 """live_walk_vault.py — `live_walk.py prepare-vault`: one walk's own vault copy, Kado key and port (spec 049 T2.2, PRD F2-AC1, F4-AC9).
 
 Why this file exists: every live walk runs against a fresh copy of the golden
@@ -31,7 +31,7 @@ What it does, in this order:
 `key_ref` in the result is the path of `<root>/key`. The key itself is never
 printed.
 
-Seeds (`--seeds`, a JSON list, default `[]`). One kind:
+Seeds (`--seeds`, a JSON list, default `[]`). Two kinds:
   `{"kind": "dailies", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` writes one
   neutral daily note per day from `from` to `to` (both included, at most
   `MAX_SEED_DAYS` days). The daily folder is the `folder` of
@@ -43,6 +43,12 @@ Seeds (`--seeds`, a JSON list, default `[]`). One kind:
   by the new date). No other text is written. A day whose note already exists
   is left as it is and listed in `seed_skipped`; written notes are listed in
   `seeded` (vault-relative paths).
+  `{"kind": "note", "path": "<vault path>.md", "content": "<text>"}` (spec 051)
+  writes one filed note with exactly `content` at `path`, creating its
+  folders. The path is vault-relative, ends in `.md`, lies outside
+  `100 Inbox/` and has no empty segment and none starting with `.`. The note
+  is listed in `seeded`. A note path the copy already holds is refused, never
+  overwritten.
 
 Refused with exit 2, before anything is written:
   - a port outside 1024–65535, or 23026, 23027 or 23030 (the owner's Kado,
@@ -56,7 +62,10 @@ Refused with exit 2, before anything is written:
     same, highest number of daily notes;
   - dailies seeds when `daily-notes.json` names an absolute folder or one with
     a `..` segment, or when the daily folder (through a symbolic link) lies
-    outside the copy.
+    outside the copy;
+  - a note seed whose path is refused as above or seeded twice, whose file
+    already exists in the copy, or whose folder (through a symbolic link)
+    lies outside the copy.
 If any step fails, from the copy on, the copy is removed again; a file this
 command opened and could not finish writing (the key file included) is
 removed.
@@ -85,8 +94,9 @@ DAILY_NOTES_SETTINGS = PurePosixPath(".obsidian/daily-notes.json")
 LOCAL_HOST = "127.0.0.1"
 RESERVED_PORTS = (23026, 23027, 23030)
 PORT_MIN, PORT_MAX = 1024, 65535
-SEED_KINDS = ("dailies",)
-SEED_FIELDS = {"dailies": {"kind", "from", "to"}}
+SEED_KINDS = ("dailies", "note")
+SEED_FIELDS = {"dailies": {"kind", "from", "to"}, "note": {"kind", "path", "content"}}
+INBOX = "100 Inbox"
 MAX_SEED_DAYS = 92
 DAILY_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
 HEADING = re.compile(r"^#{1,6}\s")
@@ -111,15 +121,26 @@ def _parse_day(value, field: str) -> date:
         raise Refusal(f"seed {field} {value!r} is not a real date") from None
 
 
-def _parse_seeds(text: str) -> List[Tuple[date, date]]:
-    """The dailies seed ranges, or a refusal."""
+def _note_path(value) -> PurePosixPath:
+    """A note seed's vault-relative path, or a refusal."""
+    if not isinstance(value, str) or not value.endswith(".md") or "\\" in value \
+            or any(ord(char) < 32 for char in value):
+        raise Refusal(f"note seed path {value!r} is not a vault-relative .md path")
+    segments = value.split("/")
+    if any(segment == "" or segment.startswith(".") for segment in segments) or segments[0] == INBOX:
+        raise Refusal(f"note seed path {value!r} must lie outside {INBOX}/ without empty or dot segments")
+    return PurePosixPath(value)
+
+
+def _parse_seeds(text: str) -> Tuple[List[Tuple[date, date]], List[Tuple[PurePosixPath, str]]]:
+    """The dailies seed ranges and the note seeds, or a refusal."""
     try:
         seeds = json.loads(text)
     except ValueError as error:
         raise Refusal(f"--seeds is not JSON: {error}") from None
     if not isinstance(seeds, list):
         raise Refusal("--seeds must be a JSON list")
-    ranges = []
+    ranges, notes = [], []
     for seed in seeds:
         if not isinstance(seed, dict) or seed.get("kind") not in SEED_KINDS:
             raise Refusal(f"unknown seed {seed!r}; known kinds: {', '.join(SEED_KINDS)}")
@@ -127,13 +148,21 @@ def _parse_seeds(text: str) -> List[Tuple[date, date]]:
         missing = SEED_FIELDS[seed["kind"]] - set(seed)
         if extra or missing:
             raise Refusal(f"seed {seed!r}: unknown fields {sorted(extra)}, missing fields {sorted(missing)}")
+        if seed["kind"] == "note":
+            rel = _note_path(seed["path"])
+            if not isinstance(seed["content"], str):
+                raise Refusal(f"note seed {seed['path']!r}: content must be text")
+            if rel in {path for path, _ in notes}:
+                raise Refusal(f"note seed {seed['path']!r} is given twice")
+            notes.append((rel, seed["content"]))
+            continue
         first, last = _parse_day(seed["from"], "from"), _parse_day(seed["to"], "to")
         if first > last:
             raise Refusal(f"seed from {first} lies after to {last}")
         if (last - first).days + 1 > MAX_SEED_DAYS:
             raise Refusal(f"seed {first}..{last} spans more than {MAX_SEED_DAYS} days")
         ranges.append((first, last))
-    return ranges
+    return ranges, notes
 
 
 def _read_kado(golden: Path) -> dict:
@@ -274,6 +303,25 @@ def _write_dailies(vault: Path, ranges: List[Tuple[date, date]]) -> Tuple[List[s
     return seeded, skipped
 
 
+def _write_notes(vault: Path, notes: List[Tuple[PurePosixPath, str]]) -> List[str]:
+    written = []
+    for rel, content in notes:
+        target = vault / rel
+        parent = target.parent
+        # The first folder that exists decides: a link out of the copy is refused before anything is made.
+        existing = next(p for p in (parent, *parent.parents) if p.exists() or p.is_symlink())
+        if not is_under(existing, vault):
+            raise Refusal(f"note seed {rel}: its folder lies outside the vault copy")
+        parent.mkdir(parents=True, exist_ok=True)
+        if not is_under(parent, vault):
+            raise Refusal(f"note seed {rel}: its folder lies outside the vault copy")
+        if target.exists() or target.is_symlink():
+            raise Refusal(f"note seed {rel}: the file exists in the golden copy; it is never overwritten")
+        _write_new(target, content)
+        written.append(str(rel))
+    return written
+
+
 def _write_kado(vault: Path, kado: dict, key: str, port: int) -> None:
     keys = [dict(k) for k in kado["apiKeys"]]
     keys[0]["id"] = key
@@ -286,12 +334,13 @@ def _write_kado(vault: Path, kado: dict, key: str, port: int) -> None:
 
 def prepare_vault(golden_arg: str, dest_arg: str, port: int, seeds_text: str) -> dict:
     port = _check_port(port)
-    ranges = _parse_seeds(seeds_text)
+    ranges, notes = _parse_seeds(seeds_text)
     golden, dest, key_file = _check_paths(golden_arg, dest_arg)
     kado = _read_kado(golden)
     try:
         shutil.copytree(golden, dest, symlinks=True)
         seeded, skipped = _write_dailies(dest, ranges)
+        seeded += _write_notes(dest, notes)
         key = f"kado_{uuid.uuid4()}"
         _write_kado(dest, kado, key, port)
         _write_new(key_file, key)

@@ -4,7 +4,7 @@
 // anything starts. Each refusal test mutates one field of a valid walk, so the
 // reason it asserts belongs to that field alone.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
@@ -313,4 +313,52 @@ describe("loadWalk: kind (spec 051 T5.2a)", () => {
 		{ ...amendWalk(), seed: [{ kind: "dailies", from: "2026-09-01", to: "2026-09-02" }] },
 		"seed_needs_period",
 	));
+});
+
+// ---- spec 051 T5.2a: note seeds ------------------------------------------------
+
+/** Writes `walk` into its own folder with a `_seed/` beside it holding `fixtures`. */
+function writeWalkWithSeeds(walk, fixtures = {}) {
+	fileCounter += 1;
+	const dir = path.join(workDir, `seeded-${fileCounter}`);
+	mkdirSync(path.join(dir, "_seed"), { recursive: true });
+	for (const [name, text] of Object.entries(fixtures)) writeFileSync(path.join(dir, "_seed", name), text);
+	const file = path.join(dir, "walk.json");
+	writeFileSync(file, JSON.stringify(walk));
+	return file;
+}
+
+const noteSeed = (overrides = {}) => ({ kind: "note", path: "Atlas/202 Notes/Ikigai.md", fixture: "ikigai.md", ...overrides });
+
+function assertSeedRefused(seed, reason, fixtures = { "ikigai.md": "# Ikigai\n" }) {
+	const file = writeWalkWithSeeds({ ...amendWalk(), seed: [seed] }, fixtures);
+	assert.throws(() => loadWalk(file), (error) => error instanceof WalkError && error.reason === reason, reason);
+}
+
+describe("loadWalk: note seeds (spec 051 T5.2a)", () => {
+	it("reads the fixture from _seed/ beside the walk into content", () => {
+		const walk = loadWalk(writeWalkWithSeeds({ ...amendWalk(), seed: [noteSeed()] }, { "ikigai.md": "# Ikigai\n\n## Hintergrund: Ikigai\n" }));
+		assert.deepEqual(walk.seed, [{ kind: "note", path: "Atlas/202 Notes/Ikigai.md", content: "# Ikigai\n\n## Hintergrund: Ikigai\n" }]);
+	});
+
+	it("needs no period", () => {
+		assert.equal(loadWalk(writeWalkWithSeeds({ ...amendWalk(), seed: [noteSeed()] }, { "ikigai.md": "x" })).period, null);
+	});
+
+	it("refuses a missing fixture", () => assertSeedRefused(noteSeed({ fixture: "missing.md" }), "missing_seed_fixture"));
+
+	for (const fixture of ["../ikigai.md", "sub/ikigai.md", ".hidden.md", "ikigai.txt", ""]) {
+		it(`refuses the fixture name ${JSON.stringify(fixture)}`, () => assertSeedRefused(noteSeed({ fixture }), "invalid_seed"));
+	}
+
+	for (const notePath of ["/abs/Note.md", "../Note.md", "A/../Note.md", "A/./Note.md", "A//Note.md", "A\\Note.md", "100 Inbox/Note.md", "100 Inbox", ".obsidian/Note.md", "A/.hidden/Note.md", "Note.txt", ""]) {
+		it(`refuses the note path ${JSON.stringify(notePath)}`, () => assertSeedRefused(noteSeed({ path: notePath }), "seed_path_refused"));
+	}
+
+	it("refuses an unknown note seed field", () => assertSeedRefused(noteSeed({ content: "x" }), "invalid_seed"));
+
+	it("refuses two note seeds on one path", () => {
+		const file = writeWalkWithSeeds({ ...amendWalk(), seed: [noteSeed(), noteSeed()] }, { "ikigai.md": "x" });
+		assert.throws(() => loadWalk(file), (error) => error instanceof WalkError && error.reason === "invalid_seed");
+	});
 });

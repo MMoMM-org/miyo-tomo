@@ -446,3 +446,71 @@ def test_a_key_write_failing_half_way_leaves_no_key_file(golden, run_root, monke
         vault_mod.prepare_vault(str(golden), str(run_root / "vault"), FREE_PORT, "[]")
     assert len(calls) == 2, "the second file written must be the key file"
     assert list(run_root.iterdir()) == []
+
+
+# --- spec 051 T5.2a: note seeds ---------------------------------------------------------
+
+NOTE_TEXT = "---\ntitle: Seeded\n---\n# Seeded\n\n## Hintergrund\n\nText.\n"
+
+
+def test_note_seed_writes_the_note_and_lists_it(golden, run_root):
+    seeds = [{"kind": "note", "path": "Atlas/202 Notes/Seeded Walk.md", "content": NOTE_TEXT}]
+    code, out, _, _ = prepare(golden, run_root / "vault", seeds=seeds)
+    assert code == 0, out
+    assert (run_root / "vault" / "Atlas" / "202 Notes" / "Seeded Walk.md").read_text(encoding="utf-8") == NOTE_TEXT
+    assert out["seeded"] == ["Atlas/202 Notes/Seeded Walk.md"]
+
+
+def test_note_seed_never_overwrites_a_golden_file_and_the_copy_is_removed(golden, run_root):
+    existing = next(p for p in sorted((golden / "Notes").rglob("*.md")))
+    rel = existing.relative_to(golden).as_posix()
+    code, out, _, _ = prepare(golden, run_root / "vault", seeds=[{"kind": "note", "path": rel, "content": NOTE_TEXT}])
+    assert code == 2, out
+    assert "exists" in out["error"]
+    assert list(run_root.iterdir()) == []
+
+
+def test_note_and_dailies_seeds_together(golden, run_root):
+    seeds = [{"kind": "dailies", "from": "2026-09-13", "to": "2026-09-13"},
+             {"kind": "note", "path": "Walk/Seeded.md", "content": NOTE_TEXT}]
+    code, out, _, _ = prepare(golden, run_root / "vault", seeds=seeds)
+    assert code == 0, out
+    assert "Walk/Seeded.md" in out["seeded"]
+    assert any(path.endswith("2026-09-13.md") for path in out["seeded"])
+
+
+@pytest.mark.parametrize("path", [
+    "/abs/Note.md", "../Note.md", "A/../Note.md", "A/./Note.md", "A//Note.md", "A\\Note.md",
+    "100 Inbox/Note.md", ".obsidian/Note.md", "A/.hidden/Note.md", "Note.txt", "Note", "",
+])
+def test_note_seed_with_a_refused_path(golden, run_root, path):
+    code, out, _, _ = prepare(golden, run_root / "vault", seeds=[{"kind": "note", "path": path, "content": NOTE_TEXT}])
+    assert code == 2, out
+    assert list(run_root.iterdir()) == []
+
+
+@pytest.mark.parametrize("seed", [
+    {"kind": "note", "path": "Walk/A.md"},
+    {"kind": "note", "path": "Walk/A.md", "content": 3},
+    {"kind": "note", "path": "Walk/A.md", "content": "x", "fixture": "a.md"},
+])
+def test_note_seed_with_bad_fields(golden, run_root, seed):
+    code, out, _, _ = prepare(golden, run_root / "vault", seeds=[seed])
+    assert code == 2, out
+    assert list(run_root.iterdir()) == []
+
+
+def test_two_note_seeds_on_one_path_are_refused(golden, run_root):
+    seed = {"kind": "note", "path": "Walk/A.md", "content": NOTE_TEXT}
+    code, out, _, _ = prepare(golden, run_root / "vault", seeds=[seed, seed])
+    assert code == 2, out
+
+
+def test_note_seed_through_a_folder_linked_outside_the_vault_is_refused(own_golden, run_root, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (own_golden / "Linked").symlink_to(outside)
+    code, out, _, _ = prepare(own_golden, run_root / "vault", seeds=[{"kind": "note", "path": "Linked/A.md", "content": NOTE_TEXT}])
+    assert code == 2, out
+    assert list(outside.iterdir()) == []
+    assert list(run_root.iterdir()) == []

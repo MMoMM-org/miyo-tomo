@@ -992,6 +992,47 @@ test("an if-delivered set check that found no set adds no set-valid check", asyn
 	assert.deepEqual(record.graders.map((g) => g.name), ["g"]);
 });
 
+/** A validate-set answer on exit 0: `fields` over an answer that names no set file. */
+const setAnswer = (fields) => ({ code: 0, stdout: JSON.stringify({ set_json: null, set_md: null, schemas: [], ...fields }) });
+const DELIVERED_SET = { set_json: "100 Inbox/Atlas Note_instructions.json", set_md: "100 Inbox/Atlas Note_instructions.md" };
+const INVALID_SET_ERRORS = ["100 Inbox/Atlas Note_instructions.md: missing", "instructions.schema.json: $.actions: [] should be non-empty"];
+
+/** An amend walk with `setCheck` whose validate-set gives `answer`; resolves the exit code, run.json and report.md. */
+async function runAmendSetCheck(setCheck, answer) {
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: setCheck } });
+	const h = harness(world, { proc: hostProcess({ py: { "validate-set": () => answer } }), env: fakeEnvironment(world, { turns: SPIKE() }) });
+	const code = await run(["run", "test-amend"], h.deps);
+	const dir = resultDirs(world)[0];
+	return { code, record: JSON.parse(readResult(world, dir, "run.json")), report: readResult(world, dir, "report.md") };
+}
+
+/** set-valid with `detail` is the run's one failed check: exit 1, FAIL in run.json and on report.md's first line. */
+function assertSetCheckFailed({ code, record, report }, detail) {
+	assert.equal(code, 1);
+	assert.equal(record.verdict, "FAIL");
+	assert.deepEqual(record.graders.filter((check) => check.name === "set-valid"), [{ name: "set-valid", turn: null, passed: false, detail }]);
+	assert.deepEqual(record.failures, [`check failed: set-valid (${detail})`]);
+	const lines = report.split("\n");
+	assert.equal(lines[0], "FAIL test-amend");
+	assert.ok(lines.includes(`✗ set-valid — ${detail}`), report);
+}
+
+for (const [label, setCheck, answer, detail] of [
+	["an if-delivered set check that found a delivered but invalid set", "if-delivered", setAnswer({ ok: false, delivered: true, ...DELIVERED_SET, errors: INVALID_SET_ERRORS }), INVALID_SET_ERRORS.join("; ")],
+]) {
+	test(`${label} is a failed set-valid check: FAIL, exit 1`, async () => {
+		assertSetCheckFailed(await runAmendSetCheck(setCheck, answer), detail);
+	});
+}
+
+test("an if-delivered set check that found a delivered valid set is a passing set-valid check: PASS, exit 0", async () => {
+	const { code, record } = await runAmendSetCheck("if-delivered", setAnswer({ ok: true, delivered: true, ...DELIVERED_SET, errors: [] }));
+	assert.equal(code, 0);
+	assert.equal(record.verdict, "PASS");
+	assert.deepEqual(record.graders.map((check) => check.name), ["skill-in-turn-1", "set-valid"]);
+	assert.deepEqual(record.graders.at(-1), { name: "set-valid", turn: null, passed: true, detail: null });
+});
+
 test("a seeded note rewritten with the same size and mtime is still a changed file (content hash)", async () => {
 	const note = "Atlas/Seeded.md";
 	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: "none", seed: [{ kind: "note", path: note, fixture: "seeded.md" }] } });

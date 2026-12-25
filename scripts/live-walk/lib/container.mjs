@@ -1,4 +1,4 @@
-// version: 0.2.1
+// version: 0.3.0
 // container.mjs — the live walk's one door to Docker (spec 049, ADR-2). It
 // keeps its own `docker run` argument list instead of calling begin-tomo.sh,
 // so a walk never triggers the launcher's prompt, notify bridge or image
@@ -7,6 +7,8 @@
 // exact label `tomo.live-walk=<runid>`, plays one `claude -p` turn per call
 // with the token passed by name, and kills the run container on a turn timeout.
 // stopByLabelSync is the same label stop, synchronous, for a signal handler.
+
+import { TOOL_NAME } from "./definition.mjs";
 
 /** The image begin-tomo.sh builds; the walk uses it as it is. */
 export const IMAGE_NAME = "miyo-tomo:latest";
@@ -168,12 +170,18 @@ export function createContainer(deps, config) {
 	 * includes it. A turn that ran past `timeoutS` has the run container
 	 * killed; `killError` is a ContainerError when that kill failed, else null.
 	 * Rejects with ContainerError before spawning when `text` starts with "-".
+	 * `disallowedTools` (spec 051), when non-empty, ends argv with
+	 * `--disallowedTools <names>`: the option takes a list, so nothing may
+	 * follow it; a name that is not a plain tool name is refused before spawning.
 	 */
-	async function turn(text, { sessionId, resume, timeoutS } = {}) {
+	async function turn(text, { sessionId, resume, timeoutS, disallowedTools = [] } = {}) {
 		if (typeof sessionId !== "string" || !UUID_PATTERN.test(sessionId)) throw new Error(`container: session id ${JSON.stringify(sessionId)} is not a uuid`);
 		if (!Number.isFinite(timeoutS) || timeoutS <= 0) throw new Error("container: turn needs a positive timeoutS");
 		// After `-p`, claude would read such a text as a flag.
 		if (typeof text !== "string" || text.startsWith("-")) throw new ContainerError("container: turn text starts with '-' or is not a string");
+		if (!Array.isArray(disallowedTools) || !disallowedTools.every((tool) => typeof tool === "string" && TOOL_NAME.test(tool))) {
+			throw new ContainerError("container: a disallowed tool is not a plain tool name");
+		}
 		const hasToken = typeof config.token === "string" && config.token !== "";
 		const args = [
 			"exec",
@@ -183,6 +191,7 @@ export function createContainer(deps, config) {
 			"claude", "-p", text,
 			resume ? "--resume" : "--session-id", sessionId,
 			"--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions",
+			...(disallowedTools.length > 0 ? ["--disallowedTools", ...disallowedTools] : []),
 		];
 		const env = hasToken ? { ...baseEnv, [TOKEN_ENV]: config.token } : baseEnv;
 		const result = await docker(args, { env, timeoutMs: timeoutS * 1000 });

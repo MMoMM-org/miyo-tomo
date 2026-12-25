@@ -1,4 +1,4 @@
-// version: 0.3.0
+// version: 0.4.0
 // definition.mjs — loads a walk file (scripts/live-walk/walks/<name>.json) and
 // validates it statically, so that a walk which could only fail, or could
 // write outside the inbox, is refused before a container, a vault copy or a
@@ -28,6 +28,10 @@
 //              {expect: regex, answer: {option: regex} | {free: text}}
 //              {expect_end_of_pass: regex}
 //              {vault: {tick | replace | create: {...}}}
+//   disallowed_tools  optional list of tool names (spec 051), each passed to
+//            every turn as `claude -p … --disallowedTools <names>`; unique
+//            names of letters, digits and "_", starting with a letter.
+//            Default [].
 //   end      regex on the line that marks a finished run
 //   limits   {max_turns: positive integer, max_cost_usd: positive number,
 //            turn_timeout_s: positive number}
@@ -53,7 +57,9 @@ import path from "node:path";
 export const INBOX_FOLDER = "100 Inbox";
 export const LIMIT_NAMES = Object.freeze(["max_turns", "max_cost_usd", "turn_timeout_s"]);
 
-const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits"]);
+const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits", "disallowed_tools"]);
+/** A tool name as `--disallowedTools` takes it; shared with container.mjs. */
+export const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 export const WALK_KINDS = Object.freeze(["review", "amend"]);
 const STEP_FIELDS = new Set(["send", "expect", "answer", "expect_end_of_pass", "vault"]);
 const VAULT_ACTIONS = new Set(["tick", "replace", "create"]);
@@ -128,7 +134,8 @@ export function validateWalk(raw) {
 	if (!isNonEmptyString(raw.end)) throw new WalkError("missing_end", "a walk needs the line that marks a finished run", "end");
 	assertRegexCompiles(raw.end, "end");
 	const limits = validateLimits(raw.limits);
-	return Object.freeze({ name: raw.name, kind, period, periodRange, seed, steps, end: raw.end, limits });
+	const disallowedTools = validateDisallowedTools(raw.disallowed_tools);
+	return Object.freeze({ name: raw.name, kind, period, periodRange, seed, steps, end: raw.end, limits, disallowed_tools: disallowedTools });
 }
 
 // ---- period ----------------------------------------------------------------
@@ -348,6 +355,19 @@ function validateTick(tick, field) {
 	const sectionsValid = sections === "first-with-items" || (Array.isArray(sections) && sections.length > 0 && sections.every(isNonEmptyString));
 	if (!sectionsValid) throw new WalkError("invalid_vault_action", 'sections must be "first-with-items" or a list of headings', `${field}.sections`);
 	if (!Number.isInteger(tick.items) || tick.items < 1) throw new WalkError("tick_items_below_one", "a tick must name at least one item (items >= 1)", `${field}.items`);
+}
+
+// ---- disallowed tools -------------------------------------------------------
+
+function validateDisallowedTools(tools) {
+	if (tools === undefined) return Object.freeze([]);
+	const invalid = (message) => new WalkError("invalid_disallowed_tools", message, "disallowed_tools");
+	if (!Array.isArray(tools) || tools.length === 0) throw invalid("disallowed_tools must be a non-empty list of tool names");
+	for (const tool of tools) {
+		if (typeof tool !== "string" || !TOOL_NAME.test(tool)) throw invalid(`${JSON.stringify(tool)} is not a tool name`);
+	}
+	if (new Set(tools).size !== tools.length) throw invalid("a tool is named twice");
+	return Object.freeze([...tools]);
 }
 
 // ---- limits ----------------------------------------------------------------

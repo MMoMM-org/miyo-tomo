@@ -1,4 +1,4 @@
-// version: 0.1.4
+// version: 0.1.5
 // dialogue.mjs — plays a validated walk turn by turn against a Tomo container
 // and decides, after every turn, whether the run goes on, has finished or
 // aborts, and of which kind (spec 049 T3.4, PRD F4/F5, SDD "Implementation
@@ -168,7 +168,7 @@ export async function playWalk(walk, { container, python, limits, kado, newSessi
 		const n = state.turns.length + 1;
 		let answer;
 		try {
-			answer = await container.turn(text, { sessionId: state.session_id, resume: n > 1, timeoutS: lim.turn_timeout_s });
+			answer = await container.turn(text, { sessionId: state.session_id, resume: n > 1, timeoutS: lim.turn_timeout_s, disallowedTools: walk.disallowed_tools ?? [] });
 		} catch (error) {
 			return { kind: "harness", reason: `turn ${n} could not run: ${error.message}` };
 		}

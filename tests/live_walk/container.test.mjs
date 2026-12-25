@@ -1,4 +1,4 @@
-// version: 0.1.5
+// version: 0.1.6
 // container.test.mjs — pins container.mjs (spec 049 T3.2): the walk's own
 // `docker run` list keeps parity with the launcher template (ADR-2), the image
 // is only inspected and never built (F2-AC4), a turn's token travels by name
@@ -537,5 +537,35 @@ describe("dockerEnv", () => {
 	it("keeps only the docker CLI's names, set and non-empty", () => {
 		assert.ok(DOCKER_ENV_NAMES.includes("DOCKER_HOST"));
 		assert.deepEqual(dockerEnv({ PATH: "/bin", DOCKER_CONTEXT: "", TOKEN: "x" }), { PATH: "/bin" });
+	});
+});
+
+describe("disallowed tools (spec 051 T5.2a)", () => {
+	const BASE_TAIL = ["--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"];
+
+	for (const resume of [false, true]) {
+		it(`ends argv with --disallowedTools and the names on a ${resume ? "resume" : "first"} turn`, async () => {
+			const proc = fakeProcess([{ code: 0, stdout: `${RESULT_LINE}\n` }]);
+			await createContainer(depsWith(proc.run), CONFIG).turn("hi", { sessionId: SESSION, resume, timeoutS: 60, disallowedTools: ["AskUserQuestion"] });
+			assert.deepEqual(proc.calls[0].args.slice(-6), [...BASE_TAIL, "--disallowedTools", "AskUserQuestion"]);
+		});
+	}
+
+	for (const [label, options] of [["unset", {}], ["empty", { disallowedTools: [] }]]) {
+		it(`leaves argv as it was when the list is ${label}`, async () => {
+			const proc = fakeProcess([{ code: 0, stdout: `${RESULT_LINE}\n` }]);
+			await createContainer(depsWith(proc.run), CONFIG).turn("hi", { sessionId: SESSION, resume: false, timeoutS: 60, ...options });
+			assert.deepEqual(proc.calls[0].args.slice(-4), BASE_TAIL);
+			assert.ok(!proc.calls[0].args.includes("--disallowedTools"));
+		});
+	}
+
+	it("refuses a tool name that is not a plain name before spawning", async () => {
+		const proc = fakeProcess([]);
+		const box = createContainer(depsWith(proc.run), CONFIG);
+		for (const bad of [["-p"], ["Ask User"], [""], "AskUserQuestion"]) {
+			await assert.rejects(box.turn("hi", { sessionId: SESSION, resume: false, timeoutS: 60, disallowedTools: bad }), /disallowed tool/);
+		}
+		assert.equal(proc.calls.length, 0);
 	});
 });

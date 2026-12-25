@@ -362,3 +362,30 @@ describe("loadWalk: note seeds (spec 051 T5.2a)", () => {
 		assert.throws(() => loadWalk(file), (error) => error instanceof WalkError && error.reason === "invalid_seed");
 	});
 });
+
+// ---- spec 051 T5.2a: disallowed_tools ------------------------------------------
+
+describe("loadWalk: disallowed_tools (spec 051 T5.2a)", () => {
+	it("defaults to an empty list", () => {
+		assert.deepEqual(loadWalk(writeWalk(validWalk())).disallowed_tools, []);
+	});
+
+	it("accepts and freezes a list of tool names", () => {
+		const walk = loadWalk(writeWalk(mutated((w) => (w.disallowed_tools = ["AskUserQuestion", "Web_Fetch2"]))));
+		assert.deepEqual(walk.disallowed_tools, ["AskUserQuestion", "Web_Fetch2"]);
+		assert.ok(Object.isFrozen(walk.disallowed_tools));
+	});
+
+	for (const [label, value] of [
+		["not a list", "AskUserQuestion"],
+		["an empty list", []],
+		["an empty name", [""]],
+		["a name starting with -", ["-p"]],
+		["a name with a space", ["Ask User"]],
+		["a name with a dash", ["Ask-User"]],
+		["a non-string", [3]],
+		["a duplicate", ["AskUserQuestion", "AskUserQuestion"]],
+	]) {
+		it(`refuses ${label}`, () => assertRefused(mutated((w) => (w.disallowed_tools = value)), "invalid_disallowed_tools"));
+	}
+});

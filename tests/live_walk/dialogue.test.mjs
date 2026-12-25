@@ -1,4 +1,4 @@
-// version: 0.1.2
+// version: 0.1.3
 // dialogue.test.mjs — pins how dialogue.mjs plays a walk against a fake
 // container (spec 049 T3.4): answers by label and free text, the three abort
 // kinds, the limits, the approval tick and the per-turn and session cost.
@@ -387,5 +387,16 @@ test("a turn without a result event names the spawn error or the exit code, neve
 		assert.match(run.abort.reason, reason);
 		assert.doesNotMatch(JSON.stringify(run.abort), /SECRET-STDERR/);
 		assert.equal(run.turns.length, 1);
+	}
+});
+
+test("every turn gets the walk's disallowed tools, and [] when the walk names none (spec 051 T5.2a)", async () => {
+	const steps = [{ send: "/amend x" }, { expect: "Deliver", answer: { option: "^Deliver$" } }];
+	for (const [names, expected] of [[["AskUserQuestion"], ["AskUserQuestion"]], [undefined, []]]) {
+		const container = fakeContainer([turn("View.\n1 Deliver · 2 Change something · 3 Abort"), turn(END)]);
+		const w = walk(steps, names === undefined ? {} : { disallowed_tools: names });
+		const state = await play(w, container);
+		assert.equal(state.finished, true, JSON.stringify(state.abort));
+		assert.deepEqual(container.calls.map((c) => c.options.disallowedTools), [expected, expected]);
 	}
 });

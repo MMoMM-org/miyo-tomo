@@ -1,4 +1,4 @@
-// version: 0.2.6
+// version: 0.2.7
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
 //   node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
@@ -40,7 +40,7 @@ import {
 	writeReport,
 	writeTurnFile,
 } from "./lib/report.mjs";
-import { assertResultsIgnored, CHANGED_FILES, gradeRun, hashOwnerState, loadWalkByName, ownerPaths, readGolden, readVersions, scanResults } from "./lib/run-steps.mjs";
+import { assertResultsIgnored, CHANGED_FILES, gradeRun, hashOwnerState, hashSeededNotes, loadWalkByName, ownerPaths, readGolden, readVersions, scanResults, withChangedSeeds } from "./lib/run-steps.mjs";
 
 /**
  * The one way a run record is built: a run's fixed facts (`walk`, `runId`,
@@ -79,6 +79,7 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 	/** Everything inside the environment: dialogue, checks, copies, report so far, secret scan. */
 	async function walkInside(env) {
 		const vaultBefore = await snapshotVault(env.paths.vault);
+		const seedsBefore = await hashSeededNotes(walk, env.paths.vault, deps);
 		let turnNumber = 0;
 		const container = {
 			turn: async (text, options) => {
@@ -93,7 +94,7 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 		const python = (subcommand, args) => callHelper(subcommand, args, { deps });
 		const run = await seams.playWalk(walk, { container, python, limits: walk.limits, kado: env.kado, newSessionId: seams.newSessionId });
 		// The changed list goes into the results before the grading, which reads it (vault_changed, an amend set).
-		const changedFiles = changedPaths(vaultBefore, await snapshotVault(env.paths.vault));
+		const changedFiles = withChangedSeeds(changedPaths(vaultBefore, await snapshotVault(env.paths.vault)), seedsBefore, await hashSeededNotes(walk, env.paths.vault, deps));
 		await deps.fs.writeFile(path.join(resultsDir, CHANGED_FILES), changedFiles.map((file) => `${file}\n`).join(""), { mode: 0o600 });
 		const checks = await gradeRun(walk, run, { resultsDir, layout, vault: env.paths.vault, deps });
 		const transcripts = await copyTranscripts(env.paths.home, resultsDir, deps);

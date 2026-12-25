@@ -36,6 +36,7 @@ const WALK_DEF = {
 	end: END,
 	limits: { max_turns: 8, max_cost_usd: 6.0, turn_timeout_s: 1500 },
 };
+const SEED_MTIME_S = 1_766_000_000;
 const DEFAULT_OBSIDIAN_BIN = "/Applications/Obsidian.app/Contents/MacOS/Obsidian";
 const NOW = Date.UTC(2026, 11, 15, 16, 0, 12);
 const IMAGE_LABELS = JSON.stringify({ "tomo.voice_enabled": "false", "tomo.has_socat": "true" });
@@ -72,7 +73,7 @@ async function makeWorld({ walkDef = WALK_DEF, golden = true } = {}) {
  * manifests), home (transcripts plus the files that must never be copied) and
  * a key file, calls fn, then marks the teardown in `events`.
  */
-function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite = true, teardownErrors = [] } = {}) {
+function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite = true, teardownErrors = [], seedFiles = {}, onTurn = null } = {}) {
 	const calls = [];
 	async function withRunEnvironment(walk, opts, fn) {
 		calls.push(opts);
@@ -85,6 +86,12 @@ function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite =
 			await fs.writeFile(path.join(vault, ".obsidian", "plugins", id, "manifest.json"), JSON.stringify({ id, version }));
 		}
 		await fs.mkdir(path.join(vault, "100 Inbox"), { recursive: true });
+		for (const [rel, text] of Object.entries(seedFiles)) {
+			await fs.mkdir(path.dirname(path.join(vault, rel)), { recursive: true });
+			await fs.writeFile(path.join(vault, rel), text);
+			// A whole second, so a rewrite can put back exactly this mtime.
+			await fs.utimes(path.join(vault, rel), SEED_MTIME_S, SEED_MTIME_S);
+		}
 		const projects = path.join(home, ".claude", "projects", "-instance");
 		await fs.mkdir(projects, { recursive: true });
 		await fs.writeFile(path.join(projects, "session.jsonl"), '{"type":"user"}\n');
@@ -97,6 +104,7 @@ function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite =
 			turn: async () => {
 				const next = queue.shift();
 				if (vaultWrite) await fs.writeFile(path.join(vault, "100 Inbox", `written-${queue.length}.md`), "x");
+				if (onTurn) await onTurn(vault);
 				return next;
 			},
 		};
@@ -982,4 +990,29 @@ test("an if-delivered set check that found no set adds no set-valid check", asyn
 	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
 	const record = JSON.parse(readResult(world, resultDirs(world)[0], "run.json"));
 	assert.deepEqual(record.graders.map((g) => g.name), ["g"]);
+});
+
+test("a seeded note rewritten with the same size and mtime is still a changed file (content hash)", async () => {
+	const note = "Atlas/Seeded.md";
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: "none", seed: [{ kind: "note", path: note, fixture: "seeded.md" }] } });
+	await fs.mkdir(path.join(world.layout.walksDir, "_seed"), { recursive: true });
+	await fs.writeFile(path.join(world.layout.walksDir, "_seed", "seeded.md"), "# Seeded\nabc\n");
+	const sneak = async (vault) => {
+		const file = path.join(vault, note);
+		await fs.writeFile(file, "# Seeded\nxyz\n");
+		await fs.utimes(file, SEED_MTIME_S, SEED_MTIME_S);
+	};
+	const h = harness(world, { env: fakeEnvironment(world, { turns: SPIKE(), vaultWrite: false, seedFiles: { [note]: "# Seeded\nabc\n" }, onTurn: sneak }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	assert.deepEqual(readResult(world, resultDirs(world)[0], "changed-files.txt").trim().split("\n"), [note]);
+});
+
+test("a seeded note left alone is not a changed file", async () => {
+	const note = "Atlas/Seeded.md";
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: "none", seed: [{ kind: "note", path: note, fixture: "seeded.md" }] } });
+	await fs.mkdir(path.join(world.layout.walksDir, "_seed"), { recursive: true });
+	await fs.writeFile(path.join(world.layout.walksDir, "_seed", "seeded.md"), "# Seeded\n");
+	const h = harness(world, { env: fakeEnvironment(world, { turns: SPIKE(), vaultWrite: false, seedFiles: { [note]: "# Seeded\n" } }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	assert.equal(readResult(world, resultDirs(world)[0], "changed-files.txt"), "");
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """test_049_live_walk_docs.py — the live-walk README and scripts/CLAUDE.md say what the code does (spec 049 T4.2).
 
 Why this file exists: a new maintainer must be able to set up and run a walk from
@@ -65,6 +65,7 @@ README_FACTS = {
     "grader vault_changed": r"^- `vault_changed` reads the run's list of changed vault files",
     "shared grader groups": r"^- A grader group in `walks/_graders/<group>/`",
     "amend set check": r"For an amend walk, the same check finds the one changed",
+    "seeded note compared by content": r"a seeded note is compared by its content \(SHA-256\)",
     "field set_check": r"^\| `set_check` \| `required`, `if-delivered` or `none`",
     "set_check none and if-delivered": r"A walk with `set_check: none` gets no set check",
 }

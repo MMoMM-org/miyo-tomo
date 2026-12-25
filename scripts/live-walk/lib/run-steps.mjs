@@ -1,10 +1,11 @@
-// version: 0.5.0
+// version: 0.6.0
 // run-steps.mjs — the steps of one walk run that talk to the host or to
 // live_walk.py (spec 049 T3.6, SDD Runtime View steps 1, 2, 7, 8, 10): the
 // preconditions before anything starts, the owner-state hash, the grading and
 // set check, the secret scan and the versions for the report. walk.mjs holds
 // their order; each step here is one call with its failure turned into the
 // value the verdict needs, so the order stays readable in one place.
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
@@ -58,6 +59,29 @@ export function loadWalkByName(layout, name) {
 	}
 	if (walk.name !== name) throw new UsageError(`walk file ${name}.json names the walk ${JSON.stringify(walk.name)}`);
 	return walk;
+}
+
+/**
+ * A SHA-256 of each seeded note in the vault copy ("missing" when it is gone).
+ * The vault snapshot compares mtime and size only; a seeded note is the target
+ * an amend walk must leave untouched, so its content is compared as well.
+ */
+export async function hashSeededNotes(walk, vault, deps) {
+	const hashes = {};
+	for (const seed of walk.seed.filter((entry) => entry.kind === "note")) {
+		try {
+			hashes[seed.path] = createHash("sha256").update(await deps.fs.readFile(path.join(vault, seed.path))).digest("hex");
+		} catch {
+			hashes[seed.path] = "missing";
+		}
+	}
+	return hashes;
+}
+
+/** The changed list with every seeded note whose content hash differs, sorted and unique. */
+export function withChangedSeeds(changed, before, after) {
+	const differing = Object.keys(before).filter((rel) => before[rel] !== after[rel]);
+	return [...new Set([...changed, ...differing])].sort();
 }
 
 export function ownerPaths(layout, golden) {

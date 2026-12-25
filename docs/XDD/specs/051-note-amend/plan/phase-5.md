@@ -1,6 +1,6 @@
 ---
 title: "Phase 5: Integration, live walk and close-out"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 5
 ---
@@ -30,7 +30,7 @@ phase: 5
 
 This phase proves the feature end to end and closes the spec.
 
-- [ ] **T5.1 End-to-end on the fake vault** `[activity: testing]`
+- [x] **T5.1 End-to-end on the fake vault** `[activity: testing]`
 
   1. **Prime:** `tests/test_amend_instructions.py`, both schemas, `instructions-dryrun.py`. `[ref: SDD/Primary Flow]`
   2. **Test:** `tests/test_amend_e2e.py`: for insert (inside, before) and replace, run `new → stage → deliver` as a subprocess the way the skill calls it; the delivered JSON validates against both schemas, passes `instructions-dryrun.py`, has one action, `tomo.sources == []`; a resume after an injected failure gives byte-identical files; the replace fingerprint equals the vector computed on the note text the fake served.

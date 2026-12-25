@@ -163,6 +163,102 @@ def test_grade_without_vault_graders_needs_no_vault(turns, tmp_path):
     assert code == 0 and [r["passed"] for r in out["results"]] == [True]
 
 
+# --- spec 051 T5.2a: vault_changed -----------------------------------------------------
+
+PAIR = r"100 Inbox/\d{4}-\d{2}-\d{2}_\d{6}_instructions\.(json|md)"
+
+
+def changed_run(tmp_path, changed: list[str], graders: dict[str, str], files: dict[str, str] | None = None):
+    """grade with only `graders` (name -> frontmatter body), the changed list and the vault files given."""
+    folder = tmp_path / "changed-graders"
+    for name, front in graders.items():
+        write(folder, f"{name}.md", f"---\n{front}\n---\n")
+    vault_dir = tmp_path / "vault"
+    vault_dir.mkdir(exist_ok=True)
+    for rel, text in (files or {}).items():
+        write(vault_dir, rel, text)
+    listing = tmp_path / "changed-files.txt"
+    listing.write_text("".join(f"{line}\n" for line in changed), encoding="utf-8")
+    turns = tmp_path / "turns"
+    turns.mkdir(exist_ok=True)
+    (turns / "turn-1.jsonl").write_bytes((FIXTURES / "turn-1.jsonl").read_bytes())
+    return run_cli("grade", "--turns", str(turns), "--graders", str(folder), "--vault", str(vault_dir),
+                   "--changed-files", str(listing))
+
+
+def test_vault_changed_counts_the_matching_changed_paths(tmp_path):
+    changed = ["100 Inbox/2026-12-25_101500_instructions.json", "100 Inbox/2026-12-25_101500_instructions.md",
+               "Atlas/Other.md"]
+    code, out, _ = changed_run(tmp_path, changed, {
+        "pair": f"type: vault_changed\npattern: '{PAIR}'\ncount: 2",
+        "pair-three": f"type: vault_changed\npattern: '{PAIR}'\ncount: 3",
+        "note-untouched": "type: vault_changed\npattern: 'Atlas/202 Notes/Ikigai\\.md'\ncount: 0",
+        "other-touched": "type: vault_changed\npattern: 'Atlas/Other\\.md'\ncount: 0",
+    })
+    assert code == 0, out
+    results = by_name(out)
+    assert results["pair"]["passed"] is True and results["pair"]["turn"] is None
+    assert results["pair-three"]["passed"] is False and "count=2" in results["pair-three"]["detail"]
+    assert results["note-untouched"]["passed"] is True
+    assert results["other-touched"]["passed"] is False
+
+
+def test_vault_changed_pattern_matches_the_whole_path(tmp_path):
+    code, out, _ = changed_run(tmp_path, ["100 Inbox/x_instructions.json.bak"], {
+        "json": "type: vault_changed\npattern: '100 Inbox/.*_instructions\\.json'\ncount: 0",
+    })
+    assert code == 0 and by_name(out)["json"]["passed"] is True
+
+
+def test_vault_changed_content_must_match_every_matching_file(tmp_path):
+    files = {"100 Inbox/a_instructions.json": '{"placement": "inside"}', "100 Inbox/b_instructions.json": '{"placement": "before"}'}
+    graders = {
+        "inside-a": "type: vault_changed\npattern: '100 Inbox/a_instructions\\.json'\ncount: 1\ncontent: '\"placement\": \"inside\"'",
+        "inside-both": "type: vault_changed\npattern: '100 Inbox/._instructions\\.json'\ncount: 2\ncontent: '\"placement\": \"inside\"'",
+    }
+    code, out, _ = changed_run(tmp_path, list(files), graders, files)
+    assert code == 0, out
+    assert by_name(out)["inside-a"]["passed"] is True
+    assert by_name(out)["inside-both"]["passed"] is False
+
+
+def test_vault_changed_content_fails_on_a_vanished_file(tmp_path):
+    code, out, _ = changed_run(tmp_path, ["100 Inbox/gone.md"], {
+        "gone": "type: vault_changed\npattern: '100 Inbox/gone\\.md'\ncount: 1\ncontent: 'x'",
+    })
+    assert code == 0 and by_name(out)["gone"]["passed"] is False
+
+
+def test_vault_changed_content_never_reads_a_path_leaving_the_vault(tmp_path):
+    outside = write(tmp_path, "outside.md", "secret x")
+    code, out, _ = changed_run(tmp_path, ["../outside.md"], {
+        "escape": "type: vault_changed\npattern: '.*outside\\.md'\ncount: 1\ncontent: 'x'",
+    })
+    assert outside.exists()
+    assert code == 2 and "inside the vault" in out["error"]
+
+
+@pytest.mark.parametrize("front, needle", [
+    ("type: vault_changed\ncount: 0", "needs a `pattern`"),
+    ("type: vault_changed\npattern: '('\ncount: 0", "bad pattern"),
+    ("type: vault_changed\npattern: 'a'", "needs a `count`"),
+    ("type: vault_changed\npattern: 'a'\ncount: -1", "needs a `count`"),
+    ("type: vault_changed\npattern: 'a'\ncount: true", "needs a `count`"),
+    ("type: vault_changed\npattern: 'a'\ncount: 1\ncontent: '('", "bad content pattern"),
+])
+def test_grade_refuses_a_broken_vault_changed_grader(tmp_path, front, needle):
+    code, out, _ = changed_run(tmp_path, [], {"bad": front})
+    assert code == 2 and needle in out["error"], out
+
+
+def test_vault_changed_needs_the_changed_files(turns, tmp_path):
+    graders = tmp_path / "graders"
+    write(graders, "c.md", "---\ntype: vault_changed\npattern: 'a'\ncount: 0\n---\n")
+    (tmp_path / "vault").mkdir()
+    code, out, _ = run_cli("grade", "--turns", str(turns), "--graders", str(graders), "--vault", str(tmp_path / "vault"))
+    assert code == 2 and "need --changed-files" in out["error"]
+
+
 # --- validate-set ---------------------------------------------------------------------
 
 @pytest.fixture

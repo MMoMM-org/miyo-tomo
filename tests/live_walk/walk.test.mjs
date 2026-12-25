@@ -348,7 +348,7 @@ test("a passing run: exit 0, verdict line first, run.json mirrors report.md, che
 
 	// The calls the checks made.
 	const grade = proc.calls.find((c) => c.args[1] === "grade");
-	assert.deepEqual(grade.args.slice(2), ["--turns", path.join(world.layout.resultsRoot, dir, "turns"), "--graders", path.join(world.layout.walksDir, WALK, "graders"), "--vault", path.join(world.top, `run-${env.calls[0].runId}`, "vault")]);
+	assert.deepEqual(grade.args.slice(2), ["--turns", path.join(world.layout.resultsRoot, dir, "turns"), "--graders", path.join(world.layout.walksDir, WALK, "graders"), "--vault", path.join(world.top, `run-${env.calls[0].runId}`, "vault"), "--changed-files", path.join(world.layout.resultsRoot, dir, "changed-files.txt")]);
 	const scan = proc.calls.find((c) => c.args[1] === "scan-secrets");
 	assert.deepEqual(scan.args.slice(2), ["--dir", path.join(world.layout.resultsRoot, dir), "--key-file", path.join(world.top, `run-${env.calls[0].runId}`, "key"), "--token-env", "CLAUDE_CODE_OAUTH_TOKEN"]);
 	assert.equal(scan.env.CLAUDE_CODE_OAUTH_TOKEN, "fake-token-value-for-tests");
@@ -907,4 +907,24 @@ test("list prints - for a walk without a period", async () => {
 	const h = harness(world, { env: fakeEnvironment(world, { turns: [] }) });
 	assert.equal(await run(["list"], h.deps), 0);
 	assert.deepEqual(h.out, ["test-amend  -  2 steps"]);
+});
+
+test("grade gets the changed files, written before it runs", async () => {
+	const world = await makeWorld();
+	let atGrade = null;
+	const proc = hostProcess({
+		py: {
+			grade: (call) => {
+				const at = call.args.indexOf("--changed-files");
+				atGrade = at === -1 ? null : { file: call.args[at + 1], text: existsSync(call.args[at + 1]) ? readFileSync(call.args[at + 1], "utf8") : null };
+				return DEFAULT_PY.grade(call);
+			},
+		},
+	});
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	const dir = resultDirs(world)[0];
+	assert.ok(atGrade, "grade had no --changed-files");
+	assert.equal(atGrade.file, path.join(world.layout.resultsRoot, dir, "changed-files.txt"));
+	assert.deepEqual(atGrade.text?.trim().split("\n").sort(), ["100 Inbox/written-0.md", "100 Inbox/written-1.md"]);
 });

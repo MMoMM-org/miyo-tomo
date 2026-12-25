@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.2.0
 """live_walk_checks.py — `grade`, `validate-set`, `scan-secrets`, `hash-state`: the checks of a live walk (spec 049 T2.5).
 
 Why this file exists: a walk is only worth its verdict if the checks after it
@@ -9,7 +9,7 @@ vault copy as it is at the end, a secret in the results must fail the run, and
 the owner's own state must be provably untouched. Each of those is one
 subcommand here, called by the Node runner through `live_walk.py`.
 
-grade --turns <dir> --graders <dir> [--vault <vault copy>]
+grade --turns <dir> --graders <dir> [--vault <vault copy>] [--changed-files <file>]
   stdout: {"results": [{"name", "turn", "passed", "detail"}], "canary": bool}
   The transcript graders (`regex`, `tool_used`, `tool_order`) are graded by
   `grader_eval.grade_walk` over `<turns>/turn-<n>.jsonl`, unchanged.
@@ -24,10 +24,22 @@ grade --turns <dir> --graders <dir> [--vault <vault copy>]
                    fails every vault grader);
     vault_absent   passes when it does not;
     vault_matches  passes when it is a regular file whose text matches `pattern`.
+  `vault_changed` (spec 051) reads the run's changed list instead of a path:
+      type: vault_changed
+      pattern: <Python `re.fullmatch` pattern on a vault-relative changed path>
+      count: <integer >= 0>
+      content: <Python `re.search` pattern>      # optional
+    It passes when exactly `count` lines of `--changed-files` (the runner's
+    `changed-files.txt`, one vault-relative path per line: changed, new or
+    gone) match `pattern`, and, with `content`, every matching path is a
+    regular file in `--vault` whose text matches `content`.
   The eval gate never sees them: `grader_eval` skips a type it does not know.
-  Refused (exit 2): a vault grader without `--vault`, a `type: vault_*` not in
-  the list, a path that is absolute, has a `..` segment or leaves the vault,
-  a `vault_matches` without a valid pattern, a bad trace or grader file.
+  Refused (exit 2): a vault grader without `--vault`, a `vault_changed` without
+  `--changed-files`, a `type: vault_*` not in the list, a path that is
+  absolute, has a `..` segment or leaves the vault (a changed path that
+  `content` would read included), a `vault_matches` without a valid pattern, a
+  `vault_changed` without a valid pattern, count or content pattern, a bad
+  trace or grader file.
 
 validate-set --vault <vault copy> --period <YYYY-Www | YYYY-MM | YYYY-Qn>
   stdout: {"ok", "set_json", "set_md", "schemas": [...], "errors": [...]}
@@ -117,7 +129,7 @@ TOMO_SCHEMAS = (REPO / "tomo" / "schemas" / "instructions.schema.json",
 HASHI_SCHEMA = REPO.parent / "Hashi" / "src" / "schema" / "instructions.schema.json"
 PERIOD = re.compile(r"\d{4}-(W(0[1-9]|[1-4]\d|5[0-3])|0[1-9]|1[0-2]|Q[1-4])")
 
-VAULT_GRADER_TYPES = ("vault_exists", "vault_absent", "vault_matches")
+VAULT_GRADER_TYPES = ("vault_exists", "vault_absent", "vault_matches", "vault_changed")
 
 UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 KADO_KEY = re.compile(rf"kado_{UUID}".encode())
@@ -178,6 +190,36 @@ def _vault_target(vault: Path, name: str, rel: object) -> Path:
     return vault / pure
 
 
+def _compile(name: str, source: object, what: str) -> "re.Pattern[str]":
+    if not isinstance(source, str) or not source:
+        raise Refusal(f"grader {name}: vault_changed needs a `{what}`")
+    try:
+        return re.compile(source)
+    except re.error as err:
+        raise Refusal(f"grader {name}: bad {'content ' if what == 'content' else ''}pattern: {err}") from err
+
+
+def grade_changed(name: str, data: dict, vault: Path, changed: List[str]) -> dict:
+    """One `vault_changed` grader against the run's changed list: ``{name, turn: None, passed, detail}``."""
+    pattern = _compile(name, data.get("pattern"), "pattern")
+    count = data.get("count")
+    if type(count) is not int or count < 0:
+        raise Refusal(f"grader {name}: vault_changed needs a `count` (an integer >= 0)")
+    content = _compile(name, data["content"], "content") if "content" in data else None
+    matching = [rel for rel in changed if pattern.fullmatch(rel)]
+    passed, detail = len(matching) == count, f"count={len(matching)}"
+    if content is not None:
+        for rel in matching:
+            target = _vault_target(vault, name, rel)
+            if os.path.lexists(target) and real(target) != real(vault) and real(vault) not in real(target).parents:
+                raise Refusal(f"grader {name}: path {rel!r} must stay inside the vault")
+            if not target.is_file() or target.is_symlink():
+                passed, detail = False, f"{detail}; {rel} is not a regular file"
+            elif content.search(target.read_text(encoding="utf-8", errors="replace")) is None:
+                passed, detail = False, f"{detail}; {rel} does not match content"
+    return {"name": name, "turn": None, "passed": passed, "detail": detail}
+
+
 def grade_vault(name: str, data: dict, vault: Path) -> dict:
     """One vault grader against the vault as it is now: ``{name, turn: None, passed, detail}``."""
     kind = data["type"]
@@ -220,11 +262,20 @@ def cmd_grade(args: argparse.Namespace) -> dict:
         vault = Path(args.vault)
         if not vault.is_dir():
             raise Refusal(f"--vault {vault} is not a folder")
+    changed: List[str] = []
+    if any(data["type"] == "vault_changed" for _, data in vault_graders):
+        if args.changed_files is None:
+            raise Refusal("vault_changed graders need --changed-files")
+        try:
+            changed = [line for line in Path(args.changed_files).read_text(encoding="utf-8").splitlines() if line]
+        except (OSError, UnicodeDecodeError) as err:
+            raise Refusal(f"--changed-files {args.changed_files} is not readable: {err}") from err
     try:
         out = grader_eval.grade_walk(sorted(turns.glob("turn-*.jsonl")), graders)
     except (ValueError, OSError) as err:
         raise Refusal(f"grade: {err}") from err
-    out["results"] += [grade_vault(name, data, vault) for name, data in vault_graders]
+    out["results"] += [grade_changed(name, data, vault, changed) if data["type"] == "vault_changed"
+                       else grade_vault(name, data, vault) for name, data in vault_graders]
     return out
 
 
@@ -432,6 +483,7 @@ def register(subparsers) -> None:
     parser.add_argument("--turns", required=True, help="folder holding turn-<n>.jsonl")
     parser.add_argument("--graders", required=True, help="folder holding grader files")
     parser.add_argument("--vault", help="the walk's vault copy, for vault_* graders")
+    parser.add_argument("--changed-files", help="the run's changed-files.txt, for vault_changed graders")
     parser.set_defaults(func=cmd_grade)
 
     parser = subparsers.add_parser("validate-set", help="validate the delivered review set",

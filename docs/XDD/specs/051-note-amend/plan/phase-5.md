@@ -49,9 +49,17 @@ This phase proves the feature end to end and closes the spec.
      - **Discard:** both inbox files are deleted after delivery, and the note is untouched.
      - **Dialogue:** one request without a heading (Tomo asks for it), one German request (German draft, headings verbatim), one "Change something" round (full section shown again).
      - **Engagement KPI:** count amends approved in round 1 across the walk (target ≥ 50 %).
-  3. **Implement:** record the transcript, Hashi run log and outcomes in `docs/XDD/specs/051-note-amend/live-walk.md`; no code unless a row fails (then a fix task with a regression test).
+  3. **Implement:** the Tomo-side rows run as the T5.2a walks; the Hashi-apply rows (insert applied, replace refused after an edit, hash cross-check) are walked by hand in a `walk.mjs run --keep` world. Record the transcript, Hashi run log and outcomes in `docs/XDD/specs/051-note-amend/live-walk.md`; no code unless a row fails (then a fix task with a regression test).
   4. **Validate:** every row PASS or an owner-accepted note.
   5. **Success:** the adoption, engagement and zero-overwrite KPIs met live `[ref: PRD/F1-AC2, F1-AC3, F3-AC5, F3-AC9, F5-AC1, F5-AC2; PRD/Success Metrics]`.
+
+- [ ] **T5.2a Automated amend walks** `[activity: testing]`
+
+  1. **Prime:** `scripts/live-walk/README.md`, `walks/review-weekly-cold.json` and its graders, `lib/definition.mjs`, `lib/run-steps.mjs`; the note-amend SKILL. `[ref: SDD/CON-8]`
+  2. **Test:** the Tomo-side live rows of T5.2 as walks: plain-word trigger (#299 ikigai case, insert `inside`), replace delivery, the three refusals, discard (no inbox file left after Abort, note untouched), missing heading asked in plain text, German request (German draft, headings verbatim), one "Change something" round. Each walk ends on the delivered pair or the refusal and is graded from the transcript and the vault copy; `walk.mjs list` shows each as valid; the loader and grader tests cover any new step or grader kind.
+  3. **Implement:** walk files and graders under `scripts/live-walk/walks/`; a change to `scripts/live-walk/lib/` only where a row needs a step the runner lacks, with its Node tests.
+  4. **Validate:** the owner runs each walk (an agent never starts one); results and costs go into `live-walk.md`.
+  5. **Success:** the Tomo-side rows of T5.2 are repeatable without touching the owner's vault `[ref: PRD/F1-AC2, F1-AC3, F3-AC5, F3-AC9]`.
 
 - [ ] **T5.3 Close-out** `[activity: validate]`
 

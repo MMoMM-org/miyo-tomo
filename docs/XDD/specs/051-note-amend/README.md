@@ -8,7 +8,7 @@
 | **Current Phase** | PLAN |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
-| **Last Updated** | 2026-12-24 |
+| **Last Updated** | 2026-12-25 |
 
 ## Documents
 
@@ -71,6 +71,7 @@
 | 2026-12-24 | Deviation (T4.2 review): `note-amend` gets `Write` in `allowed-tools` (Read, Write, Bash, AskUserQuestion) | The skill writes `tomo-tmp/amend/<stem>/draft.md`, the only file it writes; `/note`'s skill lists `Write` for the same job and settings.json pre-approves `Edit(tomo-tmp/*)`. CON-3's intent holds: no `kado-write`, no settings change. |
 | 2026-12-24 | Model ladder (T4.2): opus → opus@max after two consecutive spec-review FAILs | Round 1: print-before-ask half applied, resume without level/section_file, placement on Add instead and on a replace, 32 unpinned sentences; round 2: frozen `changed`/`exists` dropped unasked against PRD F4-AC6, one unpinned bullet. Lead's call: keep F4-AC6, a one-option plain-text ask `1 Drop`. Fix round 3 dispatched as impl-t42b at effort max. |
 | 2026-12-24 | Phase 4 drift (0 FAIL, 12 WARN): owner chose "Alles nachziehen" and "Beide jetzt beheben" | New task T4.6: `deliver` refuses a `draft.md` changed after the `ok` `stage` (hash check); a `kado_config` failure no longer unfreezes a draft whose upload may have landed (`/note` and `/amend`); a test binds the mod's header regex to `amend_set.render_view`; guide and skill hedges. SDD 1.8 and plan synced. |
+| 2026-12-25 | T5.2 runs hybrid (owner): the Tomo-side live rows become automated `walk.mjs` walks (new task T5.2a, walk files + graders under `scripts/live-walk/walks/`); the Hashi-apply rows (insert applied, replace refused after an edit, fingerprint at apply) are walked once by hand in a `--keep` world. T5.3 part A (trace + mutation sweep) runs before the walk | Spec 049's throw-away world keeps the owner's vault untouched and makes the Tomo rows repeatable; `walk.mjs` has no Hashi-apply or note-edit step (Hashi's bridge is off in the golden copy), so those rows stay manual. Needs Hashi 0.35.0 in Privat-Test and a fresh golden snapshot (the 2026-12-16 copy carries 0.33.3). |
 
 ## Context
 

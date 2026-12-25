@@ -1,6 +1,7 @@
 {
   "name": "amend-refuse-marked",
   "kind": "amend",
+  "set_check": "none",
   "seed": [
     {
       "kind": "note",

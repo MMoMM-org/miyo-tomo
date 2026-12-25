@@ -1,6 +1,7 @@
 {
   "name": "amend-refuse-duplicate",
   "kind": "amend",
+  "set_check": "none",
   "seed": [
     {
       "kind": "note",

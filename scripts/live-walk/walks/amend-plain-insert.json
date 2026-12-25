@@ -1,6 +1,7 @@
 {
   "name": "amend-plain-insert",
   "kind": "amend",
+  "set_check": "required",
   "seed": [
     {
       "kind": "note",

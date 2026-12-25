@@ -288,6 +288,7 @@ function amendWalk() {
 	walk.kind = "amend";
 	delete walk.period;
 	walk.seed = [];
+	walk.set_check = "required";
 	return walk;
 }
 
@@ -420,5 +421,34 @@ describe("loadWalk: shared_graders (spec 051 T5.2a)", () => {
 
 	for (const [label, value] of [["not a list", "amend-common"], ["an empty list", []], ["a path", ["../evals"]], ["a nested name", ["a/b"]], ["an upper-case name", ["Amend"]], ["a duplicate", ["a", "a"]], ["a non-string", [1]]]) {
 		it(`refuses ${label}`, () => assertRefused(mutated((w) => (w.shared_graders = value)), "invalid_shared_graders"));
+	}
+});
+
+// ---- spec 051 T5.2a: set_check -------------------------------------------------
+
+describe("loadWalk: set_check (spec 051 T5.2a)", () => {
+	it("is required for a review walk, which needs no field", () => {
+		assert.equal(loadWalk(writeWalk(validWalk())).set_check, "required");
+		assert.equal(loadWalk(writeWalk(mutated((w) => (w.set_check = "required")))).set_check, "required");
+	});
+
+	for (const value of ["required", "if-delivered", "none"]) {
+		it(`loads an amend walk with set_check ${value}`, () => {
+			assert.equal(loadWalk(writeWalk({ ...amendWalk(), set_check: value })).set_check, value);
+		});
+	}
+
+	it("refuses an amend walk that does not say whether it delivers", () => {
+		const walk = amendWalk();
+		delete walk.set_check;
+		assertRefused(walk, "missing_set_check");
+	});
+
+	for (const value of ["if-delivered", "none"]) {
+		it(`refuses ${value} on a review walk`, () => assertRefused(mutated((w) => (w.set_check = value)), "invalid_set_check"));
+	}
+
+	for (const value of ["always", "", true, null]) {
+		it(`refuses the value ${JSON.stringify(value)}`, () => assertRefused({ ...amendWalk(), set_check: value }, "invalid_set_check"));
 	}
 });

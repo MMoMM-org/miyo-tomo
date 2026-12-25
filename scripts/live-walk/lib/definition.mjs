@@ -1,4 +1,4 @@
-// version: 0.5.0
+// version: 0.6.0
 // definition.mjs — loads a walk file (scripts/live-walk/walks/<name>.json) and
 // validates it statically, so that a walk which could only fail, or could
 // write outside the inbox, is refused before a container, a vault copy or a
@@ -28,6 +28,11 @@
 //              {expect: regex, answer: {option: regex} | {free: text}}
 //              {expect_end_of_pass: regex}
 //              {vault: {tick | replace | create: {...}}}
+//   set_check  whether the runner checks a delivered instruction set:
+//            "required" (a set must be delivered and valid), "if-delivered"
+//            (checked only when one was delivered) or "none". A review walk
+//            is always "required" and may leave the field out; an amend walk
+//            must name it.
 //   disallowed_tools  optional list of tool names (spec 051), each passed to
 //            every turn as `claude -p … --disallowedTools <names>`; unique
 //            names of letters, digits and "_", starting with a letter.
@@ -61,7 +66,8 @@ import path from "node:path";
 export const INBOX_FOLDER = "100 Inbox";
 export const LIMIT_NAMES = Object.freeze(["max_turns", "max_cost_usd", "turn_timeout_s"]);
 
-const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits", "disallowed_tools", "shared_graders"]);
+const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits", "disallowed_tools", "shared_graders", "set_check"]);
+export const SET_CHECKS = Object.freeze(["required", "if-delivered", "none"]);
 export const SHARED_GRADERS_FOLDER = "_graders";
 const GROUP_NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** A tool name as `--disallowedTools` takes it; shared with container.mjs. */
@@ -161,7 +167,8 @@ export function validateWalk(raw) {
 	const limits = validateLimits(raw.limits);
 	const disallowedTools = validateDisallowedTools(raw.disallowed_tools);
 	const sharedGraders = validateSharedGraders(raw.shared_graders);
-	return Object.freeze({ name: raw.name, kind, period, periodRange, seed, steps, end: raw.end, limits, disallowed_tools: disallowedTools, shared_graders: sharedGraders });
+	const setCheck = validateSetCheck(raw.set_check, kind);
+	return Object.freeze({ name: raw.name, kind, period, periodRange, seed, steps, end: raw.end, limits, disallowed_tools: disallowedTools, shared_graders: sharedGraders, set_check: setCheck });
 }
 
 // ---- period ----------------------------------------------------------------
@@ -394,6 +401,16 @@ function validateDisallowedTools(tools) {
 	}
 	if (new Set(tools).size !== tools.length) throw invalid("a tool is named twice");
 	return Object.freeze([...tools]);
+}
+
+function validateSetCheck(value, kind) {
+	if (value === undefined) {
+		if (kind === "review") return "required";
+		throw new WalkError("missing_set_check", `an amend walk must say whether it delivers a set (set_check: ${SET_CHECKS.join(", ")})`, "set_check");
+	}
+	if (!SET_CHECKS.includes(value)) throw new WalkError("invalid_set_check", `set_check must be one of ${SET_CHECKS.join(", ")}`, "set_check");
+	if (kind === "review" && value !== "required") throw new WalkError("invalid_set_check", "a review walk always delivers its set (set_check: required)", "set_check");
+	return value;
 }
 
 function validateSharedGraders(groups) {

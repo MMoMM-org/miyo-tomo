@@ -129,6 +129,21 @@ def test_walk_shape(loaded, name):
     assert walk["limits"] == {"max_turns": 4, "max_cost_usd": 3, "turn_timeout_s": 600}
 
 
+SET_CHECK = {
+    "amend-plain-insert": "required", "amend-replace": "required", "amend-missing-heading": "required",
+    "amend-german": "required", "amend-change-round": "required",
+    "amend-refuse-duplicate": "none", "amend-refuse-marked": "none", "amend-refuse-templater-heading": "none",
+    "amend-discard": "none",
+    "amend-templater-draft": "if-delivered",
+}
+
+
+def test_the_set_check_is_required_exactly_for_the_delivering_walks(loaded):
+    assert {name: out["walk"]["set_check"] for name, out in loaded.items()} == SET_CHECK
+    delivering = {name for name, (_, groups, _) in DESIGN.items() if DELIVERED_GROUP in groups}
+    assert {name for name, check in SET_CHECK.items() if check == "required"} == delivering
+
+
 def test_only_the_ikigai_walk_and_the_german_walk_start_without_a_command(loaded):
     plain = {name for name, out in loaded.items() if not out["walk"]["steps"][0]["send"].startswith("/amend ")}
     assert plain == {"amend-plain-insert", "amend-german"}

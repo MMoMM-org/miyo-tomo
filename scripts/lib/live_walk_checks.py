@@ -46,8 +46,8 @@ grade --turns <dir> --graders <dir> [--graders <dir> ...] [--vault <vault copy>]
   trace or grader file.
 
 validate-set --vault <vault copy> [--kind review] --period <YYYY-Www | YYYY-MM | YYYY-Qn>
-validate-set --vault <vault copy> --kind amend --changed-files <file>
-  stdout: {"ok", "set_json", "set_md", "schemas": [...], "errors": [...]}
+validate-set --vault <vault copy> --kind amend --changed-files <file> [--optional]
+  stdout: {"ok", "delivered", "set_json", "set_md", "schemas": [...], "errors": [...]}
   The delivered review set is `<INBOX>/<period>_review_instructions.json` with
   its readable `.md` beside it (`set_json`/`set_md` are vault-relative). `ok`
   is true when both files exist and the JSON is valid against every schema in
@@ -57,7 +57,9 @@ validate-set --vault <vault copy> --kind amend --changed-files <file>
   JSON path. An amend set (spec 051) is the one `<INBOX>/<YYYY-MM-DD_HHMMSS>_instructions.json`
   among the lines of `--changed-files` (the runner's changed-files.txt), with its
   `.md` beside it; none or more than one is an error, and `set_json`/`set_md`
-  are then null. Refused: a review check without `--period`, an amend check
+  are then null. With `--optional`, none is no error: `ok` true and
+  `delivered` false. `delivered` is true whenever a set file is named
+  (a review set: always). Refused: a review check without `--period`, an amend check
   without `--changed-files` or with `--period`, an unreadable changed list,
   a period of another shape, a vault that is not a folder,
   a Python without jsonschema (imported only here, as PyYAML is only by `grade`,
@@ -325,12 +327,16 @@ def validate_set(vault: Path, period: str) -> dict:
     return _validate_pair(vault, f"{INBOX}/{stem}.json", f"{INBOX}/{stem}.md")
 
 
-def validate_amend_set(vault: Path, changed: List[str]) -> dict:
+def validate_amend_set(vault: Path, changed: List[str], optional: bool = False) -> dict:
     """The one delivered amend set among the changed paths, checked like a review set."""
     found = sorted({rel for rel in changed if AMEND_SET.fullmatch(rel)})
+    if not found and optional:
+        return {"ok": True, "delivered": False, "set_json": None, "set_md": None,
+                "schemas": [_schema_label(p) for p in schema_paths()], "errors": []}
     if len(found) != 1:
         problem = "no changed" if not found else f"{len(found)} changed"
-        return {"ok": False, "set_json": None, "set_md": None, "schemas": [_schema_label(p) for p in schema_paths()],
+        return {"ok": False, "delivered": bool(found), "set_json": None, "set_md": None,
+                "schemas": [_schema_label(p) for p in schema_paths()],
                 "errors": [f"{problem} {INBOX}/<stem>_instructions.json (want exactly one)"]}
     set_json = found[0]
     return _validate_pair(vault, set_json, set_json.removesuffix(".json") + ".md")
@@ -352,7 +358,7 @@ def _validate_pair(vault: Path, set_json: str, set_md: str) -> dict:
     if doc is not None:
         for path in schemas:
             errors += [f"{_schema_label(path)}: {e}" for e in schema_errors(doc, path)]
-    return {"ok": not errors, "set_json": set_json, "set_md": set_md,
+    return {"ok": not errors, "delivered": True, "set_json": set_json, "set_md": set_md,
             "schemas": [_schema_label(p) for p in schemas], "errors": errors}
 
 
@@ -364,6 +370,8 @@ def cmd_validate_set(args: argparse.Namespace) -> dict:
         if args.changed_files is None:
             raise Refusal("an amend set check needs --changed-files")
     else:
+        if args.optional:
+            raise Refusal("--optional is for an amend set; a review set is always required")
         if args.period is None:
             raise Refusal("a review set check needs --period")
         if not PERIOD.fullmatch(args.period):
@@ -377,7 +385,7 @@ def cmd_validate_set(args: argparse.Namespace) -> dict:
         changed = [line for line in Path(args.changed_files).read_text(encoding="utf-8").splitlines() if line]
     except (OSError, UnicodeDecodeError) as err:
         raise Refusal(f"--changed-files {args.changed_files} is not readable: {err}") from err
-    return validate_amend_set(vault, changed)
+    return validate_amend_set(vault, changed, optional=args.optional)
 
 
 # --- scan-secrets ---------------------------------------------------------------------
@@ -543,6 +551,7 @@ def register(subparsers) -> None:
     parser.add_argument("--kind", choices=("review", "amend"), default="review", help="the walk's kind (default review)")
     parser.add_argument("--period", help="YYYY-Www, YYYY-MM or YYYY-Qn (review)")
     parser.add_argument("--changed-files", help="the run's changed-files.txt (amend)")
+    parser.add_argument("--optional", action="store_true", help="an amend walk that may deliver no set")
     parser.set_defaults(func=cmd_validate_set)
 
     parser = subparsers.add_parser("scan-secrets", help="fail on any secret in the results",

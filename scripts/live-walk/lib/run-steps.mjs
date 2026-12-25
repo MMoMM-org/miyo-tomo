@@ -1,4 +1,4 @@
-// version: 0.4.0
+// version: 0.5.0
 // run-steps.mjs — the steps of one walk run that talk to the host or to
 // live_walk.py (spec 049 T3.6, SDD Runtime View steps 1, 2, 7, 8, 10): the
 // preconditions before anything starts, the owner-state hash, the grading and
@@ -71,8 +71,9 @@ export async function hashOwnerState(paths, deps) {
 /**
  * The checks inside the environment, while the vault copy and home exist:
  * grade (transcript and vault graders), the canary (not for an amend walk),
- * validate-set (a review walk by its period, an amend walk from the changed
- * files). Only a run that finished is graded. A refused or failed check is a
+ * validate-set as the walk's set_check says (a review walk by its period, an
+ * amend walk from the changed files; none for "none", and no check when an
+ * "if-delivered" walk delivered nothing). Only a run that finished is graded. A refused or failed check is a
  * failed check.
  */
 export async function gradeRun(walk, run, { resultsDir, layout, vault, deps }) {
@@ -88,11 +89,14 @@ export async function gradeRun(walk, run, { resultsDir, layout, vault, deps }) {
 	} catch (error) {
 		checks.push({ name: "grade", turn: null, passed: false, detail: errorText(error) });
 	}
+	// set_check (definition.mjs): a walk that delivers nothing on a correct run asks for no set check.
+	if (walk.set_check === "none") return checks;
 	try {
 		const setArgs = walk.kind === "amend"
-			? ["--kind", "amend", "--changed-files", path.join(resultsDir, CHANGED_FILES)]
+			? ["--kind", "amend", "--changed-files", path.join(resultsDir, CHANGED_FILES), ...(walk.set_check === "if-delivered" ? ["--optional"] : [])]
 			: ["--period", walk.period];
 		const set = await callHelper("validate-set", ["--vault", vault, ...setArgs], { deps });
+		if (set.delivered === false && walk.set_check === "if-delivered") return checks;
 		checks.push({ name: "set-valid", turn: null, passed: set.ok === true, detail: set.ok === true ? null : (set.errors ?? []).join("; ") || "not ok" });
 	} catch (error) {
 		checks.push({ name: "set-valid", turn: null, passed: false, detail: errorText(error) });

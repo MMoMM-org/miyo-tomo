@@ -81,6 +81,7 @@ A walk is `scripts/live-walk/walks/<name>.json`. The name is lowercase letters, 
 | `steps` | the dialogue, in order; the first is a `send` |
 | `end` | a regex for the line that marks a finished run |
 | `limits` | `max_turns`, `max_cost_usd`, `turn_timeout_s` |
+| `set_check` | `required`, `if-delivered` or `none`: whether a delivered instruction set is checked. A review walk is always `required`; an amend walk must name it |
 | `disallowed_tools` | optional tool names, passed to every turn as `--disallowedTools` |
 | `shared_graders` | optional grader groups from `walks/_graders/<group>/`, graded after the walk's own |
 
@@ -118,7 +119,7 @@ turn: 2
 - `vault_changed` reads the run's list of changed vault files instead of one path. It passes when exactly `count` changed paths match `pattern` as a whole; with `content`, each of them must also be a file whose text matches it. Use it for a file whose name holds a time, for "no inbox file" (`count: 0`) and for "the note is untouched".
 - A grader group in `walks/_graders/<group>/` holds graders that several walks share. A walk names its groups in `shared_graders`; a grader name that occurs twice in one walk is refused.
 
-For a review walk, the delivered instruction set is also checked against Tomo's and Hashi's schemas. For an amend walk, the same check finds the one changed `100 Inbox/<stem>_instructions.json` and its `.md`; none or more than one fails it.
+For a review walk, the delivered instruction set is also checked against Tomo's and Hashi's schemas. For an amend walk, the same check finds the one changed `100 Inbox/<stem>_instructions.json` and its `.md`; none or more than one fails it. A walk with `set_check: none` gets no set check, and one with `if-delivered` gets it only when a set was delivered.
 
 ## Output and exit codes
 

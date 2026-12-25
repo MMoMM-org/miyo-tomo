@@ -1,6 +1,7 @@
 {
   "name": "amend-discard",
   "kind": "amend",
+  "set_check": "none",
   "seed": [
     {
       "kind": "note",

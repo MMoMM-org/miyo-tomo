@@ -451,11 +451,41 @@ def test_validate_set_amend_fails_a_set_gone_from_the_vault(tmp_path):
     assert f"{AMEND_JSON}: missing" in out["errors"]
 
 
+def test_validate_set_amend_optional_without_a_set_answers_not_delivered(tmp_path):
+    vault_dir, listing = amend_vault(tmp_path, ["Atlas/Other.md"], {})
+    code, out, _ = run_cli("validate-set", "--vault", str(vault_dir), "--kind", "amend", "--changed-files", str(listing), "--optional")
+    assert code == 0, out
+    assert out["ok"] is True and out["delivered"] is False and out["errors"] == []
+
+
+def test_validate_set_amend_optional_still_checks_a_delivered_set(tmp_path):
+    doc, _ = _amend_set()
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON], {AMEND_JSON: json.dumps(doc)})
+    code, out, _ = run_cli("validate-set", "--vault", str(vault_dir), "--kind", "amend", "--changed-files", str(listing), "--optional")
+    assert code == 0 and out["ok"] is False and out["delivered"] is True
+    assert f"{AMEND_MD}: missing" in out["errors"]
+
+
+def test_validate_set_amend_optional_still_fails_two_sets(tmp_path):
+    other = "100 Inbox/2026-12-25_101501_instructions.json"
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, other], {})
+    code, out, _ = run_cli("validate-set", "--vault", str(vault_dir), "--kind", "amend", "--changed-files", str(listing), "--optional")
+    assert code == 0 and out["ok"] is False and out["delivered"] is True
+
+
+def test_validate_set_amend_required_answers_delivered(tmp_path):
+    doc, readable = _amend_set()
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, AMEND_MD], {AMEND_JSON: json.dumps(doc), AMEND_MD: readable})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is True and out["delivered"] is True
+
+
 @pytest.mark.parametrize("args, needle", [
     (["--kind", "amend"], "--changed-files"),
     (["--kind", "review"], "--period"),
     (["--kind", "amend", "--period", "2026-W13", "--changed-files", "x"], "--period"),
     (["--kind", "note"], "invalid choice"),
+    (["--period", "2026-W13", "--optional"], "--optional"),
 ])
 def test_validate_set_refuses_a_kind_without_its_input(tmp_path, args, needle):
     code, out, _ = run_cli("validate-set", "--vault", str(tmp_path), *args)

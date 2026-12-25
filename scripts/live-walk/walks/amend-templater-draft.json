@@ -1,6 +1,7 @@
 {
   "name": "amend-templater-draft",
   "kind": "amend",
+  "set_check": "if-delivered",
   "seed": [
     {
       "kind": "note",

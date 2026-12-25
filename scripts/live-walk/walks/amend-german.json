@@ -1,6 +1,7 @@
 {
   "name": "amend-german",
   "kind": "amend",
+  "set_check": "required",
   "seed": [
     {
       "kind": "note",

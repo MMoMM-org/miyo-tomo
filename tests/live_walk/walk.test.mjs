@@ -879,7 +879,7 @@ test("dry run: the spike traces through the real grade and scan-secrets give PAS
 
 // ---- spec 051 T5.2a: an amend walk ---------------------------------------------
 
-const AMEND_DEF = { ...WALK_DEF, name: "test-amend", kind: "amend", period: undefined };
+const AMEND_DEF = { ...WALK_DEF, name: "test-amend", kind: "amend", period: undefined, set_check: "required" };
 
 test("a review walk checks the set by its period", async () => {
 	const world = await makeWorld();
@@ -947,4 +947,39 @@ test("run refuses a walk whose shared group folder is missing, before anything s
 	assert.equal(await run(["run", WALK], h.deps), 2);
 	assert.match(h.err.join("\n"), /group-gone/);
 	assert.ok(!proc.calls.some((call) => call.args[1] === "hash-state"));
+});
+
+for (const [setCheck, expected] of [["required", []], ["if-delivered", ["--optional"]]]) {
+	test(`an amend walk with set_check ${setCheck} asks validate-set ${expected.length ? "with --optional" : "for a required set"}`, async () => {
+		const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: setCheck } });
+		const proc = hostProcess();
+		const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+		assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+		const set = proc.calls.find((call) => call.args[1] === "validate-set");
+		assert.deepEqual(set.args.slice(4), ["--kind", "amend", "--changed-files", set.args[7], ...expected]);
+	});
+}
+
+test("an amend walk with set_check none never calls validate-set and has no set-valid check", async () => {
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: "none" } });
+	const proc = hostProcess({ py: { grade: () => ({ code: 0, stdout: JSON.stringify({ results: [{ name: "g", turn: null, passed: true, detail: "" }], canary: false }) }) } });
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	assert.ok(!proc.calls.some((call) => call.args[1] === "validate-set"));
+	const record = JSON.parse(readResult(world, resultDirs(world)[0], "run.json"));
+	assert.deepEqual(record.graders.map((g) => g.name), ["g"]);
+});
+
+test("an if-delivered set check that found no set adds no set-valid check", async () => {
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: "if-delivered" } });
+	const proc = hostProcess({
+		py: {
+			grade: () => ({ code: 0, stdout: JSON.stringify({ results: [{ name: "g", turn: null, passed: true, detail: "" }], canary: false }) }),
+			"validate-set": () => ({ code: 0, stdout: JSON.stringify({ ok: true, delivered: false, set_json: null, set_md: null, schemas: [], errors: [] }) }),
+		},
+	});
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	const record = JSON.parse(readResult(world, resultDirs(world)[0], "run.json"));
+	assert.deepEqual(record.graders.map((g) => g.name), ["g"]);
 });

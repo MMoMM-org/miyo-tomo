@@ -1,6 +1,7 @@
 {
   "name": "amend-refuse-templater-heading",
   "kind": "amend",
+  "set_check": "none",
   "seed": [
     {
       "kind": "note",

@@ -79,7 +79,8 @@ Contents:
   an internal error's traceback goes to stderr). Each
   subcommand lives in a sibling module that exposes `register(subparsers)`
   (`live_walk_snapshot`, `_vault`, `_install`, `_kado`, `_checks`);
-  `live_walk_common.py` holds the output contract and the path guards.
+  `live_walk_common.py` holds the output contract and the path guards;
+  `live_walk_vault_graders.py` holds the vault graders `grade` runs.
   Blast radius: `snapshot` writes only a new or empty golden folder
   outside the repo (default `~/.tomo/live-walk/golden`) and its
   `<dest>.json` manifest; it only reads the test vault and refuses a

@@ -240,11 +240,11 @@ def test_vault_changed_content_never_reads_a_path_leaving_the_vault(tmp_path):
 
 @pytest.mark.parametrize("front, needle", [
     ("type: vault_changed\ncount: 0", "needs a `pattern`"),
-    ("type: vault_changed\npattern: '('\ncount: 0", "bad pattern"),
+    ("type: vault_changed\npattern: '('\ncount: 0", "`pattern` is a bad pattern"),
     ("type: vault_changed\npattern: 'a'", "needs a `count`"),
     ("type: vault_changed\npattern: 'a'\ncount: -1", "needs a `count`"),
     ("type: vault_changed\npattern: 'a'\ncount: true", "needs a `count`"),
-    ("type: vault_changed\npattern: 'a'\ncount: 1\ncontent: '('", "bad content pattern"),
+    ("type: vault_changed\npattern: 'a'\ncount: 1\ncontent: '('", "`content` is a bad pattern"),
 ])
 def test_grade_refuses_a_broken_vault_changed_grader(tmp_path, front, needle):
     code, out, _ = changed_run(tmp_path, [], {"bad": front})
@@ -843,7 +843,7 @@ def test_without_jsonschema_validate_set_refuses_naming_the_module(tmp_path):
 def test_without_yaml_grade_refuses_naming_the_module(turns, monkeypatch):
     monkeypatch.delitem(sys.modules, "grader_eval")
     monkeypatch.setitem(sys.modules, "yaml", None)
-    args = checks.argparse.Namespace(turns=str(turns), graders=str(GRADERS), vault=None)
+    args = checks.argparse.Namespace(turns=str(turns), graders=[str(GRADERS)], vault=None)
     with pytest.raises(checks.Refusal, match="yaml"):
         checks.cmd_grade(args)
 

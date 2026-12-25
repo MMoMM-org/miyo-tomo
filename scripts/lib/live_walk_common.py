@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.2.0
 """live_walk_common.py — the output contract and the path guards every live_walk subcommand shares (spec 049).
 
 Why this file exists: `live_walk.py` is the one entry point (ADR-1), and each
@@ -17,12 +17,15 @@ the contract and the guards sit here once instead of in each module.
 - `require_under(path, root, what)`: refuse a path that does not lie strictly
   below `root`.
 - `refuse_overlap(a, b, what)`: refuse two paths when either holds the other.
+- `require_module(module, command)`: import a third-party module only for the
+  command that needs it; a missing one refuses that command alone.
 - `tmp_base()`: the real system temp folder exactly as Node's
   `realTmpBase()` (`scripts/docs-shots/lib/session.mjs`) computes it, so a
   guard here accepts the same run roots as the Node runner. The two must match.
 """
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import sys
@@ -86,3 +89,12 @@ def tmp_base() -> Path:
     if len(base) > 1 and base.endswith("/"):
         base = base[:-1]
     return real(base)
+
+
+def require_module(module: str, command: str):
+    """``module``, imported only by the command that needs it, so a missing third-party package (PyYAML
+    behind `grader_eval`, jsonschema) refuses that one command and leaves every other subcommand working."""
+    try:
+        return importlib.import_module(module)
+    except ImportError as err:
+        raise Refusal(f"{command} needs the Python module {err.name or module}, which is not installed") from err

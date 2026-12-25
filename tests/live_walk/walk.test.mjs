@@ -928,3 +928,23 @@ test("grade gets the changed files, written before it runs", async () => {
 	assert.equal(atGrade.file, path.join(world.layout.resultsRoot, dir, "changed-files.txt"));
 	assert.deepEqual(atGrade.text?.trim().split("\n").sort(), ["100 Inbox/written-0.md", "100 Inbox/written-1.md"]);
 });
+
+test("grade gets the walk's own graders, then each shared group in order", async () => {
+	const world = await makeWorld({ walkDef: { ...WALK_DEF, shared_graders: ["group-a", "group-b"] } });
+	for (const group of ["group-a", "group-b"]) await fs.mkdir(path.join(world.layout.walksDir, "_graders", group), { recursive: true });
+	const proc = hostProcess();
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", WALK], h.deps), 0, h.out.join("\n"));
+	const grade = proc.calls.find((call) => call.args[1] === "grade");
+	const folders = grade.args.flatMap((arg, i) => (grade.args[i - 1] === "--graders" ? [arg] : []));
+	assert.deepEqual(folders, [path.join(world.layout.walksDir, WALK, "graders"), path.join(world.layout.walksDir, "_graders", "group-a"), path.join(world.layout.walksDir, "_graders", "group-b")]);
+});
+
+test("run refuses a walk whose shared group folder is missing, before anything starts", async () => {
+	const world = await makeWorld({ walkDef: { ...WALK_DEF, shared_graders: ["group-gone"] } });
+	const proc = hostProcess();
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", WALK], h.deps), 2);
+	assert.match(h.err.join("\n"), /group-gone/);
+	assert.ok(!proc.calls.some((call) => call.args[1] === "hash-state"));
+});

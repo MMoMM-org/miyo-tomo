@@ -389,3 +389,36 @@ describe("loadWalk: disallowed_tools (spec 051 T5.2a)", () => {
 		it(`refuses ${label}`, () => assertRefused(mutated((w) => (w.disallowed_tools = value)), "invalid_disallowed_tools"));
 	}
 });
+
+// ---- spec 051 T5.2a: shared_graders --------------------------------------------
+
+/** Writes `walk` into its own folder with `_graders/<group>/` for each of `groups`. */
+function writeWalkWithGroups(walk, groups = []) {
+	fileCounter += 1;
+	const dir = path.join(workDir, `grouped-${fileCounter}`);
+	for (const group of groups) mkdirSync(path.join(dir, "_graders", group), { recursive: true });
+	const file = path.join(dir, "walk.json");
+	writeFileSync(file, JSON.stringify(walk));
+	return file;
+}
+
+describe("loadWalk: shared_graders (spec 051 T5.2a)", () => {
+	it("defaults to an empty list", () => {
+		assert.deepEqual(loadWalk(writeWalk(validWalk())).shared_graders, []);
+	});
+
+	it("loads groups whose folders exist in _graders/ beside the walk", () => {
+		const walk = loadWalk(writeWalkWithGroups({ ...validWalk(), shared_graders: ["amend-common", "amend-delivered"] }, ["amend-common", "amend-delivered"]));
+		assert.deepEqual(walk.shared_graders, ["amend-common", "amend-delivered"]);
+		assert.ok(Object.isFrozen(walk.shared_graders));
+	});
+
+	it("refuses a group whose folder is missing", () => {
+		const file = writeWalkWithGroups({ ...validWalk(), shared_graders: ["amend-common", "amend-gone"] }, ["amend-common"]);
+		assert.throws(() => loadWalk(file), (error) => error instanceof WalkError && error.reason === "missing_shared_graders" && /amend-gone/.test(error.message));
+	});
+
+	for (const [label, value] of [["not a list", "amend-common"], ["an empty list", []], ["a path", ["../evals"]], ["a nested name", ["a/b"]], ["an upper-case name", ["Amend"]], ["a duplicate", ["a", "a"]], ["a non-string", [1]]]) {
+		it(`refuses ${label}`, () => assertRefused(mutated((w) => (w.shared_graders = value)), "invalid_shared_graders"));
+	}
+});

@@ -1,4 +1,4 @@
-// version: 0.4.0
+// version: 0.5.0
 // definition.mjs — loads a walk file (scripts/live-walk/walks/<name>.json) and
 // validates it statically, so that a walk which could only fail, or could
 // write outside the inbox, is refused before a container, a vault copy or a
@@ -32,6 +32,10 @@
 //            every turn as `claude -p … --disallowedTools <names>`; unique
 //            names of letters, digits and "_", starting with a letter.
 //            Default [].
+//   shared_graders  optional list of group names (spec 051): grader folders
+//            `_graders/<group>/` beside the walk file, graded after the walk's
+//            own `<name>/graders/`; names are lowercase letters, digits and
+//            "-". loadWalk refuses a group whose folder is missing. Default [].
 //   end      regex on the line that marks a finished run
 //   limits   {max_turns: positive integer, max_cost_usd: positive number,
 //            turn_timeout_s: positive number}
@@ -51,13 +55,15 @@
 // Regexes (expect, answer.option, expect_end_of_pass, end) are compiled as JS
 // RegExp without flags; one that does not compile refuses the walk.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 export const INBOX_FOLDER = "100 Inbox";
 export const LIMIT_NAMES = Object.freeze(["max_turns", "max_cost_usd", "turn_timeout_s"]);
 
-const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits", "disallowed_tools"]);
+const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits", "disallowed_tools", "shared_graders"]);
+export const SHARED_GRADERS_FOLDER = "_graders";
+const GROUP_NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** A tool name as `--disallowedTools` takes it; shared with container.mjs. */
 export const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 export const WALK_KINDS = Object.freeze(["review", "amend"]);
@@ -98,7 +104,26 @@ export function loadWalk(walkPath) {
 	} catch (error) {
 		throw new WalkError("invalid_json", `walk file ${walkPath} is not JSON (${error.message})`);
 	}
-	return withSeedContent(validateWalk(raw), path.dirname(walkPath));
+	const walk = withSeedContent(validateWalk(raw), path.dirname(walkPath));
+	assertSharedGradersExist(walk, path.dirname(walkPath));
+	return walk;
+}
+
+/** The folder of shared grader group `group` for walks in `walksDir`. */
+export function sharedGraderDir(walksDir, group) {
+	return path.join(walksDir, SHARED_GRADERS_FOLDER, group);
+}
+
+function assertSharedGradersExist(walk, walkDir) {
+	for (const group of walk.shared_graders) {
+		let isFolder = false;
+		try {
+			isFolder = statSync(sharedGraderDir(walkDir, group)).isDirectory();
+		} catch {
+			// Reported below.
+		}
+		if (!isFolder) throw new WalkError("missing_shared_graders", `no grader folder ${SHARED_GRADERS_FOLDER}/${group}`, "shared_graders");
+	}
 }
 
 /** The walk with each note seed's fixture read from `<walk dir>/_seed/` into `content`. */
@@ -135,7 +160,8 @@ export function validateWalk(raw) {
 	assertRegexCompiles(raw.end, "end");
 	const limits = validateLimits(raw.limits);
 	const disallowedTools = validateDisallowedTools(raw.disallowed_tools);
-	return Object.freeze({ name: raw.name, kind, period, periodRange, seed, steps, end: raw.end, limits, disallowed_tools: disallowedTools });
+	const sharedGraders = validateSharedGraders(raw.shared_graders);
+	return Object.freeze({ name: raw.name, kind, period, periodRange, seed, steps, end: raw.end, limits, disallowed_tools: disallowedTools, shared_graders: sharedGraders });
 }
 
 // ---- period ----------------------------------------------------------------
@@ -368,6 +394,17 @@ function validateDisallowedTools(tools) {
 	}
 	if (new Set(tools).size !== tools.length) throw invalid("a tool is named twice");
 	return Object.freeze([...tools]);
+}
+
+function validateSharedGraders(groups) {
+	if (groups === undefined) return Object.freeze([]);
+	const invalid = (message) => new WalkError("invalid_shared_graders", message, "shared_graders");
+	if (!Array.isArray(groups) || groups.length === 0) throw invalid("shared_graders must be a non-empty list of group names");
+	for (const group of groups) {
+		if (typeof group !== "string" || !GROUP_NAME.test(group)) throw invalid(`${JSON.stringify(group)} is not a group name (lowercase letters, digits, "-")`);
+	}
+	if (new Set(groups).size !== groups.length) throw invalid("a group is named twice");
+	return Object.freeze([...groups]);
 }
 
 // ---- limits ----------------------------------------------------------------

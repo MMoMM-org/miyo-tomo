@@ -259,6 +259,37 @@ def test_vault_changed_needs_the_changed_files(turns, tmp_path):
     assert code == 2 and "need --changed-files" in out["error"]
 
 
+# --- spec 051 T5.2a: several grader folders --------------------------------------------
+
+def test_grade_merges_several_grader_folders_in_order(turns, tmp_path):
+    own, shared = tmp_path / "own", tmp_path / "shared"
+    write(own, "skill-in-turn-1.md", (GRADERS / "skill-in-turn-1.md").read_text(encoding="utf-8"))
+    write(shared, "inbox-note.md", "---\ntype: vault_exists\npath: 100 Inbox/Note A.md\n---\n")
+    write(shared, "compact.md", "---\ntype: regex\ntarget: trace\nmatch: contains\npattern: '\"type\":'\n---\n")
+    vault_dir = tmp_path / "vault"
+    write(vault_dir, "100 Inbox/Note A.md", "x\n")
+    code, out, _ = run_cli("grade", "--turns", str(turns), "--graders", str(own), "--graders", str(shared), "--vault", str(vault_dir))
+    assert code == 0, out
+    assert [r["name"] for r in out["results"]] == ["skill-in-turn-1", "compact", "inbox-note"]
+    assert all(r["passed"] for r in out["results"]), out["results"]
+    direct = grader_eval.grade_walk(sorted(turns.glob("turn-*.jsonl")), own)
+    assert out["canary"] == direct["canary"]
+
+
+def test_grade_refuses_a_grader_name_in_two_folders(turns, tmp_path):
+    for folder in ("own", "shared"):
+        write(tmp_path / folder, "same.md", (GRADERS / "skill-in-turn-1.md").read_text(encoding="utf-8"))
+    code, out, _ = run_cli("grade", "--turns", str(turns), "--graders", str(tmp_path / "own"), "--graders", str(tmp_path / "shared"))
+    assert code == 2 and "same" in out["error"] and "twice" in out["error"], out
+
+
+def test_grade_refuses_a_second_folder_that_is_missing(turns, tmp_path):
+    own = tmp_path / "own"
+    write(own, "skill-in-turn-1.md", (GRADERS / "skill-in-turn-1.md").read_text(encoding="utf-8"))
+    code, out, _ = run_cli("grade", "--turns", str(turns), "--graders", str(own), "--graders", str(tmp_path / "gone"))
+    assert code == 2 and "is not a folder" in out["error"], out
+
+
 # --- validate-set ---------------------------------------------------------------------
 
 @pytest.fixture

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """live_walk_checks.py — `grade`, `validate-set`, `scan-secrets`, `hash-state`: the checks of a live walk (spec 049 T2.5).
 
 Why this file exists: a walk is only worth its verdict if the checks after it
@@ -9,10 +9,14 @@ vault copy as it is at the end, a secret in the results must fail the run, and
 the owner's own state must be provably untouched. Each of those is one
 subcommand here, called by the Node runner through `live_walk.py`.
 
-grade --turns <dir> --graders <dir> [--vault <vault copy>] [--changed-files <file>]
+grade --turns <dir> --graders <dir> [--graders <dir> ...] [--vault <vault copy>] [--changed-files <file>]
   stdout: {"results": [{"name", "turn", "passed", "detail"}], "canary": bool}
   The transcript graders (`regex`, `tool_used`, `tool_order`) are graded by
-  `grader_eval.grade_walk` over `<turns>/turn-<n>.jsonl`, unchanged.
+  `grader_eval.grade_walk` over `<turns>/turn-<n>.jsonl`, unchanged. Several
+  `--graders` folders (the walk's own, then its shared groups, spec 051) are
+  graded one after the other and their results joined in that order; a grader
+  file name that occurs in two folders is refused, so a result name is never
+  ambiguous. The canary is the same for every folder (the traces are).
   Vault graders sit in the same folder as grader files whose frontmatter is
       type: vault_exists | vault_absent | vault_matches
       path: <vault-relative path, e.g. "100 Inbox/2026-W13_review_instructions.json">
@@ -257,11 +261,17 @@ def grade_vault(name: str, data: dict, vault: Path) -> dict:
 
 def cmd_grade(args: argparse.Namespace) -> dict:
     grader_eval = _require("grader_eval", "grade")
-    turns, graders = Path(args.turns), Path(args.graders)
-    for path, what in ((turns, "--turns"), (graders, "--graders")):
+    turns, folders = Path(args.turns), [Path(folder) for folder in args.graders]
+    for path, what in ((turns, "--turns"), *((folder, "--graders") for folder in folders)):
         if not path.is_dir():
             raise Refusal(f"{what} {path} is not a folder")
-    vault_graders = _vault_graders(graders)
+    seen: dict = {}
+    for folder in folders:
+        for path in sorted(folder.glob("*.md")):
+            if path.stem in seen:
+                raise Refusal(f"grader {path.stem} is given twice ({seen[path.stem]} and {folder})")
+            seen[path.stem] = folder
+    vault_graders = [(folder, name, data) for folder in folders for name, data in _vault_graders(folder)]
     vault = None
     if vault_graders:
         if args.vault is None:
@@ -270,19 +280,24 @@ def cmd_grade(args: argparse.Namespace) -> dict:
         if not vault.is_dir():
             raise Refusal(f"--vault {vault} is not a folder")
     changed: List[str] = []
-    if any(data["type"] == "vault_changed" for _, data in vault_graders):
+    if any(data["type"] == "vault_changed" for _, _, data in vault_graders):
         if args.changed_files is None:
             raise Refusal("vault_changed graders need --changed-files")
         try:
             changed = [line for line in Path(args.changed_files).read_text(encoding="utf-8").splitlines() if line]
         except (OSError, UnicodeDecodeError) as err:
             raise Refusal(f"--changed-files {args.changed_files} is not readable: {err}") from err
-    try:
-        out = grader_eval.grade_walk(sorted(turns.glob("turn-*.jsonl")), graders)
-    except (ValueError, OSError) as err:
-        raise Refusal(f"grade: {err}") from err
-    out["results"] += [grade_changed(name, data, vault, changed) if data["type"] == "vault_changed"
-                       else grade_vault(name, data, vault) for name, data in vault_graders]
+    out = {"results": [], "canary": False}
+    for folder in folders:
+        try:
+            graded = grader_eval.grade_walk(sorted(turns.glob("turn-*.jsonl")), folder)
+        except (ValueError, OSError) as err:
+            raise Refusal(f"grade: {err}") from err
+        out["results"] += graded["results"]
+        out["results"] += [grade_changed(name, data, vault, changed) if data["type"] == "vault_changed"
+                           else grade_vault(name, data, vault)
+                           for owner, name, data in vault_graders if owner == folder]
+        out["canary"] = graded["canary"]
     return out
 
 
@@ -516,7 +531,8 @@ def register(subparsers) -> None:
     parser = subparsers.add_parser("grade", help="grade a walk's turns and its vault copy",
                                    description="Grade turn-<n>.jsonl traces and vault graders.")
     parser.add_argument("--turns", required=True, help="folder holding turn-<n>.jsonl")
-    parser.add_argument("--graders", required=True, help="folder holding grader files")
+    parser.add_argument("--graders", required=True, action="append",
+                        help="folder holding grader files; repeat for shared groups")
     parser.add_argument("--vault", help="the walk's vault copy, for vault_* graders")
     parser.add_argument("--changed-files", help="the run's changed-files.txt, for vault_changed graders")
     parser.set_defaults(func=cmd_grade)

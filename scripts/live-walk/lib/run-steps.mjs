@@ -1,4 +1,4 @@
-// version: 0.3.0
+// version: 0.4.0
 // run-steps.mjs — the steps of one walk run that talk to the host or to
 // live_walk.py (spec 049 T3.6, SDD Runtime View steps 1, 2, 7, 8, 10): the
 // preconditions before anything starts, the owner-state hash, the grading and
@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { loadWalk, WalkError } from "./definition.mjs";
+import { loadWalk, sharedGraderDir, WalkError } from "./definition.mjs";
 import { TOKEN_ENV } from "./login.mjs";
 import { callHelper, HelperRefusal } from "./python.mjs";
 import { claudeVersion, pluginVersion, versionHeader } from "./report.mjs";
@@ -78,9 +78,10 @@ export async function hashOwnerState(paths, deps) {
 export async function gradeRun(walk, run, { resultsDir, layout, vault, deps }) {
 	if (run.abort || !run.finished) return [];
 	const checks = [];
-	const graders = path.join(layout.walksDir, walk.name, "graders");
+	// The walk's own graders first, then each shared group in the walk's order.
+	const graderDirs = [path.join(layout.walksDir, walk.name, "graders"), ...(walk.shared_graders ?? []).map((group) => sharedGraderDir(layout.walksDir, group))];
 	try {
-		const graded = await callHelper("grade", ["--turns", path.join(resultsDir, "turns"), "--graders", graders, "--vault", vault, "--changed-files", path.join(resultsDir, CHANGED_FILES)], { deps });
+		const graded = await callHelper("grade", ["--turns", path.join(resultsDir, "turns"), ...graderDirs.flatMap((dir) => ["--graders", dir]), "--vault", vault, "--changed-files", path.join(resultsDir, CHANGED_FILES)], { deps });
 		for (const result of graded.results ?? []) checks.push({ name: result.name, turn: result.turn ?? null, passed: result.passed === true, detail: result.detail ?? null });
 		// An amend walk runs in the main session only (commands/amend.md), so it has no subagent to see.
 		if (walk.kind !== "amend") checks.push({ name: "subagent-canary", turn: null, passed: graded.canary === true, detail: graded.canary === true ? null : "no subagent event in the trace" });

@@ -331,6 +331,106 @@ def test_validate_set_refuses_a_period_of_another_shape(tmp_path, period):
     assert code == 2 and "--period" in out["error"]
 
 
+# --- spec 051 T5.2a: validate-set --kind amend -----------------------------------------
+
+AMEND_STEM = "2026-12-25_101500"
+AMEND_NOTE = "# Ikigai\n\n## Hintergrund: Ikigai\nOld body.\n\n## Kritik\nCritique.\n"
+AMEND_JSON = f"100 Inbox/{AMEND_STEM}_instructions.json"
+AMEND_MD = f"100 Inbox/{AMEND_STEM}_instructions.md"
+
+
+def _amend_set(kind: str = "insert") -> tuple[dict, str]:
+    """A set and its readable file as amend-instructions.py builds them (lib.amend_set)."""
+    from lib import amend_set, hashi_anchor
+    from lib.amend_meta import AmendMeta
+    heading = hashi_anchor.locate(AMEND_NOTE, "Hintergrund: Ikigai").heading
+    meta = AmendMeta(stem=AMEND_STEM, run_id="2026-12-25T10-15-00Z-abc123", created="2026-12-25T10:15:00Z",
+                     generated="2026-12-25T10:15:00Z", inbox="100 Inbox/", target="Atlas/202 Notes/Ikigai.md",
+                     anchor="Hintergrund: Ikigai", anchor_level=2, kind=kind,
+                     placement="inside" if kind == "insert" else None, note_sha256="a" * 64,
+                     section_sha256=hashi_anchor.section_fingerprint(AMEND_NOTE, heading), profile="miyo")
+    doc = amend_set.build_set(meta, "Origin of the diagram.\n", AMEND_NOTE)
+    return doc, amend_set.render_readable(meta, doc["actions"])
+
+
+def amend_vault(tmp_path, changed: list[str], files: dict[str, str]):
+    vault_dir = tmp_path / "vault"
+    vault_dir.mkdir(exist_ok=True)
+    for rel, text in files.items():
+        write(vault_dir, rel, text)
+    listing = tmp_path / "changed-files.txt"
+    listing.write_text("".join(f"{line}\n" for line in changed), encoding="utf-8")
+    return vault_dir, listing
+
+
+def validate_amend(vault_dir: Path, listing: Path):
+    return run_cli("validate-set", "--vault", str(vault_dir), "--kind", "amend", "--changed-files", str(listing))
+
+
+@pytest.mark.parametrize("kind", ["insert", "replace"])
+def test_validate_set_amend_passes_the_delivered_pair(tmp_path, kind):
+    doc, readable = _amend_set(kind)
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, AMEND_MD, "Atlas/Other.md"],
+                                     {AMEND_JSON: json.dumps(doc), AMEND_MD: readable})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0, out
+    assert out["ok"] is True, out["errors"]
+    assert (out["set_json"], out["set_md"]) == (AMEND_JSON, AMEND_MD)
+    assert "instructions.schema.json" in out["schemas"] and "hashi-instructions.schema.json" in out["schemas"]
+
+
+def test_validate_set_amend_fails_without_a_delivered_set(tmp_path):
+    vault_dir, listing = amend_vault(tmp_path, ["Atlas/Other.md", "100 Inbox/2026-W13_review_instructions.json"], {})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert any("no changed" in e for e in out["errors"]), out["errors"]
+
+
+def test_validate_set_amend_fails_on_two_delivered_sets(tmp_path):
+    doc, readable = _amend_set()
+    other = "100 Inbox/2026-12-25_101501_instructions.json"
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, other],
+                                     {AMEND_JSON: json.dumps(doc), other: json.dumps(doc), AMEND_MD: readable})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert any("2 changed" in e for e in out["errors"]), out["errors"]
+
+
+def test_validate_set_amend_fails_when_the_readable_file_is_missing(tmp_path):
+    doc, _ = _amend_set()
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON], {AMEND_JSON: json.dumps(doc)})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert f"{AMEND_MD}: missing" in out["errors"]
+
+
+def test_validate_set_amend_fails_a_set_the_schemas_refuse(tmp_path):
+    doc, readable = _amend_set()
+    del doc["actions"][0]["action"]
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, AMEND_MD], {AMEND_JSON: json.dumps(doc), AMEND_MD: readable})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert any(e.startswith("instructions.schema.json:") for e in out["errors"]), out["errors"]
+
+
+def test_validate_set_amend_fails_a_set_gone_from_the_vault(tmp_path):
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, AMEND_MD], {})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert f"{AMEND_JSON}: missing" in out["errors"]
+
+
+@pytest.mark.parametrize("args, needle", [
+    (["--kind", "amend"], "--changed-files"),
+    (["--kind", "review"], "--period"),
+    (["--kind", "amend", "--period", "2026-W13", "--changed-files", "x"], "--period"),
+    (["--kind", "note"], "invalid choice"),
+])
+def test_validate_set_refuses_a_kind_without_its_input(tmp_path, args, needle):
+    code, out, _ = run_cli("validate-set", "--vault", str(tmp_path), *args)
+    assert code == 2 and needle in out["error"], out
+
+
 # --- scan-secrets ---------------------------------------------------------------------
 
 @pytest.fixture

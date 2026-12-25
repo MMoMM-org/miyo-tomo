@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """live_walk_checks.py — `grade`, `validate-set`, `scan-secrets`, `hash-state`: the checks of a live walk (spec 049 T2.5).
 
 Why this file exists: a walk is only worth its verdict if the checks after it
@@ -41,7 +41,8 @@ grade --turns <dir> --graders <dir> [--vault <vault copy>] [--changed-files <fil
   `vault_changed` without a valid pattern, count or content pattern, a bad
   trace or grader file.
 
-validate-set --vault <vault copy> --period <YYYY-Www | YYYY-MM | YYYY-Qn>
+validate-set --vault <vault copy> [--kind review] --period <YYYY-Www | YYYY-MM | YYYY-Qn>
+validate-set --vault <vault copy> --kind amend --changed-files <file>
   stdout: {"ok", "set_json", "set_md", "schemas": [...], "errors": [...]}
   The delivered review set is `<INBOX>/<period>_review_instructions.json` with
   its readable `.md` beside it (`set_json`/`set_md` are vault-relative). `ok`
@@ -49,7 +50,12 @@ validate-set --vault <vault copy> --period <YYYY-Www | YYYY-MM | YYYY-Qn>
   `schemas`: Tomo's `instructions.schema.json` and `hashi-instructions.schema.json`,
   plus Hashi's own vendored copy (`HASHI_SCHEMA`) when the sibling checkout
   exists. Each error names the file or the schema; schema errors carry the
-  JSON path. Refused: a period of another shape, a vault that is not a folder,
+  JSON path. An amend set (spec 051) is the one `<INBOX>/<YYYY-MM-DD_HHMMSS>_instructions.json`
+  among the lines of `--changed-files` (the runner's changed-files.txt), with its
+  `.md` beside it; none or more than one is an error, and `set_json`/`set_md`
+  are then null. Refused: a review check without `--period`, an amend check
+  without `--changed-files` or with `--period`, an unreadable changed list,
+  a period of another shape, a vault that is not a folder,
   a Python without jsonschema (imported only here, as PyYAML is only by `grade`,
   so a missing package costs one subcommand, never the whole entry point).
 
@@ -127,6 +133,7 @@ SET_SUFFIX = "_review_instructions"
 TOMO_SCHEMAS = (REPO / "tomo" / "schemas" / "instructions.schema.json",
                 REPO / "tomo" / "schemas" / "hashi-instructions.schema.json")
 HASHI_SCHEMA = REPO.parent / "Hashi" / "src" / "schema" / "instructions.schema.json"
+AMEND_SET = re.compile(rf"{re.escape(INBOX)}/\d{{4}}-\d{{2}}-\d{{2}}_\d{{6}}_instructions\.json")
 PERIOD = re.compile(r"\d{4}-(W(0[1-9]|[1-4]\d|5[0-3])|0[1-9]|1[0-2]|Q[1-4])")
 
 VAULT_GRADER_TYPES = ("vault_exists", "vault_absent", "vault_matches", "vault_changed")
@@ -300,7 +307,21 @@ def _schema_label(path: Path) -> str:
 
 def validate_set(vault: Path, period: str) -> dict:
     stem = f"{period}{SET_SUFFIX}"
-    set_json, set_md = f"{INBOX}/{stem}.json", f"{INBOX}/{stem}.md"
+    return _validate_pair(vault, f"{INBOX}/{stem}.json", f"{INBOX}/{stem}.md")
+
+
+def validate_amend_set(vault: Path, changed: List[str]) -> dict:
+    """The one delivered amend set among the changed paths, checked like a review set."""
+    found = sorted({rel for rel in changed if AMEND_SET.fullmatch(rel)})
+    if len(found) != 1:
+        problem = "no changed" if not found else f"{len(found)} changed"
+        return {"ok": False, "set_json": None, "set_md": None, "schemas": [_schema_label(p) for p in schema_paths()],
+                "errors": [f"{problem} {INBOX}/<stem>_instructions.json (want exactly one)"]}
+    set_json = found[0]
+    return _validate_pair(vault, set_json, set_json.removesuffix(".json") + ".md")
+
+
+def _validate_pair(vault: Path, set_json: str, set_md: str) -> dict:
     schemas = schema_paths()
     errors: List[str] = []
     if not (vault / set_md).is_file():
@@ -322,12 +343,26 @@ def validate_set(vault: Path, period: str) -> dict:
 
 def cmd_validate_set(args: argparse.Namespace) -> dict:
     _require("jsonschema", "validate-set")
-    if not PERIOD.fullmatch(args.period):
-        raise Refusal(f"--period {args.period!r} is not YYYY-Www, YYYY-MM or YYYY-Qn")
+    if args.kind == "amend":
+        if args.period is not None:
+            raise Refusal("an amend set is found from --changed-files; --period is for a review set")
+        if args.changed_files is None:
+            raise Refusal("an amend set check needs --changed-files")
+    else:
+        if args.period is None:
+            raise Refusal("a review set check needs --period")
+        if not PERIOD.fullmatch(args.period):
+            raise Refusal(f"--period {args.period!r} is not YYYY-Www, YYYY-MM or YYYY-Qn")
     vault = Path(args.vault)
     if not vault.is_dir():
         raise Refusal(f"--vault {vault} is not a folder")
-    return validate_set(vault, args.period)
+    if args.kind == "review":
+        return validate_set(vault, args.period)
+    try:
+        changed = [line for line in Path(args.changed_files).read_text(encoding="utf-8").splitlines() if line]
+    except (OSError, UnicodeDecodeError) as err:
+        raise Refusal(f"--changed-files {args.changed_files} is not readable: {err}") from err
+    return validate_amend_set(vault, changed)
 
 
 # --- scan-secrets ---------------------------------------------------------------------
@@ -489,7 +524,9 @@ def register(subparsers) -> None:
     parser = subparsers.add_parser("validate-set", help="validate the delivered review set",
                                    description="Check the review set and its readable file against the schemas.")
     parser.add_argument("--vault", required=True, help="the walk's vault copy")
-    parser.add_argument("--period", required=True, help="YYYY-Www, YYYY-MM or YYYY-Qn")
+    parser.add_argument("--kind", choices=("review", "amend"), default="review", help="the walk's kind (default review)")
+    parser.add_argument("--period", help="YYYY-Www, YYYY-MM or YYYY-Qn (review)")
+    parser.add_argument("--changed-files", help="the run's changed-files.txt (amend)")
     parser.set_defaults(func=cmd_validate_set)
 
     parser = subparsers.add_parser("scan-secrets", help="fail on any secret in the results",

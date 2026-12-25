@@ -466,7 +466,7 @@ def test_note_seed_never_overwrites_a_golden_file_and_the_copy_is_removed(golden
     rel = existing.relative_to(golden).as_posix()
     code, out, _, _ = prepare(golden, run_root / "vault", seeds=[{"kind": "note", "path": rel, "content": NOTE_TEXT}])
     assert code == 2, out
-    assert "exists" in out["error"]
+    assert "never overwritten" in out["error"]
     assert list(run_root.iterdir()) == []
 
 
@@ -504,13 +504,14 @@ def test_two_note_seeds_on_one_path_are_refused(golden, run_root):
     seed = {"kind": "note", "path": "Walk/A.md", "content": NOTE_TEXT}
     code, out, _, _ = prepare(golden, run_root / "vault", seeds=[seed, seed])
     assert code == 2, out
+    assert "twice" in out["error"]
 
 
 def test_note_seed_through_a_folder_linked_outside_the_vault_is_refused(own_golden, run_root, tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
     (own_golden / "Linked").symlink_to(outside)
-    code, out, _, _ = prepare(own_golden, run_root / "vault", seeds=[{"kind": "note", "path": "Linked/A.md", "content": NOTE_TEXT}])
+    code, out, _, _ = prepare(own_golden, run_root / "vault", seeds=[{"kind": "note", "path": "Linked/sub/A.md", "content": NOTE_TEXT}])
     assert code == 2, out
     assert list(outside.iterdir()) == []
     assert list(run_root.iterdir()) == []

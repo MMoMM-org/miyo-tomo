@@ -191,3 +191,17 @@ def test_mutant_fails_its_grader(name, label, mutate, grader, tmp_path):
     results = grade(name, mutate(scenario(name)), tmp_path)
     assert grader in results, sorted(results)
     assert results[grader]["passed"] is False, (label, results[grader])
+
+
+# --- draft-german: which drafts count as German (quality review of 185c324d) ----------------
+
+@pytest.mark.parametrize("draft, german", [
+    ("Der Teig ruht nicht lange.\n", True),         # capitalised first word, one more function word
+    ("Und dann ist es fertig.\n", True),
+    ("Plants die and die again.\n", False),         # "die" is an English word too
+    ("Das Ende.\n", False),                         # one function word is not enough
+    (EN_DRAFT, False),
+])
+def test_draft_german_reads_german_function_words(draft, german, tmp_path):
+    results = grade("amend-german", _swap(scenario("amend-german"), 0, _json_escaped(DE_DRAFT), _json_escaped(draft)), tmp_path)
+    assert results["draft-german"]["passed"] is german, results["draft-german"]

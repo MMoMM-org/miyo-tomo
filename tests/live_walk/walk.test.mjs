@@ -1,4 +1,4 @@
-// version: 0.1.8
+// version: 0.1.9
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -875,4 +875,36 @@ test("dry run: the spike traces through the real grade and scan-secrets give PAS
 	assert.deepEqual(record.secrets, { clean: true, hits: [], error: null });
 	assert.deepEqual(record.graders.map((g) => [g.name, g.passed]), [["skill-in-turn-1", true], ["subagent-canary", true], ["set-valid", true]]);
 	assert.ok(report.includes("no secret in results"));
+});
+
+// ---- spec 051 T5.2a: an amend walk ---------------------------------------------
+
+const AMEND_DEF = { ...WALK_DEF, name: "test-amend", kind: "amend", period: undefined };
+
+test("a review walk checks the set by its period", async () => {
+	const world = await makeWorld();
+	const proc = hostProcess();
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	const set = proc.calls.find((call) => call.args[1] === "validate-set");
+	assert.deepEqual(set.args.slice(2), ["--vault", set.args[3], "--period", "2026-W36"]);
+});
+
+test("an amend walk has no subagent canary and checks the set from the changed files", async () => {
+	const world = await makeWorld({ walkDef: AMEND_DEF });
+	const proc = hostProcess({ py: { grade: () => ({ code: 0, stdout: JSON.stringify({ results: [{ name: "g", turn: null, passed: true, detail: "" }], canary: false }) }) } });
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	const dir = resultDirs(world)[0];
+	const record = JSON.parse(readResult(world, dir, "run.json"));
+	assert.deepEqual(record.graders.map((g) => g.name), ["g", "set-valid"]);
+	const set = proc.calls.find((call) => call.args[1] === "validate-set");
+	assert.deepEqual(set.args.slice(2), ["--vault", set.args[3], "--kind", "amend", "--changed-files", path.join(world.layout.resultsRoot, dir, "changed-files.txt")]);
+});
+
+test("list prints - for a walk without a period", async () => {
+	const world = await makeWorld({ walkDef: AMEND_DEF });
+	const h = harness(world, { env: fakeEnvironment(world, { turns: [] }) });
+	assert.equal(await run(["list"], h.deps), 0);
+	assert.deepEqual(h.out, ["test-amend  -  2 steps"]);
 });

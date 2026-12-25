@@ -1,4 +1,4 @@
-// version: 0.1.2
+// version: 0.2.0
 // definition.mjs — loads a walk file (scripts/live-walk/walks/<name>.json) and
 // validates it statically, so that a walk which could only fail, or could
 // write outside the inbox, is refused before a container, a vault copy or a
@@ -8,10 +8,14 @@
 //
 // Shape (spec 049 SDD, "Walk definition"):
 //   name     non-empty string
+//   kind     "review" (default) or "amend" (spec 051): what the runner checks
+//            after the dialogue (run-steps.mjs gradeRun)
 //   period   "YYYY-Www" (ISO-8601 week, week 1 holds January 4), "YYYY-MM" or
-//            "YYYY-Qn"; always explicit, "today" never decides the period
+//            "YYYY-Qn"; always explicit, "today" never decides the period.
+//            Required for a review walk; an amend walk may leave it out
+//            (then period and periodRange are null)
 //   seed     list of {kind: "dailies", from, to} with YYYY-MM-DD dates inside
-//            the period, from <= to; may be empty
+//            the period, from <= to (needs a period); may be empty
 //   steps    ordered, the first one a `send`; each step is exactly one kind:
 //              {send: text}
 //              {expect: regex, answer: {option: regex} | {free: text}}
@@ -41,7 +45,8 @@ import { readFileSync } from "node:fs";
 export const INBOX_FOLDER = "100 Inbox";
 export const LIMIT_NAMES = Object.freeze(["max_turns", "max_cost_usd", "turn_timeout_s"]);
 
-const TOP_LEVEL_FIELDS = new Set(["name", "period", "seed", "steps", "end", "limits"]);
+const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits"]);
+export const WALK_KINDS = Object.freeze(["review", "amend"]);
 const STEP_FIELDS = new Set(["send", "expect", "answer", "expect_end_of_pass", "vault"]);
 const VAULT_ACTIONS = new Set(["tick", "replace", "create"]);
 const SEED_KINDS = new Set(["dailies"]);
@@ -87,14 +92,17 @@ export function validateWalk(raw) {
 		if (!TOP_LEVEL_FIELDS.has(key)) throw new WalkError("unknown_field", `unknown field "${key}"`, key);
 	}
 	if (!isNonEmptyString(raw.name)) throw new WalkError("missing_name", "a walk needs a non-empty name", "name");
-	if (raw.period === undefined) throw new WalkError("missing_period", "a walk needs an explicit period", "period");
-	const periodRange = parsePeriod(raw.period);
+	const kind = raw.kind ?? "review";
+	if (!WALK_KINDS.includes(kind)) throw new WalkError("invalid_kind", `kind must be one of ${WALK_KINDS.join(", ")}`, "kind");
+	if (raw.period === undefined && kind === "review") throw new WalkError("missing_period", "a review walk needs an explicit period", "period");
+	const period = raw.period === undefined ? null : raw.period;
+	const periodRange = period === null ? null : parsePeriod(period);
 	const seed = validateSeed(raw.seed, periodRange);
 	const steps = validateSteps(raw.steps);
 	if (!isNonEmptyString(raw.end)) throw new WalkError("missing_end", "a walk needs the line that marks a finished run", "end");
 	assertRegexCompiles(raw.end, "end");
 	const limits = validateLimits(raw.limits);
-	return Object.freeze({ name: raw.name, period: raw.period, periodRange, seed, steps, end: raw.end, limits });
+	return Object.freeze({ name: raw.name, kind, period, periodRange, seed, steps, end: raw.end, limits });
 }
 
 // ---- period ----------------------------------------------------------------
@@ -172,6 +180,7 @@ function validateSeed(seed, periodRange) {
 			if (!isRealDate(entry[key])) throw new WalkError("invalid_seed", `"${entry[key]}" is not a YYYY-MM-DD date`, `${field}.${key}`);
 		}
 		if (entry.from > entry.to) throw new WalkError("invalid_seed", "from lies after to", field);
+		if (periodRange === null) throw new WalkError("seed_needs_period", "a dailies seed needs the walk's period", field);
 		for (const key of ["from", "to"]) {
 			if (entry[key] < periodRange.from || entry[key] > periodRange.to) {
 				throw new WalkError("seed_outside_period", `${entry[key]} lies outside the period ${periodRange.from}..${periodRange.to}`, `${field}.${key}`);

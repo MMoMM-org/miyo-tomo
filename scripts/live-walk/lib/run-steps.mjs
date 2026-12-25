@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.2.0
 // run-steps.mjs — the steps of one walk run that talk to the host or to
 // live_walk.py (spec 049 T3.6, SDD Runtime View steps 1, 2, 7, 8, 10): the
 // preconditions before anything starts, the owner-state hash, the grading and
@@ -17,6 +17,8 @@ import { errorText, HostError, UsageError } from "./args.mjs";
 const GIT_TIMEOUT_MS = 30_000;
 const KADO_PLUGIN = "miyo-kado";
 const HASHI_PLUGIN = "miyo-tomo-hashi";
+/** The vault files the run changed, one per line; walk.mjs writes it, an amend walk's checks read it. */
+export const CHANGED_FILES = "changed-files.txt";
 
 /** `git check-ignore` must say the results area is ignored, or nothing starts (F8-AC3). */
 export async function assertResultsIgnored(layout, deps) {
@@ -68,8 +70,10 @@ export async function hashOwnerState(paths, deps) {
 
 /**
  * The checks inside the environment, while the vault copy and home exist:
- * grade (transcript and vault graders), the canary, validate-set. Only a run
- * that finished is graded. A refused or failed check is a failed check.
+ * grade (transcript and vault graders), the canary (not for an amend walk),
+ * validate-set (a review walk by its period, an amend walk from the changed
+ * files). Only a run that finished is graded. A refused or failed check is a
+ * failed check.
  */
 export async function gradeRun(walk, run, { resultsDir, layout, vault, deps }) {
 	if (run.abort || !run.finished) return [];
@@ -78,12 +82,16 @@ export async function gradeRun(walk, run, { resultsDir, layout, vault, deps }) {
 	try {
 		const graded = await callHelper("grade", ["--turns", path.join(resultsDir, "turns"), "--graders", graders, "--vault", vault], { deps });
 		for (const result of graded.results ?? []) checks.push({ name: result.name, turn: result.turn ?? null, passed: result.passed === true, detail: result.detail ?? null });
-		checks.push({ name: "subagent-canary", turn: null, passed: graded.canary === true, detail: graded.canary === true ? null : "no subagent event in the trace" });
+		// An amend walk runs in the main session only (commands/amend.md), so it has no subagent to see.
+		if (walk.kind !== "amend") checks.push({ name: "subagent-canary", turn: null, passed: graded.canary === true, detail: graded.canary === true ? null : "no subagent event in the trace" });
 	} catch (error) {
 		checks.push({ name: "grade", turn: null, passed: false, detail: errorText(error) });
 	}
 	try {
-		const set = await callHelper("validate-set", ["--vault", vault, "--period", walk.period], { deps });
+		const setArgs = walk.kind === "amend"
+			? ["--kind", "amend", "--changed-files", path.join(resultsDir, CHANGED_FILES)]
+			: ["--period", walk.period];
+		const set = await callHelper("validate-set", ["--vault", vault, ...setArgs], { deps });
 		checks.push({ name: "set-valid", turn: null, passed: set.ok === true, detail: set.ok === true ? null : (set.errors ?? []).join("; ") || "not ok" });
 	} catch (error) {
 		checks.push({ name: "set-valid", turn: null, passed: false, detail: errorText(error) });

@@ -279,3 +279,38 @@ describe("loadWalk: refusals, each with a named reason", () => {
 		it(`refuses a ${label} regex that does not compile`, () => assertRefused(mutated(change), "invalid_regex"));
 	}
 });
+
+// ---- spec 051 T5.2a: walk kind -------------------------------------------------
+
+/** A minimal amend walk: no period, no seed. */
+function amendWalk() {
+	const walk = validWalk();
+	walk.kind = "amend";
+	delete walk.period;
+	walk.seed = [];
+	return walk;
+}
+
+describe("loadWalk: kind (spec 051 T5.2a)", () => {
+	it("defaults kind to review", () => {
+		assert.equal(loadWalk(writeWalk(validWalk())).kind, "review");
+	});
+
+	it("loads an amend walk without a period, period and range null", () => {
+		const walk = loadWalk(writeWalk(amendWalk()));
+		assert.equal(walk.kind, "amend");
+		assert.equal(walk.period, null);
+		assert.equal(walk.periodRange, null);
+	});
+
+	it("still checks the period of an amend walk that names one", () => assertRefused({ ...amendWalk(), period: "2026-W99" }, "invalid_period"));
+
+	it("refuses an unknown kind", () => assertRefused(mutated((w) => (w.kind = "note")), "invalid_kind"));
+
+	it("refuses a review walk without a period", () => assertRefused({ ...amendWalk(), kind: "review" }, "missing_period"));
+
+	it("refuses a dailies seed on a walk without a period", () => assertRefused(
+		{ ...amendWalk(), seed: [{ kind: "dailies", from: "2026-09-01", to: "2026-09-02" }] },
+		"seed_needs_period",
+	));
+});

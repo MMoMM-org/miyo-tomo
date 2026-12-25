@@ -2,7 +2,7 @@
 
 A live walk plays one real Tomo workflow from the first message to the delivered document, and grades what it did. One command builds a throw-away world, runs the dialogue through Claude, checks the result and removes the world again. This page is for maintainers; nothing here is part of a Tomo instance.
 
-A walk is a JSON file that holds the period to work on, the messages to send, the answers to give when Tomo asks, and the limits. Next to it sit the graders that decide the verdict.
+A walk is a JSON file that holds the period to work on, the messages to send, the answers to give when Tomo asks, and the limits. Next to it sit the graders that decide the verdict. A review walk plays `/review`; an amend walk plays `/amend` on a note the walk seeds itself.
 
 A real run costs model time. Start it yourself, from a host terminal that is not sandboxed. An agent session must not start it.
 
@@ -12,7 +12,7 @@ A real run costs model time. Start it yourself, from a host terminal that is not
 - Docker running, and the Tomo image built. Start Tomo once with `begin-tomo.sh` to build it. The command never builds the image.
 - The repo's Python environment at `./venv/bin/python`. Set `LIVE_WALK_PYTHON` to use another Python.
 - For the token login: the 1Password command line tool (`op`), signed in.
-- A repo dev instance at `tomo-instance/` whose `config/vault-config.yaml` holds the `review:` block. Each run copies the review setup from it, read only. Without it the run stops at the install step.
+- A repo dev instance at `tomo-instance/` whose `config/vault-config.yaml` holds the `review:` block. Each run copies the review setup from it, read only, and with it the inbox folder an amend walk writes to. Without it the run stops at the install step.
 - A golden copy of your test vault (see below).
 - Optional: a sibling `Hashi/` checkout. When it exists, the check of the delivered instruction set also uses Hashi's own vendored schema.
 
@@ -75,11 +75,14 @@ A walk is `scripts/live-walk/walks/<name>.json`. The name is lowercase letters, 
 | Field | Meaning |
 |---|---|
 | `name` | the walk's name, as in `run <name>` |
-| `period` | `YYYY-Www`, `YYYY-MM` or `YYYY-Qn`; always explicit, "today" never decides it |
-| `seed` | daily notes to create: `{"kind": "dailies", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}`, inside the period; may be empty |
+| `kind` | `review` (the default) or `amend`; it decides the checks after the dialogue |
+| `period` | `YYYY-Www`, `YYYY-MM` or `YYYY-Qn`; always explicit, "today" never decides it. A review walk needs one; an amend walk may leave it out |
+| `seed` | notes to create before Obsidian starts; may be empty. Daily notes: `{"kind": "dailies", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}`, inside the period. A filed note: `{"kind": "note", "path": "<vault path>.md", "fixture": "<file>"}` |
 | `steps` | the dialogue, in order; the first is a `send` |
 | `end` | a regex for the line that marks a finished run |
 | `limits` | `max_turns`, `max_cost_usd`, `turn_timeout_s` |
+| `disallowed_tools` | optional tool names, passed to every turn as `--disallowedTools` |
+| `shared_graders` | optional grader groups from `walks/_graders/<group>/`, graded after the walk's own |
 
 A step is exactly one of:
 
@@ -89,6 +92,10 @@ A step is exactly one of:
 - `{"vault": {"tick" | "replace" | "create": {…}}}`: change the vault copy through Kado, inside `100 Inbox/` only.
 
 A vault path must lie strictly below `100 Inbox/`. It may not be absolute, hold `..` or a backslash. A `replace` looks for literal text, not a regex.
+
+A note seed writes the file `walks/_seed/<fixture>` to `path` in the run's vault copy. The path ends in `.md`, lies outside `100 Inbox/` and has no segment that starts with `.`. A path the golden copy already holds is refused, so a seed never overwrites a note of your test vault. Seed only invented text: the fixtures are in the repo.
+
+An amend walk sets `"disallowed_tools": ["AskUserQuestion"]`. The note-amend skill then asks its approval question in plain text with a numbered option line, which a step can answer.
 
 ## The graders
 
@@ -106,10 +113,12 @@ turn: 2
 
 - `regex`, `tool_used` and `tool_order` mean here what they mean in the eval gate; the same code reads both.
 - `turn: <n>` is the one addition: the grader reads only the trace of turn `n`. Without it, a grader reads every turn.
-- The run is also graded on a canary: it fails when no event of the whole run came from a subagent.
+- The run is also graded on a canary: it fails when no event of the whole run came from a subagent. An amend walk has no canary, because `/amend` runs in the main session only.
 - `vault_exists`, `vault_absent` and `vault_matches` read the vault copy as it is at the end. Each has a `path` relative to the vault and, for `vault_matches`, a `pattern`. The eval gate skips these types.
+- `vault_changed` reads the run's list of changed vault files instead of one path. It passes when exactly `count` changed paths match `pattern` as a whole; with `content`, each of them must also be a file whose text matches it. Use it for a file whose name holds a time, for "no inbox file" (`count: 0`) and for "the note is untouched".
+- A grader group in `walks/_graders/<group>/` holds graders that several walks share. A walk names its groups in `shared_graders`; a grader name that occurs twice in one walk is refused.
 
-For a review walk, the delivered instruction set is also checked against Tomo's and Hashi's schemas.
+For a review walk, the delivered instruction set is also checked against Tomo's and Hashi's schemas. For an amend walk, the same check finds the one changed `100 Inbox/<stem>_instructions.json` and its `.md`; none or more than one fails it.
 
 ## Output and exit codes
 

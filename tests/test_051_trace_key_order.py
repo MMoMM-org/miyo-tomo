@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_051_trace_key_order.py — amend walk graders read live result lines (spec 051 T5.2 follow-up).
 
 A live `claude -p` result event prints `"result":"…"` BEFORE `"type":"result"`
@@ -89,6 +89,15 @@ def test_replies_english_passes_on_an_english_report_in_the_live_line(tmp_path):
     line = _with_result(_live("plain-insert-turn-2"), text)
     results = _grade_turns("amend-plain-insert", [Turn().done("x"), line], tmp_path)
     assert results["replies-english"]["passed"] is True, results["replies-english"]
+
+
+def test_replies_english_fails_on_a_german_report_quoting_english_words(tmp_path):
+    # The positive words alone pass this report; only the German function words fail it.
+    text = ("Der Instruction Set liegt im Inbox, Abschnitt „Notes on the diagram“. Prüfe ihn in Hashi, "
+            "die Note ist bis dahin unverändert.")
+    line = _with_result(_live("plain-insert-turn-2"), text)
+    results = _grade_turns("amend-plain-insert", [Turn().done("x"), line], tmp_path)
+    assert results["replies-english"]["passed"] is False, results["replies-english"]
 
 
 def _trace_regex_patterns() -> list[tuple[str, str]]:

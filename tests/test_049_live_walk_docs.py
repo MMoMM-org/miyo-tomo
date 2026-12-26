@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.3
+# version: 0.2.4
 """test_049_live_walk_docs.py — the live-walk README and scripts/CLAUDE.md say what the code does (spec 049 T4.2).
 
 Why this file exists: a new maintainer must be able to set up and run a walk from
@@ -32,6 +32,9 @@ README_FACTS = {
     "hold: Ctrl-C tears down normally": r"^- `--hold` .*Ctrl-C .*normal teardown",
     "hold: not with --runs": r"^- `--hold` .*not with `--runs`",
     "hold: held line": r"^- `--hold` .*`held: yes`",
+    "hold: a real signal skips the report": r"^  A real SIGINT or SIGTERM during a hold .*emergency teardown .*no final report and no `held: yes` line",
+    "hold: no timeout": r"^  A hold has no timeout: .*Obsidian, its Kado and the key file .*Enter",
+    "hold: type-ahead ignored": r"^  Keys pressed before the hold .*ignored",
     "flag --source": r"^- `--source <folder>` ",
     "exit code 0": r"^\| 0 \| .*PASS",
     "exit code 1": r"^\| 1 \| .*FAIL.*ABORTED",

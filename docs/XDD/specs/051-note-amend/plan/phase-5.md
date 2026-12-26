@@ -38,7 +38,7 @@ This phase proves the feature end to end and closes the spec.
   4. **Validate:** RED by mutating the builder (target in sources, second action).
   5. **Success:** the whole flow works as the skill drives it `[ref: PRD/F4-AC1, F4-AC2, F4-AC3]`.
 
-- [ ] **T5.2 Live walk on tomo-instance (owner starts it)** `[activity: testing]`
+- [x] **T5.2 Live walk on tomo-instance (owner starts it)** `[activity: testing]`
 
   1. **Prime:** `scripts/live-walk/` (spec 049), memory notes on syncing before a live walk and on test-vault plugins. `[ref: SDD/CON-8]`
   2. **Test (live rows):**

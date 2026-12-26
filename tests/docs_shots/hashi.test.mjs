@@ -95,10 +95,10 @@ describe("installHashi", () => {
 		assert.equal(readFileSync(path.join(vault, ".obsidian", "appearance.json"), "utf8"), "{}\n");
 	});
 
-	it("seeds data.json: no instance, no IDE bridge, confirm before executing", async () => {
+	it("seeds data.json: no instance, no IDE bridge, confirm before executing, the demo inbox folder", async () => {
 		const vault = tempVault();
 		await installHashi(vault, { fetch: fakeHashiFetch() });
-		assert.deepEqual(JSON.parse(readFileSync(path.join(pluginDir(vault), "data.json"), "utf8")), { chosenInstanceName: null, ideBridgeEnabled: false, executionMode: "confirm" });
+		assert.deepEqual(JSON.parse(readFileSync(path.join(pluginDir(vault), "data.json"), "utf8")), { chosenInstanceName: null, ideBridgeEnabled: false, executionMode: "confirm", tomoInboxFolder: "100 Inbox" });
 	});
 
 	it("reports version and minAppVersion of the downloaded manifest.json", async () => {

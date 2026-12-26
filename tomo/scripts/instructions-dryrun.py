@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.1
 """instructions-dryrun.py — Validate an instructions.json is Tomo-Hashi-ready.
 
 Reads an instructions.json file and prints a one-line summary of each action
 that the executor (Tomo Hashi, backlog F-01) would run. No Kado calls,
 no vault writes — a pure parse + projection.
 
-Used for XDD 008 Phase 3 T3.2: verify every action type is parseable and
-contains the fields needed for machine execution.
+Checks every action kind any producer emits (/inbox, /note, /amend, /review,
+garden audit) for the fields Hashi needs. In a schema_version "5" set every
+replace_section also needs expected_section_sha256. Field formats are left to
+the schemas. Note text (content, edit_note_text match/replace) is never printed.
 
 Exit codes:
   0 — every action parsed and has all required fields
@@ -33,7 +35,18 @@ REQUIRED_FIELDS_BY_KIND = {
     "delete_source": {"id", "action", "source_path", "reason"},
     "skip": {"id", "action"},
     "edit_frontmatter": {"id", "action", "path", "property", "operation"},
+    "insert_under_marker": {"id", "action", "target_path", "anchor", "placement", "content"},
+    "replace_section": {"id", "action", "target_path", "anchor", "content"},
+    "replace_between_markers": {"id", "action", "target_path", "start_marker", "end_marker", "content"},
+    "edit_note_text": {"id", "action", "path", "match", "replace"},
+    "remove_up_link": {"id", "action", "path", "link"},
+    "resolve_dead_link": {"id", "action", "path", "target", "replace"},
 }
+
+ANCHORED_KINDS = ("insert_under_marker", "replace_section")
+INSERT_PLACEMENTS = ("inside", "before", "after")
+EDIT_OCCURRENCES = ("first", "all")
+FINGERPRINT_VERSION = "5"
 
 
 def _edit_frontmatter_missing(action: dict) -> set[str]:
@@ -49,6 +62,47 @@ def _edit_frontmatter_missing(action: dict) -> set[str]:
     if "expected" not in action and "expected_absent" not in action:
         missing.add("expected (or expected_absent)")
     return missing
+
+
+def _anchor_missing(action: dict) -> set[str]:
+    """The anchor's inner keys; a null value is allowed."""
+    if "anchor" not in action:
+        return set()
+    anchor = action["anchor"]
+    if not isinstance(anchor, dict):
+        return {"anchor.type", "anchor.value"}
+    return {f"anchor.{key}" for key in ("type", "value") if key not in anchor}
+
+
+def problems(action: dict, schema_version) -> tuple[set[str], set[str]]:
+    """(missing fields, invalid fields) of ``action`` in a set of ``schema_version``.
+
+    The caller has checked that the kind is known.
+    """
+    kind = action.get("action")
+    missing = REQUIRED_FIELDS_BY_KIND[kind] - set(action)
+    invalid: set[str] = set()
+    if kind == "edit_frontmatter":
+        missing |= _edit_frontmatter_missing(action)
+    if kind in ANCHORED_KINDS:
+        missing |= _anchor_missing(action)
+    if kind == "insert_under_marker" and "placement" in action and action["placement"] not in INSERT_PLACEMENTS:
+        invalid.add("placement")
+    if kind == "edit_note_text" and "occurrence" in action and action["occurrence"] not in EDIT_OCCURRENCES:
+        invalid.add("occurrence")
+    if (kind == "replace_section" and schema_version == FINGERPRINT_VERSION
+            and "expected_section_sha256" not in action):
+        missing.add("expected_section_sha256")
+    return missing, invalid
+
+
+def _anchor_text(action: dict) -> str:
+    anchor = action.get("anchor")
+    if not isinstance(anchor, dict):
+        return "?"
+    if anchor.get("type") == "heading":
+        return f"{anchor.get('value')}"
+    return f"{anchor.get('type')}:{anchor.get('value')}"
 
 
 def describe(action: dict) -> str:
@@ -96,6 +150,29 @@ def describe(action: dict) -> str:
         change = f"remove {prop!r}" if op == "remove" else f"set {prop!r} = {json.dumps(action.get('value'))}"
         guard = "expected_absent=True" if "expected_absent" in action else f"expected={json.dumps(action.get('expected'))}"
         return f"{aid} edit_frontmatter: {action.get('path')} {change} ({guard})"
+    if kind == "insert_under_marker":
+        placement = action.get("placement") if action.get("placement") in INSERT_PLACEMENTS else "?"
+        return f"{aid} insert_under_marker: {action.get('target_path')}#{_anchor_text(action)} ({placement})"
+    if kind == "replace_section":
+        sha = action.get("expected_section_sha256")
+        guard = f"guard sha256:{str(sha)[:12]}" if sha is not None else "no guard"
+        return f"{aid} replace_section: {action.get('target_path')}#{_anchor_text(action)} ({guard})"
+    if kind == "replace_between_markers":
+        scope = action.get("scope")
+        where = scope.get("heading") if isinstance(scope, dict) else "(note)"
+        return (f"{aid} replace_between_markers: {action.get('target_path')}#{where} "
+                f"(markers {action.get('start_marker')}..{action.get('end_marker')})")
+    if kind == "edit_note_text":
+        occurrence = action.get("occurrence", "first")
+        occurrence = occurrence if occurrence in EDIT_OCCURRENCES else "?"
+        return f"{aid} edit_note_text: {action.get('path')} (occurrence={occurrence})"
+    if kind == "remove_up_link":
+        return f"{aid} remove_up_link: {action.get('path')} (up:: -[[{action.get('link')}]])"
+    if kind == "resolve_dead_link":
+        target = action.get("target")
+        replace = action.get("replace")
+        change = f"unlink [[{target}]]" if replace == "" else f"repoint [[{target}]] -> {replace}"
+        return f"{aid} resolve_dead_link: {action.get('path')} ({change})"
     return f"{aid} UNKNOWN ACTION: {kind}"
 
 
@@ -116,6 +193,7 @@ def main() -> int:
         return 2
 
     actions = doc.get("actions") or []
+    schema_version = doc.get("schema_version")
     if not args.quiet:
         print(f"instructions-dryrun: {path}")
         print(f"  schema_version: {doc.get('schema_version')}")
@@ -127,16 +205,15 @@ def main() -> int:
     failures = 0
     for action in actions:
         kind = action.get("action")
-        required = REQUIRED_FIELDS_BY_KIND.get(kind)
-        if required is None:
+        if kind not in REQUIRED_FIELDS_BY_KIND:
             print(f"  [FAIL] {action.get('id', '?')} unknown kind: {kind!r}", file=sys.stderr)
             failures += 1
             continue
-        missing = required - set(action)
-        if kind == "edit_frontmatter":
-            missing = missing | _edit_frontmatter_missing(action)
-        if missing:
-            print(f"  [FAIL] {action.get('id', '?')} ({kind}) missing: {sorted(missing)}", file=sys.stderr)
+        missing, invalid = problems(action, schema_version)
+        if missing or invalid:
+            parts = ([f"missing: {sorted(missing)}"] if missing else []) + \
+                    ([f"invalid: {sorted(invalid)}"] if invalid else [])
+            print(f"  [FAIL] {action.get('id', '?')} ({kind}) {' '.join(parts)}", file=sys.stderr)
             failures += 1
             continue
         if not args.quiet:

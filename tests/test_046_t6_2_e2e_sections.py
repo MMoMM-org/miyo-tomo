@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.4
 """test_046_t6_2_e2e_sections.py — a mapped /review end to end for week, month and quarter (spec 046 T6.2;
 PRD F6-AC6, F4-AC2, F4-AC3, F5-AC1, F5-AC2; SDD Runtime View "a mapped month, first review then re-run").
 

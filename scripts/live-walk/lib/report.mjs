@@ -1,4 +1,4 @@
-// version: 0.1.4
+// version: 0.1.5
 // report.mjs — turns one live walk's outcome into its verdict, its
 // `report.md` and its machine twin `run.json`, and stores what the run left
 // behind in a new results folder (spec 049 T3.6, PRD F7, SDD "Run record").
@@ -162,7 +162,7 @@ const round4 = (value) => (typeof value === "number" && Number.isFinite(value) ?
 /**
  * The run record (`run.json`). `input`: `{walk, runId, resultsDir, startedMs,
  * endedMs, login, abort, run (dialogue RunState or null), checks, secrets,
- * ownerState, versions, changedFiles, transcripts, kept, teardownErrors}`.
+ * ownerState, versions, changedFiles, transcripts, kept, teardownErrors, held}`.
  */
 export function buildRunRecord(input) {
 	const run = input.run ?? null;
@@ -196,6 +196,7 @@ export function buildRunRecord(input) {
 		transcripts: input.transcripts ?? [],
 		kept: input.kept ?? null,
 		teardown_errors: input.teardownErrors ?? [],
+		held: input.held === true,
 		results: input.resultsDir,
 	};
 }
@@ -245,6 +246,8 @@ function findingLines(record, abortText) {
 	const v = record.versions;
 	lines.push(`versions: tomo ${v.tomo}  kado ${v.kado}  hashi ${v.hashi}  claude ${v.claude}`);
 	if (record.kept) lines.push(`kept: vault ${record.kept.vault}  instance ${record.kept.instance}  home ${record.kept.home}`);
+	// The run vault went to the owner after the grading (walk.mjs run --hold).
+	if (record.held) lines.push("held: yes");
 	for (const error of record.teardown_errors) lines.push(`${failsRun(error) ? `${FAIL_MARK} ` : ""}teardown: ${error.step}: ${error.message}`);
 	return lines;
 }

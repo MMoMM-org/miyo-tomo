@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.4
 """test_046_t5_4_section_set.py — composing the instruction set of a mapped delivery (046 T5.4).
 
 PRD F4-AC1; SDD ADR-12 ("ids I01…In in a fixed order: sections in mapping order, then Tomo Review"),

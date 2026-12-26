@@ -1,5 +1,5 @@
 # note_meta.py — draft state of one /note draft and the stage directory listing.
-# version: 0.3.0
+# version: 0.3.2
 """Own ``tomo-tmp/note/<stem>/meta.json`` and the listing of stage directories.
 
 ``note-instructions.py`` writes the draft state (new, stage, deliver, drop);
@@ -18,12 +18,20 @@ working directory) and a stem of the form ``YYYY-MM-DD_HHMMSS``; any other stem
 raises ValueError before a path is built. Error messages name the problem
 class only, never a caller-supplied value or text read from meta.json.
 
+``staged_sha256`` is the SHA-256 of the raw draft.md the last ``stage``
+checked; ``staged_matches`` compares a draft with it ("" matches nothing).
+``mark_step_failed`` never replaces a recorded step with ``kado_config``.
+
+``VIEW_FILE`` is the file name of the approval view under ``tomo-tmp/note/``
+and ``tomo-tmp/amend/`` alike.
+
 Stdlib only.
 
 Design notes: docs/tomo/scripts/lib/note_meta.md
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import posixpath
 import re
@@ -38,14 +46,17 @@ from lib.obsidian_filename import sanitize_stem
 STAGE_ROOT = Path("tomo-tmp") / "note"
 META_FILE = "meta.json"
 NOTE_FILE = "note.md"
+VIEW_FILE = "view.md"
 STEPS = ("note", "instructions_json", "instructions_md", "source_mark")
 # A delivery can fail before its first step: no Kado URL or token. Never a done step.
 KADO_CONFIG = "kado_config"
 FAILED_STEPS = (KADO_CONFIG, *STEPS)
 
 _STEM_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}")
+_SHA_RE = re.compile(r"[0-9a-f]{64}")
 _STR_FIELDS = ("stem", "run_id", "created", "generated", "template", "template_stem",
-               "title", "inbox_file", "destination", "default_destination", "failed_step")
+               "title", "inbox_file", "destination", "default_destination", "failed_step",
+               "staged_sha256")
 
 
 class MetaError(Exception):
@@ -69,6 +80,7 @@ class NoteDraftMeta:
     steps_done: list[str] = field(default_factory=list)
     failed_step: str = ""
     profile: str | None = None
+    staged_sha256: str = ""
 
     def destination_file(self) -> str:
         """Vault path the approved note moves to."""
@@ -148,6 +160,8 @@ def _shape_problem(raw: dict, stem: str) -> str | None:
         return "steps_done is not a list of distinct known steps"
     if raw.get("failed_step") and raw["failed_step"] not in FAILED_STEPS:
         return "failed_step is not a known step"
+    if not staged_sha256_ok(raw.get("staged_sha256", "")):
+        return "staged_sha256 is not a SHA-256 hex digest"
     if raw["stem"] != stem:
         return "stem does not match the stage directory"
     return None
@@ -186,9 +200,26 @@ def mark_step_done(meta, step: str, *, steps: tuple[str, ...] = STEPS) -> None:
 
 
 def mark_step_failed(meta, step: str, *, steps: tuple[str, ...] = STEPS) -> None:
-    """Record ``step`` (one of ``steps`` or KADO_CONFIG) as the step the delivery failed on."""
+    """Record ``step`` (one of ``steps`` or KADO_CONFIG) as failed; KADO_CONFIG keeps a recorded step."""
     _check_step(step, (KADO_CONFIG, *steps))
+    if step == KADO_CONFIG and meta.failed_step in steps:
+        return
     meta.failed_step = step
+
+
+def staged_sha256(text: str) -> str:
+    """SHA-256 hex digest of a draft's text, as ``stage`` records it."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def staged_sha256_ok(value: object) -> bool:
+    """True for "" (never staged) or a SHA-256 hex digest."""
+    return value == "" or (isinstance(value, str) and bool(_SHA_RE.fullmatch(value)))
+
+
+def staged_matches(meta, text: str) -> bool:
+    """True when ``text`` is the draft the last ``stage`` recorded; "" matches nothing."""
+    return bool(meta.staged_sha256) and meta.staged_sha256 == staged_sha256(text)
 
 
 def is_frozen(meta: NoteDraftMeta) -> bool:

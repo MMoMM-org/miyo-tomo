@@ -1,4 +1,4 @@
-# version: 0.4.1
+# version: 0.4.3
 """test_wire_snapshot_parity.py — cross-repo wire-schema parity against
 Hashi's vendored copies (spec 035 T2.4/T4.2, ADR-7; Constitution L2).
 
@@ -783,10 +783,15 @@ class TestVendoredCopies:
         # so this one change is the handoff's own answer, not drift; it is
         # named exactly rather than sanctioned by prefix, because the only
         # prefix covering it ("") would hide everything.
-        version_narrowing = {"pointer": "", "kind": "removed_enum_value",
-                             "detail": "schema_version: removed value '3'",
-                             "consumer_affecting": False}
-        assert reportable == [version_narrowing], (
+        # Spec 051 T3.2: the contract accepts "3", "4" and "5", the producer
+        # writes only "5", so the narrowing names two values.
+        version_narrowings = [
+            {"pointer": "", "kind": "removed_enum_value",
+             "detail": f"schema_version: removed value '{value}'",
+             "consumer_affecting": False}
+            for value in ("3", "4")
+        ]
+        assert reportable == version_narrowings, (
             "an entry here is drift on the instructions wire that no handoff "
             f"has carried: {reportable}"
         )

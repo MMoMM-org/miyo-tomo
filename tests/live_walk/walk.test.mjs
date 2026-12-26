@@ -1,4 +1,4 @@
-// version: 0.1.8
+// version: 0.1.10
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -36,6 +36,7 @@ const WALK_DEF = {
 	end: END,
 	limits: { max_turns: 8, max_cost_usd: 6.0, turn_timeout_s: 1500 },
 };
+const SEED_MTIME_S = 1_766_000_000;
 const DEFAULT_OBSIDIAN_BIN = "/Applications/Obsidian.app/Contents/MacOS/Obsidian";
 const NOW = Date.UTC(2026, 11, 15, 16, 0, 12);
 const IMAGE_LABELS = JSON.stringify({ "tomo.voice_enabled": "false", "tomo.has_socat": "true" });
@@ -72,7 +73,7 @@ async function makeWorld({ walkDef = WALK_DEF, golden = true } = {}) {
  * manifests), home (transcripts plus the files that must never be copied) and
  * a key file, calls fn, then marks the teardown in `events`.
  */
-function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite = true, teardownErrors = [] } = {}) {
+function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite = true, teardownErrors = [], seedFiles = {}, onTurn = null } = {}) {
 	const calls = [];
 	async function withRunEnvironment(walk, opts, fn) {
 		calls.push(opts);
@@ -85,6 +86,12 @@ function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite =
 			await fs.writeFile(path.join(vault, ".obsidian", "plugins", id, "manifest.json"), JSON.stringify({ id, version }));
 		}
 		await fs.mkdir(path.join(vault, "100 Inbox"), { recursive: true });
+		for (const [rel, text] of Object.entries(seedFiles)) {
+			await fs.mkdir(path.dirname(path.join(vault, rel)), { recursive: true });
+			await fs.writeFile(path.join(vault, rel), text);
+			// A whole second, so a rewrite can put back exactly this mtime.
+			await fs.utimes(path.join(vault, rel), SEED_MTIME_S, SEED_MTIME_S);
+		}
 		const projects = path.join(home, ".claude", "projects", "-instance");
 		await fs.mkdir(projects, { recursive: true });
 		await fs.writeFile(path.join(projects, "session.jsonl"), '{"type":"user"}\n');
@@ -97,11 +104,14 @@ function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite =
 			turn: async () => {
 				const next = queue.shift();
 				if (vaultWrite) await fs.writeFile(path.join(vault, "100 Inbox", `written-${queue.length}.md`), "x");
+				if (onTurn) await onTurn(vault);
 				return next;
 			},
 		};
 		const env = { runId: opts.runId, container, kado: { port: 41234, keyFile }, paths: { root, vault, instance: path.join(root, "instance"), home }, login: opts.login.mode, obsidian: { appVersion: "1.9.0" } };
 		const result = await fn(env);
+		// As withRunEnvironment: the hold runs after fn, before the teardown.
+		if (opts.hold) await opts.hold({ vault, result });
 		events.push("teardown");
 		return { result, abort: null, kept: null, teardownErrors };
 	}
@@ -170,13 +180,21 @@ const readResult = (world, dir, file) => readFileSync(path.join(world.layout.res
 // ---- arguments ---------------------------------------------------------------
 
 test("parseArgs: run, list and snapshot; everything else is a usage error", () => {
-	assert.deepEqual(parseArgs(["run", "w", "--keep", "--runs", "3"]), { command: "run", walk: "w", keep: true, runs: 3 });
+	assert.deepEqual(parseArgs(["run", "w", "--keep", "--runs", "3"]), { command: "run", walk: "w", keep: true, hold: false, runs: 3 });
 	assert.deepEqual(parseArgs(["list"]), { command: "list" });
 	assert.deepEqual(parseArgs(["snapshot"]), { command: "snapshot", source: null });
 	assert.deepEqual(parseArgs(["snapshot", "--source", "/v"]), { command: "snapshot", source: "/v" });
 	for (const argv of [[], ["walk"], ["run"], ["run", "w", "--runs", "0"], ["run", "w", "--runs", "x"], ["run", "w", "--runs", "21"], ["run", "w", "--bogus"], ["run", "../w"], ["list", "x"], ["snapshot", "--source", "rel"]]) {
 		assert.throws(() => parseArgs(argv), UsageError, JSON.stringify(argv));
 	}
+});
+
+test("parseArgs: --hold holds one run, alone or with --keep; --hold with --runs above 1 is a usage error", () => {
+	assert.deepEqual(parseArgs(["run", "w", "--hold"]), { command: "run", walk: "w", keep: false, hold: true, runs: 1 });
+	assert.deepEqual(parseArgs(["run", "w", "--keep", "--hold", "--runs", "1"]), { command: "run", walk: "w", keep: true, hold: true, runs: 1 });
+	assert.throws(() => parseArgs(["run", "w", "--hold", "--runs", "2"]), (error) => error instanceof UsageError && /--hold holds one run/.test(error.message));
+	assert.throws(() => parseArgs(["run", "w", "--runs", "3", "--hold"]), UsageError);
+	assert.throws(() => parseArgs([]), (error) => error instanceof UsageError && error.message.includes("run <walk> [--keep] [--hold] [--runs N]"));
 });
 
 test("wrong arguments exit 2 and start nothing", async () => {
@@ -300,6 +318,107 @@ test("without OBSIDIAN_BIN the default Obsidian path goes to the environment", a
 
 // ---- a passing run -----------------------------------------------------------
 
+// ---- --hold ------------------------------------------------------------------
+
+const SET_STEM = "2026-12-15_170000";
+const writeSet = async (vault) => {
+	for (const ext of ["json", "md"]) await fs.writeFile(path.join(vault, "100 Inbox", `${SET_STEM}_instructions.${ext}`), "x");
+};
+
+/** A harness whose stdin is a terminal and whose wait records what the results held when it started. */
+function holdHarness(world, events, { env, answer = "enter" } = {}) {
+	const waits = [];
+	const h = harness(world, {
+		proc: hostProcess({ events }),
+		env,
+		extra: {
+			stdinIsTTY: true,
+			waitForOwner: async () => {
+				events.push("wait");
+				const dirs = resultDirs(world);
+				waits.push({ reportSoFar: dirs.length === 1 && existsSync(path.join(world.layout.resultsRoot, dirs[0], "report.md")) });
+				return answer;
+			},
+		},
+	});
+	return { ...h, waits };
+}
+
+test("--hold with a stdin that is not a terminal exits 2 before anything starts", async () => {
+	const world = await makeWorld();
+	const env = fakeEnvironment(world, { turns: SPIKE() });
+	const h = harness(world, { env, extra: { stdinIsTTY: false } });
+	assert.equal(await run(["run", WALK, "--hold"], h.deps), 2);
+	assert.equal(env.calls.length, 0);
+	assert.equal(h.loginCalls.length, 0);
+	assert.deepEqual(resultDirs(world), []);
+	assert.match(h.err.join("\n"), /--hold needs a terminal/);
+});
+
+test("--hold waits after the grading and the scan, prints the vault and the delivered set, and says so in report.md", async () => {
+	const world = await makeWorld();
+	const events = [];
+	const env = fakeEnvironment(world, { turns: SPIKE(), events, onTurn: writeSet });
+	const h = holdHarness(world, events, { env });
+	assert.equal(await run(["run", WALK, "--hold"], h.deps), 0);
+	assert.deepEqual(events, ["hash-state", "grade", "validate-set", "scan-secrets", "wait", "teardown", "hash-state"]);
+	assert.deepEqual(h.waits, [{ reportSoFar: true }]);
+	const vault = path.join(world.top, `run-20261215T160012Z-r1`, "vault");
+	const at = h.out.findIndex((line) => line.startsWith("[live-walk] holding"));
+	assert.deepEqual(h.out.slice(at, at + 6), [
+		"[live-walk] holding: verdict so far PASS (before teardown and the owner-state check)",
+		`vault: ${vault}`,
+		`delivered: 100 Inbox/${SET_STEM}_instructions.json`,
+		`delivered: 100 Inbox/${SET_STEM}_instructions.md`,
+		"Apply the set in Hashi in this run's Obsidian window, never in your own Obsidian. Press Enter or Ctrl-C to end the hold and tear down.",
+		"[live-walk] hold ended (enter); tearing down",
+	]);
+	const dir = resultDirs(world)[0];
+	const report = readResult(world, dir, "report.md");
+	assert.equal(report.split("\n")[0], `PASS ${WALK}`);
+	assert.ok(report.split("\n").includes("held: yes"), report);
+	assert.equal(JSON.parse(readResult(world, dir, "run.json")).held, true);
+});
+
+test("--hold says when no instruction set was delivered, and Ctrl-C ends it like Enter", async () => {
+	const world = await makeWorld();
+	const events = [];
+	const env = fakeEnvironment(world, { turns: SPIKE(), events });
+	const h = holdHarness(world, events, { env, answer: "ctrl-c" });
+	assert.equal(await run(["run", WALK, "--hold"], h.deps), 0);
+	assert.ok(h.out.includes("no instruction set was delivered"), h.out.join("\n"));
+	assert.ok(h.out.includes("[live-walk] hold ended (ctrl-c); tearing down"));
+	assert.ok(readResult(world, resultDirs(world)[0], "report.md").split("\n").includes("held: yes"));
+});
+
+test("--hold holds a failed run too; the verdict and exit code are those of the same run without it", async () => {
+	for (const hold of [false, true]) {
+		const world = await makeWorld();
+		const events = [];
+		const env = fakeEnvironment(world, { turns: SPIKE(), events });
+		const proc = hostProcess({ events, py: { grade: () => ({ code: 0, stdout: JSON.stringify({ results: [{ name: "skill-in-turn-1", turn: 1, passed: false, detail: "no" }], canary: true }) }) } });
+		let waited = 0;
+		const h = harness(world, { proc, env, extra: { stdinIsTTY: true, waitForOwner: async () => { waited += 1; return "enter"; } } });
+		assert.equal(await run(["run", WALK, ...(hold ? ["--hold"] : [])], h.deps), 1, `hold ${hold}`);
+		assert.equal(waited, hold ? 1 : 0);
+		const report = readResult(world, resultDirs(world)[0], "report.md").split("\n");
+		assert.equal(report[0], `FAIL ${WALK}`);
+		assert.equal(report.includes("held: yes"), hold);
+		if (hold) assert.ok(h.out.includes("[live-walk] holding: verdict so far FAIL (before teardown and the owner-state check)"));
+	}
+});
+
+test("without --hold nothing waits and report.md has no held line", async () => {
+	const world = await makeWorld();
+	const events = [];
+	const env = fakeEnvironment(world, { turns: SPIKE(), events });
+	const h = holdHarness(world, events, { env });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	assert.equal(events.includes("wait"), false);
+	assert.equal(env.calls[0].hold, undefined);
+	assert.equal(readResult(world, resultDirs(world)[0], "report.md").includes("held:"), false);
+});
+
 test("a passing run: exit 0, verdict line first, run.json mirrors report.md, checks before teardown", async () => {
 	const world = await makeWorld();
 	const events = [];
@@ -348,7 +467,7 @@ test("a passing run: exit 0, verdict line first, run.json mirrors report.md, che
 
 	// The calls the checks made.
 	const grade = proc.calls.find((c) => c.args[1] === "grade");
-	assert.deepEqual(grade.args.slice(2), ["--turns", path.join(world.layout.resultsRoot, dir, "turns"), "--graders", path.join(world.layout.walksDir, WALK, "graders"), "--vault", path.join(world.top, `run-${env.calls[0].runId}`, "vault")]);
+	assert.deepEqual(grade.args.slice(2), ["--turns", path.join(world.layout.resultsRoot, dir, "turns"), "--graders", path.join(world.layout.walksDir, WALK, "graders"), "--vault", path.join(world.top, `run-${env.calls[0].runId}`, "vault"), "--changed-files", path.join(world.layout.resultsRoot, dir, "changed-files.txt")]);
 	const scan = proc.calls.find((c) => c.args[1] === "scan-secrets");
 	assert.deepEqual(scan.args.slice(2), ["--dir", path.join(world.layout.resultsRoot, dir), "--key-file", path.join(world.top, `run-${env.calls[0].runId}`, "key"), "--token-env", "CLAUDE_CODE_OAUTH_TOKEN"]);
 	assert.equal(scan.env.CLAUDE_CODE_OAUTH_TOKEN, "fake-token-value-for-tests");
@@ -875,4 +994,185 @@ test("dry run: the spike traces through the real grade and scan-secrets give PAS
 	assert.deepEqual(record.secrets, { clean: true, hits: [], error: null });
 	assert.deepEqual(record.graders.map((g) => [g.name, g.passed]), [["skill-in-turn-1", true], ["subagent-canary", true], ["set-valid", true]]);
 	assert.ok(report.includes("no secret in results"));
+});
+
+// ---- spec 051 T5.2a: an amend walk ---------------------------------------------
+
+const AMEND_DEF = { ...WALK_DEF, name: "test-amend", kind: "amend", period: undefined, set_check: "required" };
+
+test("a review walk checks the set by its period", async () => {
+	const world = await makeWorld();
+	const proc = hostProcess();
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	const set = proc.calls.find((call) => call.args[1] === "validate-set");
+	assert.deepEqual(set.args.slice(2), ["--vault", set.args[3], "--period", "2026-W36"]);
+});
+
+test("an amend walk has no subagent canary and checks the set from the changed files", async () => {
+	const world = await makeWorld({ walkDef: AMEND_DEF });
+	const proc = hostProcess({ py: { grade: () => ({ code: 0, stdout: JSON.stringify({ results: [{ name: "g", turn: null, passed: true, detail: "" }], canary: false }) }) } });
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	const dir = resultDirs(world)[0];
+	const record = JSON.parse(readResult(world, dir, "run.json"));
+	assert.deepEqual(record.graders.map((g) => g.name), ["g", "set-valid"]);
+	const set = proc.calls.find((call) => call.args[1] === "validate-set");
+	assert.deepEqual(set.args.slice(2), ["--vault", set.args[3], "--kind", "amend", "--changed-files", path.join(world.layout.resultsRoot, dir, "changed-files.txt")]);
+});
+
+test("list prints - for a walk without a period", async () => {
+	const world = await makeWorld({ walkDef: AMEND_DEF });
+	const h = harness(world, { env: fakeEnvironment(world, { turns: [] }) });
+	assert.equal(await run(["list"], h.deps), 0);
+	assert.deepEqual(h.out, ["test-amend  -  2 steps"]);
+});
+
+test("grade gets the changed files, written before it runs", async () => {
+	const world = await makeWorld();
+	let atGrade = null;
+	const proc = hostProcess({
+		py: {
+			grade: (call) => {
+				const at = call.args.indexOf("--changed-files");
+				atGrade = at === -1 ? null : { file: call.args[at + 1], text: existsSync(call.args[at + 1]) ? readFileSync(call.args[at + 1], "utf8") : null };
+				return DEFAULT_PY.grade(call);
+			},
+		},
+	});
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	const dir = resultDirs(world)[0];
+	assert.ok(atGrade, "grade had no --changed-files");
+	assert.equal(atGrade.file, path.join(world.layout.resultsRoot, dir, "changed-files.txt"));
+	assert.deepEqual(atGrade.text?.trim().split("\n").sort(), ["100 Inbox/written-0.md", "100 Inbox/written-1.md"]);
+});
+
+test("grade gets the walk's own graders, then each shared group in order", async () => {
+	const world = await makeWorld({ walkDef: { ...WALK_DEF, shared_graders: ["group-a", "group-b"] } });
+	for (const group of ["group-a", "group-b"]) await fs.mkdir(path.join(world.layout.walksDir, "_graders", group), { recursive: true });
+	const proc = hostProcess();
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", WALK], h.deps), 0, h.out.join("\n"));
+	const grade = proc.calls.find((call) => call.args[1] === "grade");
+	const folders = grade.args.flatMap((arg, i) => (grade.args[i - 1] === "--graders" ? [arg] : []));
+	assert.deepEqual(folders, [path.join(world.layout.walksDir, WALK, "graders"), path.join(world.layout.walksDir, "_graders", "group-a"), path.join(world.layout.walksDir, "_graders", "group-b")]);
+});
+
+test("run refuses a walk whose shared group folder is missing, before anything starts", async () => {
+	const world = await makeWorld({ walkDef: { ...WALK_DEF, shared_graders: ["group-gone"] } });
+	const proc = hostProcess();
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", WALK], h.deps), 2);
+	assert.match(h.err.join("\n"), /group-gone/);
+	assert.ok(!proc.calls.some((call) => call.args[1] === "hash-state"));
+});
+
+for (const [setCheck, expected] of [["required", []], ["if-delivered", ["--optional"]]]) {
+	test(`an amend walk with set_check ${setCheck} asks validate-set ${expected.length ? "with --optional" : "for a required set"}`, async () => {
+		const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: setCheck } });
+		const proc = hostProcess();
+		const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+		assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+		const set = proc.calls.find((call) => call.args[1] === "validate-set");
+		assert.deepEqual(set.args.slice(4), ["--kind", "amend", "--changed-files", set.args[7], ...expected]);
+	});
+}
+
+test("an amend walk with set_check none never calls validate-set and has no set-valid check", async () => {
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: "none" } });
+	const proc = hostProcess({ py: { grade: () => ({ code: 0, stdout: JSON.stringify({ results: [{ name: "g", turn: null, passed: true, detail: "" }], canary: false }) }) } });
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	assert.ok(!proc.calls.some((call) => call.args[1] === "validate-set"));
+	const record = JSON.parse(readResult(world, resultDirs(world)[0], "run.json"));
+	assert.deepEqual(record.graders.map((g) => g.name), ["g"]);
+});
+
+test("an if-delivered set check that found no set adds no set-valid check", async () => {
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: "if-delivered" } });
+	const proc = hostProcess({
+		py: {
+			grade: () => ({ code: 0, stdout: JSON.stringify({ results: [{ name: "g", turn: null, passed: true, detail: "" }], canary: false }) }),
+			"validate-set": () => ({ code: 0, stdout: JSON.stringify({ ok: true, delivered: false, set_json: null, set_md: null, schemas: [], errors: [] }) }),
+		},
+	});
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: SPIKE() }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	const record = JSON.parse(readResult(world, resultDirs(world)[0], "run.json"));
+	assert.deepEqual(record.graders.map((g) => g.name), ["g"]);
+});
+
+/** A validate-set answer on exit 0: `fields` over an answer that names no set file. */
+const setAnswer = (fields) => ({ code: 0, stdout: JSON.stringify({ set_json: null, set_md: null, schemas: [], ...fields }) });
+const DELIVERED_SET = { set_json: "100 Inbox/Atlas Note_instructions.json", set_md: "100 Inbox/Atlas Note_instructions.md" };
+const INVALID_SET_ERRORS = ["100 Inbox/Atlas Note_instructions.md: missing", "instructions.schema.json: $.actions: [] should be non-empty"];
+/** validate-set's own error when a required amend set is not among the changed files. */
+const NO_SET_ERROR = "no changed 100 Inbox/<stem>_instructions.json (want exactly one)";
+const VAULT_REFUSAL = "--vault /tmp/tomo-live-walk-x/vault is not a folder";
+
+/** An amend walk with `setCheck` whose validate-set gives `answer`; resolves the exit code, run.json and report.md. */
+async function runAmendSetCheck(setCheck, answer) {
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: setCheck } });
+	const h = harness(world, { proc: hostProcess({ py: { "validate-set": () => answer } }), env: fakeEnvironment(world, { turns: SPIKE() }) });
+	const code = await run(["run", "test-amend"], h.deps);
+	const dir = resultDirs(world)[0];
+	return { code, record: JSON.parse(readResult(world, dir, "run.json")), report: readResult(world, dir, "report.md") };
+}
+
+/** set-valid with `detail` is the run's one failed check: exit 1, FAIL in run.json and on report.md's first line. */
+function assertSetCheckFailed({ code, record, report }, detail) {
+	assert.equal(code, 1);
+	assert.equal(record.verdict, "FAIL");
+	assert.deepEqual(record.graders.filter((check) => check.name === "set-valid"), [{ name: "set-valid", turn: null, passed: false, detail }]);
+	assert.deepEqual(record.failures, [`check failed: set-valid (${detail})`]);
+	const lines = report.split("\n");
+	assert.equal(lines[0], "FAIL test-amend");
+	assert.ok(lines.includes(`✗ set-valid — ${detail}`), report);
+}
+
+// Only an explicit `delivered: false` on an if-delivered walk skips the set check; any other answer that is not ok, and a refusal, fail it.
+for (const [label, setCheck, answer, detail] of [
+	["an if-delivered set check that found a delivered but invalid set", "if-delivered", setAnswer({ ok: false, delivered: true, ...DELIVERED_SET, errors: INVALID_SET_ERRORS }), INVALID_SET_ERRORS.join("; ")],
+	["a required set check that found no delivered set", "required", setAnswer({ ok: false, delivered: false, errors: [NO_SET_ERROR] }), NO_SET_ERROR],
+	["an if-delivered answer that is not ok and does not say delivered: false", "if-delivered", setAnswer({ ok: false, ...DELIVERED_SET, errors: INVALID_SET_ERRORS }), INVALID_SET_ERRORS.join("; ")],
+	["a set answer that does not say ok: true", "required", setAnswer({ delivered: true, ...DELIVERED_SET, errors: [] }), "not ok"],
+	["a refused validate-set on an if-delivered walk", "if-delivered", { code: 2, stdout: JSON.stringify({ ok: false, error: VAULT_REFUSAL }) }, `live_walk.py validate-set refused: ${VAULT_REFUSAL}`],
+]) {
+	test(`${label} is a failed set-valid check: FAIL, exit 1`, async () => {
+		assertSetCheckFailed(await runAmendSetCheck(setCheck, answer), detail);
+	});
+}
+
+test("an if-delivered set check that found a delivered valid set is a passing set-valid check: PASS, exit 0", async () => {
+	const { code, record } = await runAmendSetCheck("if-delivered", setAnswer({ ok: true, delivered: true, ...DELIVERED_SET, errors: [] }));
+	assert.equal(code, 0);
+	assert.equal(record.verdict, "PASS");
+	assert.deepEqual(record.graders.map((check) => check.name), ["skill-in-turn-1", "set-valid"]);
+	assert.deepEqual(record.graders.at(-1), { name: "set-valid", turn: null, passed: true, detail: null });
+});
+
+test("a seeded note rewritten with the same size and mtime is still a changed file (content hash)", async () => {
+	const note = "Atlas/Seeded.md";
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: "none", seed: [{ kind: "note", path: note, fixture: "seeded.md" }] } });
+	await fs.mkdir(path.join(world.layout.walksDir, "_seed"), { recursive: true });
+	await fs.writeFile(path.join(world.layout.walksDir, "_seed", "seeded.md"), "# Seeded\nabc\n");
+	const sneak = async (vault) => {
+		const file = path.join(vault, note);
+		await fs.writeFile(file, "# Seeded\nxyz\n");
+		await fs.utimes(file, SEED_MTIME_S, SEED_MTIME_S);
+	};
+	const h = harness(world, { env: fakeEnvironment(world, { turns: SPIKE(), vaultWrite: false, seedFiles: { [note]: "# Seeded\nabc\n" }, onTurn: sneak }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	assert.deepEqual(readResult(world, resultDirs(world)[0], "changed-files.txt").trim().split("\n"), [note]);
+});
+
+test("a seeded note left alone is not a changed file", async () => {
+	const note = "Atlas/Seeded.md";
+	const world = await makeWorld({ walkDef: { ...AMEND_DEF, set_check: "none", seed: [{ kind: "note", path: note, fixture: "seeded.md" }] } });
+	await fs.mkdir(path.join(world.layout.walksDir, "_seed"), { recursive: true });
+	await fs.writeFile(path.join(world.layout.walksDir, "_seed", "seeded.md"), "# Seeded\n");
+	const h = harness(world, { env: fakeEnvironment(world, { turns: SPIKE(), vaultWrite: false, seedFiles: { [note]: "# Seeded\n" } }) });
+	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
+	assert.equal(readResult(world, resultDirs(world)[0], "changed-files.txt"), "");
 });

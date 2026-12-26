@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.12
+# version: 0.1.13
 """test_review_skill_pass2.py — spec 045 T5.2 / P5: the Pass 2 steps of the periodic-review skill.
 
 Continue (`parse`), preview, deliver and drop: every refusing problem of lib/review_delivery.REFUSING
@@ -81,8 +81,8 @@ PREVIEW_PROBLEMS = {
     "nothing-to-deliver": "- `nothing-to-deliver` → say nothing is ticked and ask `1 Start over · 2 Abort` as in step 6.",
     "replace-mode": ("- `place-missing`, `place-too-deep` or `user-heading-collision` with `mode` `replace` → say what "
                      "is wrong with the heading above the Tomo marker in the target note: there is none "
-                     "(`place-missing`); it is one of the user's own sections, or an earlier heading of the same name "
-                     "stands above it (`user-heading-collision`); it is too deep to replace under, the review heading "
+                     "(`place-missing`); it is one of the user's own sections, or another heading in the note has the "
+                     "same name (`user-heading-collision`); it is too deep to replace under, the review heading "
                      "would pass level 5 (`place-too-deep`). Ask `1 Start over · 2 Abort`; Start over → step 4 with "
                      "the entry's `period` and `kind`, Abort → stop."),
     "user-heading-collision-after-pick": (
@@ -91,9 +91,10 @@ PREVIEW_PROBLEMS = {
         "review heading, or the picked heading is one of the user's own sections; the user renames or removes the "
         "clashing heading in Obsidian. Ask `1 Start over · 2 Abort`; Start over → step 4 with the entry's `period` "
         "and `kind`, Abort → stop. Never print `headings` or ask for a number a second time."),
-    "place-missing": ("- `place-missing` or `place-too-deep` with `mode` `insert` or `new-note` → name `place.anchor` "
-                      "and `place.placement`, and say that this heading is not in the target note (`place-missing`), "
-                      "or that the review heading would pass level 5 under it (`place-too-deep`); print "
+    "place-missing": ("- `place-missing`, `place-ambiguous` or `place-too-deep` with `mode` `insert` or `new-note` "
+                      "→ name `place.anchor` and `place.placement`, and say that this heading is not in the target "
+                      "note (`place-missing`), that the target note holds this heading more than once "
+                      "(`place-ambiguous`), or that the review heading would pass level 5 under it (`place-too-deep`); print "
                       "`headings` as a numbered list and ask: Which number, or 0 Abort? A number → rerun `preview` "
                       "with that heading as `--place-anchor`, keep it for step 8 and branch on the rerun by this "
                       "list. 0 → stop."),

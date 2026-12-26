@@ -32,7 +32,7 @@
       ],
       "values": {
         "schema_version": [
-          "4"
+          "5"
         ],
         "type": [
           "tomo-instructions"
@@ -409,6 +409,7 @@
         "anchor": "object",
         "applied": "boolean",
         "content": "string",
+        "expected_section_sha256": "string",
         "id": "string",
         "target_path": "string"
       },
@@ -608,6 +609,20 @@
         ]
       }
     },
+    "/if": {
+      "closed": false,
+      "properties": {
+        "schema_version": "any"
+      },
+      "required": [
+        "schema_version"
+      ],
+      "values": {
+        "schema_version": [
+          "5"
+        ]
+      }
+    },
     "/properties/tomo": {
       "closed": false,
       "properties": {
@@ -648,8 +663,30 @@
       },
       "required": [],
       "values": {}
+    },
+    "/then": {
+      "closed": false,
+      "properties": {
+        "actions": "any"
+      },
+      "required": [],
+      "values": {}
+    },
+    "/then/properties/actions/items/if": {
+      "closed": false,
+      "properties": {
+        "action": "any"
+      },
+      "required": [
+        "action"
+      ],
+      "values": {
+        "action": [
+          "replace_section"
+        ]
+      }
     }
   },
-  "schema_version": "4",
+  "schema_version": "5",
   "source": "tomo/schemas/instructions.schema.json"
 }

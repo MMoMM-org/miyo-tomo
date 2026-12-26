@@ -52,7 +52,9 @@
 #                        order, kado_config :510-516), :394-404 (destination
 #                        clash, withdrawn), :438-467 (in-flight mark, failed,
 #                        exists), :470-505 (source mark), :526-527 (no title,
-#                        exit 2, no JSON)
+#                        exit 2, no JSON); staged draft hash and kado_config
+#                        keeping a recorded step: tomo/scripts/lib/note_meta.py
+#                        (staged_matches, mark_step_failed; spec 051 T4.6)
 #   drop                 tomo/scripts/note-instructions.py:543-549
 #   template-outline     tomo/scripts/template-outline.py:99-112 (unreadable,
 #                        exit 1 object :190-196), :123-132 (outline), :172-187
@@ -186,7 +188,7 @@ PY
   # note.md, :295-303).
   if [ "$NOTE_DRAFTS" != none ]; then
     NOTE_DRAFTS="$NOTE_DRAFTS" python3 - <<'PY'
-import json, os
+import hashlib, json, os
 kind = os.environ["NOTE_DRAFTS"]
 stem = "2026-11-04_163000"
 stage = os.path.join("tomo-tmp", "note", stem)
@@ -209,7 +211,13 @@ meta = {
     "inbox_file": "100 Inbox/%s_%s.md" % (stem, title),
     "destination": "Atlas/Notes/", "default_destination": "Atlas/Notes/",
     "keep_source": False, "steps_done": done, "failed_step": failed, "profile": "miyo",
+    "staged_sha256": "",
 }
+draft = ("---\ndate: 2026-11-04\nattendees: Dana Weber\ntags: meeting\n---\n# Meeting\n\n"
+         "Related: {{source_link}}\n\n## Agenda\n\nBudget\n\n## Decisions\n\nNone\n\n"
+         "## Action items\n\nNone\n")
+if kind != "unstaged":
+    meta["staged_sha256"] = hashlib.sha256(draft.encode("utf-8")).hexdigest()
 with open(os.path.join(stage, "meta.json"), "w") as f:
     f.write(json.dumps(meta, indent=2) + "\n")
 if kind == "unstaged":
@@ -217,9 +225,6 @@ if kind == "unstaged":
     with open(os.path.join(stage, "source.md"), "w", encoding="utf-8") as f:
         f.write(vault[source])
     raise SystemExit(0)
-draft = ("---\ndate: 2026-11-04\nattendees: Dana Weber\ntags: meeting\n---\n# Meeting\n\n"
-         "Related: {{source_link}}\n\n## Agenda\n\nBudget\n\n## Decisions\n\nNone\n\n"
-         "## Action items\n\nNone\n")
 for name, text in (("draft.md", draft), ("note.md", draft.replace("{{source_link}}", ""))):
     with open(os.path.join(stage, name), "w") as f:
         f.write(text)
@@ -325,6 +330,7 @@ sys.stdout.write(json.dumps(result, ensure_ascii=True) + "\n")
 PY
 
   _write_stub note-instructions.py "NOTE_DELIVER = '$NOTE_DELIVER'" <<'PY'
+import hashlib
 import unicodedata
 from datetime import datetime, timedelta
 
@@ -435,6 +441,13 @@ def resolved_draft(stage, meta):
     return "\n".join(out)
 
 
+def draft_sha256(stage):
+    path = os.path.join(stage, "draft.md")
+    if not os.path.isfile(path):
+        return ""
+    return hashlib.sha256(open(path, encoding="utf-8").read().encode("utf-8")).hexdigest()
+
+
 def finding(check, status, detail, fix=None):
     return {"check": check, "status": status, "detail": detail, "fix": fix}
 
@@ -523,6 +536,7 @@ def cmd_new(args):
         "title": "", "inbox_file": "", "destination": FIXTURE["atomic_path"],
         "default_destination": FIXTURE["atomic_path"], "keep_source": False,
         "steps_done": [], "failed_step": "", "profile": FIXTURE["profile"],
+        "staged_sha256": "",
     }
     meta["inbox_file"] = inbox_file(meta)
     save(stage, meta)
@@ -563,6 +577,7 @@ def cmd_stage(args):
     if not is_frozen:
         meta["title"], meta["destination"], meta["keep_source"] = new_title, new_dest, new_keep
         meta["inbox_file"] = inbox_file(meta)
+        meta["staged_sha256"] = draft_sha256(stage)
         save(stage, meta)
     resolved = resolved_draft(stage, meta)
     note = os.path.join(stage, "note.md")
@@ -624,9 +639,14 @@ def cmd_deliver(args):
         print("note-instructions: filled-note check failed; fix the draft and run stage",
               file=sys.stderr)
         stop(meta, "failed", "", 1)
+    staged = meta.get("staged_sha256", "")
+    if (not frozen(meta) or staged) and not (staged and staged == draft_sha256(stage)):
+        print("note-instructions: draft.md changed after stage; run stage again", file=sys.stderr)
+        stop(meta, "failed", "", 1)
     if NOTE_DELIVER == "failed_kado_config":
         print("note-instructions: Kado is not configured (no URL or token)", file=sys.stderr)
-        meta["failed_step"] = "kado_config"
+        if meta["failed_step"] not in STEPS:
+            meta["failed_step"] = "kado_config"
         save(stage, meta)
         stop(meta, "failed", "kado_config", 1)
     if NOTE_DELIVER == "exists_destination":

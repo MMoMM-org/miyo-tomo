@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """live_walk.py — the one Python entry point of the automated live walks (spec 049, ADR-1).
 
 Why this file exists: the Node runner (`scripts/live-walk/walk.mjs`) needs Kado,
@@ -28,7 +28,7 @@ Subcommands (module that owns each):
   probe          live_walk_kado      --port --key-file --owner-ports 23026,23027
   vault-action   live_walk_kado      --port --key-file --action <json>
   grade          live_walk_checks    --turns <dir> --graders <dir>
-  validate-set   live_walk_checks    --vault --period
+  validate-set   live_walk_checks    --vault (--period | --kind amend --changed-files)
   scan-secrets   live_walk_checks    --dir --key-file --token-env NAME
   hash-state     live_walk_checks    --paths ...
 

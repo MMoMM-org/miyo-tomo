@@ -325,14 +325,15 @@ def test_garden_audit_and_daily_only_runs_are_byte_identical_to_before(
         (FIXTURE_DIR / "expected.json").read_text(encoding="utf-8")
     )
     actual = json.loads(json.dumps(unaffected_runs(monkeypatch, tmp_path)))
-    # Spec 046 T6.1 moved the instruction wire "3" -> "4"; the baseline predates
+    # Spec 046 T6.1 moved the instruction wire "3" -> "4" and spec 051 T3.2 on to "5"
+    # (`current` below); the baseline predates
     # it and re-recording from its pre-039 tree cannot absorb it. Exactly that
     # line differs; every other byte is compared as recorded.
-    v3, v4 = '\n  "schema_version": "3",\n', '\n  "schema_version": "4",\n'
+    v3, current = '\n  "schema_version": "3",\n', '\n  "schema_version": "5",\n'
     for run in ("garden-audit", "daily-only"):
         doc = actual[run]["instructions.json"]
-        assert doc.count(v4) == 1 and expected[run]["instructions.json"].count(v3) == 1, run
-        actual[run]["instructions.json"] = doc.replace(v4, v3)
+        assert doc.count(current) == 1 and expected[run]["instructions.json"].count(v3) == 1, run
+        actual[run]["instructions.json"] = doc.replace(current, v3)
         # #275 added the miyo-tomo-doc class to the instruction set's frontmatter
         # after this baseline was recorded: stripped exactly once, or it fails.
         actual[run]["instructions.md"] = without_tomo_doc_class(actual[run]["instructions.md"])

@@ -29,7 +29,8 @@ test pins both exactly, so a third difference fails it:
    apply). CON-5 names the T5.4 supersessions; this sentence is one of them.
 
 A later spec added one more, also pinned exactly: spec 046 T6.1 moved the
-instruction wire `schema_version` "3" -> "4" (`replace_between_markers`). The
+instruction wire `schema_version` "3" -> "4" (`replace_between_markers`), and
+spec 051 T3.2 moved it on to "5" (the `replace_section` fingerprint). The
 baseline was recorded from a pre-v4 tree, so re-recording cannot absorb it;
 the replay reads the version off the schema the renderer reads and compares
 the rest unchanged. And #275 added `cssclasses: [miyo-tomo-doc]` to the
@@ -246,8 +247,8 @@ def test_an_untouched_document_renders_todays_output_apart_from_two_sanctioned_c
     # of the attachment that origin's note embeds.
     before = json.loads(expected["files"]["instructions.json"])
     after = json.loads(actual["files"]["instructions.json"])
-    # spec 046 T6.1: the wire version moved, nothing else in the envelope.
-    assert (before["schema_version"], after["schema_version"]) == ("3", _wire_version()) == ("3", "4")
+    # spec 046 T6.1 and spec 051 T3.2: the wire version moved, nothing else in the envelope.
+    assert (before["schema_version"], after["schema_version"]) == ("3", _wire_version()) == ("3", "5")
     after["schema_version"] = before["schema_version"]
     move_id = {a["source"]: a["id"] for a in after["actions"] if a["action"] == "move_asset"}
     assert sorted(move_id) == [RENAMED, PLAIN]

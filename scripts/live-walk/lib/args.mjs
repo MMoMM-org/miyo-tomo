@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // args.mjs — the walk command's arguments, exit codes, error classes and
 // path layout (spec 049 T3.6). It exists so that what the owner may type, and
 // where every file the command reads or writes lives, sit in one small module
@@ -13,7 +13,7 @@ const MAX_RUNS = 20;
 const WALK_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 const USAGE = [
-	"usage: node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]",
+	"usage: node scripts/live-walk/walk.mjs run <walk> [--keep] [--hold] [--runs N]",
 	"       node scripts/live-walk/walk.mjs snapshot [--source <test vault>]",
 	"       node scripts/live-walk/walk.mjs list",
 ].join("\n");
@@ -57,7 +57,7 @@ export function defaultLayout({ repoRoot, env }) {
 	};
 }
 
-/** Parses argv into `{command, walk?, keep, runs, source?}`; throws UsageError. */
+/** Parses argv into `{command, walk?, keep, hold, runs, source?}`; throws UsageError. */
 export function parseArgs(argv) {
 	const [command, ...rest] = argv;
 	if (command === "list") {
@@ -70,10 +70,11 @@ export function parseArgs(argv) {
 		throw new UsageError(`snapshot takes only --source <absolute path>\n${USAGE}`);
 	}
 	if (command !== "run") throw new UsageError(USAGE);
-	const args = { command, walk: null, keep: false, runs: 1 };
+	const args = { command, walk: null, keep: false, hold: false, runs: 1 };
 	for (let i = 0; i < rest.length; i += 1) {
 		const arg = rest[i];
 		if (arg === "--keep") args.keep = true;
+		else if (arg === "--hold") args.hold = true;
 		else if (arg === "--runs") {
 			const value = rest[(i += 1)];
 			if (!/^\d+$/.test(value ?? "") || Number(value) < 1 || Number(value) > MAX_RUNS) throw new UsageError(`--runs needs a whole number from 1 to ${MAX_RUNS}`);
@@ -82,6 +83,8 @@ export function parseArgs(argv) {
 		else throw new UsageError(`unknown argument ${JSON.stringify(arg)}\n${USAGE}`);
 	}
 	if (args.walk === null) throw new UsageError(`run needs a walk name\n${USAGE}`);
+	// The owner applies one delivered set by hand; a series would hold each run in turn.
+	if (args.hold && args.runs > 1) throw new UsageError("--hold holds one run; drop --runs");
 	if (!WALK_NAME.test(args.walk)) throw new UsageError(`walk name ${JSON.stringify(args.walk)} is not [a-z0-9-]`);
 	return args;
 }

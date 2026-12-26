@@ -4,8 +4,13 @@
 > (function-hooks plugin), not a skill: it has no `SKILL.md`.
 > Spec 044 (issue #169) ADR-9, PRD/SDD F4-AC5, SDD "Draft view pane"; answers
 > issue #182 ("Look if Claude Mods could be useful").
-> Producer of the file it draws: [note-instructions.py](../../scripts/note-instructions.md).
-> Version: 0.1.2 (`dot_claude-plugin/plugin.json` `version` and the
+> Spec 051 (issue #299) adds the `/amend` view (see "Why the Amend View").
+> Producers of the files it draws:
+> [amend-instructions.py](../../scripts/amend-instructions.md)
+> (`tomo-tmp/amend/view.md`) and
+> [note-instructions.py](../../scripts/note-instructions.md)
+> (`tomo-tmp/note/view.md`).
+> Version: 0.2.2 (`dot_claude-plugin/plugin.json` `version` and the
 > `// version:` line of `hooks/register.tsx` move together).
 
 ## Why a Mod
@@ -23,9 +28,9 @@ model failed or fell short live:
 
 A mod is code the engine runs, not text the model may skip. It reads the file
 `note-instructions.py stage` writes (`tomo-tmp/note/view.md`) and opens a side
-pane with it when the approval `AskUserQuestion` is called, so what the user sees no longer
-depends on the model. The 0.2.11 preview and "show me the draft" stay as the
-fallback, so the skill is unchanged.
+pane with it when the approval `AskUserQuestion` is called, so what the user
+sees no longer depends on the model. The 0.2.11 preview and "show me the draft"
+stay as the fallback, so the skill is unchanged.
 
 ## Rejected Options
 
@@ -104,6 +109,53 @@ leading `dot_claude-plugin/` when it syncs skill support files bytewise (a JSON
 or TSX file cannot carry a `# version:` header, so the version gate does not
 apply). `.claude-plugin/types/`, which the engine writes beside a loaded mod,
 is gitignored, never copied and never compared.
+
+## Why the Amend View (Spec 051)
+
+WHY: `/amend` asks for approval of a change to a filed note the same way `/note`
+asks for a new note (Deliver / Change something / Abort), and its view has the
+same problem: a terminal preview cuts a long section. `amend-instructions.py
+stage` writes `tomo-tmp/amend/view.md` through `lib/amend_set.render_view` (a
+first line `Target: … · Heading: … · Placement: … · Inbox files: …`, then a
+`diff` fence), and the mod draws it as it draws `/note`'s view.
+
+- `VIEW_PATHS` lists `tomo-tmp/amend/view.md`, then `tomo-tmp/note/view.md`;
+  only the first existing file is shown. The one-fixed-path rule above holds
+  per workflow: the mod still never decides which draft of one workflow is
+  current.
+- The two views never coexist: every subcommand of `note-instructions.py`
+  and `amend-instructions.py` that removes its own view also removes the other
+  one (`lib/amend_meta.remove_view`), so a view left by an interrupted
+  `/amend` or `/note` never wins over the next run's draft; amend-first in
+  `VIEW_PATHS` is only a fallback order. This was needed because a session may
+  end while an `/amend` draft waits for approval (PRD secondary journey 4,
+  interrupted delivery), which would otherwise leave a stale view beside the
+  next `/note` draft.
+- The pane title follows the view shown: "Amend draft" or "Note draft". It
+  follows after a Bash refresh too: when an open pane's title differs from the
+  view now shown (an amend view appeared or went away), the pane is reopened
+  with the new title instead of only redrawing its text. The pane id stays
+  `note-draft` and the state shape stays `view-1`, so an open pane and the
+  engine-written `types/` carry over unchanged.
+- The approval dialog is recognised by the shared `deliver` label signal or by
+  a mark of the view shown in an option's `preview`. The amend marks are the
+  target and the heading from the view's first line: an amend view has no
+  frontmatter title or `# ` heading of a new note, and the skill asks in the
+  user's language, so the signal comes from the draft itself and works in any
+  language (`Abliefern` as well as `Deliver`). The `/note` mark stays its title
+  or first heading. Only the winning view's marks count, so a leftover `/note`
+  title cannot open the amend pane; a mark shorter than three characters
+  (`MIN_TITLE`) is not used.
+- The mod never changes the question: the call reaches the engine unchanged,
+  pane or not. The skill keeps the view in every option's preview, so without
+  the pane (a narrow terminal, `claude -p`, an eval run) the approval still
+  shows it; "show me the draft" in plain text stays the fallback.
+- `/note-draft` keeps its name and opens whichever view `VIEW_PATHS` finds
+  first; its description reads "Show the staged /amend or /note draft in a
+  side pane".
+- The mod has no `package.json` and no npm test: its tests run through
+  `claude plugin test` on an installed-layout copy, wrapped by
+  `tests/test_tomo_note_view_mod.py`.
 
 ## Limits
 

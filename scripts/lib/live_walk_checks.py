@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.5.0
 """live_walk_checks.py — `grade`, `validate-set`, `scan-secrets`, `hash-state`: the checks of a live walk (spec 049 T2.5).
 
 Why this file exists: a walk is only worth its verdict if the checks after it
@@ -9,35 +9,43 @@ vault copy as it is at the end, a secret in the results must fail the run, and
 the owner's own state must be provably untouched. Each of those is one
 subcommand here, called by the Node runner through `live_walk.py`.
 
-grade --turns <dir> --graders <dir> [--vault <vault copy>]
+grade --turns <dir> --graders <dir> [--graders <dir> ...] [--vault <vault copy>] [--changed-files <file>]
   stdout: {"results": [{"name", "turn", "passed", "detail"}], "canary": bool}
   The transcript graders (`regex`, `tool_used`, `tool_order`) are graded by
-  `grader_eval.grade_walk` over `<turns>/turn-<n>.jsonl`, unchanged.
-  Vault graders sit in the same folder as grader files whose frontmatter is
-      type: vault_exists | vault_absent | vault_matches
-      path: <vault-relative path, e.g. "100 Inbox/2026-W13_review_instructions.json">
-      pattern: <Python `re.search` pattern, no flags>      # vault_matches only
-  They are read from `--vault` at the moment `grade` runs (the end state), and
-  are appended to `results` with `turn: null`, in file-name order:
-    vault_exists   passes when the path exists (a symbolic link inside the vault
-                   counts as itself; a path whose link leads out of the vault
-                   fails every vault grader);
-    vault_absent   passes when it does not;
-    vault_matches  passes when it is a regular file whose text matches `pattern`.
+  `grader_eval.grade_walk` over `<turns>/turn-<n>.jsonl`, unchanged. Several
+  `--graders` folders (the walk's own, then its shared groups, spec 051) are
+  graded one after the other and their results joined in that order; a grader
+  file name that occurs in two folders is refused, so a result name is never
+  ambiguous. The canary is the same for every folder (the traces are).
+  Vault graders (`vault_exists`, `vault_absent`, `vault_matches`, `vault_changed`)
+  sit in the same folders; `live_walk_vault_graders.py` says what each reads and
+  passes on. They are appended after each folder's transcript results with
+  `turn: null`, in file-name order.
   The eval gate never sees them: `grader_eval` skips a type it does not know.
-  Refused (exit 2): a vault grader without `--vault`, a `type: vault_*` not in
-  the list, a path that is absolute, has a `..` segment or leaves the vault,
-  a `vault_matches` without a valid pattern, a bad trace or grader file.
+  Refused (exit 2): a vault grader without `--vault`, a `vault_changed` without
+  `--changed-files`, a `type: vault_*` not in the list, a path that is
+  absolute, has a `..` segment or leaves the vault (a changed path that
+  `content` would read included), a `vault_matches` without a valid pattern, a
+  `vault_changed` without a valid pattern, count or content pattern, a bad
+  trace or grader file.
 
-validate-set --vault <vault copy> --period <YYYY-Www | YYYY-MM | YYYY-Qn>
-  stdout: {"ok", "set_json", "set_md", "schemas": [...], "errors": [...]}
+validate-set --vault <vault copy> [--kind review] --period <YYYY-Www | YYYY-MM | YYYY-Qn>
+validate-set --vault <vault copy> --kind amend --changed-files <file> [--optional]
+  stdout: {"ok", "delivered", "set_json", "set_md", "schemas": [...], "errors": [...]}
   The delivered review set is `<INBOX>/<period>_review_instructions.json` with
   its readable `.md` beside it (`set_json`/`set_md` are vault-relative). `ok`
   is true when both files exist and the JSON is valid against every schema in
   `schemas`: Tomo's `instructions.schema.json` and `hashi-instructions.schema.json`,
   plus Hashi's own vendored copy (`HASHI_SCHEMA`) when the sibling checkout
   exists. Each error names the file or the schema; schema errors carry the
-  JSON path. Refused: a period of another shape, a vault that is not a folder,
+  JSON path. An amend set (spec 051) is the one `<INBOX>/<YYYY-MM-DD_HHMMSS>_instructions.json`
+  among the lines of `--changed-files` (the runner's changed-files.txt), with its
+  `.md` beside it; none or more than one is an error, and `set_json`/`set_md`
+  are then null. With `--optional`, none is no error: `ok` true and
+  `delivered` false. `delivered` is true whenever a set file is named
+  (a review set: always). Refused: a review check without `--period`, an amend check
+  without `--changed-files` or with `--period`, an unreadable changed list,
+  a period of another shape, a vault that is not a folder,
   a Python without jsonschema (imported only here, as PyYAML is only by `grade`,
   so a missing package costs one subcommand, never the whole entry point).
 
@@ -99,15 +107,15 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import hashlib
-import importlib
 import json
 import os
 import re
 import stat
-from pathlib import Path, PurePosixPath
-from typing import Iterable, List, Tuple
+from pathlib import Path
+from typing import Iterable, List
 
-from live_walk_common import Refusal, real
+from live_walk_common import Refusal, real, require_module
+from live_walk_vault_graders import amend_sets, grade_changed, grade_vault, read_changed, vault_graders
 
 REPO = Path(__file__).resolve().parents[2]
 INBOX = "100 Inbox"
@@ -116,8 +124,6 @@ TOMO_SCHEMAS = (REPO / "tomo" / "schemas" / "instructions.schema.json",
                 REPO / "tomo" / "schemas" / "hashi-instructions.schema.json")
 HASHI_SCHEMA = REPO.parent / "Hashi" / "src" / "schema" / "instructions.schema.json"
 PERIOD = re.compile(r"\d{4}-(W(0[1-9]|[1-4]\d|5[0-3])|0[1-9]|1[0-2]|Q[1-4])")
-
-VAULT_GRADER_TYPES = ("vault_exists", "vault_absent", "vault_matches")
 
 UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 KADO_KEY = re.compile(rf"kado_{UUID}".encode())
@@ -143,88 +149,44 @@ EXCLUDED = (
 )
 
 
-def _require(module: str, command: str):
-    """``module``, imported only by the command that needs it, so a missing third-party package (PyYAML
-    behind `grader_eval`, jsonschema) refuses that one command and leaves every other subcommand working."""
-    try:
-        return importlib.import_module(module)
-    except ImportError as err:
-        raise Refusal(f"{command} needs the Python module {err.name or module}, which is not installed") from err
-
-
 # --- grade ----------------------------------------------------------------------------
 
-def _vault_graders(grader_dir: Path) -> List[Tuple[str, dict]]:
-    found = []
-    for path in sorted(grader_dir.glob("*.md")):
-        try:
-            data = _require("grader_eval", "grade").parse_frontmatter(path.read_text(encoding="utf-8"))
-        except (ValueError, OSError) as err:
-            raise Refusal(f"grader {path.name}: {err}") from err
-        kind = data.get("type")
-        if isinstance(kind, str) and kind.startswith("vault_"):
-            if kind not in VAULT_GRADER_TYPES:
-                raise Refusal(f"grader {path.name}: unknown vault grader type {kind!r}")
-            found.append((path.stem, data))
-    return found
-
-
-def _vault_target(vault: Path, name: str, rel: object) -> Path:
-    if not isinstance(rel, str) or not rel.strip():
-        raise Refusal(f"grader {name}: a vault grader needs a vault-relative `path`")
-    pure = PurePosixPath(rel)
-    if pure.is_absolute() or ".." in pure.parts or "\\" in rel:
-        raise Refusal(f"grader {name}: path {rel!r} must stay inside the vault")
-    return vault / pure
-
-
-def grade_vault(name: str, data: dict, vault: Path) -> dict:
-    """One vault grader against the vault as it is now: ``{name, turn: None, passed, detail}``."""
-    kind = data["type"]
-    target = _vault_target(vault, name, data.get("path"))
-    pattern = None
-    if kind == "vault_matches":
-        source = data.get("pattern")
-        if not isinstance(source, str) or not source:
-            raise Refusal(f"grader {name}: vault_matches needs a `pattern`")
-        try:
-            pattern = re.compile(source)
-        except re.error as err:
-            raise Refusal(f"grader {name}: bad pattern: {err}") from err
-    exists = os.path.lexists(target)
-    if exists and real(target) != real(vault) and real(vault) not in real(target).parents:
-        return {"name": name, "turn": None, "passed": False, "detail": "path leaves the vault"}
-    if kind == "vault_exists":
-        passed, detail = exists, "exists" if exists else "missing"
-    elif kind == "vault_absent":
-        passed, detail = not exists, "exists" if exists else "missing"
-    elif not exists or target.is_symlink() or not target.is_file():
-        passed, detail = False, "missing" if not exists else "not a regular file"
-    else:
-        passed = pattern.search(target.read_text(encoding="utf-8", errors="replace")) is not None
-        detail = "matched" if passed else "no match"
-    return {"name": name, "turn": None, "passed": passed, "detail": detail}
-
-
 def cmd_grade(args: argparse.Namespace) -> dict:
-    grader_eval = _require("grader_eval", "grade")
-    turns, graders = Path(args.turns), Path(args.graders)
-    for path, what in ((turns, "--turns"), (graders, "--graders")):
+    grader_eval = require_module("grader_eval", "grade")
+    turns, folders = Path(args.turns), [Path(folder) for folder in args.graders]
+    for path, what in ((turns, "--turns"), *((folder, "--graders") for folder in folders)):
         if not path.is_dir():
             raise Refusal(f"{what} {path} is not a folder")
-    vault_graders = _vault_graders(graders)
+    seen: dict = {}
+    for folder in folders:
+        for path in sorted(folder.glob("*.md")):
+            if path.stem in seen:
+                raise Refusal(f"grader {path.stem} is given twice ({seen[path.stem]} and {folder})")
+            seen[path.stem] = folder
+    in_vault = [(folder, name, data) for folder in folders for name, data in vault_graders(folder)]
     vault = None
-    if vault_graders:
+    if in_vault:
         if args.vault is None:
             raise Refusal("vault graders need --vault")
         vault = Path(args.vault)
         if not vault.is_dir():
             raise Refusal(f"--vault {vault} is not a folder")
-    try:
-        out = grader_eval.grade_walk(sorted(turns.glob("turn-*.jsonl")), graders)
-    except (ValueError, OSError) as err:
-        raise Refusal(f"grade: {err}") from err
-    out["results"] += [grade_vault(name, data, vault) for name, data in vault_graders]
+    changed: List[str] = []
+    if any(data["type"] == "vault_changed" for _, _, data in in_vault):
+        if args.changed_files is None:
+            raise Refusal("vault_changed graders need --changed-files")
+        changed = read_changed(args.changed_files)
+    out = {"results": [], "canary": False}
+    for folder in folders:
+        try:
+            graded = grader_eval.grade_walk(sorted(turns.glob("turn-*.jsonl")), folder)
+        except (ValueError, OSError) as err:
+            raise Refusal(f"grade: {err}") from err
+        out["results"] += graded["results"]
+        out["results"] += [grade_changed(name, data, vault, changed) if data["type"] == "vault_changed"
+                           else grade_vault(name, data, vault)
+                           for owner, name, data in in_vault if owner == folder]
+        out["canary"] = graded["canary"]
     return out
 
 
@@ -237,7 +199,7 @@ def schema_paths() -> List[Path]:
 
 def schema_errors(doc: object, path: Path) -> List[str]:
     """Errors of ``doc`` against the schema at ``path`` (the draft the schema declares)."""
-    jsonschema = _require("jsonschema", "validate-set")
+    jsonschema = require_module("jsonschema", "validate-set")
     schema = json.loads(path.read_text(encoding="utf-8"))
     validator = jsonschema.validators.validator_for(schema)(schema)
     return [f"{e.json_path}: {e.message}" for e in validator.iter_errors(doc)]
@@ -249,7 +211,25 @@ def _schema_label(path: Path) -> str:
 
 def validate_set(vault: Path, period: str) -> dict:
     stem = f"{period}{SET_SUFFIX}"
-    set_json, set_md = f"{INBOX}/{stem}.json", f"{INBOX}/{stem}.md"
+    return _validate_pair(vault, f"{INBOX}/{stem}.json", f"{INBOX}/{stem}.md")
+
+
+def validate_amend_set(vault: Path, changed: List[str], optional: bool = False) -> dict:
+    """The one delivered amend set among the changed paths, checked like a review set."""
+    found = amend_sets(changed)
+    if not found and optional:
+        return {"ok": True, "delivered": False, "set_json": None, "set_md": None,
+                "schemas": [_schema_label(p) for p in schema_paths()], "errors": []}
+    if len(found) != 1:
+        problem = "no changed" if not found else f"{len(found)} changed"
+        return {"ok": False, "delivered": bool(found), "set_json": None, "set_md": None,
+                "schemas": [_schema_label(p) for p in schema_paths()],
+                "errors": [f"{problem} {INBOX}/<stem>_instructions.json (want exactly one)"]}
+    set_json = found[0]
+    return _validate_pair(vault, set_json, set_json.removesuffix(".json") + ".md")
+
+
+def _validate_pair(vault: Path, set_json: str, set_md: str) -> dict:
     schemas = schema_paths()
     errors: List[str] = []
     if not (vault / set_md).is_file():
@@ -265,18 +245,30 @@ def validate_set(vault: Path, period: str) -> dict:
     if doc is not None:
         for path in schemas:
             errors += [f"{_schema_label(path)}: {e}" for e in schema_errors(doc, path)]
-    return {"ok": not errors, "set_json": set_json, "set_md": set_md,
+    return {"ok": not errors, "delivered": True, "set_json": set_json, "set_md": set_md,
             "schemas": [_schema_label(p) for p in schemas], "errors": errors}
 
 
 def cmd_validate_set(args: argparse.Namespace) -> dict:
-    _require("jsonschema", "validate-set")
-    if not PERIOD.fullmatch(args.period):
-        raise Refusal(f"--period {args.period!r} is not YYYY-Www, YYYY-MM or YYYY-Qn")
+    require_module("jsonschema", "validate-set")
+    if args.kind == "amend":
+        if args.period is not None:
+            raise Refusal("an amend set is found from --changed-files; --period is for a review set")
+        if args.changed_files is None:
+            raise Refusal("an amend set check needs --changed-files")
+    else:
+        if args.optional:
+            raise Refusal("--optional is for an amend set; a review set is always required")
+        if args.period is None:
+            raise Refusal("a review set check needs --period")
+        if not PERIOD.fullmatch(args.period):
+            raise Refusal(f"--period {args.period!r} is not YYYY-Www, YYYY-MM or YYYY-Qn")
     vault = Path(args.vault)
     if not vault.is_dir():
         raise Refusal(f"--vault {vault} is not a folder")
-    return validate_set(vault, args.period)
+    if args.kind == "review":
+        return validate_set(vault, args.period)
+    return validate_amend_set(vault, read_changed(args.changed_files), optional=args.optional)
 
 
 # --- scan-secrets ---------------------------------------------------------------------
@@ -430,14 +422,19 @@ def register(subparsers) -> None:
     parser = subparsers.add_parser("grade", help="grade a walk's turns and its vault copy",
                                    description="Grade turn-<n>.jsonl traces and vault graders.")
     parser.add_argument("--turns", required=True, help="folder holding turn-<n>.jsonl")
-    parser.add_argument("--graders", required=True, help="folder holding grader files")
+    parser.add_argument("--graders", required=True, action="append",
+                        help="folder holding grader files; repeat for shared groups")
     parser.add_argument("--vault", help="the walk's vault copy, for vault_* graders")
+    parser.add_argument("--changed-files", help="the run's changed-files.txt, for vault_changed graders")
     parser.set_defaults(func=cmd_grade)
 
     parser = subparsers.add_parser("validate-set", help="validate the delivered review set",
                                    description="Check the review set and its readable file against the schemas.")
     parser.add_argument("--vault", required=True, help="the walk's vault copy")
-    parser.add_argument("--period", required=True, help="YYYY-Www, YYYY-MM or YYYY-Qn")
+    parser.add_argument("--kind", choices=("review", "amend"), default="review", help="the walk's kind (default review)")
+    parser.add_argument("--period", help="YYYY-Www, YYYY-MM or YYYY-Qn (review)")
+    parser.add_argument("--changed-files", help="the run's changed-files.txt (amend)")
+    parser.add_argument("--optional", action="store_true", help="an amend walk that may deliver no set")
     parser.set_defaults(func=cmd_validate_set)
 
     parser = subparsers.add_parser("scan-secrets", help="fail on any secret in the results",

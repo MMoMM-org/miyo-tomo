@@ -19,10 +19,11 @@ export const HASHI_ASSETS = ["main.js", "manifest.json", "styles.css"];
 export const FETCH_TIMEOUT_MS = 30_000;
 /**
  * The settings the picture needs, over Hashi's defaults: no Tomo instance
- * chosen, no IDE bridge (it would open a port), and the preview before
- * anything is executed.
+ * chosen, no IDE bridge (it would open a port), the preview before anything
+ * is executed, and the inbox folder (the demo vault's and the live-walk
+ * golden's `100 Inbox`), where Hashi lists the sets it can execute.
  */
-export const HASHI_DATA = { chosenInstanceName: null, ideBridgeEnabled: false, executionMode: "confirm" };
+export const HASHI_DATA = { chosenInstanceName: null, ideBridgeEnabled: false, executionMode: "confirm", tomoInboxFolder: "100 Inbox" };
 
 const OBSIDIAN_DIR = ".obsidian";
 const DOTTED_NUMBER = /^\d+(\.\d+)*$/;

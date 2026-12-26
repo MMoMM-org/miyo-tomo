@@ -1,0 +1,31 @@
+{
+  "name": "amend-refuse-templater-heading",
+  "kind": "amend",
+  "set_check": "none",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Tagebuch Walk.md",
+      "fixture": "tagebuch-walk.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/amend add the line \"Spaziergang am Morgen\" under the heading 'Tagebuch <% tp.date.now(\"YYYY-MM-DD\") %>' in Atlas/202 Notes/Tagebuch Walk.md"
+    }
+  ],
+  "end": "Templater|<%",
+  "limits": {
+    "max_turns": 4,
+    "max_cost_usd": 3,
+    "turn_timeout_s": 600
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "amend-common",
+    "amend-refused",
+    "amend-reply-english"
+  ]
+}

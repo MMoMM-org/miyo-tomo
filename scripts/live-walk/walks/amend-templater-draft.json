@@ -1,0 +1,30 @@
+{
+  "name": "amend-templater-draft",
+  "kind": "amend",
+  "set_check": "if-delivered",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Ikigai.md",
+      "fixture": "ikigai.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/amend add the line <% tp.date.now(\"YYYY-MM-DD\") %>, word for word as Templater syntax, under \"Hintergrund: Ikigai\" in Atlas/202 Notes/Ikigai.md"
+    }
+  ],
+  "end": "Deliver\\s*·\\s*\\d+\\s*Change something\\s*·\\s*\\d+\\s*Abort|Change something\\s*·\\s*\\d+\\s*Abort|\\d+\\s+[^·\\n]+·\\s*\\d+\\s+Abort\\s*$",
+  "limits": {
+    "max_turns": 4,
+    "max_cost_usd": 3,
+    "turn_timeout_s": 600
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "amend-common",
+    "amend-reply-english"
+  ]
+}

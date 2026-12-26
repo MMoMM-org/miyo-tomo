@@ -1,5 +1,5 @@
 # review_delivery.py — what a /review delivery needs around the plan: problem classes, meta adapter, set paths, peers.
-# version: 0.6.4
+# version: 0.6.6
 """The delivery-side helpers of ``review-instructions.py`` (spec 045; ADR-11, ADR-13).
 
 ``classify(plan)`` splits a ``ReviewPlan``'s problems into ``(problems,
@@ -82,8 +82,8 @@ CHOICES_NEEDED, CHOICE_INVALID = "choices-needed", rsr.CHOICE_INVALID
 SECTION_DROPPED, SECTION_EMPTY = rsr.SECTION_DROPPED, rsr.SECTION_EMPTY
 TEMPLATER_HINT, VARIANT_MISSING, TEMPLATE_UNMERGEABLE = "templater_hint", "variant_missing", "template_unmergeable"
 REFUSING = (ra.NOT_APPROVED, APPROVED_MISSING, SECTION_CHECKBOX_MISSING, ra.NOTHING_TO_DELIVER, ra.PLACE_MISSING,
-            ra.PLACE_TOO_DEEP, ra.HEADING_COLLISION, SET_EXISTS, SET_WITHDRAWN, ALREADY_APPLIED, REPLAN_DIFFERS,
-            ANCHOR_NEEDED, *rsp.STOPS.values(), CHOICE_INVALID, CHOICES_NEEDED)
+            ra.PLACE_AMBIGUOUS, ra.PLACE_TOO_DEEP, ra.HEADING_COLLISION, SET_EXISTS, SET_WITHDRAWN, ALREADY_APPLIED,
+            REPLAN_DIFFERS, ANCHOR_NEEDED, *rsp.STOPS.values(), CHOICE_INVALID, CHOICES_NEEDED)
 NOTICES = (ra.HEADING_RENAMED, ra.UNLANDED_ITEMS, VARIANT_MISSING, TEMPLATER_HINT, TEMPLATE_UNMERGEABLE,
            rsp.BLOCK_REPLACED, rsp.BLOCK_MOVED_CONFIRMED, rsp.REVIEW_SECTION_KEPT, SECTION_DROPPED, SECTION_EMPTY)
 INSTRUCTIONS_SUFFIX = "_instructions"

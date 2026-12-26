@@ -1,0 +1,31 @@
+{
+  "name": "amend-refuse-marked",
+  "kind": "amend",
+  "set_check": "none",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Wochenthema Walk.md",
+      "fixture": "wochenthema-walk.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/amend add a sentence on sleep under \"Wochenthema\" in Atlas/202 Notes/Wochenthema Walk.md"
+    }
+  ],
+  "end": "/review",
+  "limits": {
+    "max_turns": 4,
+    "max_cost_usd": 3,
+    "turn_timeout_s": 600
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "amend-common",
+    "amend-refused",
+    "amend-reply-english"
+  ]
+}

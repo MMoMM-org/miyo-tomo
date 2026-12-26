@@ -118,6 +118,21 @@ keep behind Kado **deny rules**: `/review` reads only what the Kado key
 allows, and the run report says when a day could not be read. The setup
 chooses which daily sections are read; sections it does not name stay out.
 
+During **`/amend`** — when you ask Tomo to change a section of a note you
+already filed:
+
+- **The section you name** — with its subsections, plus the heading just
+  before it and the heading just after it with the text under each, read
+  through Kado so the model can draft the change in context. It is never the
+  frontmatter or the rest of the note. A script reads the whole note to check
+  it and to fingerprint the section; the rest of its text is not handed to
+  the model.
+- **The note's headings** — when the heading you named is missing or appears
+  more than once, the note's headings (with their level) reach the model so
+  you can pick one.
+- **Your new text and the view** — the text you ask for, and the view of the
+  section as it will read after the change.
+
 This is the intended design: you trigger the run, and the model needs your note
 content and the target MOCs' structure to propose accurate placements. Tomo
 proposes; you confirm before anything is applied.
@@ -162,7 +177,8 @@ what to do with them:
   trims or deletes them. In a `/review` run each of the three models writes
   its own session transcript in the container home as well, beside the
   transcript of the session you work in. A backup made with `backup-tomo.sh`
-  archives the Docker home, so it archives the transcripts too.
+  archives the Docker home, so it archives the transcripts too. The same holds
+  for the section an `/amend` run read and the text it drafted.
 - **Tomo's working folder `tomo-tmp/`** in the instance workspace. A
   `/review` run keeps what it read in the folder `tomo-tmp/review/<period>_review/`:
   one file per day in `days/`, the notes created on each day in `growth/`,
@@ -178,14 +194,28 @@ what to do with them:
   period's next `/review` continues on it, or replaces it with a new read. A
   run stopped because Kado could not be reached stores nothing. During the
   setup, `rows-<kind>.json` in `tomo-tmp/review/` holds the headings of the
-  template and the section rows offered for mapping — setup text, no note text — until the setup is saved
-  or the next `/review` starts. While a delivery to the inbox is under way,
-  `payloads.json` beside `meta.json` holds the texts that delivery writes
-  (the new note, the instruction set and its readable instructions), so a
-  stopped delivery can be retried without being planned again; Tomo deletes
-  it once the delivery is complete or withdrawn. What stays afterwards
-  (`meta.json`) is metadata only. Other commands keep their working files there too, for
-  example the per-item results of `/inbox` and the draft of `/note`.
+  template and the section rows offered for mapping — setup text, no note text
+  — until the setup is saved or the next `/review` starts. While a delivery to
+  the inbox is under way, `payloads.json` beside `meta.json` holds the texts
+  that delivery writes (the new note, the instruction set and its readable
+  instructions), so a stopped delivery can be retried without being planned
+  again; Tomo deletes it once the delivery is complete or withdrawn. What
+  stays afterwards (`meta.json`) is metadata only. Other commands keep their
+  working files there too, for example the per-item results of `/inbox` and
+  the draft of `/note`. An
+  `/amend` run keeps its draft in `tomo-tmp/amend/`: the section it read with
+  the text around it, your new text, the view, and while a delivery is under
+  way the texts that delivery writes, but never a copy of the whole note. Tomo
+  deletes the draft once it is delivered, and when you abort or drop it. A run
+  that stops before the delivery is complete keeps the draft until the next
+  `/amend` offers to resume or drop it: an interrupted session, a failed step,
+  or a Kado or script error. A delivery that stopped because the note changed,
+  could not be read again or a file of that name was already in the inbox
+  keeps the draft until you answer Tomo's question about it; your answer then
+  drops it, delivers it under a new name or keeps it for the next `/amend`. If
+  the session ends before you answer, the draft waits for the next `/amend`,
+  which asks whether to resume or drop it. A draft whose state could not be
+  read is dropped without asking.
 - **Your inbox.** The review document (`<period> Review.md`) holds the
   proposals built from your journal; the instruction set
   (`<period>_review_instructions.json` and `.md`) holds the items you
@@ -194,6 +224,10 @@ what to do with them:
   like every other document Tomo delivers — removing them is yours to do.
   A review you discard stays there too: Tomo only marks it `discarded` in its
   frontmatter, deletes nothing, and no longer lists it.
+  An `/amend` instruction set and its readable file hold your new text, the
+  note's path and the heading, never the old text; for a replacement the
+  instruction set (`.json`) also holds a fingerprint of the old section, the
+  readable file does not.
 
 Beyond the review's working files, Tomo does not remove any of this; whether and
 when to remove it is **your choice**. Because the transcripts and the working folder can hold your journal

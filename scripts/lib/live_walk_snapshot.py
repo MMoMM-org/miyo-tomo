@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """live_walk_snapshot.py — `live_walk.py snapshot`: the slim, secret-free golden copy of the test vault (spec 049 T2.1, PRD F1).
 
 Why this file exists: every live walk starts from one prepared copy of the test
@@ -31,7 +31,8 @@ The source is only read. The copy:
   - never follows a symbolic link: links are left out and listed;
   - sets every Kado `apiKeys[].id` to `KADO_KEY_PLACEHOLDER` (settings without
     `apiKeys` stay without) and keeps the rest of Kado's settings; writes Hashi's settings as exactly `HASHI_DATA` (no
-    instance chosen, bridge off, no bridge token, preview before executing).
+    instance chosen, bridge off, no bridge token, preview before executing, the
+    inbox folder `INBOX`, where Hashi lists the sets it can execute).
     `HASHI_DATA` equals the docs-shots constant in
     `scripts/docs-shots/lib/hashi.mjs`, the one definition; a test parses that
     file and fails when the two differ.
@@ -82,7 +83,7 @@ KADO_ID = "miyo-kado"
 HASHI_ID = "miyo-tomo-hashi"
 PLUGIN_ALLOWLIST = (KADO_ID, HASHI_ID, "templater-obsidian", "obsidian-linter")
 KADO_KEY_PLACEHOLDER = "LIVE-WALK-PLACEHOLDER-NOT-A-KADO-KEY"
-HASHI_DATA = {"chosenInstanceName": None, "ideBridgeEnabled": False, "executionMode": "confirm"}
+HASHI_DATA = {"chosenInstanceName": None, "ideBridgeEnabled": False, "executionMode": "confirm", "tomoInboxFolder": "100 Inbox"}
 
 INBOX = "100 Inbox"
 OBSIDIAN = ".obsidian"

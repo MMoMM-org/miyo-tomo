@@ -1,4 +1,4 @@
-// version: 0.1.0
+// version: 0.1.1
 // commands.mjs — the walk command's `list` and `snapshot` (spec 049 T3.6):
 // `list` names the walks and their periods, `snapshot` makes the golden copy
 // through live_walk.py. Kept apart from walk.mjs, whose job is the run.
@@ -20,7 +20,7 @@ export async function commandList(layout, deps) {
 	for (const name of names) {
 		try {
 			const walk = loadWalk(path.join(layout.walksDir, `${name}.json`));
-			deps.stdout(`${name}  ${walk.period}  ${walk.steps.length} steps`);
+			deps.stdout(`${name}  ${walk.period ?? "-"}  ${walk.steps.length} steps`);
 		} catch (error) {
 			deps.stdout(`${name}  invalid: ${errorText(error)}`);
 		}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.2
+# version: 0.7.0
 """review_e2e_walk.py — the driver of the /review end-to-end tests (spec 045 T6.1).
 
 Lives in tests/, not tomo/scripts/lib/: never a production code path. Not
@@ -17,7 +17,8 @@ user's part of the flow is simulated on the fake's files directly, never
 through the client: editing the document in Obsidian (`edit_document`,
 `approve`), creating, moving or renaming a note, and Hashi's apply
 (`hashi_apply`: the action's effect on the target per Hashi's
-insertUnderMarker / replaceSection / moveNote handlers, then `applied: true`
+insertUnderMarker / replaceSection / moveNote handlers — a replace_section whose section no longer hashes to
+its `expected_section_sha256` fails and writes nothing (Hashi 0.35, `section_sha256`) — then `applied: true`
 on the action in the set JSON the way Hashi's jsonAppliedWriter writes it; the
 MD peer is not touched — Hashi never ticks it).
 
@@ -51,6 +52,7 @@ what it returns. `carry` is the privacy fixture's opt-in: True or a count.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -327,11 +329,21 @@ class Walk:
             assert action["placement"] == "before", action["placement"]
             lines[at:at] = block
         elif kind == "replace_section":
-            lines[at + 1:_section_end(lines, at, level)] = block
+            end = _section_end(lines, at, level)
+            body = lines[:-1] if lines[-1] == "" else lines         # the final newline makes the last element
+            if section_sha256(body[at + 1:end]) != action["expected_section_sha256"]:
+                return "failed"
+            lines[at + 1:end] = block
         else:
             raise AssertionError(kind)
         self.vault.files[target] = "\n".join(lines)
         return "applied"
+
+
+def section_sha256(section: list[str]) -> str:
+    """Hashi 0.35's section fingerprint of a section's lines, taken from the note's ``split("\\n")`` without the
+    element a final newline makes: one trailing ``\\r`` dropped per line, joined by ``\\n``, SHA-256 hex."""
+    return hashlib.sha256("\n".join(ln[:-1] if ln.endswith("\r") else ln for ln in section).encode("utf-8")).hexdigest()
 
 
 def _heading(lines: list[str], value: str) -> tuple[int | None, int]:

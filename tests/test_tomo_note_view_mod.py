@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.2
 """test_tomo_note_view_mod.py — the tomo-note-view mod ships whole (spec 044 T4.5, F4-AC5).
 
 Verifies:
@@ -7,8 +7,10 @@ Verifies:
   dot_claude-plugin/ and no generated .claude-plugin/ or types/ tracked
 - plugin.json names the mod, and its version agrees with the `// version:`
   line of register.tsx and the Version line of the WHY doc
-- the hooks module reads the view file note-instructions.py writes and
-  registers /note-draft
+- the hooks module reads the view files note-instructions.py and
+  amend-instructions.py write and registers /note-draft
+- the amend view header lib/amend_set writes matches amendMarks' regex in
+  register.tsx, target and heading as groups 1 and 2 (T4.6)
 - `claude plugin validate` and `claude plugin test` pass on an
   installed-layout copy (skipped when ~/.local/bin/claude is absent or the
   environment refuses it; a failing plugin test fails)
@@ -45,7 +47,7 @@ INSTALLED = [".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/register.t
              "types/index.d.ts"]
 
 sys.path.insert(0, str(REPO_ROOT / "tomo" / "scripts"))
-from lib import note_meta  # noqa: E402
+from lib import amend_meta, note_meta  # noqa: E402
 
 
 def _manifest() -> dict:
@@ -81,6 +83,8 @@ def test_hooks_read_the_view_file_the_script_writes():
     register = (MOD / "hooks" / "register.tsx").read_text(encoding="utf-8")
     view = (note_meta.STAGE_ROOT / "view.md").as_posix()
     assert f"'{view}'" in register
+    amend_view = (amend_meta.STAGE_ROOT / amend_meta.VIEW_FILE).as_posix()
+    assert f"'{amend_view}'" in register
     assert "'note-draft'" in register and "'AskUserQuestion'" in register
 
 
@@ -248,3 +252,38 @@ def test_claude_plugin_test_passes(tmp_path):
     assert res.returncode == 0, output
     assert re.search(r"^\s*0 fail$", output, re.M), output
     assert re.search(r"^\s*([1-9]\d*) pass$", output, re.M), output
+
+
+# ── T4.6: the amend header the script writes is the one the mod parses ───
+
+AMEND_NOTE = "# Ikigai\n\n## Hintergrund: Ikigai · Kern\nBackground body.\n\n## Kritik\nCritique.\n"
+
+
+def _amend_marks_regex() -> re.Pattern:
+    """The header regex of amendMarks in register.tsx, compiled as Python re."""
+    register = (MOD / "hooks" / "register.tsx").read_text(encoding="utf-8")
+    body = re.findall(r"function amendMarks\(.*?\n\}", register, re.S)
+    assert len(body) == 1, "amendMarks not found exactly once"
+    literal = re.findall(r"const header = /(.+?)/\.exec\(view\)", body[0])
+    assert len(literal) == 1, "amendMarks header regex not found exactly once"
+    return re.compile(literal[0])
+
+
+@pytest.mark.parametrize("kind,placement", [("insert", "inside"), ("insert", "before"),
+                                            ("replace", None)])
+def test_amend_view_header_matches_the_mod_regex(kind, placement):
+    """The header amend_set writes matches amendMarks; target and heading are groups 1 and 2."""
+    import hashlib
+    from lib import amend_set, hashi_anchor
+    sha = hashlib.sha256(b"x").hexdigest()
+    heading = hashi_anchor.locate(AMEND_NOTE, "Hintergrund: Ikigai · Kern").heading
+    meta = amend_meta.AmendMeta(
+        stem="2026-12-24_101500", run_id="2026-12-24T10-15-00Z-abc123",
+        created="2026-12-24T10:15:00Z", generated="2026-12-24T10:15:00Z", inbox="100 Inbox/",
+        target="Atlas/Books/Ikigai.md", anchor="Hintergrund: Ikigai · Kern", anchor_level=2,
+        kind=kind, placement=placement, note_sha256=sha,
+        section_sha256=hashi_anchor.section_fingerprint(AMEND_NOTE, heading))
+    view = amend_set.render_view(meta, "New text.\n", AMEND_NOTE)
+    match = _amend_marks_regex().match(view)
+    assert match, view.splitlines()[0]
+    assert (match.group(1), match.group(2)) == (meta.target, meta.anchor)

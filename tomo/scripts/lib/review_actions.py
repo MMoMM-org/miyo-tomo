@@ -1,5 +1,5 @@
 # review_actions.py — the instruction set a /review delivery writes: where the section lands and what it holds.
-# version: 0.7.2
+# version: 0.9.3
 """Build the delivery plan of an approved review (spec 045; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -13,17 +13,24 @@ the Templater hint, the notice ``template_unmergeable`` (the template's frontmat
 take the stamp — a ``tomo:`` key already there or an unclosed fence — so the plain note was
 built instead, with the merge helper's reason), the problems (``not-approved``,
 ``approved-line-missing``, ``nothing-to-deliver``, ``unlanded-items``, ``place-missing``,
-``place-too-deep``, ``heading-renamed``, ``user-heading-collision``) with the note's headings
+``place-ambiguous``, ``place-too-deep``, ``heading-renamed``, ``user-heading-collision``) with the note's headings
 where the place is at fault, and the actions: one ``insert_under_marker`` (``before`` or ``inside``, never ``after``)
 when the target holds no marker of this period, one ``replace_section`` on the heading above the
-marker when it does — whatever that heading's text — or one ``move_note`` for a new note that
-waits in the inbox stamped rendered-note/pending-move. With mapped rows an existing note's set
+marker when it does — whatever that heading's text, carrying ``expected_section_sha256``,
+the ``hashi_anchor.section_fingerprint`` of that section in the text read (spec 051 ADR-4);
+the heading above the marker is the last one ``hashi_anchor`` sees before it, and ``review_hashi_text`` must
+see it too, at the same line; with off-limits rows ``hashi_anchor.mirrors_agree`` must hold for the whole note
+(else ``place-missing``) — or one ``move_note`` for a new note that waits in the
+inbox stamped rendered-note/pending-move. With mapped rows an existing note's set
 holds first one action per landing section, in mapping order, then that "Tomo Review" action, ids
 ``I01…In`` (``review_section_set.compose``, T5.4); a refused "Tomo Review" part leaves it empty.
 The marker counts at column 0 only (trailing whitespace tolerated); an indented copy is an item's continuation line. A heading
 with the review's text but no marker, a marker under an own section, or a marker under a
-heading an earlier heading of the same text shadows is a collision: nothing is emitted. A
-refused replace (the marker proves the rerun) reports mode ``replace`` and the heading found
+heading another heading of the same exact text twins is a collision: nothing is emitted. An existing note's
+insert anchor is picked among the headings ``hashi_anchor`` sees, with off-limits rows a new note's too; more than
+one heading with the emitted text is ``place-ambiguous`` (Hashi fails such an anchor), none is ``place-missing``;
+with off-limits rows an insert is ``landing-off-limits`` unless ``hashi_anchor.mirrors_agree`` holds for the
+whole note. A refused replace (the marker proves the rerun) reports mode ``replace`` and the heading found
 above the marker as the place. Every heading matched or emitted is the heading as Hashi's parser
 reads the file (``review_hashi_text``); a configured anchor, the review heading and the own
 sections match a note heading with or without closing hashes, the emitted anchor value is Hashi's
@@ -50,6 +57,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from lib import hashi_anchor
 from lib import review_config as rc
 from lib import review_doc as rd
 from lib import review_hashi_text as rht
@@ -68,6 +76,7 @@ NOT_APPROVED = "not-approved"
 NOTHING_TO_DELIVER = "nothing-to-deliver"
 UNLANDED_ITEMS = "unlanded-items"
 PLACE_MISSING = "place-missing"
+PLACE_AMBIGUOUS = "place-ambiguous"
 PLACE_TOO_DEEP = "place-too-deep"
 HEADING_RENAMED = "heading-renamed"
 HEADING_COLLISION = "user-heading-collision"
@@ -187,11 +196,6 @@ def _first(headings: rht.Headings, text: str) -> Optional[Tuple[int, int, str]]:
     return next((h for h in headings if rht.bare(h[2]) == wanted), None)
 
 
-def _resolved(headings: rht.Headings, value: str) -> Optional[Tuple[int, int, str]]:
-    """The heading Hashi resolves the anchor ``value`` to: the first whose text equals it exactly."""
-    return next((h for h in headings if h[2] == value), None)
-
-
 def _own(setup: rc.ReviewSetup, text: str) -> bool:
     wanted = rht.bare(text)
     return any(rht.bare(own) == wanted for own in setup.own_sections)
@@ -211,14 +215,21 @@ def _level_or_refuse(plan: ReviewPlan, placement: str, anchor_level: int, headin
         return None
 
 
-def _insertion(plan: ReviewPlan, setup: rc.ReviewSetup, anchor: str, headings: rht.Headings, text: str
-               ) -> Optional[Tuple[str, int, int]]:
-    """``(Hashi's heading text, level, line index)`` of an insert at ``anchor`` into ``text``; None on a problem."""
-    found = _first(headings, anchor)
+def _insertion(plan: ReviewPlan, setup: rc.ReviewSetup, anchor: str, headings: rht.Headings, text: str,
+               emitted: bool = False) -> Optional[Tuple[str, int, int]]:
+    """``(Hashi's heading text, level, line index)`` of an insert at ``anchor`` into ``text``; None on a problem.
+    ``emitted``: the anchor goes to Hashi and must be unique. The anchor is picked among the headings Hashi sees
+    when ``emitted`` or with off-limits rows: ``place_off_limits`` judges no heading in the frontmatter."""
+    seen = hashi_anchor.headings(text) if emitted or setup.off_limits else headings
+    found = _first([h for h in headings if h in seen], anchor)
     if found is None:
         _refuse(plan, PLACE_MISSING, headings)
         return None
-    if setup.off_limits and rsp.place_off_limits(text, anchor, setup.placement, setup.off_limits) is not None:
+    if emitted and hashi_anchor.occurrences(text, found[2]) > 1:
+        _refuse(plan, PLACE_AMBIGUOUS, headings)
+        return None
+    if setup.off_limits and (not hashi_anchor.mirrors_agree(text)
+                             or rsp.place_off_limits(text, anchor, setup.placement, setup.off_limits) is not None):
         plan.problems.append(rsp.STOPS[rsp.OFF_LIMITS_LANDING])   # "Tomo Review" and its sub-parts would land off limits
         return None
     if setup.placement == rc.INSIDE and _own(setup, found[2]):
@@ -308,8 +319,9 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
     groups = _sectioned(plan, setup, target.text, period, groups, mapped, False)
     if marker_at is not None:
         plan.mode = REPLACE                    # the marker proves the rerun; a refusal reports what it found
-        above = next((h for h in reversed(headings) if h[0] < marker_at), None)
-        if above is None:
+        above = next((h for h in reversed(hashi_anchor.headings(target.text or "")) if h[0] < marker_at), None)
+        if above is None or above not in headings or (   # both mirrors name it; with off-limits rows the whole note
+                setup.off_limits and not hashi_anchor.mirrors_agree(target.text or "")):
             plan.place = {"anchor": None, "placement": REPLACE, "level": None}
             return _refuse(plan, PLACE_MISSING, headings)
         _, level, text = above
@@ -320,7 +332,7 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
             return plan
         if setup.off_limits and rsp.review_off_limits(target.text or "", period, setup.off_limits) is not None:
             return _refuse(plan, rsp.STOPS[rsp.OFF_LIMITS_LANDING], [])     # where it sits now: also off limits
-        if _own(setup, text) or _resolved(headings, text) != above:
+        if _own(setup, text) or hashi_anchor.occurrences(target.text or "", text) > 1:
             return _refuse(plan, HEADING_COLLISION, headings)
         if _level_or_refuse(plan, rc.BEFORE, level, headings) is None:
             return plan
@@ -329,14 +341,14 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
         plan.section_md, body = render_section(text, level, period, groups)
         plan.actions = rss.compose(plan.sections, target.path, {
             "action": "replace_section", "target_path": target.path, "anchor": {"type": "heading", "value": text},
-            "content": body})
+            "content": body, "expected_section_sha256": hashi_anchor.section_fingerprint(target.text or "", above)})
         return plan
     if not groups:
         plan.actions = rss.compose(plan.sections, target.path)
         return plan                            # nothing for a new "Tomo Review": no insert
     if _first(headings, setup.heading) is not None:
         return _refuse(plan, HEADING_COLLISION, headings)
-    placed = _insertion(plan, setup, anchor, headings, target.text or "")
+    placed = _insertion(plan, setup, anchor, headings, target.text or "", emitted=True)
     if placed is None:
         return plan
     value, level, at = placed

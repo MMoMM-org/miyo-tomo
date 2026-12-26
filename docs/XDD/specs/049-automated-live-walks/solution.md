@@ -1,10 +1,16 @@
 ---
 title: "Automated live walks"
 status: approved
-version: "1.3"
+version: "1.4"
 ---
 
 # Solution Design Document
+
+> v1.4 (2026-12-26, changed by spec 051 / #299): amend walks. A walk may set `kind: "amend"` (default `review`),
+> must then name `set_check` (`required`, `if-delivered` or `none`), and may set `disallowed_tools` (amend walks:
+> `["AskUserQuestion"]`) and `shared_graders` (groups under `walks/_graders/`). `run` gains `--hold`: after the grading
+> the run's own Obsidian stays open until Enter or Ctrl-C, with the container and the credentials file already gone; not
+> with `--runs` above 1. `scripts/live-walk/README.md` is the living description.
 
 ## Validation Checklist
 
@@ -192,7 +198,7 @@ graph TB
 inbound:
   - name: "walk.mjs CLI"
     type: command line
-    format: "node scripts/live-walk/walk.mjs snapshot [--source <vault>] | run <walk> [--keep] [--runs N (1–20)] | list"
+    format: "node scripts/live-walk/walk.mjs snapshot [--source <vault>] | run <walk> [--keep] [--hold] [--runs N (1–20)] | list"  # --hold: v1.4
     data_flow: "Owner starts snapshot or run; exits 0 pass, 1 fail/abort, 2 usage/host"
 
 outbound:
@@ -414,7 +420,7 @@ The scan reads plain bytes only: a secret stored as UTF-16, base64 or `\u`-escap
 
 #### Application Data Models
 
-**Walk definition** (`scripts/live-walk/walks/<name>.json`). The example shows the shape only. The exact question patterns and Pass 2 steps of `review-weekly-cold` are copied from `periodic-review` (`SKILL.md`, `reference/pass2.md`) when the walk is written:
+**Walk definition** (`scripts/live-walk/walks/<name>.json`). The example shows the shape only; the amend fields `kind`, `set_check`, `disallowed_tools` and `shared_graders` are in the v1.4 note at the top. The exact question patterns and Pass 2 steps of `review-weekly-cold` are copied from `periodic-review` (`SKILL.md`, `reference/pass2.md`) when the walk is written:
 
 ```json
 {

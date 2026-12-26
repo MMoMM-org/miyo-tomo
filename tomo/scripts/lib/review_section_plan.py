@@ -1,5 +1,5 @@
 # review_section_plan.py — whether one mapped review section goes into an existing note, and where.
-# version: 0.7.0
+# version: 0.7.3
 """Plan one kept, mapped section of a ``/review`` delivery into a note's text (spec 046 T5.1; PRD
 F4-AC2, F4-AC3, F4-AC4, F5-AC1, F5-AC2, F5-AC3, F5-AC5; Rules 3, 4, 8, 9; SDD Runtime View /
 Complex Logic, ADR-4, ADR-10, ADR-12).
@@ -15,7 +15,8 @@ scoped to the mapped heading for ``under`` / ``end``, unscoped for ``before``), 
 ``review``, ``confirm-moved``) answers only the stop that offers it — ``review`` never beside any marker of the
 section and period, intact pair or not; ``SectionPlan.offers`` names what a stop that stays offers. ``review_at`` is the planned
 insertion index of a new "Tomo Review" section; an existing one is found by its spec 045 marker.
-``place_off_limits`` runs the landing check on spec 045's "Tomo Review" placement, ``review_off_limits`` where it sits.
+``place_off_limits`` runs the landing check on spec 045's "Tomo Review" placement, ``review_off_limits`` where it sits;
+both read the note's headings after the frontmatter (``hashi_anchor.body_headings``).
 
 The delivery's sections as a set — every row planned, a new note's routing, the "Tomo Review"
 sub-parts, the splice and the composed actions — are ``review_section_set``'s (T5.4).
@@ -25,9 +26,11 @@ An insert's block ends in a blank line unless the note has one at the insertion 
 
 The note is read as Hashi reads it (``review_hashi_text``: ``split_lines``, ``fenced_mask``,
 ``hashi_headings``, ``JS_WS``) and keyed by ``review_mapping.walk_headings``, the walk the template analysis
-keys by; markers are unfenced lines equal to the marker after JavaScript's
-``trimEnd``. Imports ``review_hashi_text``, never ``review_actions`` or ``review_section_set``. No Kado,
-no clock, no file I/O.
+keys by; an anchor is ambiguous when ``hashi_anchor.occurrences`` (Hashi's own count) exceeds one. With off-limits
+rows the headings are read after the frontmatter (``hashi_anchor.body_headings``), and an insert or a re-run's
+replace stops ``landing-off-limits`` unless ``hashi_anchor.mirrors_agree`` holds for the whole note. Markers are
+unfenced lines equal to the marker after JavaScript's ``trimEnd``. Imports ``review_hashi_text``, never
+``review_actions`` or ``review_section_set``. No Kado, no clock, no file I/O.
 
 Design notes: docs/tomo/scripts/lib/review_section_plan.md
 """
@@ -37,6 +40,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from lib import hashi_anchor
 from lib import review_hashi_text as rht
 from lib import review_mapping
 from lib.review_mapping import HeadingKey, TemplateHeading, landing_off_limits, row_key
@@ -129,15 +133,21 @@ class _Note:
     fenced: List[bool]
     heads: rht.Headings
     keyed: List[TemplateHeading]          # per heading: the identity review_mapping gives a template heading
+    text: str = ""                        # the note as read: Hashi's duplicate count runs on it
 
     @classmethod
-    def read(cls, text: str) -> "_Note":
+    def read(cls, text: str, body: bool = False) -> "_Note":
+        """``body``: the headings after the leading frontmatter only (``hashi_anchor.body_headings``)."""
         lines = rht.split_lines(text)[0]
-        heads = rht.hashi_headings(lines)
+        heads = hashi_anchor.body_headings(lines) if body else rht.hashi_headings(lines)
         keyed = [TemplateHeading(key, index + 1, ancestors) if key is not None
                  else TemplateHeading(HeadingKey(rht.bare(text_), 1, None, 0), index + 1)   # never a row: occurrence 0
                  for index, _, text_, key, ancestors in review_mapping.walk_headings(heads, rht.bare)]
-        return cls(lines, rht.fenced_mask(lines), heads, keyed)
+        return cls(lines, rht.fenced_mask(lines), heads, keyed, text)
+
+    def ambiguous(self, n: int) -> bool:
+        """Whether Hashi fails heading ``n``'s text as an anchor: more than one heading carries it exactly."""
+        return hashi_anchor.occurrences(self.text, self.heads[n][2]) > 1
 
     def line(self, n: int) -> int:
         return self.heads[n][0]
@@ -200,7 +210,7 @@ def plan_section(row: dict, note_text: str, period: str, items: Sequence[dict], 
     key = str(row["id"])
     plan = SectionPlan(key, INSERT, start_marker(key, period), end_marker(key, period), placement=placement)
     plan.lines, plan.escaped_lines = block_lines(items)
-    note = _Note.read(note_text)
+    note = _Note.read(note_text, body=bool(off_limits))
     starts, ends = note.markers(plan.start_marker), note.markers(plan.end_marker)
     if note.copies(plan.start_marker) > len(starts) or note.copies(plan.end_marker) > len(ends):
         return _stop(plan, BROKEN, choice)                                  # step 3b: a hidden copy
@@ -211,7 +221,7 @@ def plan_section(row: dict, note_text: str, period: str, items: Sequence[dict], 
     if mapped is None and not (pair and choice == CONFIRM_MOVED):
         return _stop(plan, MISSING, choice, routable,                       # step 5, also on a re-run
                      (SKIP, CONFIRM_MOVED) if pair else None)
-    if mapped is not None and sum(h[2] == note.heads[mapped][2] for h in note.heads) > 1:
+    if mapped is not None and note.ambiguous(mapped):
         return _stop(plan, AMBIGUOUS, choice, routable)                     # Rule 9: Hashi takes the first
     tr = note.review_range(period)
     if not starts and not ends:
@@ -231,9 +241,9 @@ def _insertion(note: _Note, mapped: int, placement: str) -> Tuple[int, int, str]
 
 def _first_delivery(plan, note: _Note, mapped: int, placement: str, choice, off_limits, tr, review_at) -> SectionPlan:
     p, anchor, hashi = _insertion(note, mapped, placement)
-    if anchor != mapped and sum(h[2] == note.heads[anchor][2] for h in note.heads) > 1:
+    if anchor != mapped and note.ambiguous(anchor):
         return _stop(plan, AMBIGUOUS, choice, (SKIP, REVIEW))  # Rule 9 on the anchor sent; no block yet
-    if note.covered(note.above(p), off_limits):
+    if off_limits and (not hashi_anchor.mirrors_agree(note.text) or note.covered(note.above(p), off_limits)):
         return _stop(plan, OFF_LIMITS_LANDING, choice, ())
     if (tr is not None and tr[0] < p <= tr[1] + 1) or p == review_at:
         return _stop(plan, IN_REVIEW, choice)          # Hashi runs every insert before replace_section
@@ -260,7 +270,7 @@ def _rerun(plan, note: _Note, mapped: Optional[int], placement: str, block: Tupl
     if tr is not None and tr[0] < s <= tr[1]:
         return _stop(plan, IN_REVIEW, choice)
     near = note.above(s)
-    if note.covered(near, off_limits):
+    if off_limits and (not hashi_anchor.mirrors_agree(note.text) or note.covered(near, off_limits)):
         return _stop(plan, OFF_LIMITS_LANDING, choice, ())                  # where it actually sits
     if mapped is not None and _home(note, mapped, placement, tr, s) and (placement != "under" or near == mapped):
         _, level, text = note.heads[mapped]
@@ -284,7 +294,7 @@ def _rerun(plan, note: _Note, mapped: Optional[int], placement: str, block: Tupl
 def place_off_limits(note_text: str, anchor: str, placement: str, off_limits: Sequence[dict]) -> Optional[dict]:
     """The off-limits row covering where spec 045's "Tomo Review" lands (``before`` / ``inside`` the first heading
     that is ``anchor`` with or without closing hashes); None when nothing covers it or the anchor is absent."""
-    note = _Note.read(note_text)
+    note = _Note.read(note_text, body=True)
     n = next((i for i, h in enumerate(note.heads) if rht.bare(h[2]) == rht.bare(anchor)), None)
     if n is None:
         return None
@@ -296,7 +306,7 @@ def place_off_limits(note_text: str, anchor: str, placement: str, off_limits: Se
 def review_off_limits(note_text: str, period: str, off_limits: Sequence[dict]) -> Optional[dict]:
     """The off-limits row covering an existing "Tomo Review" (the heading above its spec 045 marker) or the heading
     whose body holds that heading's line; None without a marker or a covering row."""
-    note = _Note.read(note_text)
+    note = _Note.read(note_text, body=True)
     tr = note.review_range(period)
     heads = [] if tr is None else [n for n in (note.above(tr[0] + 1), note.above(tr[0])) if n is not None]
     return next((r for r in (landing_off_limits(note.keyed[n], off_limits) for n in heads) if r), None)

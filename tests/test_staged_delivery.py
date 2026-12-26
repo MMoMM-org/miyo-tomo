@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_staged_delivery.py — the staged deliver loop shared by /note and /review
 (spec 045 T1.3, ADR-11; the rules come from spec 044 ADR-2).
 
@@ -271,6 +271,9 @@ def test_note_meta_marks_accept_the_callers_step_set():
     note_meta.mark_step_done(meta, "summary", steps=STEPS)
     note_meta.mark_step_failed(meta, "set_json", steps=STEPS)
     assert meta.steps_done == ["summary"] and meta.failed_step == "set_json"
+    note_meta.mark_step_failed(meta, note_meta.KADO_CONFIG, steps=STEPS)
+    assert meta.failed_step == "set_json"  # an upload that may have landed stays recorded (T4.6)
+    meta.failed_step = ""
     note_meta.mark_step_failed(meta, note_meta.KADO_CONFIG, steps=STEPS)
     assert meta.failed_step == note_meta.KADO_CONFIG
     with pytest.raises(ValueError):

@@ -5,3 +5,11 @@
 "A rerun replaces Tomo's section" could be read as covering the mapped sections too (the template headings the review
 fills). A rerun replaces the "Tomo Review" section, and each mapped section gets only its own Tomo block replaced
 (spec 046 F-sections: edits outside a block are kept). The line says so in one parenthesis.
+
+## WHY /amend Is a Getting-Started Entry (spec 051 T4.2, 0.2.26)
+
+`/amend` is the only way Tomo proposes a change to a note that is already filed, so a user who asks "how do I add
+something to an existing note" must find it in the menu. It sits after `/review` because both deliver an instruction
+set for Hashi. The topic entry names the two things users get wrong: Tomo changes nothing until the set is applied in
+Hashi, and a section maintained by `/review` goes through `/review`. Adding it renumbered the menu items below it; no
+step or test refers to an item by number.

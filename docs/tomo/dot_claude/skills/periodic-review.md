@@ -1366,3 +1366,12 @@ without its question; one line per stopped section naming its heading, `placemen
 beside-another-problem rule; then the two existing sub-bullets (empty `choices` ends, otherwise ask). No imperative and
 no quoted string changed. `tests/test_046_t5_6_skill_choices.py` and `tests/test_review_skill_pass2.py` pin the new
 layout (whitespace is collapsed by `_section`, so a raw-line test pins the nesting and the line length).
+
+## WHY `place-ambiguous` Shares the Heading-Pick Line (spec 051 T3.5, pass2.md 0.2.3)
+
+A configured anchor that occurs more than once in the target note cannot be resolved by Hashi, so the
+delivery refuses with `place-ambiguous`. The remedy is the one `place-missing` already offers: pick another
+heading from the numbered list, or rename one of the twins in Obsidian. So the code joins that line rather
+than getting its own bullet; the sentence says what is wrong without naming the executor. The replace line's
+"an earlier heading of the same name" became "another heading in the note has the same name", because
+since T3.5 a later twin is a collision too.

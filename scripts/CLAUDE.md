@@ -47,7 +47,7 @@ Contents:
   `demo/`. Its one network call is the Hashi release download for the
   Hashi preview picture. How to run it: `docs-shots/README.md`.
 - `live-walk/` — automated live walks of Tomo workflows (spec 049):
-  `node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]`,
+  `node scripts/live-walk/walk.mjs run <walk> [--keep] [--hold] [--runs N]`,
   `snapshot [--source <folder>]` and `list`. Node, not shell; macOS host
   only, started by the owner in an unsandboxed host terminal (a real run
   costs model time). Holds the command, its modules (`lib/*.mjs`) and the
@@ -79,13 +79,15 @@ Contents:
   an internal error's traceback goes to stderr). Each
   subcommand lives in a sibling module that exposes `register(subparsers)`
   (`live_walk_snapshot`, `_vault`, `_install`, `_kado`, `_checks`);
-  `live_walk_common.py` holds the output contract and the path guards.
+  `live_walk_common.py` holds the output contract and the path guards;
+  `live_walk_vault_graders.py` holds the vault graders `grade` runs.
   Blast radius: `snapshot` writes only a new or empty golden folder
   outside the repo (default `~/.tomo/live-walk/golden`) and its
   `<dest>.json` manifest; it only reads the test vault and refuses a
   destination inside the repo, overlapping the source, or not empty.
   `prepare-vault` only reads the golden folder and writes only a new
-  `<run root>/vault` and `<run root>/key` (0600), where the run root is an
+  `<run root>/vault` (with the walk's seeded notes, never over a file the
+  golden folder holds) and `<run root>/key` (0600), where the run root is an
   existing `tomo-live-walk-*` folder directly under the real `$TMPDIR`;
   it refuses ports 23026, 23027 and 23030.
   `install` runs `install-tomo.sh` with every path pinned and writes only

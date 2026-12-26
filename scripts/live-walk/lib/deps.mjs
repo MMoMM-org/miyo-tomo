@@ -1,4 +1,4 @@
-// version: 0.3.2
+// version: 0.3.3
 // deps.mjs — the one place that hands the live-walk runner its real world
 // (processes, Obsidian, files, clock, env) and the one place that refuses to
 // do so inside a test run or CI (spec 049, F8-AC2). Every other module takes a
@@ -110,6 +110,7 @@ export function realDeps(env = process.env) {
 		platform: process.platform,
 		nodeVersion: process.versions.node,
 		exists: existsSync,
+		stdinIsTTY: process.stdin.isTTY === true,
 		now: Date.now,
 		stdout: (line) => console.log(line),
 		stderr: (line) => console.error(line),
@@ -143,6 +144,7 @@ export function testDeps(overrides = {}) {
 		platform: "darwin",
 		nodeVersion: "22.0.0",
 		exists: notFakedSync("exists"),
+		stdinIsTTY: false,
 		now: () => 0,
 		stdout: () => {},
 		stderr: () => {},

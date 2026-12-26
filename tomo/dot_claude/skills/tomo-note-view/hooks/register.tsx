@@ -1,6 +1,6 @@
-// version: 0.1.2
-// tomo-note-view: draws the staged /note draft in a side pane so the user
-// sees it whole at the approval question, whatever the model wrote.
+// version: 0.2.2
+// tomo-note-view: draws the staged /amend or /note draft in a side pane so
+// the user sees it whole at the approval question, whatever the model wrote.
 // WHY: docs/tomo/dot_claude/skills/tomo-note-view.md
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
@@ -8,11 +8,9 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { NoteDraftView } from '../types'
 
 const PANE = 'note-draft'
-const TITLE = 'Note draft'
-const VIEW_PATH = 'tomo-tmp/note/view.md'
-const NO_DRAFT = 'No staged /note draft.'
-// The /note approval dialog (note-from-template step 6): an option labelled
-// Deliver, or, in any language, a preview holding the note's title.
+const NO_DRAFT = 'No staged /amend or /note draft.'
+// The approval dialog: an option labelled Deliver, or, in any language, a
+// preview holding one of the shown view's marks.
 const APPROVAL_LABEL = /deliver/i
 const MIN_TITLE = 3
 
@@ -41,11 +39,32 @@ function noteTitle(view: string): string {
   return heading.length >= MIN_TITLE ? heading : ''
 }
 
-function isApproval(questions: readonly Question[] | undefined, view: string): boolean {
+function noteMarks(view: string): string[] {
   const title = noteTitle(view)
+  return title ? [title] : []
+}
+
+// The target and the heading from the amend view's first line.
+function amendMarks(view: string): string[] {
+  const header = /^Target: (.+?) · Heading: (.+?) · Placement: /.exec(view)
+  return (header ? [header[1], header[2]] : []).filter(
+    (mark): mark is string => (mark ?? '').length >= MIN_TITLE)
+}
+
+type ViewSource = { path: string; title: string; marks: (view: string) => string[] }
+
+// The first existing file is shown: an /amend draft wins over a /note draft.
+const VIEW_PATHS: readonly ViewSource[] = [
+  { path: 'tomo-tmp/amend/view.md', title: 'Amend draft', marks: amendMarks },
+  { path: 'tomo-tmp/note/view.md', title: 'Note draft', marks: noteMarks },
+]
+
+type Shown = { text: string; title: string; marks: string[] }
+
+function isApproval(questions: readonly Question[] | undefined, marks: readonly string[]): boolean {
   return (questions ?? []).some(q =>
     (q.options ?? []).some(o =>
-      APPROVAL_LABEL.test(o.label ?? '') || (title !== '' && (o.preview ?? '').includes(title))))
+      APPROVAL_LABEL.test(o.label ?? '') || marks.some(mark => (o.preview ?? '').includes(mark))))
 }
 
 const view = atom({ plugin: 'tomo-note-view', key: 'view' } as const, { text: '' } as NoteDraftView, {
@@ -56,24 +75,37 @@ const view = atom({ plugin: 'tomo-note-view', key: 'view' } as const, { text: ''
 const drawable = (text: string): string =>
   text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
 
-async function readView($: EngineInterface): Promise<string | undefined> {
+async function readSource($: EngineInterface, source: ViewSource): Promise<Shown | undefined> {
   try {
-    if (!(await $.fs.exists(VIEW_PATH))) return undefined
-    const text = await $.fs.read(VIEW_PATH)
-    return typeof text === 'string' ? drawable(text) : undefined
+    if (!(await $.fs.exists(source.path))) return undefined
+    const text = await $.fs.read(source.path)
+    if (typeof text !== 'string') return undefined
+    return { text: drawable(text), title: source.title, marks: source.marks(text) }
   } catch {
     return undefined
   }
 }
 
-async function isOpen($: EngineInterface): Promise<boolean> {
-  const panes = await $.ui.panes()
-  return panes.some(pane => pane.id === PANE)
+async function readView($: EngineInterface): Promise<Shown | undefined> {
+  for (const source of VIEW_PATHS) {
+    const shown = await readSource($, source)
+    if (shown) return shown
+  }
+  return undefined
 }
 
-async function openPane($: EngineInterface, text: string): Promise<void> {
-  await update($, view, () => ({ text }))
-  const opened = await $.ui.open({ id: PANE, title: TITLE })
+async function openTitle($: EngineInterface): Promise<string | undefined> {
+  const panes = await $.ui.panes()
+  return panes.find(pane => pane.id === PANE)?.title
+}
+
+async function isOpen($: EngineInterface): Promise<boolean> {
+  return (await openTitle($)) !== undefined
+}
+
+async function openPane($: EngineInterface, shown: Shown): Promise<void> {
+  await update($, view, () => ({ text: shown.text }))
+  const opened = await $.ui.open({ id: PANE, title: shown.title })
   if (!opened.isPlaced) {
     $.ui.log(`tomo-note-view: the draft pane waits (${opened.reason}); run /note-draft to show it.`)
   }
@@ -87,31 +119,33 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'note-draft',
-      description: 'Show the staged /note draft in a side pane',
+      description: 'Show the staged /amend or /note draft in a side pane',
     })
     return next(e)
   })
 
   on('command.run', { command: 'note-draft' }, async $ => {
-    const text = await readView($)
-    if (text === undefined) return { text: NO_DRAFT }
-    await openPane($, text)
-    return { text: 'Note draft pane opened.' }
+    const shown = await readView($)
+    if (shown === undefined) return { text: NO_DRAFT }
+    await openPane($, shown)
+    return { text: 'Draft pane opened.' }
   })
 
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
-    const text = await readView($)
-    if (text === undefined) await closePane($)
-    else if (isApproval(e.questions, text)) await openPane($, text)
+    const shown = await readView($)
+    if (shown === undefined) await closePane($)
+    else if (isApproval(e.questions, shown.marks)) await openPane($, shown)
     return next(e)
   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
-    if (await isOpen($)) {
-      const text = await readView($)
-      if (text === undefined) await closePane($)
-      else await update($, view, () => ({ text }))
+    const title = await openTitle($)
+    if (title !== undefined) {
+      const shown = await readView($)
+      if (shown === undefined) await closePane($)
+      else if (shown.title !== title) await openPane($, shown)
+      else await update($, view, () => ({ text: shown.text }))
     }
     return ran
   }).catch(($, e, next) => next(e))

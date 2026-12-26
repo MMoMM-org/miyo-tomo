@@ -1,6 +1,6 @@
-// version: 0.2.5
+// version: 0.2.8
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
-//   node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]
+//   node scripts/live-walk/walk.mjs run <walk> [--keep] [--hold] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
 //   node scripts/live-walk/walk.mjs list
 // It exists to hold the order of a run in one place (SDD Runtime View):
@@ -24,6 +24,7 @@ import { createContainer } from "./lib/container.mjs";
 import { realDeps } from "./lib/deps.mjs";
 import { classifyTurn, playWalk } from "./lib/dialogue.mjs";
 import { withRunEnvironment } from "./lib/environment.mjs";
+import { waitForOwner } from "./lib/hold.mjs";
 import { LoginAbort, unlockLogin } from "./lib/login.mjs";
 import { callHelper } from "./lib/python.mjs";
 import {
@@ -40,7 +41,10 @@ import {
 	writeReport,
 	writeTurnFile,
 } from "./lib/report.mjs";
-import { assertResultsIgnored, gradeRun, hashOwnerState, loadWalkByName, ownerPaths, readGolden, readVersions, scanResults } from "./lib/run-steps.mjs";
+import { assertResultsIgnored, CHANGED_FILES, gradeRun, hashOwnerState, hashSeededNotes, loadWalkByName, ownerPaths, readGolden, readVersions, scanResults, withChangedSeeds } from "./lib/run-steps.mjs";
+
+/** A delivered instruction set in the run vault's changed files: the pair the owner applies during a hold. */
+const DELIVERED_SET = /^100 Inbox\/[^/]+_instructions\.(?:json|md)$/;
 
 /**
  * The one way a run record is built: a run's fixed facts (`walk`, `runId`,
@@ -51,13 +55,13 @@ function recordFor({ walk, runId, resultsDir, startedMs, login }, parts, deps) {
 	return buildRunRecord({
 		walk: walk.name, runId, resultsDir, startedMs, endedMs: deps.now(), login,
 		abort: null, run: null, checks: [], secrets: null, ownerState: null, versions: {},
-		changedFiles: [], transcripts: [], kept: null, teardownErrors: [],
+		changedFiles: [], transcripts: [], kept: null, teardownErrors: [], held: false,
 		...parts,
 	});
 }
 
 /** One run: owner state before (no folder exists yet if it fails), own results folder, the environment, owner state after. Resolves `{verdict, exitCode, record}`. */
-async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidianBin, deps, seams }) {
+async function runOnce(walk, { keep, hold, login, golden, layout, tomoVersion, obsidianBin, deps, seams }) {
 	const startedMs = deps.now();
 	const stamp = utcStamp(startedMs);
 	const runId = `${stamp}-${seams.newRunSuffix()}`;
@@ -79,6 +83,7 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 	/** Everything inside the environment: dialogue, checks, copies, report so far, secret scan. */
 	async function walkInside(env) {
 		const vaultBefore = await snapshotVault(env.paths.vault);
+		const seedsBefore = await hashSeededNotes(walk, env.paths.vault, deps);
 		let turnNumber = 0;
 		const container = {
 			turn: async (text, options) => {
@@ -92,9 +97,10 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 		};
 		const python = (subcommand, args) => callHelper(subcommand, args, { deps });
 		const run = await seams.playWalk(walk, { container, python, limits: walk.limits, kado: env.kado, newSessionId: seams.newSessionId });
+		// The changed list goes into the results before the grading, which reads it (vault_changed, an amend set).
+		const changedFiles = withChangedSeeds(changedPaths(vaultBefore, await snapshotVault(env.paths.vault)), seedsBefore, await hashSeededNotes(walk, env.paths.vault, deps));
+		await deps.fs.writeFile(path.join(resultsDir, CHANGED_FILES), changedFiles.map((file) => `${file}\n`).join(""), { mode: 0o600 });
 		const checks = await gradeRun(walk, run, { resultsDir, layout, vault: env.paths.vault, deps });
-		const changedFiles = changedPaths(vaultBefore, await snapshotVault(env.paths.vault));
-		await deps.fs.writeFile(path.join(resultsDir, "changed-files.txt"), changedFiles.map((file) => `${file}\n`).join(""), { mode: 0o600 });
 		const transcripts = await copyTranscripts(env.paths.home, resultsDir, deps);
 		const versions = await readVersions(layout, env.paths.vault, run.turns, deps);
 		// The report so far goes into the results before the scan, so the scan sees it too.
@@ -102,8 +108,24 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 		secrets = await scanResults(resultsDir, env.kado.keyFile, login, deps);
 		return { run, checks, changedFiles, transcripts, versions, secrets };
 	}
+	let held = false;
+	/** After the grading, with the container and the credentials gone: the run's Obsidian stays open for the owner. */
+	async function holdForOwner({ vault, result }) {
+		const soFar = recordFor(facts, { abort: result?.run?.abort ?? null, run: result?.run ?? null, checks: result?.checks ?? [], secrets: result?.secrets ?? null }, deps);
+		const label = soFar.verdict === VERDICTS.aborted ? `ABORTED(${soFar.abort_kind ?? "harness"})` : soFar.verdict;
+		deps.stdout(`[live-walk] holding: verdict so far ${label} (before teardown and the owner-state check)`);
+		deps.stdout(`vault: ${vault}`);
+		const delivered = (result?.changedFiles ?? []).filter((file) => DELIVERED_SET.test(file));
+		if (delivered.length === 0) deps.stdout("no instruction set was delivered");
+		for (const file of delivered) deps.stdout(`delivered: ${file}`);
+		deps.stdout("Apply the set in Hashi in this run's Obsidian window, never in your own Obsidian. Press Enter or Ctrl-C to end the hold and tear down.");
+		held = true;
+		const how = await seams.waitForOwner(deps);
+		deps.stdout(`[live-walk] hold ended (${how}); tearing down`);
+	}
+	const envOpts = { runId, golden: layout.golden, reviewSetupFrom: layout.reviewSetupFrom, login, tomoVersion, obsidianBin, keep, ...(hold ? { hold: holdForOwner } : {}) };
 	try {
-		const outcome = await seams.withRunEnvironment(walk, { runId, golden: layout.golden, reviewSetupFrom: layout.reviewSetupFrom, login, tomoVersion, obsidianBin, keep }, async (env) => {
+		const outcome = await seams.withRunEnvironment(walk, envOpts, async (env) => {
 			try {
 				return await walkInside(env);
 			} catch (error) {
@@ -141,6 +163,7 @@ async function runOnce(walk, { keep, login, golden, layout, tomoVersion, obsidia
 		versions,
 		kept,
 		teardownErrors,
+		held,
 	}, deps);
 	await writeReport(record, deps);
 	for (const line of renderTerminalTail(record)) deps.stdout(line);
@@ -164,6 +187,7 @@ async function reportLoginAbort(walk, error, { layout, tomoVersion, deps }) {
 }
 
 async function commandRun(args, layout, deps, seams) {
+	if (args.hold && deps.stdinIsTTY !== true) throw new HostError("--hold needs a terminal: stdin is not a terminal");
 	// Docker is checked by checkImage below: a docker that cannot start or answer exits 2 there.
 	// Absolute before the check, so a relative OBSIDIAN_BIN is checked and passed on as the same path.
 	const env = deps.env.OBSIDIAN_BIN ? { ...deps.env, OBSIDIAN_BIN: path.resolve(deps.env.OBSIDIAN_BIN) } : deps.env;
@@ -192,7 +216,7 @@ async function commandRun(args, layout, deps, seams) {
 	const tally = { [VERDICTS.pass]: 0, [VERDICTS.fail]: 0, [VERDICTS.aborted]: 0 };
 	let exitCode = EXIT_PASS;
 	for (let n = 1; n <= args.runs; n += 1) {
-		const outcome = await runOnce(walk, { keep: args.keep, login, golden, layout, tomoVersion, obsidianBin: host.bin, deps, seams });
+		const outcome = await runOnce(walk, { keep: args.keep, hold: args.hold, login, golden, layout, tomoVersion, obsidianBin: host.bin, deps, seams });
 		tally[outcome.verdict] += 1;
 		if (outcome.exitCode === EXIT_HOST) return EXIT_HOST;
 		if (outcome.exitCode !== EXIT_PASS) exitCode = EXIT_FAIL;
@@ -208,12 +232,13 @@ const realSeams = {
 	checkImage: (deps) => createContainer(deps, { runId: "image-check" }).checkImage(),
 	newRunSuffix: () => randomBytes(3).toString("hex"),
 	newSessionId: randomUUID,
+	waitForOwner: () => waitForOwner(process.stdin),
 };
 
 /**
  * One invocation; resolves the exit code. `overrides` are deps (see
  * deps.mjs `testDeps`) plus the seams `withRunEnvironment`, `playWalk`,
- * `unlockLogin`, `checkImage`, `newRunSuffix`, `newSessionId` and a full
+ * `unlockLogin`, `checkImage`, `newRunSuffix`, `newSessionId`, `waitForOwner` and a full
  * `layout` (see `defaultLayout`). Without overrides the real deps are used,
  * which refuse inside a test run or CI.
  */

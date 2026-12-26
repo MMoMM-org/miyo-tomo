@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.4
 """test_049_live_walk_docs.py — the live-walk README and scripts/CLAUDE.md say what the code does (spec 049 T4.2).
 
 Why this file exists: a new maintainer must be able to set up and run a walk from
@@ -26,6 +26,15 @@ README_FACTS = {
     "subcommand list": r"^node scripts/live-walk/walk\.mjs list\b",
     "flag --keep": r"^- `--keep` ",
     "flag --runs": r"^- `--runs N` ",
+    "flag --hold": r"^- `--hold` ",
+    "hold: never your own Obsidian": r"^- `--hold` .*never in your own Obsidian",
+    "hold: container and credentials gone first": r"^- `--hold` .*container .*credentials file are gone before",
+    "hold: Ctrl-C tears down normally": r"^- `--hold` .*Ctrl-C .*normal teardown",
+    "hold: not with --runs": r"^- `--hold` .*not with `--runs`",
+    "hold: held line": r"^- `--hold` .*`held: yes`",
+    "hold: a real signal skips the report": r"^  A real SIGINT or SIGTERM during a hold .*emergency teardown .*no final report and no `held: yes` line",
+    "hold: no timeout": r"^  A hold has no timeout: .*Obsidian, its Kado and the key file .*Enter",
+    "hold: type-ahead ignored": r"^  Keys pressed before the hold .*ignored",
     "flag --source": r"^- `--source <folder>` ",
     "exit code 0": r"^\| 0 \| .*PASS",
     "exit code 1": r"^\| 1 \| .*FAIL.*ABORTED",
@@ -53,13 +62,30 @@ README_FACTS = {
     "source must be absolute": r"`--source <folder>` .*absolute",
     "close-out relative path": r"relative to the repo root",
     "close-out nothing else": r"Quote nothing else from the run",
+    # spec 051 T5.2a
+    "field kind": r"^\| `kind` \| `review` .*`amend`",
+    "amend walk without period": r"^\| `period` \| .*amend walk may leave it out",
+    "note seed": r"^\| `seed` \| .*`\{\"kind\": \"note\", \"path\": .*\"fixture\"",
+    "field disallowed_tools": r"^\| `disallowed_tools` \| .*`--disallowedTools`",
+    "field shared_graders": r"^\| `shared_graders` \| .*`walks/_graders/<group>/`",
+    "seed never overwrites": r"^A note seed writes .*never overwrites",
+    "amend walk plain-text approval": r"^An amend walk sets `\"disallowed_tools\": \[\"AskUserQuestion\"\]`",
+    "amend walk no canary": r"An amend walk has no canary",
+    "grader vault_changed": r"^- `vault_changed` reads the run's list of changed vault files",
+    "shared grader groups": r"^- A grader group in `walks/_graders/<group>/`",
+    "amend set check": r"For an amend walk, the same check finds the one changed",
+    "seeded note compared by content": r"a seeded note is compared by its content \(SHA-256\)",
+    "field set_check": r"^\| `set_check` \| `required`, `if-delivered` or `none`",
+    "set_check none and if-delivered": r"A walk with `set_check: none` gets no set check",
 }
 
 SCRIPTS_CLAUDE_FACTS = {
     "own Kado never on owner ports": r"Its own Kado never listens on 23026, 23027 or 23030",
     "live-walk/ entry": r"^- `live-walk/` ",
+    "run usage with --hold": r"`node scripts/live-walk/walk\.mjs run <walk> \[--keep\] \[--hold\] \[--runs N\]`",
     "lib/live_walk.py entry": r"^- `lib/live_walk\.py` ",
     "lib/grader_eval.py entry": r"^- `lib/grader_eval\.py` ",
+    "prepare-vault seeds never overwrite": r"seeded notes, never over a file the",
 }
 
 EVALS_FACTS = {

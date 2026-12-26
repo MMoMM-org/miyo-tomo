@@ -2778,3 +2778,94 @@ prose line should go; until then `tests/test_read_shared_ctx.py` lists it in
 `tests/test_backup_restore_instance.py` compares names after NFC normalization. Anything that lists the
 folder and compares names as strings (or a case/normalization-sensitive filesystem) would miss the file.
 Decide whether restore should normalize names to NFC, or document the behaviour. Found by spec 044 T2.7.
+
+## OPEN — a session where no skill fires can write a filed note directly through Kado (spec 051 ADR-8)
+
+`tomo/dot_claude/settings.json` allows `mcp__kado__*`, and nothing limits the Kado key's write scope to
+the inbox. Spec 051 gives `/amend` a skill without `kado-write` and sends every change through Hashi,
+but when no skill fires, "change note X" can still end in a direct `kado-write` on the filed note, held
+back only by the model's restraint. A PreToolUse hook that denies `kado-write` outside `concepts.inbox`
+would close it, but hooks live in the eval-gated `settings.json` (full suite GREEN before merge). Until
+then the setup docs recommend a Kado key whose write scope is the inbox. Found by the spec 051 research.
+
+## OPEN — `/review`'s Hashi mirror still counts frontmatter `#` lines as headings (after Hashi's 2026-12-21 patch)
+
+Hashi's heading parser (0.34.4) skips the frontmatter block, so a YAML `# comment` is no longer an H1
+for any handler, and it now resolves CRLF heading lines. `review_hashi_text` still has both old rules. `tomo/scripts/lib/review_hashi_text.hashi_headings` still counts it,
+as Hashi did before. `/amend` uses `lib/hashi_anchor.py`, which follows the patched rule. `/review` now
+diverges from Hashi only on notes whose frontmatter holds a `#` comment line: Tomo could resolve or
+refuse an anchor differently from Hashi there. Align `review_hashi_text` once the Hashi patch is
+released, with `/review`'s mirror tests (`tests/test_review_section_plan.py`) updated in the same change.
+
+Update 2026-12-23 (spec 051 T3.3): the frontmatter half is now guarded — `/review` refuses `place-missing`
+when the heading above the marker exists only in the frontmatter. The CRLF half is still open. Case:
+`## Tomo Review\n## Hidden\r\n%% tomo-review … %%\n…` — Tomo sees no `## Hidden` heading, Hashi does, so
+the replace hits Tomo Review's empty span (fingerprint correct, no user text lost) and the old marker and
+body stay under `## Hidden`: two markers. Fix: require `above` to be the last `hashi_anchor` heading
+before the marker, or align `review_hashi_text` (the same change as above).
+
+Update 2026-12-23 (spec 051 T3.5): the "Tomo Review" replace takes `above` from `hashi_anchor.headings` and
+refuses `place-missing` unless `review_hashi_text` sees the same heading at the same line — the off-limits
+gate still reads `review_hashi_text`, so a replace under a CRLF heading would pass it unjudged. The case
+above is therefore `place-missing` (no replace, no second marker; also an all-CRLF re-run); the frontmatter
+guard is subsumed. An insert's
+anchor is picked among the headings Hashi sees, and every ambiguity check (`place-ambiguous`,
+`user-heading-collision`, `section-ambiguous`, the tag-handler `marker_ambiguous` guard) counts through
+`hashi_anchor.occurrences`. Still open: `review_section_plan` places mapped sections by `review_hashi_text`
+positions (a CRLF heading line is no heading there, so a CRLF-only mapped heading stops `section-missing` and
+a mixed-ending section's range can run past a heading Hashi sees; without off-limits rows a frontmatter `#`
+line can still be keyed as the mapped heading, and a new note's "Tomo Review" anchor can still be found in the
+template's frontmatter), an insert into an all-CRLF note and a re-run under a CRLF heading are `place-missing`
+though Hashi would resolve them, and the off-limits gate (`review_off_limits`, `place_off_limits`,
+`_Note.review_range`) judges by `review_hashi_text` positions. T3.5 guards that gate with one whole-note check
+while off-limits rows exist: the gate keys `review_hashi_text`'s headings after the frontmatter
+(`hashi_anchor.body_headings`), and `hashi_anchor.mirrors_agree` requires that list to be Hashi's (line,
+level, text). Where it is not, the "Tomo Review" insert (an existing note or a new note's template) and the
+mapped inserts and re-run replaces stop `landing-off-limits`, and the "Tomo Review" replace is
+`place-missing`. So any CRLF heading in the body refuses every landing while off-limits rows exist, covered or
+not, even one below the landing that cannot move it. The earlier T3.5 guard compared only the heading directly
+above the landing line: it missed a CRLF ancestor and refused a frontmatter `# comment` line. Keying the gate
+on the whole list also let a frontmatter `##` line shift an off-limits heading's occurrence or parent (older
+than T3.5). Close by moving the off-limits gate and the section positions to `hashi_anchor` together, then
+lifting the T3.5 agreement check.
+
+## RESOLVED (spec 051 T4.6, 2026-12-24) — A `kado_config` failure unfreezes a draft whose upload may have landed (`/note` and `/amend`, spec 051 T4.2 review)
+
+Resolved: `lib/note_meta.mark_step_failed` keeps a recorded step of the caller's step set when the new stop is
+`kado_config`, so the draft stays frozen and the run still answers `kado_config`. Tests: `test_note_meta.py`,
+`test_amend_meta.py`, `test_note_instructions.py`, `test_amend_instructions.py` (`kado_config` tests under T4.6),
+and the `/note` stub contract (`test_stub_contract.py`).
+
+
+`lib/note_meta.mark_step_failed` overwrites `failed_step`. A draft frozen only by an upload in flight
+(`failed_step = instructions_json`, `steps_done` empty) becomes unfrozen when a later `deliver` fails at
+`kado_config` (`amend-instructions.py` `_kado_or_stop`; `/note` shares the helper). After that `drafts` reports
+`frozen: false`, `stage` and `--restem` are allowed again, and the drop report says "nothing landed" though an
+instruction file may be in the inbox. Rare: the Kado configuration has to vanish between runs. Repro:
+spec-051 T4.2 round-3 review (`frozen_repro.py`). Fix: never replace an upload step in `failed_step` with
+`kado_config`, or record "an upload may have landed" separately from `failed_step`; test both scripts.
+
+## OPEN — `/review` template analysis and Hashi parse disagree on fences and odd line ends (spec 051 T3.5 review)
+
+The T3.5 guard (`hashi_anchor.mirrors_agree`) compares Tomo's two heading mirrors; both agree with Hashi. The
+template analysis (`review_mapping.heading_tree`), which keys the off-limits rows, reads the note as Obsidian
+shows it, and three cases differ from Hashi's parse (all predate T3.5, reproduced on 33639f3e):
+
+- **Mixed fences:** `~~~` block holding a lone ```` ``` ```` line, then `## Private`, `secret`, ```` ``` ````.
+  Hashi toggles a fence on every ```` ``` ````/`~~~` line, so `## Private` is fenced for Hashi and invisible to
+  the gate; the template analysis keys it as a heading the user can mark off limits. An `inside` insert under
+  the heading above lands below `secret`, inside what the user sees as Private.
+- A heading containing U+2028.
+- A heading line ending in `\r\r`.
+
+Fix options: with off-limits rows, also require the template analysis heading list to equal
+`hashi_anchor.headings` (refuse otherwise), or hand Hashi a CommonMark fence-matching request. Probe:
+spec-051 T3.5 round-3 review (`probe7.py`).
+
+## OPEN — Stage helpers duplicated between `note-instructions.py` and `amend-instructions.py` (spec 051 T2.1)
+
+`amend_meta.create_stage` repeats the stem-draw loop of `note-instructions.py::_create_stage`; `_fill_stage` and `_utc_now` are copied in `amend-instructions.py`. Move the loop next to `draw_stem` in `lib/note_meta.py` and have both CLIs call it. Left out of T2.1 so `/note` stays untouched mid-spec (code-quality review nit, 2026-12-23).
+
+## OPEN — Privacy-walk helpers copied three times (spec 051 T2.3)
+
+`_load`, `_kinds`, `_take` and the `Walk`/`_audit` shape exist in `tests/test_note_privacy.py`, `tests/test_review_privacy.py` and `tests/test_amend_privacy.py`. Extract once into `tests/privacy_walk.py` and have all three import it (code-quality review nit, 2026-12-23).

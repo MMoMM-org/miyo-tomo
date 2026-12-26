@@ -1,14 +1,15 @@
-// version: 0.1.0
+// version: 0.6.0
 // run-steps.mjs — the steps of one walk run that talk to the host or to
 // live_walk.py (spec 049 T3.6, SDD Runtime View steps 1, 2, 7, 8, 10): the
 // preconditions before anything starts, the owner-state hash, the grading and
 // set check, the secret scan and the versions for the report. walk.mjs holds
 // their order; each step here is one call with its failure turned into the
 // value the verdict needs, so the order stays readable in one place.
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { loadWalk, WalkError } from "./definition.mjs";
+import { loadWalk, sharedGraderDir, WalkError } from "./definition.mjs";
 import { TOKEN_ENV } from "./login.mjs";
 import { callHelper, HelperRefusal } from "./python.mjs";
 import { claudeVersion, pluginVersion, versionHeader } from "./report.mjs";
@@ -17,6 +18,8 @@ import { errorText, HostError, UsageError } from "./args.mjs";
 const GIT_TIMEOUT_MS = 30_000;
 const KADO_PLUGIN = "miyo-kado";
 const HASHI_PLUGIN = "miyo-tomo-hashi";
+/** The vault files the run changed, one per line; walk.mjs writes it, an amend walk's checks read it. */
+export const CHANGED_FILES = "changed-files.txt";
 
 /** `git check-ignore` must say the results area is ignored, or nothing starts (F8-AC3). */
 export async function assertResultsIgnored(layout, deps) {
@@ -58,6 +61,29 @@ export function loadWalkByName(layout, name) {
 	return walk;
 }
 
+/**
+ * A SHA-256 of each seeded note in the vault copy ("missing" when it is gone).
+ * The vault snapshot compares mtime and size only; a seeded note is the target
+ * an amend walk must leave untouched, so its content is compared as well.
+ */
+export async function hashSeededNotes(walk, vault, deps) {
+	const hashes = {};
+	for (const seed of walk.seed.filter((entry) => entry.kind === "note")) {
+		try {
+			hashes[seed.path] = createHash("sha256").update(await deps.fs.readFile(path.join(vault, seed.path))).digest("hex");
+		} catch {
+			hashes[seed.path] = "missing";
+		}
+	}
+	return hashes;
+}
+
+/** The changed list with every seeded note whose content hash differs, sorted and unique. */
+export function withChangedSeeds(changed, before, after) {
+	const differing = Object.keys(before).filter((rel) => before[rel] !== after[rel]);
+	return [...new Set([...changed, ...differing])].sort();
+}
+
 export function ownerPaths(layout, golden) {
 	return [layout.ownerState.registry, layout.ownerState.instance, layout.ownerState.home, golden.source];
 }
@@ -68,22 +94,33 @@ export async function hashOwnerState(paths, deps) {
 
 /**
  * The checks inside the environment, while the vault copy and home exist:
- * grade (transcript and vault graders), the canary, validate-set. Only a run
- * that finished is graded. A refused or failed check is a failed check.
+ * grade (transcript and vault graders), the canary (not for an amend walk),
+ * validate-set as the walk's set_check says (a review walk by its period, an
+ * amend walk from the changed files; none for "none", and no check when an
+ * "if-delivered" walk delivered nothing). Only a run that finished is graded. A refused or failed check is a
+ * failed check.
  */
 export async function gradeRun(walk, run, { resultsDir, layout, vault, deps }) {
 	if (run.abort || !run.finished) return [];
 	const checks = [];
-	const graders = path.join(layout.walksDir, walk.name, "graders");
+	// The walk's own graders first, then each shared group in the walk's order.
+	const graderDirs = [path.join(layout.walksDir, walk.name, "graders"), ...(walk.shared_graders ?? []).map((group) => sharedGraderDir(layout.walksDir, group))];
 	try {
-		const graded = await callHelper("grade", ["--turns", path.join(resultsDir, "turns"), "--graders", graders, "--vault", vault], { deps });
+		const graded = await callHelper("grade", ["--turns", path.join(resultsDir, "turns"), ...graderDirs.flatMap((dir) => ["--graders", dir]), "--vault", vault, "--changed-files", path.join(resultsDir, CHANGED_FILES)], { deps });
 		for (const result of graded.results ?? []) checks.push({ name: result.name, turn: result.turn ?? null, passed: result.passed === true, detail: result.detail ?? null });
-		checks.push({ name: "subagent-canary", turn: null, passed: graded.canary === true, detail: graded.canary === true ? null : "no subagent event in the trace" });
+		// An amend walk runs in the main session only (commands/amend.md), so it has no subagent to see.
+		if (walk.kind !== "amend") checks.push({ name: "subagent-canary", turn: null, passed: graded.canary === true, detail: graded.canary === true ? null : "no subagent event in the trace" });
 	} catch (error) {
 		checks.push({ name: "grade", turn: null, passed: false, detail: errorText(error) });
 	}
+	// set_check (definition.mjs): a walk that delivers nothing on a correct run asks for no set check.
+	if (walk.set_check === "none") return checks;
 	try {
-		const set = await callHelper("validate-set", ["--vault", vault, "--period", walk.period], { deps });
+		const setArgs = walk.kind === "amend"
+			? ["--kind", "amend", "--changed-files", path.join(resultsDir, CHANGED_FILES), ...(walk.set_check === "if-delivered" ? ["--optional"] : [])]
+			: ["--period", walk.period];
+		const set = await callHelper("validate-set", ["--vault", vault, ...setArgs], { deps });
+		if (set.delivered === false && walk.set_check === "if-delivered") return checks;
 		checks.push({ name: "set-valid", turn: null, passed: set.ok === true, detail: set.ok === true ? null : (set.errors ?? []).join("; ") || "not ok" });
 	} catch (error) {
 		checks.push({ name: "set-valid", turn: null, passed: false, detail: errorText(error) });

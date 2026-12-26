@@ -1,0 +1,42 @@
+{
+  "name": "amend-change-round",
+  "kind": "amend",
+  "set_check": "required",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Ikigai.md",
+      "fixture": "ikigai.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/amend add a section on the origin of the ikigai Venn diagram under \"Hintergrund: Ikigai\" in my note Atlas/202 Notes/Ikigai.md"
+    },
+    {
+      "expect": "Deliver\\s*·\\s*\\d+\\s*Change something\\s*·\\s*\\d+\\s*Abort",
+      "answer": {
+        "free": "Change something: shorten the new text to at most two sentences."
+      }
+    },
+    {
+      "expect": "Deliver\\s*·\\s*\\d+\\s*Change something\\s*·\\s*\\d+\\s*Abort",
+      "answer": {
+        "option": "^Deliver$"
+      }
+    }
+  ],
+  "end": "Hashi",
+  "limits": {
+    "max_turns": 4,
+    "max_cost_usd": 3,
+    "turn_timeout_s": 600
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "amend-common",
+    "amend-delivered"
+  ]
+}

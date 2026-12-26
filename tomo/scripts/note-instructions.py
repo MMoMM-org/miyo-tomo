@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.3
+# version: 0.3.7
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -12,8 +12,8 @@ Subcommands:
         concepts.inbox, concepts.atomic_note and profile from
         config/vault-config.yaml and the destination of
         config/note-processes/<template-stem>.md; stages source.md (read via
-        Kado) and writes meta.json (profile included); removes
-        tomo-tmp/note/view.md. Every vault path must
+        Kado) and writes meta.json (profile included); removes both views.
+        Every vault path must
         be relative (lib/note_paths: vault_note, vault_folder); --source must
         lie inside concepts.inbox.
         Output: {stem, run_id, default_destination, inbox}
@@ -22,8 +22,9 @@ Subcommands:
         Updates meta.json unless a frozen field would change; writes note.md,
         which is draft.md with every {{source_link}} resolved from keep_source
         ([[<source stem>]] when kept, empty otherwise; draft.md is never
-        changed); runs the filled-note check on note.md. Removes
-        tomo-tmp/note/view.md first, and writes it again (the approval header
+        changed); runs the filled-note check on note.md; records draft.md's
+        SHA-256 in meta.json unless the update was refused. Removes both views
+        first, and writes tomo-tmp/note/view.md again (the approval header
         and note.md in a fence) only when a title is staged and the check
         passes; a refused stage leaves none.
         Output: {stem, title, inbox_file, destination_file, keep_source, frozen,
@@ -31,14 +32,15 @@ Subcommands:
         Exit: 0 (findings are output); 2 bad invocation or unknown stem
   deliver --stem <stem>
         Resolves draft.md as stage does and refuses on a failing filled-note
-        check; checks the destination and the guards; then writes, in order,
-        the stamped note, <stem>_instructions.json and <stem>_instructions.md
+        check or on a draft.md that differs from the one the last stage
+        recorded (failed, step "", nothing recorded; a frozen draft with no
+        recorded hash is not compared); checks the destination and the
+        guards; then writes, in order, the stamped note, <stem>_instructions.json and <stem>_instructions.md
         flat in the inbox and merges the source mark. A step already landed
         with identical text counts as done; meta.json records every step, and
         names a step as failed_step before uploading it.
         A source gone before the mark counts as delivered, source_marked false.
-        Removes tomo-tmp/note/view.md at its start and the stage directory on
-        success.
+        Removes both views at its start and the stage directory on success.
         No Kado URL or token: failed at step kado_config, recorded as
         failed_step, nothing written. Kado down: failed at step note.
         A failing check or stamp: failed with step "", nothing recorded.
@@ -55,9 +57,13 @@ Subcommands:
               unknown stem or meta.json write failure (no JSON on stdout);
               3 name taken (nothing more written)
   drop  --stem <stem>
-        Removes the stage directory and tomo-tmp/note/view.md.
+        Removes the stage directory and both views.
         Output: {stem, removed}
         Exit: 0; 2 malformed stem
+
+Both views: the approval views tomo-tmp/note/view.md and
+tomo-tmp/amend/view.md (lib/amend_meta.remove_view), so a view left by an
+interrupted /amend never stands beside this draft.
 
 stdout carries one JSON object; stderr carries diagnostics that name the
 problem class only, never a title, a path or note text.
@@ -86,9 +92,11 @@ from lib.note_actions import build_note_actions, build_note_instruction_set  # n
 from lib.note_io import ConfigError, atomic_write_text, load_vault_config  # noqa: E402
 from lib.note_meta import (  # noqa: E402
     KADO_CONFIG, STEPS, MetaError, apply_stage_update, draw_stem, is_frozen,
-    mark_step_failed, new_meta, read_meta, remove_stage, stage_dir, write_meta,
+    mark_step_failed, new_meta, read_meta, remove_stage, stage_dir, staged_matches,
+    staged_sha256, write_meta,
 )
-from lib.note_meta import NOTE_FILE, stage_root  # noqa: E402
+from lib import amend_meta  # noqa: E402
+from lib.note_meta import NOTE_FILE, VIEW_FILE, stage_root  # noqa: E402
 from lib.note_paths import (  # noqa: E402
     has_template_syntax, has_unsafe_char, is_inside, vault_folder, vault_note,
 )
@@ -108,7 +116,6 @@ CONFIG_PATH = Path("config") / "vault-config.yaml"
 SOURCE_FILE = "source.md"
 DRAFT_FILE = "draft.md"
 SOURCE_LINK = "source_link"
-VIEW_FILE = "view.md"
 _STEM_ATTEMPTS = 60
 
 
@@ -166,7 +173,7 @@ def _view_path() -> Path:
 
 
 def remove_view() -> None:
-    _view_path().unlink(missing_ok=True)
+    amend_meta.remove_view(Path.cwd())
 
 
 def render_view(meta, note_text: str) -> str:
@@ -318,12 +325,16 @@ def _missing_draft() -> dict:
         "fix": "Write draft.md, then run stage again."}]}
 
 
+def _draft_text(stage: Path) -> str | None:
+    """Return draft.md as written, None when it is missing."""
+    draft = stage / DRAFT_FILE
+    return draft.read_text(encoding="utf-8") if draft.is_file() else None
+
+
 def _resolved_draft(stage: Path, meta) -> str | None:
     """Return draft.md with {{source_link}} resolved, None when draft.md is missing."""
-    draft = stage / DRAFT_FILE
-    if not draft.is_file():
-        return None
-    return resolve_source_link(draft.read_text(encoding="utf-8"), meta)
+    draft = _draft_text(stage)
+    return None if draft is None else resolve_source_link(draft, meta)
 
 
 def _resolve_and_check(stage: Path, meta) -> dict:
@@ -360,6 +371,8 @@ def cmd_stage(args: argparse.Namespace) -> int:
     meta = _stage_meta(stage)
     frozen = apply_stage_update(meta, title=title, destination=destination, keep_source=keep)
     if not frozen:
+        draft = _draft_text(stage)
+        meta.staged_sha256 = "" if draft is None else staged_sha256(draft)
         write_meta(stage, meta)
     check = _resolve_and_check(stage, meta)
     _write_view(stage, meta, check)
@@ -404,6 +417,10 @@ def _checked_note(stage: Path, meta) -> str:
     if resolved is None or not filled_note_check(resolved).ok:
         print("note-instructions: filled-note check failed; fix the draft and run stage",
               file=sys.stderr)
+        raise DeliveryStop("failed", "", 1)
+    # Frozen with no recorded hash (staged before staged_sha256 existed): resume uncompared.
+    if (not is_frozen(meta) or meta.staged_sha256) and not staged_matches(meta, _draft_text(stage)):
+        print("note-instructions: draft.md changed after stage; run stage again", file=sys.stderr)
         raise DeliveryStop("failed", "", 1)
     try:
         return merge_tomo_block_into_markdown(

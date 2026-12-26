@@ -33,6 +33,7 @@ Each job has its own page:
 - [Audit your vault](workflows/garden-audit.md)
 - [Author a Hashi hook](workflows/hashi-hooks.md)
 - [Write a note from a template](workflows/note.md)
+- [Change a note you already filed](workflows/amend.md)
 - [Review a week, month or quarter](workflows/review.md)
 
 ## Re-run a setup wizard
@@ -139,6 +140,7 @@ Run from the Claude Code prompt once you're in a session.
 | `/explore-vault` | Vault discovery; populates `vault-config.yaml` and `discovery-cache.yaml`. | `--confirm` re-runs every detection step with prompts. |
 | `/tomo-setup` | Post-install wizard (recommended after every install). | `rules`, `templates`, `trackers`, `daily-log` to run a single phase. |
 | `/note` | Write a note from a vault template. See [Write a note from a template](workflows/note.md). | A request in free text, or `--process <template>` to create or change a process file. |
+| `/amend` | Change one section of a note you already filed. See [Change a note you already filed](workflows/amend.md). | A request in free text: the note, the heading, and whether to add or replace. |
 | `/review` | Review a finished week, month or quarter from your daily notes. See [Review a week, month or quarter](workflows/review.md). | Nothing (last finished week), `week`, `month`, `quarter`, a period such as `2026-W13`, `2026-03` or `2026-Q1`, an `@`-picked periodic note, or `setup`. |
 | `/moc-propose` | Live vault scan for new MOC proposals. See [How Tomo proposes new MOCs](workflows/moc-propose.md). | Scope such as `tag:`, `folder:`, `class:`, `title:` or free text. |
 | `/garden-audit` | Audit the vault for structural problems. See [Audit your vault](workflows/garden-audit.md). | `audit`, `configure`, `suggest`, `stats`. |

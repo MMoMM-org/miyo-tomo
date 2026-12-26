@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.70.0
+# version: 1.71.2
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -75,7 +75,9 @@ from lib.render_actions import (  # noqa: E402 — spec 031 attachments preamble
     DEFAULT_ASSET_FOLDER,
     _asset_dest_join,
     _dest_join,
+    _marker_to_anchor_value,
 )
+from lib import hashi_anchor  # noqa: E402 — spec 051 T3.5 the marker counted as Hashi counts it
 from lib.vault_paths import path_key, same_spelling  # noqa: E402 — spec 039 W7
 from lib.inbox_state import last_state_per_item_key, display_stem  # noqa: E402 — spec 034 T2.3
 from lib.item_key import to_filename as item_key_to_filename  # noqa: E402 — spec 034 T2.3
@@ -1187,8 +1189,8 @@ def render_tag_handler_group(group: dict) -> str:
 
     Mirrors the tri-state Approve-checkbox style used by existing render functions.
 
-    spec 024 T4.2 guards: when group["guard"] is "target_missing" (FR-11) or
-    "marker_missing" (FR-12), the block renders WITHOUT an Approve box — the
+    spec 024 T4.2 guards: when group["guard"] is "target_missing" (FR-11),
+    "marker_missing" (FR-12) or "marker_ambiguous" (spec 051 T3.5), the block renders WITHOUT an Approve box — the
     absence of an Approve checkbox is the gate that stops suggestion-parser from
     extracting the group id, so Pass-2 emits no instruction until the user fixes
     the vault. "ok" or an absent guard renders the normal approvable block.
@@ -1271,6 +1273,14 @@ def render_tag_handler_group(group: dict) -> str:
             f"⚠️ **Marker not found** — the heading `{marker}` is missing from "
             f"[[{link}]]. Add the heading to the note (no content was inserted) "
             "and re-run `/inbox`."
+        )
+        return "\n".join(lines)
+
+    if guard == "marker_ambiguous":
+        lines.append(
+            f"⚠️ **Marker appears more than once** — a heading with the text "
+            f"`{_marker_to_anchor_value(marker)}` occurs more than once in [[{link}]]. "
+            "Keep one heading with that text (no content was inserted) and re-run `/inbox`."
         )
         return "\n".join(lines)
 
@@ -2057,12 +2067,15 @@ def annotate_tag_handler_group_guards(
     client,
 ) -> dict[str, int]:
     """Set group["guard"] to "ok" | "target_missing" | "marker_missing" |
-    "target_unresolved" per FR-11 / FR-12 / spec 036 F4.
+    "marker_ambiguous" | "target_unresolved" per FR-11 / FR-12 / spec 036 F4 / spec 051 T3.5.
 
     For each group with a non-null target_path, one deduplicated Kado read of the
     target note:
       - note not found              → guard="target_missing"  (FR-11)
       - note found, marker absent    → guard="marker_missing"  (FR-12)
+      - marker heading Hashi does not see (fenced, frontmatter only)
+                                     → guard="marker_missing"
+      - marker heading twice         → guard="marker_ambiguous" (Hashi fails the anchor)
       - note found, marker present   → guard="ok"
     Fail-open: a None client (offline/test), any non-not-found error, OR an
     empty/anomalous read response (e.g. read_note returns {} without raising)
@@ -2082,7 +2095,8 @@ def annotate_tag_handler_group_guards(
 
     Returns a {guard_value: count} tally for logging.
     """
-    tally = {"ok": 0, "target_missing": 0, "marker_missing": 0, "target_unresolved": 0}
+    tally = {"ok": 0, "target_missing": 0, "marker_missing": 0, "marker_ambiguous": 0,
+             "target_unresolved": 0}
 
     # Null-target annotation runs independently of `client` — see docstring above.
     for group in groups:
@@ -2119,8 +2133,11 @@ def annotate_tag_handler_group_guards(
                 # unresolvable anchor gracefully downstream.
                 if content:
                     body = body_after_frontmatter(content)
-                    if not _marker_present(body, marker):
+                    count = hashi_anchor.occurrences(content, _marker_to_anchor_value(marker))
+                    if not _marker_present(body, marker) or count == 0:
                         guard = "marker_missing"
+                    elif count > 1:
+                        guard = "marker_ambiguous"
             except KadoNotFoundError:
                 guard = "target_missing"
             except Exception:  # noqa: BLE001 — transient/other error: stay "ok"
@@ -2838,8 +2855,8 @@ def main() -> int:
         tag_handler_updates, kado_client
     )
     # spec 024 T4.2: guard each group — target_missing (FR-11) / marker_missing
-    # (FR-12) / target_unresolved (spec 036 F4) render without an Approve box,
-    # so Pass-2 emits no instruction.
+    # (FR-12) / marker_ambiguous (spec 051 T3.5) / target_unresolved (spec 036 F4)
+    # render without an Approve box, so Pass-2 emits no instruction.
     # Fail-open via the shared kado_client; --no-kado / fan-resolve → all "ok".
     guard_tally = annotate_tag_handler_group_guards(tag_handler_updates, kado_client)
     rendered_tag_handler_updates_md = render_tag_handler_updates_block(tag_handler_updates)
@@ -2968,6 +2985,7 @@ def main() -> int:
         f"tag_handler_guards=ok:{guard_tally['ok']}/"
         f"target_missing:{guard_tally['target_missing']}/"
         f"marker_missing:{guard_tally['marker_missing']}/"
+        f"marker_ambiguous:{guard_tally['marker_ambiguous']}/"
         f"target_unresolved:{guard_tally['target_unresolved']} "
         f"classification_candidates_dropped={classification_drops} "
         f"duplicate_proposals_converted={duplicate_conversions} "

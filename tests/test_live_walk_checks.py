@@ -163,6 +163,133 @@ def test_grade_without_vault_graders_needs_no_vault(turns, tmp_path):
     assert code == 0 and [r["passed"] for r in out["results"]] == [True]
 
 
+# --- spec 051 T5.2a: vault_changed -----------------------------------------------------
+
+PAIR = r"100 Inbox/\d{4}-\d{2}-\d{2}_\d{6}_instructions\.(json|md)"
+
+
+def changed_run(tmp_path, changed: list[str], graders: dict[str, str], files: dict[str, str] | None = None):
+    """grade with only `graders` (name -> frontmatter body), the changed list and the vault files given."""
+    folder = tmp_path / "changed-graders"
+    for name, front in graders.items():
+        write(folder, f"{name}.md", f"---\n{front}\n---\n")
+    vault_dir = tmp_path / "vault"
+    vault_dir.mkdir(exist_ok=True)
+    for rel, text in (files or {}).items():
+        write(vault_dir, rel, text)
+    listing = tmp_path / "changed-files.txt"
+    listing.write_text("".join(f"{line}\n" for line in changed), encoding="utf-8")
+    turns = tmp_path / "turns"
+    turns.mkdir(exist_ok=True)
+    (turns / "turn-1.jsonl").write_bytes((FIXTURES / "turn-1.jsonl").read_bytes())
+    return run_cli("grade", "--turns", str(turns), "--graders", str(folder), "--vault", str(vault_dir),
+                   "--changed-files", str(listing))
+
+
+def test_vault_changed_counts_the_matching_changed_paths(tmp_path):
+    changed = ["100 Inbox/2026-12-25_101500_instructions.json", "100 Inbox/2026-12-25_101500_instructions.md",
+               "Atlas/Other.md"]
+    code, out, _ = changed_run(tmp_path, changed, {
+        "pair": f"type: vault_changed\npattern: '{PAIR}'\ncount: 2",
+        "pair-three": f"type: vault_changed\npattern: '{PAIR}'\ncount: 3",
+        "note-untouched": "type: vault_changed\npattern: 'Atlas/202 Notes/Ikigai\\.md'\ncount: 0",
+        "other-touched": "type: vault_changed\npattern: 'Atlas/Other\\.md'\ncount: 0",
+    })
+    assert code == 0, out
+    results = by_name(out)
+    assert results["pair"]["passed"] is True and results["pair"]["turn"] is None
+    assert results["pair-three"]["passed"] is False and "count=2" in results["pair-three"]["detail"]
+    assert results["note-untouched"]["passed"] is True
+    assert results["other-touched"]["passed"] is False
+
+
+def test_vault_changed_pattern_matches_the_whole_path(tmp_path):
+    code, out, _ = changed_run(tmp_path, ["100 Inbox/x_instructions.json.bak"], {
+        "json": "type: vault_changed\npattern: '100 Inbox/.*_instructions\\.json'\ncount: 0",
+    })
+    assert code == 0 and by_name(out)["json"]["passed"] is True
+
+
+def test_vault_changed_content_must_match_every_matching_file(tmp_path):
+    files = {"100 Inbox/a_instructions.json": '{"placement": "inside"}', "100 Inbox/b_instructions.json": '{"placement": "before"}'}
+    graders = {
+        "inside-a": "type: vault_changed\npattern: '100 Inbox/a_instructions\\.json'\ncount: 1\ncontent: '\"placement\": \"inside\"'",
+        "inside-both": "type: vault_changed\npattern: '100 Inbox/._instructions\\.json'\ncount: 2\ncontent: '\"placement\": \"inside\"'",
+    }
+    code, out, _ = changed_run(tmp_path, list(files), graders, files)
+    assert code == 0, out
+    assert by_name(out)["inside-a"]["passed"] is True
+    assert by_name(out)["inside-both"]["passed"] is False
+
+
+def test_vault_changed_content_fails_on_a_vanished_file(tmp_path):
+    code, out, _ = changed_run(tmp_path, ["100 Inbox/gone.md"], {
+        "gone": "type: vault_changed\npattern: '100 Inbox/gone\\.md'\ncount: 1\ncontent: 'x'",
+    })
+    assert code == 0 and by_name(out)["gone"]["passed"] is False
+
+
+def test_vault_changed_content_never_reads_a_path_leaving_the_vault(tmp_path):
+    outside = write(tmp_path, "outside.md", "secret x")
+    code, out, _ = changed_run(tmp_path, ["../outside.md"], {
+        "escape": "type: vault_changed\npattern: '.*outside\\.md'\ncount: 1\ncontent: 'x'",
+    })
+    assert outside.exists()
+    assert code == 2 and "inside the vault" in out["error"]
+
+
+@pytest.mark.parametrize("front, needle", [
+    ("type: vault_changed\ncount: 0", "needs a `pattern`"),
+    ("type: vault_changed\npattern: '('\ncount: 0", "`pattern` is a bad pattern"),
+    ("type: vault_changed\npattern: 'a'", "needs a `count`"),
+    ("type: vault_changed\npattern: 'a'\ncount: -1", "needs a `count`"),
+    ("type: vault_changed\npattern: 'a'\ncount: true", "needs a `count`"),
+    ("type: vault_changed\npattern: 'a'\ncount: 1\ncontent: '('", "`content` is a bad pattern"),
+])
+def test_grade_refuses_a_broken_vault_changed_grader(tmp_path, front, needle):
+    code, out, _ = changed_run(tmp_path, [], {"bad": front})
+    assert code == 2 and needle in out["error"], out
+
+
+def test_vault_changed_needs_the_changed_files(turns, tmp_path):
+    graders = tmp_path / "graders"
+    write(graders, "c.md", "---\ntype: vault_changed\npattern: 'a'\ncount: 0\n---\n")
+    (tmp_path / "vault").mkdir()
+    code, out, _ = run_cli("grade", "--turns", str(turns), "--graders", str(graders), "--vault", str(tmp_path / "vault"))
+    assert code == 2 and "need --changed-files" in out["error"]
+
+
+# --- spec 051 T5.2a: several grader folders --------------------------------------------
+
+def test_grade_merges_several_grader_folders_in_order(turns, tmp_path):
+    own, shared = tmp_path / "own", tmp_path / "shared"
+    write(own, "skill-in-turn-1.md", (GRADERS / "skill-in-turn-1.md").read_text(encoding="utf-8"))
+    write(shared, "inbox-note.md", "---\ntype: vault_exists\npath: 100 Inbox/Note A.md\n---\n")
+    write(shared, "compact.md", "---\ntype: regex\ntarget: trace\nmatch: contains\npattern: '\"type\":'\n---\n")
+    vault_dir = tmp_path / "vault"
+    write(vault_dir, "100 Inbox/Note A.md", "x\n")
+    code, out, _ = run_cli("grade", "--turns", str(turns), "--graders", str(own), "--graders", str(shared), "--vault", str(vault_dir))
+    assert code == 0, out
+    assert [r["name"] for r in out["results"]] == ["skill-in-turn-1", "compact", "inbox-note"]
+    assert all(r["passed"] for r in out["results"]), out["results"]
+    direct = grader_eval.grade_walk(sorted(turns.glob("turn-*.jsonl")), own)
+    assert out["canary"] == direct["canary"]
+
+
+def test_grade_refuses_a_grader_name_in_two_folders(turns, tmp_path):
+    for folder in ("own", "shared"):
+        write(tmp_path / folder, "same.md", (GRADERS / "skill-in-turn-1.md").read_text(encoding="utf-8"))
+    code, out, _ = run_cli("grade", "--turns", str(turns), "--graders", str(tmp_path / "own"), "--graders", str(tmp_path / "shared"))
+    assert code == 2 and "same" in out["error"] and "twice" in out["error"], out
+
+
+def test_grade_refuses_a_second_folder_that_is_missing(turns, tmp_path):
+    own = tmp_path / "own"
+    write(own, "skill-in-turn-1.md", (GRADERS / "skill-in-turn-1.md").read_text(encoding="utf-8"))
+    code, out, _ = run_cli("grade", "--turns", str(turns), "--graders", str(own), "--graders", str(tmp_path / "gone"))
+    assert code == 2 and "is not a folder" in out["error"], out
+
+
 # --- validate-set ---------------------------------------------------------------------
 
 @pytest.fixture
@@ -233,6 +360,136 @@ def test_validate_set_uses_hashis_vendored_schema_when_the_checkout_exists(deliv
 def test_validate_set_refuses_a_period_of_another_shape(tmp_path, period):
     code, out, _ = run_cli("validate-set", "--vault", str(tmp_path), "--period", period)
     assert code == 2 and "--period" in out["error"]
+
+
+# --- spec 051 T5.2a: validate-set --kind amend -----------------------------------------
+
+AMEND_STEM = "2026-12-25_101500"
+AMEND_NOTE = "# Ikigai\n\n## Hintergrund: Ikigai\nOld body.\n\n## Kritik\nCritique.\n"
+AMEND_JSON = f"100 Inbox/{AMEND_STEM}_instructions.json"
+AMEND_MD = f"100 Inbox/{AMEND_STEM}_instructions.md"
+
+
+def _amend_set(kind: str = "insert") -> tuple[dict, str]:
+    """A set and its readable file as amend-instructions.py builds them (lib.amend_set)."""
+    from lib import amend_set, hashi_anchor
+    from lib.amend_meta import AmendMeta
+    heading = hashi_anchor.locate(AMEND_NOTE, "Hintergrund: Ikigai").heading
+    meta = AmendMeta(stem=AMEND_STEM, run_id="2026-12-25T10-15-00Z-abc123", created="2026-12-25T10:15:00Z",
+                     generated="2026-12-25T10:15:00Z", inbox="100 Inbox/", target="Atlas/202 Notes/Ikigai.md",
+                     anchor="Hintergrund: Ikigai", anchor_level=2, kind=kind,
+                     placement="inside" if kind == "insert" else None, note_sha256="a" * 64,
+                     section_sha256=hashi_anchor.section_fingerprint(AMEND_NOTE, heading), profile="miyo")
+    doc = amend_set.build_set(meta, "Origin of the diagram.\n", AMEND_NOTE)
+    return doc, amend_set.render_readable(meta, doc["actions"])
+
+
+def amend_vault(tmp_path, changed: list[str], files: dict[str, str]):
+    vault_dir = tmp_path / "vault"
+    vault_dir.mkdir(exist_ok=True)
+    for rel, text in files.items():
+        write(vault_dir, rel, text)
+    listing = tmp_path / "changed-files.txt"
+    listing.write_text("".join(f"{line}\n" for line in changed), encoding="utf-8")
+    return vault_dir, listing
+
+
+def validate_amend(vault_dir: Path, listing: Path):
+    return run_cli("validate-set", "--vault", str(vault_dir), "--kind", "amend", "--changed-files", str(listing))
+
+
+@pytest.mark.parametrize("kind", ["insert", "replace"])
+def test_validate_set_amend_passes_the_delivered_pair(tmp_path, kind):
+    doc, readable = _amend_set(kind)
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, AMEND_MD, "Atlas/Other.md"],
+                                     {AMEND_JSON: json.dumps(doc), AMEND_MD: readable})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0, out
+    assert out["ok"] is True, out["errors"]
+    assert (out["set_json"], out["set_md"]) == (AMEND_JSON, AMEND_MD)
+    assert "instructions.schema.json" in out["schemas"] and "hashi-instructions.schema.json" in out["schemas"]
+
+
+def test_validate_set_amend_fails_without_a_delivered_set(tmp_path):
+    vault_dir, listing = amend_vault(tmp_path, ["Atlas/Other.md", "100 Inbox/2026-W13_review_instructions.json"], {})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert any("no changed" in e for e in out["errors"]), out["errors"]
+
+
+def test_validate_set_amend_fails_on_two_delivered_sets(tmp_path):
+    doc, readable = _amend_set()
+    other = "100 Inbox/2026-12-25_101501_instructions.json"
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, other],
+                                     {AMEND_JSON: json.dumps(doc), other: json.dumps(doc), AMEND_MD: readable})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert any("2 changed" in e for e in out["errors"]), out["errors"]
+
+
+def test_validate_set_amend_fails_when_the_readable_file_is_missing(tmp_path):
+    doc, _ = _amend_set()
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON], {AMEND_JSON: json.dumps(doc)})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert f"{AMEND_MD}: missing" in out["errors"]
+
+
+def test_validate_set_amend_fails_a_set_the_schemas_refuse(tmp_path):
+    doc, readable = _amend_set()
+    del doc["actions"][0]["action"]
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, AMEND_MD], {AMEND_JSON: json.dumps(doc), AMEND_MD: readable})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert any(e.startswith("instructions.schema.json:") for e in out["errors"]), out["errors"]
+
+
+def test_validate_set_amend_fails_a_set_gone_from_the_vault(tmp_path):
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, AMEND_MD], {})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is False
+    assert f"{AMEND_JSON}: missing" in out["errors"]
+
+
+def test_validate_set_amend_optional_without_a_set_answers_not_delivered(tmp_path):
+    vault_dir, listing = amend_vault(tmp_path, ["Atlas/Other.md"], {})
+    code, out, _ = run_cli("validate-set", "--vault", str(vault_dir), "--kind", "amend", "--changed-files", str(listing), "--optional")
+    assert code == 0, out
+    assert out["ok"] is True and out["delivered"] is False and out["errors"] == []
+
+
+def test_validate_set_amend_optional_still_checks_a_delivered_set(tmp_path):
+    doc, _ = _amend_set()
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON], {AMEND_JSON: json.dumps(doc)})
+    code, out, _ = run_cli("validate-set", "--vault", str(vault_dir), "--kind", "amend", "--changed-files", str(listing), "--optional")
+    assert code == 0 and out["ok"] is False and out["delivered"] is True
+    assert f"{AMEND_MD}: missing" in out["errors"]
+
+
+def test_validate_set_amend_optional_still_fails_two_sets(tmp_path):
+    other = "100 Inbox/2026-12-25_101501_instructions.json"
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, other], {})
+    code, out, _ = run_cli("validate-set", "--vault", str(vault_dir), "--kind", "amend", "--changed-files", str(listing), "--optional")
+    assert code == 0 and out["ok"] is False and out["delivered"] is True
+
+
+def test_validate_set_amend_required_answers_delivered(tmp_path):
+    doc, readable = _amend_set()
+    vault_dir, listing = amend_vault(tmp_path, [AMEND_JSON, AMEND_MD], {AMEND_JSON: json.dumps(doc), AMEND_MD: readable})
+    code, out, _ = validate_amend(vault_dir, listing)
+    assert code == 0 and out["ok"] is True and out["delivered"] is True
+
+
+@pytest.mark.parametrize("args, needle", [
+    (["--kind", "amend"], "--changed-files"),
+    (["--kind", "review"], "--period"),
+    (["--kind", "amend", "--period", "2026-W13", "--changed-files", "x"], "--period"),
+    (["--kind", "note"], "invalid choice"),
+    (["--period", "2026-W13", "--optional"], "--optional"),
+])
+def test_validate_set_refuses_a_kind_without_its_input(tmp_path, args, needle):
+    code, out, _ = run_cli("validate-set", "--vault", str(tmp_path), *args)
+    assert code == 2 and needle in out["error"], out
 
 
 # --- scan-secrets ---------------------------------------------------------------------
@@ -586,7 +843,7 @@ def test_without_jsonschema_validate_set_refuses_naming_the_module(tmp_path):
 def test_without_yaml_grade_refuses_naming_the_module(turns, monkeypatch):
     monkeypatch.delitem(sys.modules, "grader_eval")
     monkeypatch.setitem(sys.modules, "yaml", None)
-    args = checks.argparse.Namespace(turns=str(turns), graders=str(GRADERS), vault=None)
+    args = checks.argparse.Namespace(turns=str(turns), graders=[str(GRADERS)], vault=None)
     with pytest.raises(checks.Refusal, match="yaml"):
         checks.cmd_grade(args)
 

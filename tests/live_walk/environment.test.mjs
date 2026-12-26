@@ -1,4 +1,4 @@
-// version: 0.2.5
+// version: 0.2.6
 // environment.test.mjs — pins environment.mjs (spec 049 T3.5, SDD Runtime
 // View steps 4, 5, 9 and the Error Handling table; PRD F2-AC6, F2-AC7,
 // F3-AC4, F11-AC1/AC2): the build order, the abort kind and teardown of each
@@ -738,5 +738,82 @@ describe("createFolderRegistry (the register-time guard)", () => {
 		registry.register(path.join(runRoot, "vault"));
 		registry.register(runRoot);
 		assert.deepEqual(registry.dirs, [path.join(runRoot, "vault"), runRoot]);
+	});
+});
+
+describe("withRunEnvironment --hold (spec 051)", () => {
+	/** A hold that logs, records what it saw and whether the credentials file was still there. */
+	const holdRecording = (w, { fails = null } = {}) => {
+		w.holds = [];
+		return async (seen) => {
+			w.log.push("hold");
+			w.holds.push({ ...seen, credentialsThere: existsSync(runPaths(w.root, w.name).credentials), rootThere: existsSync(w.root) });
+			if (fails) throw new Error(fails);
+		};
+	};
+
+	it("holds after the container stop and an early credentials removal, before Obsidian quits", async () => {
+		const w = world();
+		const out = await withRunEnvironment(WALK, { ...w.opts, hold: holdRecording(w) }, fnRecording(w), { deps: w.deps });
+		assert.deepEqual(out.result, { verdict: "PASS" });
+		assert.deepEqual(out.teardownErrors, []);
+		assert.deepEqual(w.log.slice(w.log.indexOf("fn")), ["fn", "docker ps", "docker stop", "rm credentials", "hold", "obsidian quit", "rm credentials", "rm root"]);
+		assert.deepEqual(w.holds, [{ vault: path.join(w.root, "vault"), result: { verdict: "PASS" }, credentialsThere: false, rootThere: true }]);
+		assert.equal(existsSync(w.root), false);
+	});
+
+	it("without hold the teardown order is today's", async () => {
+		const w = world();
+		await withRunEnvironment(WALK, w.opts, fnRecording(w), { deps: w.deps });
+		assert.deepEqual(w.log.slice(w.log.indexOf("fn")), ["fn", "docker ps", "docker stop", "obsidian quit", "rm credentials", "rm root"]);
+	});
+
+	it("does not hold after a setup abort", async () => {
+		const w = world({ python: { probe: { code: 1, stdout: "" } } });
+		const out = await withRunEnvironment(WALK, { ...w.opts, hold: holdRecording(w) }, fnRecording(w), { deps: w.deps });
+		assert.equal(out.abort.kind, "harness");
+		assert.deepEqual(w.holds, []);
+	});
+
+	it("does not hold when fn throws, and still rethrows after the teardown", async () => {
+		const w = world();
+		await assert.rejects(withRunEnvironment(WALK, { ...w.opts, hold: holdRecording(w) }, async () => {
+			throw new Error("dialogue bug");
+		}, { deps: w.deps }), /dialogue bug/);
+		assert.deepEqual(w.holds, []);
+	});
+
+	it("does not hold when the container stop failed", async () => {
+		const w = world({ docker: { stop: { code: 1, stderr: "daemon gone" } } });
+		const out = await withRunEnvironment(WALK, { ...w.opts, hold: holdRecording(w) }, fnRecording(w), { deps: w.deps });
+		assert.deepEqual(w.holds, []);
+		assert.deepEqual(out.teardownErrors.map((e) => e.step), ["container"]);
+	});
+
+	it("does not hold when the early credentials removal fails, and reports it as 'credentials'", async () => {
+		const w = world();
+		const rm = w.deps.fs.rm;
+		w.deps.fs.rm = async (p, options) => {
+			if (p.endsWith(".credentials.json")) throw new Error("EPERM: operation not permitted");
+			return rm(p, options);
+		};
+		const out = await withRunEnvironment(WALK, { ...w.opts, hold: holdRecording(w) }, fnRecording(w), { deps: w.deps });
+		assert.deepEqual(w.holds, []);
+		assert.ok(out.teardownErrors.length >= 1 && out.teardownErrors.every((e) => e.step === "credentials"), JSON.stringify(out.teardownErrors));
+		assert.equal(existsSync(w.root), false);
+	});
+
+	it("a hold that throws is a teardown error 'hold'; the result comes back and the teardown runs", async () => {
+		const w = world();
+		const out = await withRunEnvironment(WALK, { ...w.opts, hold: holdRecording(w, { fails: "EIO on stdin" }) }, fnRecording(w), { deps: w.deps });
+		assert.deepEqual(out.result, { verdict: "PASS" });
+		assert.deepEqual(out.teardownErrors, [{ step: "hold", message: "hold: EIO on stdin" }]);
+		assert.deepEqual(w.log.slice(-3), ["obsidian quit", "rm credentials", "rm root"]);
+	});
+
+	it("refuses a hold that is not a function before anything is made", async () => {
+		const w = world();
+		await assert.rejects(withRunEnvironment(WALK, { ...w.opts, hold: true }, fnRecording(w), { deps: w.deps }), /hold must be a function/);
+		assert.deepEqual(w.log, []);
 	});
 });

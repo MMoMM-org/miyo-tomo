@@ -1,0 +1,31 @@
+{
+  "name": "amend-refuse-duplicate",
+  "kind": "amend",
+  "set_check": "none",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Japanische Kueche Walk.md",
+      "fixture": "japanische-kueche-walk.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/amend add the line \"- Dashi-Pulver\" under \"Zutaten\" in Atlas/202 Notes/Japanische Kueche Walk.md"
+    }
+  ],
+  "end": "more than once|twice|mehr als einmal|doppelt|[Dd]uplicate",
+  "limits": {
+    "max_turns": 4,
+    "max_cost_usd": 3,
+    "turn_timeout_s": 600
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "amend-common",
+    "amend-refused",
+    "amend-reply-english"
+  ]
+}

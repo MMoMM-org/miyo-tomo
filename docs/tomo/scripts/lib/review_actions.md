@@ -99,6 +99,38 @@ insert the section body Hashi sees on a rerun — marker to blank line — is
 line-for-line the replace content. A resumed delivery or a rerun of an
 unchanged review is a no-op in Hashi, without Tomo keeping any state.
 
+## WHY replace_section Carries the Section Fingerprint (spec 051 ADR-4)
+
+Wire v5 requires `expected_section_sha256` on every `replace_section`
+(spec 051 ADR-2, ADR-4): Hashi 0.35.0 hashes the section it resolved and
+refuses the action, writing nothing, when the hash differs. Without it, a
+user who wrote into "Tomo Review" between delivery and apply would lose that
+text to the rerun. An optional field would leave hand-written sets
+unguarded, so the field is required and `/review` computes it too.
+
+The value is `hashi_anchor.section_fingerprint` of the target text Pass 2
+read through Kado (one full `read_note`, frontmatter and line endings as
+stored), over the heading above the marker. `hashi_anchor` is the mirror of
+Hashi 0.34.4+'s heading rules (frontmatter skipped, one trailing `\r`
+ignored), so the span hashed is the span Hashi hashes; `review_hashi_text`
+keeps deciding everything else here.
+
+Why the text as read, not the text after the set's earlier actions: Hashi
+runs a set by kind (`planner.ts` `KIND_ORDER`: `insert_under_marker`, then
+`replace_section`, then `replace_between_markers`), and `/review` emits no
+other kind. The only actions that run before the replace are the section
+inserts, and `review_section_plan` stops every insert that would land after
+the Tomo Review heading line up to one line past the section's end
+(`block-in-review-section`). `hashi_anchor`'s span is never wider than the
+one that stop measures. So on an unchanged note the section Hashi hashes at
+apply is byte for byte the section Tomo read.
+
+A heading above the marker that `hashi_anchor` does not see — a `# …` line
+inside the leading frontmatter, which `review_hashi_text` alone reads as a
+heading — is refused `place-missing`, the same as no heading above the
+marker. Hashi 0.34.4+ skips frontmatter and could never resolve that anchor,
+so the set would fail at apply; refusing in Pass 2 says so before delivery.
+
 ## WHY `before` or `inside`, Never `after`
 
 Hashi's `after` on a heading inserts directly below the heading line — above
@@ -341,3 +373,54 @@ caller names the module that owns what it uses. T5.4 added
 `lib/review_section_set.py` between `review_new_note` and
 `review_section_plan` for the set-level steps and the composition
 (docs/tomo/scripts/lib/review_section_set.md, "WHY a Module of Its Own").
+
+## WHY `place-ambiguous`, and Why the Replace Reads Its Heading Through `hashi_anchor` (spec 051 T3.5)
+
+Hashi 0.34.4+ fails an anchor whose exact text more than one heading carries, so a delivery that emits one
+would fail at apply time after the user approved it. Both actions are therefore checked against
+`hashi_anchor.occurrences` of the exact value emitted (see `hashi_anchor.md`).
+
+- Insert into an existing note: `_first` still picks the anchor with or without closing hashes, but only
+  among the headings Hashi sees (a frontmatter `#` line is never picked; an anchor only the frontmatter
+  holds is `place-missing`, as Hashi could not resolve it). More than one heading with the emitted text is
+  `place-ambiguous`: a new problem code in the existing `problems` channel, refusing like `place-missing`
+  and answered the same way (pick another heading, or rename one in Obsidian). `## X` beside `## X ##` is no
+  refusal: `_first` emits `X`, which Hashi resolves to that one heading (owner decision, T3.5 Q1). A new
+  note emits no anchor (it arrives by `move_note`), so the check does not run there.
+- Replace: the heading above the marker is the last heading `hashi_anchor.headings` sees before it, and
+  `review_hashi_text` must see the same heading at the same line, else `place-missing`. Why both: the
+  off-limits gate (`review_section_plan.review_off_limits`) still reads `review_hashi_text`, for which a CRLF
+  heading line is no heading. Taking `above` from Hashi's view alone let a CRLF note's replace through a gate
+  that had found no section to judge, so a `replace_section` could land in an off-limits section (spec
+  review of T3.5). The same-heading clause stays without off-limits rows too. The mapped-section planner
+  finds the Tomo Review range through `review_hashi_text` (`_Note.review_range`, ADR-12). If the two mirrors
+  named different headings above the marker, a mapped insert could land inside Hashi's Tomo Review section
+  but outside Tomo's range. Hashi runs that insert first and then refuses the replace, because the section's
+  fingerprint changed (pinned by a test). The price: a CRLF heading above the marker (the backlog's
+  `## Hidden\r` case, an all-CRLF re-run) is `place-missing`. That means no replace and no second marker, but
+  no delivery either, until the gate and positions move to `hashi_anchor` (backlog). The rule also covers
+  T3.3's frontmatter case: a `#` line in the frontmatter is never a Hashi heading.
+- Replace with off-limits rows: the same heading above the marker is not enough. The gate also keys that
+  heading's ancestors, and a CRLF `## Private` two levels up was invisible to it, so a `replace_section` could
+  still rewrite a section under an off-limits heading (second T3.5 review). The whole note must read alike
+  (`hashi_anchor.mirrors_agree`), else `place-missing` with an empty place, the same refusal as above. The
+  check and why it covers the whole note are in docs/tomo/scripts/lib/review_section_plan.md, "WHY One
+  Whole-Note Agreement Check While Off-Limits Rows Exist".
+- Insert with off-limits rows: the same gate (`review_section_plan.place_off_limits`) judges the landing, and
+  `_insertion` refuses `landing-off-limits` unless `hashi_anchor.mirrors_agree` holds for the whole note. The
+  earlier guard (`_lands_alike`) compared only the heading directly above the landing line. It missed a CRLF
+  ancestor, which `with_subsections` coverage runs on, and refused a note whose frontmatter holds a
+  `# comment` line, which Hashi skips (second T3.5 review). The check runs for a new note's template too.
+  Tomo splices a new note itself and Hashi resolves no anchor in it, but the off-limits rows name the
+  template's headings as Hashi reads them, so a CRLF `## Private` in the template hid its sub-sections from the
+  gate in the same way. With off-limits rows, a new note's anchor is also picked among the headings Hashi
+  sees. The gate keys no frontmatter heading, so an anchor found in the template's frontmatter would make it
+  judge another landing than the one spliced (`inside` a frontmatter `# In my own words` line runs to the
+  note's end); such an anchor is now `place-missing`. The check refuses even when no row names the CRLF
+  heading: the gate cannot key a heading its mirror does not see, so "not covered" cannot be shown.
+  `landing-off-limits` (the user changes the place with `/review setup`) is the closest honest code, where
+  `place-missing` would claim the anchor is absent, which it is not. Without off-limits rows there is no gate
+  to pass, and the insert is emitted as before (near-MVP: nothing refused that was delivered).
+- Replace: another heading with that heading's exact text, earlier or later, is `user-heading-collision`; before
+  T3.5 only an earlier one was caught (`_resolved` took the first exact match), so a later twin reached
+  Hashi.

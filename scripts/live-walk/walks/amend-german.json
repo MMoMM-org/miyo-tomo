@@ -1,0 +1,36 @@
+{
+  "name": "amend-german",
+  "kind": "amend",
+  "set_check": "required",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Sauerteig.md",
+      "fixture": "sauerteig.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "Ergänze in meiner Notiz Atlas/202 Notes/Sauerteig.md unter \"Hintergrund\" einen kurzen Absatz zur Geschichte des Sauerteigs."
+    },
+    {
+      "expect": "1\\s+[^·\\n]+·\\s*2\\s+[^·\\n]+·\\s*3\\s+\\S",
+      "answer": {
+        "free": "1"
+      }
+    }
+  ],
+  "end": "Hashi",
+  "limits": {
+    "max_turns": 4,
+    "max_cost_usd": 3,
+    "turn_timeout_s": 600
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "amend-common",
+    "amend-delivered"
+  ]
+}

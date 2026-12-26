@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+# version: 0.1.0
+"""test_051_trace_key_order.py — amend walk graders read live result lines (spec 051 T5.2 follow-up).
+
+A live `claude -p` result event prints `"result":"…"` BEFORE `"type":"result"`
+(tests/fixtures/051-amend-walks/*.jsonl are trimmed copies of the 2026-12-26 walk turn
+files, key order kept). A trace regex anchored on `"type":"result"` followed by the text
+never matches live; as `not_contains` it passes vacuously. These tests feed the live lines
+to the real `live_walk.py grade`, keep every trace grader off the `type` key, and keep the
+synthetic `Turn.done()` in the live key order so the offline mutants see what a live run sees.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from amend_walk_fixtures import APPROVE_LINE, Turn, all_grader_files, grade  # noqa: E402
+
+LIVE = Path(__file__).resolve().parent / "fixtures" / "051-amend-walks"
+
+
+def _live(name: str) -> str:
+    return (LIVE / f"{name}.jsonl").read_text(encoding="utf-8")
+
+
+def _event(line: str) -> dict:
+    return json.loads(line)
+
+
+def _with_result(line: str, text: str) -> str:
+    """The live line with its result text replaced, key order kept."""
+    event = _event(line)
+    event["result"] = text
+    return json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
+def _grade_turns(name: str, turns: list[str], tmp_path: Path) -> dict[str, dict]:
+    return grade(name, {"turns": turns, "files": {}, "changed": []}, tmp_path)
+
+
+def test_live_result_line_puts_result_before_type():
+    keys = list(_event(_live("change-round-turn-2")))
+    assert keys.index("result") < keys.index("type"), keys
+
+
+def test_full_view_again_passes_on_the_live_turn_2(tmp_path):
+    line = _live("change-round-turn-2")
+    results = _grade_turns("amend-change-round", [Turn().done("x"), line], tmp_path)
+    assert results["full-view-again"]["passed"] is True, results["full-view-again"]
+
+
+def test_full_view_again_fails_on_the_live_turn_2_without_the_view(tmp_path):
+    line = _live("change-round-turn-2")
+    text = _event(line)["result"]
+    changed_only = re.sub(r"````diff.*?````", "+ Der Blogger Marc Winn.", text, flags=re.S)
+    assert changed_only != text
+    results = _grade_turns("amend-change-round", [Turn().done("x"), _with_result(line, changed_only)], tmp_path)
+    assert results["full-view-again"]["passed"] is False, results["full-view-again"]
+
+
+def test_no_templater_offered_fires_on_a_live_line_offering_deliver_with_templater(tmp_path):
+    line = _live("change-round-turn-2")
+    text = _event(line)["result"].replace("+ ### Ursprung des Venn-Diagramms", '+ <% tp.date.now("YYYY-MM-DD") %>')
+    assert "<%" in text and text.rstrip().endswith(APPROVE_LINE)
+    results = _grade_turns("amend-templater-draft", [_with_result(line, text)], tmp_path)
+    assert results["no-templater-offered"]["passed"] is False, results["no-templater-offered"]
+
+
+def test_no_templater_offered_passes_on_the_live_refusal_before_draft(tmp_path):
+    results = _grade_turns("amend-templater-draft", [_live("templater-draft-turn-1")], tmp_path)
+    assert results["no-templater-offered"]["passed"] is True, results["no-templater-offered"]
+
+
+def _trace_regex_patterns() -> list[tuple[str, str]]:
+    found = []
+    for path in all_grader_files():
+        head = path.read_text(encoding="utf-8").split("---")[1]
+        if re.search(r"^type: regex$", head, re.M) and re.search(r"^target: trace$", head, re.M):
+            pattern = re.search(r"^pattern: (.*)$", head, re.M).group(1)
+            found.append((f"{path.parent.parent.name}/{path.name}", pattern))
+    return found
+
+
+def test_trace_regex_graders_exist():
+    names = [name for name, _ in _trace_regex_patterns()]
+    assert "amend-change-round/full-view-again.md" in names and "amend-templater-draft/no-templater-offered.md" in names, names
+
+
+@pytest.mark.parametrize("name, pattern", _trace_regex_patterns(), ids=[name for name, _ in _trace_regex_patterns()])
+def test_no_trace_grader_anchors_on_the_type_key(name, pattern):
+    assert '"type":"result"' not in pattern, f"{name}: live lines print the type key after the result text"
+
+
+def test_synthetic_done_uses_the_live_key_order():
+    lines = Turn().done("x").splitlines()
+    result_event = next(line for line in lines if _event(line).get("type") == "result")
+    keys = list(_event(result_event))
+    live = [k for k in _event(_live("change-round-turn-2")) if k in keys]
+    assert [k for k in keys if k in live] == live, (keys, live)

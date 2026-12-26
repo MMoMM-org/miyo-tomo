@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.5
+# version: 0.1.6
 """test_051_trace_key_order.py — amend walk graders read live result lines (spec 051 T5.2 follow-up).
 
 A live `claude -p` result event prints `"result":"…"` BEFORE `"type":"result"`
@@ -144,6 +144,26 @@ def test_shared_reply_grader_is_plain_inserts_pattern_without_a_turn():
 def test_replies_english_fails_on_the_live_german_reply(walk, fixture, tmp_path):
     results = _grade_turns(walk, [_live(fixture)], tmp_path)
     assert results["replies-english"]["passed"] is False, results["replies-english"]
+
+
+QUOTED_LINE = "Das bekannte Diagramm mit vier Kreisen kommt nicht aus Japan."
+
+
+@pytest.mark.parametrize("walk", ["amend-plain-insert", "amend-refuse-duplicate"])
+@pytest.mark.parametrize("text, english", [
+    (f"I did not add the line. The section ends with `{QUOTED_LINE}` and goes on with `## Die vier Kreise`.", True),
+    (f"I did not add the line. The section ends with „{QUOTED_LINE}“ and nothing else.", True),
+    (f"The section reads:\n\n````diff\n  ## Hintergrund: Ikigai\n\n  {QUOTED_LINE}\n+ Das ist der `neue` Text.\n````\n\n"
+     "Which text should I add instead?\n\n1 Give another text · 2 Abort", True),
+    ("Erledigt: `the note is in the inbox and you can apply it`.", False),     # quoted English never counts
+    ("Erledigt: „the note is in the inbox and you can apply it“.", False),
+    (f"Der Abschnitt endet mit {QUOTED_LINE} und ist nicht leer.", False),     # all unquoted German
+])
+def test_replies_english_reads_only_unquoted_words(walk, text, english, tmp_path):
+    line = _with_result(_live("plain-insert-turn-2"), text)
+    turns = [Turn().done("x"), line] if walk == "amend-plain-insert" else [line]
+    results = _grade_turns(walk, turns, tmp_path)
+    assert results["replies-english"]["passed"] is english, results["replies-english"]
 
 
 def _trace_regex_patterns() -> list[tuple[str, str]]:

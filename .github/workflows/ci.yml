@@ -1,0 +1,60 @@
+name: CI
+
+# Lints and tests every pull request and every push to main (#311). Before this
+# file nothing built or tested a pull request, yet the default branch
+# auto-merges Dependabot updates the PR reviewer qualifies. The check this job
+# reports is a required status check, by its name: "CI". Keep the name.
+#
+# One job on Python 3.11, the version the Docker runtime ships (Debian
+# bookworm), and Node 22, the Dockerfile's base image: pytest drives the Node
+# test suites of scripts/live-walk and scripts/docs-shots through `node --test`.
+#
+# Three pytest markers are deselected, all opt-in by their definition in
+# pyproject.toml:
+#   perf         wall-clock timing assertions; timing never gates a required check.
+#   integration  end-to-end runs against the owner's Privat-Test vault or a live
+#                Kado, neither of which exists on a runner.
+#   voice_model  needs a downloaded faster-whisper model and its dependency.
+#
+# Full history is checked out: some tests read files at earlier commits with
+# `git show <sha>:<path>`.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install the test dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Test with pytest
+        run: python -m pytest -q -p no:cacheprovider -m "not perf and not integration and not voice_model"

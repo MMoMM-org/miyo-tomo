@@ -1,7 +1,14 @@
 # Tools — Tomo
-<!-- CI, build pipeline, API clients, local dev setup. Updated: 2026-06-10 -->
+<!-- CI, build pipeline, API clients, local dev setup. Updated: 2026-12-26 -->
 <!-- What goes here: commands that are non-obvious, tool quirks, CI gotchas, env var names -->
 <!-- What does NOT go here: domain rules (→ domain.md), code style (→ general.md) -->
+
+<!-- 2026-12-26 -->
+## CI: `.github/workflows/ci.yml`, required check `CI` (#311)
+- One job on Python 3.11 + Node 22 (ubuntu-latest): `venv/bin/ruff check .`, then `venv/bin/python -m pytest -q -p no:cacheprovider -m "not perf and not integration and not voice_model"`.
+- Deps are exact pins in `requirements-dev.txt` (Dependabot `pip` updates them); the venv must be `./venv` because the Node suites spawn `./venv/bin/python`.
+- Linux runner quirks: GNU patch fuzzes a mutation patch with asymmetric context (Apple's does not) — keep leading and trailing context equal; no ripgrep, no Hashi/Privat-Test checkout, no `claude` (those tests skip with a reason).
+- `ci.yml` edits need the owner's push: the session token lacks the `workflows` permission.
 
 <!-- 2026-05-29 -->
 

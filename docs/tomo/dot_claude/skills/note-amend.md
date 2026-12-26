@@ -288,8 +288,25 @@ WHY: The skill writes the draft in the note's language and asks and replies in t
 the questions and replies are the conversation with the user. The runtime rule names the source of each language
 explicitly because the earlier one-line rule ("ask and draft in the language the user writes in") was followed
 neither way live: in the T5.2 walks every English request about the German Ikigai note got a German draft and
-German replies. No STRICT block yet; the next live walk decides (`amend-plain-insert` grades both halves,
-`amend-discard`'s English end line probes the replies). The note's headings stay verbatim,
+German replies.
+
+The reply language is a STRICT rule, fixed once at the start of the run. In the owner's re-run with the two-rule
+form (2026-12-26, `20261226T124*`), the drafts were German everywhere, as they should be, but only 3 of 9 English
+requests got English replies (replace, discard, missing heading); plain insert, change round, the three refusals and
+the Templater draft replied in German, one in the formal "Sie", and the Templater draft ended
+`1 Anderen Text angeben · 2 Abbrechen`. Nothing in the instance sets German: the pull is the German note text the
+skill has just read, and the user's later answers ("1", "Abort", a heading) carry no language of their own to pull
+back. So the skill fixes the language from the request text before its first reply and keeps it for the whole run;
+an answer without a language never changes it, and the note never decides it. This is the observed runtime deviation
+that a STRICT block is for; its `Why:` names the failure mode only.
+
+The option words the skill names (Deliver, Change something, Abort, Resume, Drop, …) are their English form. They
+follow the fixed reply language like every other word of a question, so a German request gets German labels (the
+`amend-german` walk accepts any numbered option line). Nothing reads the labels: the walks answer by number or match
+the English labels of English requests, the view mod opens on the view's header line, and the skill takes a typed
+number or option word as the answer. The live walks grade the rule from both sides: `amend-plain-insert` grades the
+delivery report, the four refusal and stop walks grade their one reply (shared group `amend-reply-english`), and
+`amend-discard`'s English end line stops the walk on a German reply. The note's headings stay verbatim,
 untranslated: Hashi resolves the anchor by its exact text, so a translated or re-cased heading would not be found.
 The heading goes to `new` without its `#` marks for the same reason: `new` finds the anchor as Hashi does, by the
 text after the marks, so `--anchor "## Goals"` comes back `anchor-missing` for a note whose heading is `## Goals`.

@@ -346,6 +346,11 @@ SKILL_SENTENCES = [
                  "user's own message"),
     ("Language", "in the T5.2 walks every English request about the German Ikigai note got a German draft and "
                  "German replies."),
+    ("Language", "The reply language is a STRICT rule, fixed once at the start of the run."),
+    ("Language", "the drafts were German everywhere, as they should be, but only 3 of 9 English requests got English "
+                 "replies"),
+    ("Language", "They follow the fixed reply language like every other word of a question, so a German request gets "
+                 "German labels"),
     # Why Templater Syntax Is Refused, Never Escaped (ADR-6)
     ("Templater", "`stage`'s templater check is proven offline only."),
     ("Language", "The heading goes to `new` without its `#` marks for the same reason: `new` finds the anchor as "
@@ -368,6 +373,7 @@ def test_skill_mirror_pins_sentence(heading, sentence):
 
 
 SKILL_STALE = [
+    "No STRICT block yet; the next live walk decides",  # 2026-12-26 re-run: 6 of 9 replied in German
     "The skill asks and drafts in the language the user writes in (F3-AC9).",  # 2026-12-26: draft = note, talk = user
     "Its tools are Read, Bash and AskUserQuestion",            # SKILL.md 0.1.1 added Write
     "`allowed-tools` are Read, Bash and AskUserQuestion",

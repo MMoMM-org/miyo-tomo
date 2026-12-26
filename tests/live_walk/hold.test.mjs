@@ -1,4 +1,4 @@
-// version: 0.1.1
+// version: 0.1.2
 // hold.test.mjs — pins hold.mjs (spec 051, walk.mjs run --hold): the wait
 // ends on Enter or on the Ctrl-C byte, ignores other keys, needs a TTY and
 // gives the terminal its mode back on every path; type-ahead (keys pressed
@@ -144,3 +144,14 @@ test("the settle timer is cancelled when the wait ends on an error inside the wi
 	await assert.rejects(wait, /EIO/);
 	assert.equal(timer.cancelled, 1);
 });
+
+for (const event of ["end", "close"]) {
+	test(`stdin '${event}' ends the wait like Enter, so the teardown and the report still run`, async () => {
+		const stdin = fakeStdin();
+		const wait = waitSettled(stdin);
+		stdin.emit(event);
+		assert.equal(await wait, "stdin closed");
+		assert.deepEqual(stdin.modes, [true, false]);
+		for (const name of ["data", "error", "end", "close"]) assert.equal(stdin.listenerCount(name), 0, name);
+	});
+}

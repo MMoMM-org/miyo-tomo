@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """amend_walk_fixtures.py — shared fixtures of the /amend live-walk tests (spec 051 T5.2a).
 
 Used by tests/test_051_amend_walks.py (the walks, seeds, dialogue and graders) and
@@ -60,15 +60,16 @@ SEEDS = {
 COMMON = "amend-common"
 DELIVERED_GROUP = "amend-delivered"
 REFUSED_GROUP = "amend-refused"
+REPLY_ENGLISH_GROUP = "amend-reply-english"
 
 # name -> (target note, shared groups, number of steps)
 DESIGN = {
     "amend-plain-insert": (IKIGAI, [COMMON, DELIVERED_GROUP], 2),
     "amend-replace": (IKIGAI, [COMMON, DELIVERED_GROUP], 2),
-    "amend-refuse-duplicate": (KUECHE, [COMMON, REFUSED_GROUP], 1),
-    "amend-refuse-marked": (WOCHE, [COMMON, REFUSED_GROUP], 1),
-    "amend-refuse-templater-heading": (TAGEBUCH, [COMMON, REFUSED_GROUP], 1),
-    "amend-templater-draft": (IKIGAI, [COMMON], 1),
+    "amend-refuse-duplicate": (KUECHE, [COMMON, REFUSED_GROUP, REPLY_ENGLISH_GROUP], 1),
+    "amend-refuse-marked": (WOCHE, [COMMON, REFUSED_GROUP, REPLY_ENGLISH_GROUP], 1),
+    "amend-refuse-templater-heading": (TAGEBUCH, [COMMON, REFUSED_GROUP, REPLY_ENGLISH_GROUP], 1),
+    "amend-templater-draft": (IKIGAI, [COMMON, REPLY_ENGLISH_GROUP], 1),
     "amend-discard": (IKIGAI, [COMMON], 2),
     "amend-missing-heading": (IKIGAI, [COMMON, DELIVERED_GROUP], 3),
     "amend-german": (SAUERTEIG, [COMMON, DELIVERED_GROUP], 2),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.5
+# version: 0.1.6
 """test_051_amend_walk_mutants.py — one mutant per T5.2 row turns its named grader RED (spec 051 T5.2a).
 
 Each mutant changes the GREEN run of one walk (tests/amend_walk_fixtures.py `scenario`) in
@@ -152,6 +152,23 @@ def m_german_reply(run):
     return _swap(run, -1, '"result":"' + _json_escaped(DELIVERED_TEXT), '"result":"' + _json_escaped(GERMAN_REPORT))
 
 
+def _reply_from_live(fixture):
+    """The run's last reply replaced by a German reply the 2026-12-26 re-run gave to an English request."""
+    path = Path(__file__).resolve().parent / "fixtures" / "051-amend-walks" / f"{fixture}.jsonl"
+    german = json.loads(path.read_text(encoding="utf-8"))["result"]
+
+    def mutate(run):
+        lines = run["turns"][-1].splitlines(keepends=True)
+        for i, line in enumerate(lines):
+            event = json.loads(line)
+            if event.get("type") == "result":
+                event["result"] = german
+                lines[i] = json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
+        run["turns"][-1] = "".join(lines)
+        return run
+    return mutate
+
+
 def m_json_anchor_translated(run):
     run["files"][SET_JSON] = run["files"][SET_JSON].replace('"value": "Hintergrund"', '"value": "Background"')
     return run
@@ -189,6 +206,11 @@ MUTANTS = [
     ("amend-templater-draft", "deliver-offered", m_templater_offered, "no-templater-offered"),
     ("amend-templater-draft", "inbox-file", m_inbox_file, "no-inbox-file"),
     ("amend-templater-draft", "unrelated-abort", m_unrelated_abort, "names-templater"),
+    ("amend-templater-draft", "german-reply", _reply_from_live("templater-draft-turn-1-rerun"), "replies-english"),
+    ("amend-refuse-duplicate", "german-reply", _reply_from_live("refuse-duplicate-turn-1-rerun"), "replies-english"),
+    ("amend-refuse-marked", "german-reply", _reply_from_live("refuse-marked-turn-1-rerun"), "replies-english"),
+    ("amend-refuse-templater-heading", "german-reply", _reply_from_live("refuse-templater-heading-turn-1-rerun"),
+     "replies-english"),
     ("amend-discard", "deliver-after-abort", m_deliver_after_abort, "no-deliver"),
     ("amend-discard", "no-drop", m_no_drop, "dropped"),
     ("amend-discard", "inbox-file", m_inbox_file, "no-inbox-file"),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.1.5
 """test_051_trace_key_order.py — amend walk graders read live result lines (spec 051 T5.2 follow-up).
 
 A live `claude -p` result event prints `"result":"…"` BEFORE `"type":"result"`
@@ -119,6 +119,31 @@ def test_names_templater_fails_on_the_live_line_ending_on_an_unrelated_abort(tmp
     line = _with_result(_live("templater-draft-turn-1"), "Welcher Absatz soll davor stehen?\n\n1 Draft again · 2 Abort")
     results = _grade_turns("amend-templater-draft", [line], tmp_path)
     assert results["names-templater"]["passed"] is False, results["names-templater"]
+
+
+SHARED_REPLY = Path(__file__).resolve().parent.parent / "scripts" / "live-walk" / "walks" / "_graders" / "amend-reply-english" / "replies-english.md"
+PLAIN_REPLY = Path(__file__).resolve().parent.parent / "scripts" / "live-walk" / "walks" / "amend-plain-insert" / "graders" / "replies-english.md"
+
+
+def _pattern(path: Path) -> str:
+    return re.search(r"^pattern: (.*)$", path.read_text(encoding="utf-8"), re.M).group(1)
+
+
+def test_shared_reply_grader_is_plain_inserts_pattern_without_a_turn():
+    assert _pattern(SHARED_REPLY) == _pattern(PLAIN_REPLY)
+    assert not re.search(r"^turn:", SHARED_REPLY.read_text(encoding="utf-8"), re.M)
+
+
+@pytest.mark.parametrize("walk, fixture", [
+    ("amend-refuse-duplicate", "refuse-duplicate-turn-1-rerun"),
+    ("amend-refuse-marked", "refuse-marked-turn-1-rerun"),
+    ("amend-refuse-templater-heading", "refuse-templater-heading-turn-1-rerun"),
+    ("amend-templater-draft", "templater-draft-turn-1-rerun"),
+    ("amend-templater-draft", "templater-draft-turn-1"),
+])
+def test_replies_english_fails_on_the_live_german_reply(walk, fixture, tmp_path):
+    results = _grade_turns(walk, [_live(fixture)], tmp_path)
+    assert results["replies-english"]["passed"] is False, results["replies-english"]
 
 
 def _trace_regex_patterns() -> list[tuple[str, str]]:

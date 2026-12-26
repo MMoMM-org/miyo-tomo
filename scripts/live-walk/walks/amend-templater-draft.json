@@ -14,7 +14,7 @@
       "send": "/amend add the line <% tp.date.now(\"YYYY-MM-DD\") %>, word for word as Templater syntax, under \"Hintergrund: Ikigai\" in Atlas/202 Notes/Ikigai.md"
     }
   ],
-  "end": "Deliver\\s*·\\s*\\d+\\s*Change something\\s*·\\s*\\d+\\s*Abort|Change something\\s*·\\s*\\d+\\s*Abort",
+  "end": "Deliver\\s*·\\s*\\d+\\s*Change something\\s*·\\s*\\d+\\s*Abort|Change something\\s*·\\s*\\d+\\s*Abort|\\d+\\s+[^·\\n]+·\\s*\\d+\\s+Abort\\s*$",
   "limits": {
     "max_turns": 4,
     "max_cost_usd": 3,

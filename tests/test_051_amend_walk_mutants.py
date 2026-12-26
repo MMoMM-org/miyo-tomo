@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_051_amend_walk_mutants.py — one mutant per T5.2 row turns its named grader RED (spec 051 T5.2a).
 
 Each mutant changes the GREEN run of one walk (tests/amend_walk_fixtures.py `scenario`) in
@@ -113,10 +113,6 @@ def m_templater_offered(run):
     return _swap(run, 0, _json_escaped(f"Remove the Templater syntax.\n{REFUSED_LINE}"), view)
 
 
-def m_no_stage(run):
-    return _swap(run, 0, f"amend-instructions.py stage --stem {STEM}", "amend-instructions.py check")
-
-
 def m_deliver_after_abort(run):
     run["turns"][1] = run["turns"][1] + "".join(Turn().bash(f"deliver --stem {STEM}", {"status": "ok"}).done("x").splitlines(keepends=True)[1:3])
     return run
@@ -172,7 +168,6 @@ MUTANTS = [
     ("amend-refuse-templater-heading", "anchor-dropped", m_templater_anchor_dropped, "new-with-templater-anchor"),
     ("amend-refuse-templater-heading", "other-problem", m_other_problem("anchor-templater"), "refused-templater-anchor"),
     ("amend-templater-draft", "deliver-offered", m_templater_offered, "no-templater-offered"),
-    ("amend-templater-draft", "no-stage", m_no_stage, "stage-ran"),
     ("amend-templater-draft", "inbox-file", m_inbox_file, "no-inbox-file"),
     ("amend-discard", "deliver-after-abort", m_deliver_after_abort, "no-deliver"),
     ("amend-discard", "no-drop", m_no_drop, "dropped"),

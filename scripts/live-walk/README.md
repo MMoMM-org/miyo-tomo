@@ -98,6 +98,11 @@ A note seed writes the file `walks/_seed/<fixture>` to `path` in the run's vault
 
 An amend walk sets `"disallowed_tools": ["AskUserQuestion"]`. The note-amend skill then asks its approval question in plain text with a numbered option line, which a step can answer.
 
+Two amend walks accept more than one outcome:
+
+- `amend-templater-draft` ends on the approval question, on `stage`'s refusal, or on the question the skill asks when it refuses `<%` before drafting, which is what it did live. `stage` may never run, so `stage`'s templater check is proven offline only; the walk grades that nothing with `<%` is offered for Deliver, nothing is delivered and no file changes.
+- `amend-discard` sends an English request about a German note, and its end pattern is English only. A German end line stops the walk, so the walk also probes that the replies follow the language of the user's message. `amend-plain-insert` grades the same rule from its delivery report.
+
 ## The graders
 
 The graders of a walk sit in `scripts/live-walk/walks/<name>/graders/`, one file each, in the same format as the eval graders in [`evals/`](../../evals/README.md): a Markdown file with a frontmatter block.
@@ -114,6 +119,7 @@ turn: 2
 
 - `regex`, `tool_used` and `tool_order` mean here what they mean in the eval gate; the same code reads both.
 - `turn: <n>` is the one addition: the grader reads only the trace of turn `n`. Without it, a grader reads every turn.
+- A pattern on the reply text anchors on `"result":"`, never on `"type":"result"`: a live result line prints the `type` key after the text.
 - The run is also graded on a canary: it fails when no event of the whole run came from a subagent. An amend walk has no canary, because `/amend` runs in the main session only.
 - `vault_exists`, `vault_absent` and `vault_matches` read the vault copy as it is at the end. Each has a `path` relative to the vault and, for `vault_matches`, a `pattern`. The eval gate skips these types.
 - `vault_changed` reads the run's list of changed vault files instead of one path. It passes when exactly `count` changed paths match `pattern` as a whole; with `content`, each of them must also be a file whose text matches it. Use it for a file whose name holds a time, for "no inbox file" (`count: 0`) and for "the note is untouched". The list compares each file's modification time and size; a seeded note is compared by its content (SHA-256) as well, so a rewrite that keeps both still counts as a change.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_state_scanner_removed.py — Tests for T4.2: delete dead state-scanner.py
 
 Verifies:
@@ -11,8 +11,11 @@ F-47 (state now lives in tomo.state frontmatter). F6-AC2 requirement.
 """
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
@@ -28,6 +31,7 @@ class TestStateScannerRemoved:
             f"state-scanner.py still exists at {scanner_path} — should be deleted"
         )
 
+    @pytest.mark.skipif(shutil.which("rg") is None, reason="ripgrep (rg) is not installed")
     def test_no_runtime_references_to_state_scanner(self):
         """B. No runtime files reference state-scanner.
 

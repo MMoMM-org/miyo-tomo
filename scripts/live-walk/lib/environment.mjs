@@ -1,4 +1,4 @@
-// version: 0.2.5
+// version: 0.2.6
 // environment.mjs — builds one live walk's throw-away world and always takes
 // it down again (spec 049 T3.5, SDD Runtime View steps 4, 5 and 9). It exists
 // so that every walk runs on its own vault copy, Kado, Obsidian profile, Tomo
@@ -34,7 +34,7 @@ const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const EXIT_PRECONDITION = 2;
 
 /** The teardown steps a `teardownErrors` entry names; report.mjs keys the verdict on them. */
-export const TEARDOWN_STEPS = Object.freeze({ container: "container", obsidian: "obsidian", credentials: "credentials", folders: "folders" });
+export const TEARDOWN_STEPS = Object.freeze({ container: "container", obsidian: "obsidian", credentials: "credentials", folders: "folders", hold: "hold" });
 const teardownError = (step, message) => ({ step, message });
 
 /**
@@ -134,12 +134,17 @@ function checkOptions(opts) {
 	}
 	if (login?.mode !== "token" && login?.mode !== "fallback") throw new TypeError("environment: login must be the result of unlockLogin");
 	if (typeof tomoVersion !== "string" || tomoVersion === "") throw new TypeError("environment: tomoVersion must be a non-empty string");
+	if (opts.hold !== undefined && typeof opts.hold !== "function") throw new TypeError("environment: hold must be a function");
 }
 
 /**
  * Builds the run's world, calls `fn(env)` and tears it all down again.
  *
- * `opts`: `{runId, golden, reviewSetupFrom, login, tomoVersion, obsidianBin, tz?, keep?}`.
+ * `opts`: `{runId, golden, reviewSetupFrom, login, tomoVersion, obsidianBin, tz?, keep?, hold?}`.
+ * `hold({vault, result})`, when given, runs after fn returned, the container
+ * stopped and the credentials file was removed, while Obsidian is still open;
+ * it is skipped after a setup abort, an fn error, a failed container stop or
+ * a failed credentials removal, and a throw from it is a teardown error `hold`.
  * `golden` is the golden folder (only read, by prepare-vault);
  * `reviewSetupFrom` the vault-config.yaml whose review setup install copies
  * (only read); `login` the result of login.mjs `unlockLogin`; `obsidianBin`
@@ -162,7 +167,7 @@ function checkOptions(opts) {
  */
 export async function withRunEnvironment(walk, opts, fn, { deps }) {
 	checkOptions(opts);
-	const { runId, golden, reviewSetupFrom, login, tomoVersion, obsidianBin, keep = false } = opts;
+	const { runId, golden, reviewSetupFrom, login, tomoVersion, obsidianBin, keep = false, hold } = opts;
 	const tz = opts.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const tmpBase = realTmpBase();
 	const root = path.join(tmpBase, `${LIVE_WALK_SESSION.rootPrefix}${runId}`);
@@ -265,6 +270,28 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 	}
 
 	async function insideObsidian(port, obsidian) {
+		const outcome = await runInside(port, obsidian);
+		if (hold && outcome && "result" in outcome) await holdForOwner(outcome.result);
+		return outcome;
+	}
+
+	/** The owner's hold: never while the container may run or the credentials file may exist. */
+	async function holdForOwner(result) {
+		if (teardownErrors.some((error) => error.step === TEARDOWN_STEPS.container)) return;
+		try {
+			await removeCredentials(home, { deps });
+		} catch (error) {
+			teardownErrors.push(teardownError(TEARDOWN_STEPS.credentials, `credentials removal: ${errorText(error)}`));
+			return;
+		}
+		try {
+			await hold({ vault: session.vault, result });
+		} catch (error) {
+			teardownErrors.push(teardownError(TEARDOWN_STEPS.hold, `hold: ${errorText(error)}`));
+		}
+	}
+
+	async function runInside(port, obsidian) {
 		let container = null;
 		try {
 			let stage = "probe";

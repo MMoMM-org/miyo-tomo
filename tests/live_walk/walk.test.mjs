@@ -110,6 +110,8 @@ function fakeEnvironment(world, { turns, abort = null, events = [], vaultWrite =
 		};
 		const env = { runId: opts.runId, container, kado: { port: 41234, keyFile }, paths: { root, vault, instance: path.join(root, "instance"), home }, login: opts.login.mode, obsidian: { appVersion: "1.9.0" } };
 		const result = await fn(env);
+		// As withRunEnvironment: the hold runs after fn, before the teardown.
+		if (opts.hold) await opts.hold({ vault, result });
 		events.push("teardown");
 		return { result, abort: null, kept: null, teardownErrors };
 	}
@@ -315,6 +317,107 @@ test("without OBSIDIAN_BIN the default Obsidian path goes to the environment", a
 });
 
 // ---- a passing run -----------------------------------------------------------
+
+// ---- --hold ------------------------------------------------------------------
+
+const SET_STEM = "2026-12-15_170000";
+const writeSet = async (vault) => {
+	for (const ext of ["json", "md"]) await fs.writeFile(path.join(vault, "100 Inbox", `${SET_STEM}_instructions.${ext}`), "x");
+};
+
+/** A harness whose stdin is a terminal and whose wait records what the results held when it started. */
+function holdHarness(world, events, { env, answer = "enter" } = {}) {
+	const waits = [];
+	const h = harness(world, {
+		proc: hostProcess({ events }),
+		env,
+		extra: {
+			stdinIsTTY: true,
+			waitForOwner: async () => {
+				events.push("wait");
+				const dirs = resultDirs(world);
+				waits.push({ reportSoFar: dirs.length === 1 && existsSync(path.join(world.layout.resultsRoot, dirs[0], "report.md")) });
+				return answer;
+			},
+		},
+	});
+	return { ...h, waits };
+}
+
+test("--hold with a stdin that is not a terminal exits 2 before anything starts", async () => {
+	const world = await makeWorld();
+	const env = fakeEnvironment(world, { turns: SPIKE() });
+	const h = harness(world, { env, extra: { stdinIsTTY: false } });
+	assert.equal(await run(["run", WALK, "--hold"], h.deps), 2);
+	assert.equal(env.calls.length, 0);
+	assert.equal(h.loginCalls.length, 0);
+	assert.deepEqual(resultDirs(world), []);
+	assert.match(h.err.join("\n"), /--hold needs a terminal/);
+});
+
+test("--hold waits after the grading and the scan, prints the vault and the delivered set, and says so in report.md", async () => {
+	const world = await makeWorld();
+	const events = [];
+	const env = fakeEnvironment(world, { turns: SPIKE(), events, onTurn: writeSet });
+	const h = holdHarness(world, events, { env });
+	assert.equal(await run(["run", WALK, "--hold"], h.deps), 0);
+	assert.deepEqual(events, ["hash-state", "grade", "validate-set", "scan-secrets", "wait", "teardown", "hash-state"]);
+	assert.deepEqual(h.waits, [{ reportSoFar: true }]);
+	const vault = path.join(world.top, `run-20261215T160012Z-r1`, "vault");
+	const at = h.out.findIndex((line) => line.startsWith("[live-walk] holding"));
+	assert.deepEqual(h.out.slice(at, at + 6), [
+		"[live-walk] holding: verdict so far PASS (before teardown and the owner-state check)",
+		`vault: ${vault}`,
+		`delivered: 100 Inbox/${SET_STEM}_instructions.json`,
+		`delivered: 100 Inbox/${SET_STEM}_instructions.md`,
+		"Apply the set in Hashi in this run's Obsidian window, never in your own Obsidian. Press Enter or Ctrl-C to end the hold and tear down.",
+		"[live-walk] hold ended (enter); tearing down",
+	]);
+	const dir = resultDirs(world)[0];
+	const report = readResult(world, dir, "report.md");
+	assert.equal(report.split("\n")[0], `PASS ${WALK}`);
+	assert.ok(report.split("\n").includes("held: yes"), report);
+	assert.equal(JSON.parse(readResult(world, dir, "run.json")).held, true);
+});
+
+test("--hold says when no instruction set was delivered, and Ctrl-C ends it like Enter", async () => {
+	const world = await makeWorld();
+	const events = [];
+	const env = fakeEnvironment(world, { turns: SPIKE(), events });
+	const h = holdHarness(world, events, { env, answer: "ctrl-c" });
+	assert.equal(await run(["run", WALK, "--hold"], h.deps), 0);
+	assert.ok(h.out.includes("no instruction set was delivered"), h.out.join("\n"));
+	assert.ok(h.out.includes("[live-walk] hold ended (ctrl-c); tearing down"));
+	assert.ok(readResult(world, resultDirs(world)[0], "report.md").split("\n").includes("held: yes"));
+});
+
+test("--hold holds a failed run too; the verdict and exit code are those of the same run without it", async () => {
+	for (const hold of [false, true]) {
+		const world = await makeWorld();
+		const events = [];
+		const env = fakeEnvironment(world, { turns: SPIKE(), events });
+		const proc = hostProcess({ events, py: { grade: () => ({ code: 0, stdout: JSON.stringify({ results: [{ name: "skill-in-turn-1", turn: 1, passed: false, detail: "no" }], canary: true }) }) } });
+		let waited = 0;
+		const h = harness(world, { proc, env, extra: { stdinIsTTY: true, waitForOwner: async () => { waited += 1; return "enter"; } } });
+		assert.equal(await run(["run", WALK, ...(hold ? ["--hold"] : [])], h.deps), 1, `hold ${hold}`);
+		assert.equal(waited, hold ? 1 : 0);
+		const report = readResult(world, resultDirs(world)[0], "report.md").split("\n");
+		assert.equal(report[0], `FAIL ${WALK}`);
+		assert.equal(report.includes("held: yes"), hold);
+		if (hold) assert.ok(h.out.includes("[live-walk] holding: verdict so far FAIL (before teardown and the owner-state check)"));
+	}
+});
+
+test("without --hold nothing waits and report.md has no held line", async () => {
+	const world = await makeWorld();
+	const events = [];
+	const env = fakeEnvironment(world, { turns: SPIKE(), events });
+	const h = holdHarness(world, events, { env });
+	assert.equal(await run(["run", WALK], h.deps), 0);
+	assert.equal(events.includes("wait"), false);
+	assert.equal(env.calls[0].hold, undefined);
+	assert.equal(readResult(world, resultDirs(world)[0], "report.md").includes("held:"), false);
+});
 
 test("a passing run: exit 0, verdict line first, run.json mirrors report.md, checks before teardown", async () => {
 	const world = await makeWorld();

@@ -1,7 +1,7 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.10"
+version: "1.11"
 date: "2026-12-26"
 ---
 
@@ -802,7 +802,7 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 
 - Never `str.splitlines()` for spans or fingerprints (ADR-2).
 - `section_end` takes the heading's index, not the heading; always `cut_at_rule=False` (Hashi has no thematic-break cut).
-- The view mod opens on the amend view by its header line, not by an English "Deliver" label (questions and replies follow the user's language, the draft the note's, so no label around the view is fixed).
+- The view mod opens on an option labelled `deliver` (any case) or, in any language, on an option preview that holds the target or the heading from the view's header line (`tomo-note-view` `register.tsx`); a German approval with translated labels opens through the header marks.
 - Always a full Kado read; a `partial` read hashes a different string (CON-7).
 - Every insert ends in one blank line and every replace content ends in `"\n"`, so the block never glues to the next heading. `needs_blank_after` copies `review_section_plan`'s rule; through `build_action` it is always true (both insertion points are a heading line or EOF).
 - One shared helper splits lines (one trailing `\r` dropped) and trims blank lines with `JS_WS`, for both the presence check and the emitted block.

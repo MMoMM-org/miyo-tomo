@@ -49,7 +49,7 @@ This phase proves the feature end to end and closes the spec.
      - **Discard:** both inbox files are deleted after delivery, and the note is untouched.
      - **Dialogue:** one request without a heading (Tomo asks for it), one German request (German draft, headings verbatim), one "Change something" round (full section shown again).
      - **Engagement KPI:** count amends approved in round 1 across the walk (target ≥ 50 %).
-  3. **Implement:** the Tomo-side rows run as the T5.2a walks; the Hashi-apply rows (insert applied, replace refused after an edit, hash cross-check) are walked by hand in a `walk.mjs run --keep` world. Record the transcript, Hashi run log and outcomes in `docs/XDD/specs/051-note-amend/live-walk.md`; no code unless a row fails (then a fix task with a regression test).
+  3. **Implement:** the Tomo-side rows run as the T5.2a walks; the Hashi-apply rows (insert applied, replace refused after an edit, hash cross-check) are walked by hand in a `walk.mjs run --hold` world (README Decisions Log 2026-12-26; `--keep` only leaves files). Record the transcript, Hashi run log and outcomes in `docs/XDD/specs/051-note-amend/live-walk.md`; no code unless a row fails (then a fix task with a regression test).
   4. **Validate:** every row PASS or an owner-accepted note.
   5. **Success:** the adoption, engagement and zero-overwrite KPIs met live `[ref: PRD/F1-AC2, F1-AC3, F3-AC5, F3-AC9, F5-AC1, F5-AC2; PRD/Success Metrics]`.
 

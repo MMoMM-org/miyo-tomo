@@ -37,7 +37,8 @@ with a model part counts as model behaviour, whatever else it has: F1-AC1 ("mode
 - **8 model behaviour**: F1-AC1 to F1-AC3, F3-AC1, F3-AC4, F3-AC5, F3-AC9, F4-AC7. All 8 were walked live (§4).
 - **3 consumer-owned**: F5-AC1 and F5-AC2 (the apply side), F5-AC5.
 - **2 user documentation**: F7-AC1, F7-AC2.
-- **0 OPEN.** 13 + 14 + 8 + 3 + 2 = 40.
+- 13 + 14 + 8 + 3 + 2 = 40. **No criterion is OPEN in its tests; four live rows are owner-accepted gaps**
+  (2026-12-26, §4): the Hashi run-log row, deleting a delivered set, the engagement KPI and F5-AC5's live walk.
 
 ## 1. The single invocation
 
@@ -159,7 +160,8 @@ What the earlier runs found, and what changed:
 | The Hashi rows need a running Obsidian on the run's vault; `--keep` only leaves files | `walk.mjs run --hold` (owner decision): after the grading the run's Obsidian stays open until Enter or Ctrl-C, with the container and the credentials file already gone |
 | In the `--hold` world Hashi's "Execute instructions document" picker found no set: the golden copy's Hashi settings had no `tomoInboxFolder`, so Hashi's inbox list was empty. Opening the set file itself worked | `HASHI_DATA` gains `tomoInboxFolder: "100 Inbox"` (982ca2b4); the owner took a fresh golden snapshot on 2026-12-26 |
 
-**Never walked live:**
+**Never walked live.** The Hashi run-log row, deleting a delivered set, the engagement KPI and F5-AC5's live walk
+are owner-accepted gaps (2026-12-26, Phase 5 drift check); the rest rests on its offline tests:
 
 - The Hashi run-log row `target#heading (inside)`.
 - Deleting a set that already landed in the inbox (discard was walked as Abort at the approval question).
@@ -193,4 +195,4 @@ None blocks the spec. Recorded, not fixed here:
   scan): a false failure, never a false pass. It is written in the grader.
 - **A drift to German labels** in an English run leaves `full-view-again` and `no-templater-offered` with nothing to
   check; `replies-english` still fails such a run.
-- **Not walked live**: everything in §4's list.
+- **Not walked live**: everything in §4's list; four of them are owner-accepted gaps.

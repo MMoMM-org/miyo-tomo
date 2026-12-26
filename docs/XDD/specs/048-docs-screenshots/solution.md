@@ -1,7 +1,7 @@
 ---
 title: "Docs screenshots from a demo vault, taken on command"
 status: approved
-version: "1.1.3"
+version: "1.1.4"
 date: "2026-12-09"
 ---
 
@@ -12,6 +12,8 @@ date: "2026-12-09"
 > v1.1.1 (2026-12-09): re-check findings. F2-AC5 joins through the staging manifest ids; the parser and renderer inputs are pinned (config, cwd, file names); the approval ticking step is specified; token-render runs in a subprocess outside the freeze, so demo templates carry no clock tokens; the `time` stand-in keeps `strftime`.
 >
 > v1.1.3: aligned to the Phase 3 code. Hashi preview closed with at most two Escape keys; vault check (mtime, size, added or removed files) runs before the PNG is written; `modal` region is `.hashi-execution-modal`; interrupt during the Hashi download; note picture clip and its 2000 px cap; `withObsidian` waits for the reloaded page; viewport width; scrollbars hidden; `Demo vault kept:` line; Hashi manifest checks; `capture.mjs` in the directory map.
+>
+> v1.1.4 (2026-12-26, 982ca2b4, spec 051 / #299): `HASHI_DATA` gains a fourth field, `tomoInboxFolder: "100 Inbox"`, so Hashi lists the sets of its inbox folder (a live-walk `--hold` world found the execute picker empty). F4-AC3's three fields still hold.
 
 ## Validation Checklist
 
@@ -700,7 +702,7 @@ The UI is the CLI output and the pictures.
 - [ ] F3-AC7: IF the host is not macOS, Obsidian is missing or Node < 22, THEN THE SYSTEM SHALL exit 2 with the missing item named, before writing any file
 - [ ] F4-AC1: WHERE a selected picture has `view: hashi-preview`, THE SYSTEM SHALL install the three release assets into `.obsidian/plugins/miyo-tomo-hashi/`, enable the plugin, and print the version from `manifest.json`
 - [ ] F4-AC2: WHEN taking the Hashi picture, THE SYSTEM SHALL run `miyo-tomo-hashi:execute-instructions-document`, capture `.hashi-execution-modal`, close it with at most two Escape keys and no clicks (never Execute), and fail the picture, leaving its file untouched, IF any file outside `.obsidian/` changed its mtime or size, or was added or removed, between a snapshot before the command and the check that runs after the capture and before the PNG is written (and also when the picture failed)
-- [ ] F4-AC3: THE SYSTEM SHALL seed Hashi's `data.json` with `chosenInstanceName: null`, `ideBridgeEnabled: false` and `executionMode: "confirm"`, so Hashi has no instance to reach and runs nothing unconfirmed (coverage by configuration; recorded as such in the close-out)
+- [ ] F4-AC3: THE SYSTEM SHALL seed Hashi's `data.json` with `chosenInstanceName: null`, `ideBridgeEnabled: false` and `executionMode: "confirm"`, so Hashi has no instance to reach and runs nothing unconfirmed (coverage by configuration; recorded as such in the close-out). Since v1.1.4 it also sets `tomoInboxFolder: "100 Inbox"`.
 - [ ] F4-AC4: IF a Hashi asset cannot be fetched within 30 s or its command is not registered within 20 s, THEN THE SYSTEM SHALL fail only the Hashi picture
 - [ ] F7-AC1: WHERE `--keep` is given, THE SYSTEM SHALL keep the vault, print its absolute path, and remove only the profile
 

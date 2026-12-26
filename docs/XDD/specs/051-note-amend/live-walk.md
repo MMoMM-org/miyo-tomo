@@ -51,9 +51,14 @@ configured inbox folder (Hashi `src/commands/registerCommands.ts`).
 
 ## Not covered live
 
-- The Hashi run-log row `target#heading (inside)` was not checked.
+Owner-accepted on 2026-12-26 (Phase 5 drift check): the rows below stay not walked; T5.2 counts them as
+accepted notes, not as PASS.
+
+- The Hashi run-log row `target#heading (inside)` was not checked. Owner-accepted.
 - Discard was walked as Abort at the approval question (nothing delivered). Deleting a set that already landed in
-  the inbox was not walked.
+  the inbox was not walked. Owner-accepted.
 - **Engagement KPI (≥ 50 % approved in round 1):** not measurable here. In 4 of the 5 delivering walks the first
-  approval question was answered Deliver, but each answer is scripted by the walk, not a user's choice.
+  approval question was answered Deliver, but each answer is scripted by the walk, not a user's choice. Owner-accepted.
 - The `<%` check in `stage` (F3-AC8): the model never delivered such a draft live; covered offline only.
+- F5-AC5's live walk (an older Hashi refusing a v5 set): no older Hashi was installed; the evidence is Hashi's
+  validator test. Owner-accepted.

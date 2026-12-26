@@ -1,4 +1,4 @@
-// version: 0.1.1
+// version: 0.1.2
 // hold.mjs — the wait of `walk.mjs run <walk> --hold` (spec 051): after the
 // grading the run's own Obsidian stays open until the owner presses Enter or
 // Ctrl-C. It exists so that Ctrl-C ends the hold like Enter, with the normal
@@ -22,7 +22,9 @@ const realSchedule = (fn, ms) => {
 /**
  * Resolves `"enter"` or `"ctrl-c"` once the owner presses one of them on
  * `stdin` (a TTY read stream: `isTTY`, `isRaw`, `setRawMode`, `resume`,
- * `pause`, `on`, `off`); other keys are ignored. Rejects when `stdin` is not
+ * `pause`, `on`, `off`); other keys are ignored. A stdin that ends or closes
+ * can never deliver Enter: it resolves `"stdin closed"` at once (also inside
+ * the settle window), so the normal teardown and the report still run. Rejects when `stdin` is not
  * a terminal (nothing is changed then) or the stream errors. The raw mode
  * `stdin` had before, the paused state and the listeners are restored. Bytes
  * that arrive within `settleMs` of the start are type-ahead and ignored;
@@ -40,6 +42,8 @@ export function waitForOwner(stdin, { settleMs = SETTLE_MS, schedule = realSched
 			cancelSettle();
 			stdin.off("data", onData);
 			stdin.off("error", onError);
+			stdin.off("end", onClosed);
+			stdin.off("close", onClosed);
 			try {
 				stdin.setRawMode(wasRaw);
 			} finally {
@@ -64,8 +68,11 @@ export function waitForOwner(stdin, { settleMs = SETTLE_MS, schedule = realSched
 			return undefined;
 		};
 		const onError = (error) => finish(reject, error);
+		const onClosed = () => finish(resolve, "stdin closed");
 		stdin.on("data", onData);
 		stdin.on("error", onError);
+		stdin.on("end", onClosed);
+		stdin.on("close", onClosed);
 		cancelSettle = schedule(() => {
 			listening = true;
 		}, settleMs);

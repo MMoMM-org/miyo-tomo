@@ -1,4 +1,4 @@
-// version: 0.2.6
+// version: 0.2.7
 // environment.mjs — builds one live walk's throw-away world and always takes
 // it down again (spec 049 T3.5, SDD Runtime View steps 4, 5 and 9). It exists
 // so that every walk runs on its own vault copy, Kado, Obsidian profile, Tomo
@@ -211,6 +211,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 		outcome = setupOutcome(error, "root");
 	} finally {
 		try {
+			// Also after a hold, which removed the file early: rm with force is idempotent, and this is the safety net for every path.
 			await removeCredentials(home, { deps });
 		} catch (error) {
 			teardownErrors.push(teardownError(TEARDOWN_STEPS.credentials, `credentials removal: ${errorText(error)}`));

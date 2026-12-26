@@ -24,6 +24,7 @@
     "AskUserQuestion"
   ],
   "shared_graders": [
-    "amend-common"
+    "amend-common",
+    "amend-reply-english"
   ]
 }

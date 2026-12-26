@@ -25,6 +25,7 @@
   ],
   "shared_graders": [
     "amend-common",
-    "amend-refused"
+    "amend-refused",
+    "amend-reply-english"
   ]
 }

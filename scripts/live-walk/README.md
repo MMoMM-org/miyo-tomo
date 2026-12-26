@@ -101,7 +101,7 @@ An amend walk sets `"disallowed_tools": ["AskUserQuestion"]`. The note-amend ski
 Two amend walks accept more than one outcome:
 
 - `amend-templater-draft` ends on the approval question, on `stage`'s refusal, or on the question the skill asks when it refuses `<%` before drafting, which is what it did live. `stage` may never run, so `stage`'s templater check is proven offline only; the walk grades that nothing with `<%` is offered for Deliver, nothing is delivered and no file changes.
-- `amend-discard` sends an English request about a German note, and its end pattern is English only. A German end line stops the walk, so the walk also probes that the replies follow the language of the user's message. `amend-plain-insert` grades the same rule from its delivery report.
+- `amend-discard` sends an English request about a German note, and its end pattern is English only. A German end line stops the walk, so the walk also probes that the replies follow the language of the user's message. `amend-plain-insert` grades the same rule from its delivery report, and the refusal and stop walks (`amend-refuse-duplicate`, `amend-refuse-marked`, `amend-refuse-templater-heading`, `amend-templater-draft`) grade their one reply through the shared group `amend-reply-english`.
 
 ## The graders
 

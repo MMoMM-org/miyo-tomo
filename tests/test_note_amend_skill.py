@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.8
+# version: 0.1.9
 """test_note_amend_skill.py — spec 051 T4.2: the /amend command, its note-amend skill and the /tomo-help entry.
 
 The dialogue criteria of /amend are model behaviour; this file proves that each one has an imperative in the
@@ -60,14 +60,15 @@ def _assert_once(path: Path, sentence: str) -> None:
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.9")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.10")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
 
 @pytest.mark.parametrize("path", [COMMAND, SKILL], ids=["command", "skill"])
 def test_has_no_rationale_prose(path):
-    text = _text(path)
+    # A STRICT line carries its one-line `Why:` (repo CLAUDE.md); the rest stays free of rationale.
+    text = "\n".join(line for line in _text(path).splitlines() if not line.startswith("# STRICT"))
     for pattern in (r"\bF\d+-AC\d+\b", r"\bADR-\d+\b", r"\bCON-\d+\b", r"\bWhy:", r"\bWHY\b",
                     r"\b20\d\d-\d\d-\d\d\b", r"\b[Ss]pec 0\d\d\b", r"#\d{3}\b", r"\b[Bb]ecause\b",
                     r"\b[Rr]ationale\b", r"# STRICT"):
@@ -123,7 +124,7 @@ SENTENCES = (
     'Ask the approval question in plain text, in that form, with the full `view.md` before it, when AskUserQuestion is not available, and when the user says they cannot see the draft (for example "show me the draft").',
     'The next user message is the answer: the dialog choice, or a typed number or option word; when it is unclear, ask again in plain text.',
     "Write the draft in the language of the target note.",
-    "Ask every question and write every reply in the language of the user's own message, never in the note's language; keep the note's headings verbatim.",
+    "Keep the note's headings verbatim.",
     'On Abort at any question once a stem exists, except at a frozen stop\'s `1 Drop` question in step 5, run `python3 scripts/amend-instructions.py drop --stem <stem>`, say in one line that the draft was discarded, then report the drop.',
     'Report a drop: name each path in `landed` and say the user can delete it in Obsidian.',
     'When `landed` is empty and the draft had `frozen` true, say that a file of the set may still be in the inbox with a name starting `<stem>_` and that the user should check the inbox and delete it in Obsidian if it is there.',
@@ -207,6 +208,22 @@ LINE_PINS = {f"l{i:02d}": line for i, line in enumerate(LINES, 1)}
 @pytest.mark.parametrize("sentence", PINS.values(), ids=PINS.keys())
 def test_skill_holds_the_pinned_sentence_once(sentence):
     _assert_once(SKILL, sentence)
+
+
+REPLY_LANGUAGE_STRICT = "# STRICT — fix the reply language once, from the user's request text (the `/amend` arguments or the plain-words request), before your first reply, and use it for every question, reply and option label until the run ends; the option words named in this skill are their English form. An answer with no language of its own (a number, an option word, a heading, a path) never changes it, and the note's language never decides it. Why: replies followed the German note's language although the request was English."
+
+
+def _strict_lines() -> list[str]:
+    return [line for line in _text(SKILL).splitlines() if line.startswith("# STRICT")]
+
+
+def test_skill_fixes_the_reply_language_in_its_one_strict_line():
+    assert _strict_lines() == [REPLY_LANGUAGE_STRICT]
+    _assert_once(SKILL, REPLY_LANGUAGE_STRICT)
+
+
+def test_skill_keeps_no_open_ended_reply_language_rule():
+    assert "write every reply in the language of the user's own message" not in _text(SKILL)
 
 
 def test_skill_drops_the_one_language_rule():

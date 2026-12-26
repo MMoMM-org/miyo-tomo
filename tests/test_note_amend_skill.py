@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.9
+# version: 0.1.10
 """test_note_amend_skill.py — spec 051 T4.2: the /amend command, its note-amend skill and the /tomo-help entry.
 
 The dialogue criteria of /amend are model behaviour; this file proves that each one has an imperative in the
@@ -67,8 +67,8 @@ def test_carries_its_version_header(path, version):
 
 @pytest.mark.parametrize("path", [COMMAND, SKILL], ids=["command", "skill"])
 def test_has_no_rationale_prose(path):
-    # A STRICT line carries its one-line `Why:` (repo CLAUDE.md); the rest stays free of rationale.
-    text = "\n".join(line for line in _text(path).splitlines() if not line.startswith("# STRICT"))
+    # Only SKILL.md's one pinned STRICT line carries a `Why:` (repo CLAUDE.md); every other line stays free of rationale.
+    text = "\n".join(line for line in _text(path).splitlines() if not (path == SKILL and line == REPLY_LANGUAGE_STRICT))
     for pattern in (r"\bF\d+-AC\d+\b", r"\bADR-\d+\b", r"\bCON-\d+\b", r"\bWhy:", r"\bWHY\b",
                     r"\b20\d\d-\d\d-\d\d\b", r"\b[Ss]pec 0\d\d\b", r"#\d{3}\b", r"\b[Bb]ecause\b",
                     r"\b[Rr]ationale\b", r"# STRICT"):

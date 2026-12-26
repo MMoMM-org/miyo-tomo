@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.6
+# version: 0.1.7
 """test_051_trace_key_order.py — amend walk graders read live result lines (spec 051 T5.2 follow-up).
 
 A live `claude -p` result event prints `"result":"…"` BEFORE `"type":"result"`
@@ -132,6 +132,40 @@ def _pattern(path: Path) -> str:
 def test_shared_reply_grader_is_plain_inserts_pattern_without_a_turn():
     assert _pattern(SHARED_REPLY) == _pattern(PLAIN_REPLY)
     assert not re.search(r"^turn:", SHARED_REPLY.read_text(encoding="utf-8"), re.M)
+
+
+TOKEN_OPEN = '(?:[^"\\\\`„]'
+
+
+def _group_at(pattern: str, start: int) -> str:
+    """The parenthesised group opening at `start`, honouring escapes and character classes."""
+    depth, i, in_class = 0, start, False
+    while i < len(pattern):
+        c = pattern[i]
+        if c == "\\":
+            i += 2
+            continue
+        if in_class:
+            in_class = c != "]"
+        elif c == "[":
+            in_class = True
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return pattern[start:i + 1]
+        i += 1
+    raise AssertionError(f"unclosed group at {start}")
+
+
+@pytest.mark.parametrize("path", [SHARED_REPLY, PLAIN_REPLY], ids=["shared", "plain-insert"])
+def test_reply_grader_uses_one_token_group_in_all_three_lookaheads(path):
+    pattern = _pattern(path)
+    starts = [i for i in range(len(pattern)) if pattern.startswith(TOKEN_OPEN, i)]
+    groups = [_group_at(pattern, i) for i in starts]
+    assert len(groups) == 3, groups
+    assert len(set(groups)) == 1, groups
 
 
 @pytest.mark.parametrize("walk, fixture", [

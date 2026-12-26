@@ -166,6 +166,13 @@ def test_hashi_settings_equal_hashi_data(made):
     assert data["ideBridgeEnabled"] is False and data["chosenInstanceName"] is None
 
 
+def test_hashi_settings_name_the_inbox_folder(made):
+    """Hashi lists sets only in `tomoInboxFolder`; without it the execute picker of a --hold world is empty."""
+    _, _, dest, _, _ = made
+    data = json.loads((dest / PLUGINS_DIR / "miyo-tomo-hashi" / "data.json").read_text())
+    assert data["tomoInboxFolder"] == snap.INBOX
+
+
 def test_no_fake_secret_of_the_source_is_anywhere_in_the_golden_folder(made):
     _, _, dest, _, _ = made
     for path in dest.rglob("*"):

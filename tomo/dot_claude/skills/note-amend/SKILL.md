@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion
 argument-hint: "the note, the heading, and what to add or replace"
 ---
 # Note Amend
-# version: 0.1.9
+# version: 0.1.10
 
 Amend one section of an existing vault note with the user, then deliver the change to the inbox as an instruction set for Hashi. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/amend/<stem>/draft.md` yourself; every other change goes through `python3 scripts/amend-instructions.py`. Never write to the target note.
 
@@ -18,7 +18,10 @@ Amend one section of an existing vault note with the user, then deliver the chan
 - Ask the approval question in plain text, in that form, with the full `view.md` before it, when AskUserQuestion is not available, and when the user says they cannot see the draft (for example "show me the draft").
 - The next user message is the answer: the dialog choice, or a typed number or option word; when it is unclear, ask again in plain text.
 - Write the draft in the language of the target note.
-- Ask every question and write every reply in the language of the user's own message, never in the note's language; keep the note's headings verbatim.
+- Keep the note's headings verbatim.
+
+# STRICT — fix the reply language once, from the user's request text (the `/amend` arguments or the plain-words request), before your first reply, and use it for every question, reply and option label until the run ends; the option words named in this skill are their English form. An answer with no language of its own (a number, an option word, a heading, a path) never changes it, and the note's language never decides it. Why: replies followed the German note's language although the request was English.
+
 - On Abort at any question once a stem exists, except at a frozen stop's `1 Drop` question in step 5, run `python3 scripts/amend-instructions.py drop --stem <stem>`, say in one line that the draft was discarded, then report the drop.
 - Report a drop: name each path in `landed` and say the user can delete it in Obsidian. When `landed` is empty and the draft had `frozen` true, say that a file of the set may still be in the inbox with a name starting `<stem>_` and that the user should check the inbox and delete it in Obsidian if it is there. When `landed` is empty and `frozen` was never true, say that nothing landed in the inbox.
 - Exit 1 of any call without a JSON answer: say that Kado failed, show the error verbatim, write nothing and stop; a kept draft stays for the next `/amend`.

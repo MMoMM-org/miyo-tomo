@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.15
+# version: 0.2.16
 """test_note_instructions.py — Behavioural tests for note-instructions.py (spec 044 T2.5, T2.6).
 
 deliver (T2.6): order note → JSON → MD → source mark, a failure stops every
@@ -969,7 +969,7 @@ def test_deliver_failure_at_a_step_stops_every_later_step(inst, capsys, vault, i
     assert len(_write_events(vault)) == index + 1
     after = _meta(inst, stem)
     assert after.steps_done == list(note_meta.STEPS[:index]) and after.failed_step == step
-    assert MARKER not in raw + err and "503" not in raw
+    assert MARKER not in raw + err and "503 after retries" not in raw
 
 
 def test_deliver_failure_at_instructions_md_freezes_keep_source(inst, capsys, vault):

@@ -50,10 +50,12 @@ The copy goes to `~/.tomo/live-walk/golden`, with a manifest `golden.json` next 
 node scripts/live-walk/walk.mjs list                     # the walks, with period and step count
 node scripts/live-walk/walk.mjs run <walk>               # one run
 node scripts/live-walk/walk.mjs run <walk> --keep        # keep the vault, instance and home
+node scripts/live-walk/walk.mjs run <walk> --hold        # keep the run's Obsidian open after the grading
 node scripts/live-walk/walk.mjs run <walk> --runs 3      # three runs, one after the other
 ```
 
 - `--keep` leaves the run's vault copy, instance and home on disk and prints their paths, for looking at a failed run. Delete them when you are done. The credentials file is removed anyway.
+- `--hold` keeps the run's own Obsidian (its profile, its vault copy, its own Kado, Hashi) open after the grading, so you can apply the delivered instruction set by hand: an insert applied, a replace refused after you edit the section, a replace applied with its fingerprint. Apply it only in the run's Obsidian window, never in your own Obsidian. The command prints the verdict so far, the vault path and the delivered files (or that none was delivered), then waits for Enter or Ctrl-C; the container and the credentials file are gone before the wait starts. Ctrl-C ends the hold like Enter and the normal teardown runs, so the report is written as usual, with `held: yes`; the verdict and exit code are those of the grading, and nothing you do during the hold reaches them or the owner-state check. It needs a terminal (exit 2 otherwise), holds any verdict, combines with `--keep` (the kept vault shows what you applied) and is not with `--runs` above 1.
 - `--runs N` repeats the walk N times, each in a fresh world, and prints one tally at the end. N is at most 20, because every run spends model time.
 - `list` prints `<name>  <period>  <n> steps` for each file in `walks/`, or `invalid: <reason>` for a file that cannot be run.
 
@@ -65,7 +67,7 @@ One run does this:
 4. It builds the world: a vault copy, its own Kado with its own key, a second Obsidian with a temporary profile, its own Tomo instance and home, and a container.
 5. It plays the dialogue and prints one line per turn.
 6. It grades the run, copies the transcripts, writes the report and scans the results for secrets.
-7. It tears the world down: container, Obsidian, credentials file, folders.
+7. It tears the world down: container, Obsidian, credentials file, folders. With `--hold` the container and the credentials file go first, then the command waits for you, then Obsidian and the folders go.
 8. It hashes your own Tomo state again and writes the verdict.
 
 ## The walk file

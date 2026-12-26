@@ -47,7 +47,7 @@ Contents:
   `demo/`. Its one network call is the Hashi release download for the
   Hashi preview picture. How to run it: `docs-shots/README.md`.
 - `live-walk/` — automated live walks of Tomo workflows (spec 049):
-  `node scripts/live-walk/walk.mjs run <walk> [--keep] [--runs N]`,
+  `node scripts/live-walk/walk.mjs run <walk> [--keep] [--hold] [--runs N]`,
   `snapshot [--source <folder>]` and `list`. Node, not shell; macOS host
   only, started by the owner in an unsandboxed host terminal (a real run
   costs model time). Holds the command, its modules (`lib/*.mjs`) and the

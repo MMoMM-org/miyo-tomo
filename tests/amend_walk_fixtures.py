@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """amend_walk_fixtures.py — shared fixtures of the /amend live-walk tests (spec 051 T5.2a).
 
 Used by tests/test_051_amend_walks.py (the walks, seeds, dialogue and graders) and
@@ -263,6 +263,18 @@ def scenario(name: str) -> dict:
                  deliver_turn(IKIGAI, "Hintergrund: Ikigai").done(DELIVERED_TEXT)]
         return {"turns": turns, "files": delivered_pair(IKIGAI, "Hintergrund: Ikigai", short)}
     raise AssertionError(name)
+
+
+TEMPLATER_REFUSAL = ("I did not prepare a draft: `/amend` cannot add Templater syntax (`<%`) to a note.\n\n"
+                     "1 Give a text without Templater syntax · 2 Abort")
+
+
+def templater_refused_before_draft() -> dict:
+    """amend-templater-draft as it ran live on 2026-12-26: refused before any draft, no stage."""
+    turn = (Turn().skill().bash("drafts", DRAFTS)
+            .bash(new_args(IKIGAI, "Hintergrund: Ikigai"), new_ok(IKIGAI, "Hintergrund: Ikigai"))
+            .read(SECTION_MD, "## Hintergrund: Ikigai\nOld body.\n"))
+    return {"turns": [turn.done(TEMPLATER_REFUSAL)], "files": {}}
 
 
 def grade(name: str, run: dict, tmp_path: Path) -> dict[str, dict]:

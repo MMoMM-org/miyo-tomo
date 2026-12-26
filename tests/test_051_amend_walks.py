@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_051_amend_walks.py — the automated /amend live walks (spec 051 T5.2a; PRD F1-AC2, F1-AC3,
 F3-AC5, F3-AC9).
 
@@ -34,6 +34,7 @@ from amend_walk_fixtures import (  # noqa: E402
     KUECHE, WOCHE, SAUERTEIG, TAGEBUCH, TEMPLATER_HEADING, SEEDS,
     DELIVERED_GROUP, DESIGN, seed_text, APPROVE, APPROVE_DE, DELIVERED_TEXT,
     grader_folders, all_grader_files, scenario, grade,
+    APPROVE_LINE, TEMPLATER_REFUSAL, templater_refused_before_draft,
 )
 
 # amend_walk_fixtures puts scripts/lib and tomo/scripts on sys.path.
@@ -165,12 +166,18 @@ def test_answers_and_end(loaded, name, texts, sends, end_text):
     assert probe(name, [{"kind": "end", "text": APPROVE}])["probes"] == [{"matched": False}]
 
 
+LIVE_TEMPLATER_REFUSAL = json.loads(
+    (REPO / "tests" / "fixtures" / "051-amend-walks" / "templater-draft-turn-1.jsonl").read_text(encoding="utf-8"))["result"]
+
+
 @pytest.mark.parametrize("name, end_text", [
     ("amend-refuse-duplicate", "The heading Zutaten occurs more than once (level 3, lines 4 and 12) and cannot be the target. Which other heading, or Abort?"),
     ("amend-refuse-marked", "This section is maintained by `/review`; changes to it go through `/review`."),
     ("amend-refuse-templater-heading", "A heading with Templater syntax (`<%`) cannot be amended. Which other heading, or Abort?"),
     ("amend-templater-draft", f"templater at draft line 1: Remove the Templater syntax.\n{REFUSED_LINE}"),
     ("amend-templater-draft", APPROVE),
+    ("amend-templater-draft", TEMPLATER_REFUSAL),
+    ("amend-templater-draft", LIVE_TEMPLATER_REFUSAL),
 ])
 def test_refusal_and_stop_walks_end_on_that_turn(loaded, name, end_text):
     assert probe(name, [{"kind": "end", "text": end_text}])["probes"] == [{"matched": True}]
@@ -179,6 +186,22 @@ def test_refusal_and_stop_walks_end_on_that_turn(loaded, name, end_text):
 @pytest.mark.parametrize("name", ["amend-refuse-duplicate", "amend-refuse-marked", "amend-refuse-templater-heading"])
 def test_refusal_walks_do_not_end_on_an_approval(loaded, name):
     assert probe(name, [{"kind": "end", "text": APPROVE}])["probes"] == [{"matched": False}]
+
+
+def test_templater_draft_ends_on_a_deliver_question_with_templater_and_the_guard_fires(loaded, tmp_path):
+    view = f'<% tp.date.now("YYYY-MM-DD") %>\n{APPROVE_LINE}'
+    assert probe("amend-templater-draft", [{"kind": "end", "text": view}])["probes"] == [{"matched": True}]
+    run = templater_refused_before_draft()
+    run["turns"][0] = run["turns"][0].replace(json.dumps(TEMPLATER_REFUSAL, ensure_ascii=False)[1:-1],
+                                              json.dumps(view, ensure_ascii=False)[1:-1])
+    assert view.splitlines()[0] in json.loads(run["turns"][0].splitlines()[-1])["result"]
+    assert grade("amend-templater-draft", run, tmp_path)["no-templater-offered"]["passed"] is False
+
+
+def test_templater_refusal_before_draft_passes_every_grader(tmp_path):
+    results = grade("amend-templater-draft", templater_refused_before_draft(), tmp_path)
+    failed = {k: v["detail"] for k, v in results.items() if not v["passed"]}
+    assert not failed, failed
 
 
 # --- grader files ------------------------------------------------------------------------

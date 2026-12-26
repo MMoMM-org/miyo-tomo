@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.7
+# version: 0.1.8
 """test_note_amend_skill.py — spec 051 T4.2: the /amend command, its note-amend skill and the /tomo-help entry.
 
 The dialogue criteria of /amend are model behaviour; this file proves that each one has an imperative in the
@@ -122,7 +122,8 @@ SENTENCES = (
     'Then end the turn.',
     'Ask the approval question in plain text, in that form, with the full `view.md` before it, when AskUserQuestion is not available, and when the user says they cannot see the draft (for example "show me the draft").',
     'The next user message is the answer: the dialog choice, or a typed number or option word; when it is unclear, ask again in plain text.',
-    "Ask and draft in the language the user writes in; keep the note's headings verbatim.",
+    "Write the draft in the language of the target note.",
+    "Ask every question and write every reply in the language of the user's own message, never in the note's language; keep the note's headings verbatim.",
     'On Abort at any question once a stem exists, except at a frozen stop\'s `1 Drop` question in step 5, run `python3 scripts/amend-instructions.py drop --stem <stem>`, say in one line that the draft was discarded, then report the drop.',
     'Report a drop: name each path in `landed` and say the user can delete it in Obsidian.',
     'When `landed` is empty and the draft had `frozen` true, say that a file of the set may still be in the inbox with a name starting `<stem>_` and that the user should check the inbox and delete it in Obsidian if it is there.',
@@ -206,6 +207,11 @@ LINE_PINS = {f"l{i:02d}": line for i, line in enumerate(LINES, 1)}
 @pytest.mark.parametrize("sentence", PINS.values(), ids=PINS.keys())
 def test_skill_holds_the_pinned_sentence_once(sentence):
     _assert_once(SKILL, sentence)
+
+
+def test_skill_drops_the_one_language_rule():
+    # 2026-12-26 (F3-AC9 amended): the draft follows the note, questions and replies the user's message.
+    assert "Ask and draft in the language the user writes in" not in _text(SKILL)
 
 
 @pytest.mark.parametrize("line", LINE_PINS.values(), ids=LINE_PINS.keys())

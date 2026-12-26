@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-21 |
-| **Current Phase** | PLAN |
+| **Current Phase** | Implemented |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
 | **Last Updated** | 2026-12-26 |
@@ -76,6 +76,7 @@
 | 2026-12-26 | Language (owner, after the T5.2 live walks): the drafted text uses the note's language, questions and replies use the user's language; F3-AC9 and SKILL rule 20 amended | Live, every English request about a German seed note got a German draft and German replies (rule "ask and draft in the language the user writes in" not followed); the owner chose text = note (the text lives in the note), talk = user. Same walk round: `full-view-again` and `no-templater-offered` matched `"type":"result"` before the text, but live traces put that key after it (the second grader was hollow); the model refuses `<%` before drafting, so stage's templater check is an offline-proven backstop only. |
 | 2026-12-26 | STRICT reply-language rule in `note-amend` (`SKILL.md` 0.1.10): the reply language is fixed once from the request text and kept for every question, reply and option label; answers without a language and the note never change it | The second live run kept the two-rule form and replied in English to only 3 of 9 English requests (the replies followed the German note); an observed runtime deviation, so STRICT. The final run: 9 of 9 (17 of 17 turns). |
 | 2026-12-26 | Live walks get `--hold` (owner): after the turns and the grading the run's own Obsidian (own profile, vault copy, its Kado, Hashi) stays open until Enter or Ctrl-C, then the normal teardown runs; `--keep` stays as it is and combines with it | The Hashi-apply rows need a running Obsidian on the run's vault; `--keep` only leaves files, and opening temp vaults in the owner's own Obsidian is not acceptable. After the language fix all ten walks PASS (run 20261226T14*, every turn of the nine English requests in English). |
+| 2026-12-26 | Implementation complete | Branch feature/299-note-amend-existing-note-via-hashi (no PR yet: the owner defers it until Kokoro records the v5 contract; handoff 2026-12-21 pending). Delivered /amend (insert_under_marker + replace_section with section_fingerprint, wire schema_version 5), note-amend skill 0.1.10, live walks 10/10 PASS, close-out.md (40 criteria, 183 node ids, 286 passed in one invocation), live-walk --hold. |
 
 ## Context
 

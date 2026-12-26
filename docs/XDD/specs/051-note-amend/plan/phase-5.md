@@ -1,6 +1,6 @@
 ---
 title: "Phase 5: Integration, live walk and close-out"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 5
 ---
@@ -61,10 +61,11 @@ This phase proves the feature end to end and closes the spec.
   4. **Validate:** the owner runs each walk (an agent never starts one); results and costs go into `live-walk.md` (the runs belong to T5.2; T5.2a is ticked on its offline proof).
   5. **Success:** the Tomo-side rows of T5.2 are repeatable without touching the owner's vault `[ref: PRD/F1-AC2, F1-AC3, F3-AC5, F3-AC9]`.
 
-- [ ] **T5.3 Close-out** `[activity: validate]`
+- [x] **T5.3 Close-out** `[activity: validate]`
 
   - Trace all 40 criteria to node ids run in ONE pytest invocation, plus the live rows; mark the consumer-owned criteria (F5-AC1/2 apply side, F5-AC5) with their evidence.
   - Run a mutation sweep in a `git archive` copy over the anchor rules, draft checks, Kado-read rule, `tomo.sources` guard, fingerprint, deliver re-check and the privacy allowlist. Close every survivor with a RED-proven test in `tests/test_051_close_out_gaps.py`.
   - Progress: the trace and the sweep are done (ce05d435, evidence in `../evidence/`): 40 criteria to 164 node ids, 263 passed in one invocation; 258 mutations, 23 survivors (5 closed by RED-proven tests, 3 equivalent, 15 unpinned guide sentences). Spec and quality review PASS. What remains waits for the T5.2 live rows.
   - Write `docs/XDD/specs/051-note-amend/close-out.md`, add it to Critical Documentation in `docs/ai/memory/memory.md`, and finalize the spec through `xdd-meta`.
+  - Deferred by the owner on 2026-12-26: the PR opens once Kokoro has recorded the v5 contract; everything else in T5.3 is done.
   - Open the PR referencing #299; merge only after Kokoro's record of the v5 contract is in `_inbox/from-kokoro/` (Hashi 0.35.0 is released). Optional, owner's call: one full `scripts/run-evals.sh` before merge, since v5 changes `/inbox` Pass 2 output.

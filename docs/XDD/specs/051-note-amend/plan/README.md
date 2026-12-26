@@ -138,7 +138,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 - [x] [Phase 2: The amend CLI on a fake vault](phase-2.md)
 - [x] [Phase 3: Wire v5, dry-run and review fingerprint](phase-3.md)
 - [x] [Phase 4: Runtime: skill, command, view mod, docs](phase-4.md)
-- [ ] [Phase 5: Integration, live walk and close-out](phase-5.md)
+- [x] [Phase 5: Integration, live walk and close-out](phase-5.md)
 
 **Dependency order:** Phase 1 → Phase 2 → Phase 4. Phase 3 needs Phase 1; its Hashi gate is met (0.35.0, 2026-12-22). Phase 5 needs Phases 2–4 and Hashi ≥ 0.35.0 in the test vault. **Merge condition:** Kokoro's record of the v5 contract (ADR number in `_inbox/from-kokoro/`).
 

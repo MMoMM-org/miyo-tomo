@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.1.5
 """test_051_amend_walk_mutants.py — one mutant per T5.2 row turns its named grader RED (spec 051 T5.2a).
 
 Each mutant changes the GREEN run of one walk (tests/amend_walk_fixtures.py `scenario`) in
@@ -216,7 +216,9 @@ def test_mutant_fails_its_grader(name, label, mutate, grader, tmp_path):
     ("Plants die and die again.\n", False),         # "die" is an English word too
     ("Das Ende.\n", False),                         # one function word is not enough
     (EN_DRAFT, False),
+    ('Man nennt ihn "Anstellgut", der Teig ist danach fertig.\n', True),  # an escaped quote before the German words
 ])
-def test_draft_german_reads_german_function_words(draft, german, tmp_path):
-    results = grade("amend-german", _swap(scenario("amend-german"), 0, _json_escaped(DE_DRAFT), _json_escaped(draft)), tmp_path)
+@pytest.mark.parametrize("walk, original", [("amend-german", DE_DRAFT), ("amend-plain-insert", IKIGAI_DE_DRAFT)])
+def test_draft_german_reads_german_function_words(walk, original, draft, german, tmp_path):
+    results = grade(walk, _swap(scenario(walk), 0, _json_escaped(original), _json_escaped(draft)), tmp_path)
     assert results["draft-german"]["passed"] is german, results["draft-german"]

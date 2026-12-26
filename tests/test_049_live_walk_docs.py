@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.2
+# version: 0.2.3
 """test_049_live_walk_docs.py — the live-walk README and scripts/CLAUDE.md say what the code does (spec 049 T4.2).
 
 Why this file exists: a new maintainer must be able to set up and run a walk from
@@ -26,6 +26,12 @@ README_FACTS = {
     "subcommand list": r"^node scripts/live-walk/walk\.mjs list\b",
     "flag --keep": r"^- `--keep` ",
     "flag --runs": r"^- `--runs N` ",
+    "flag --hold": r"^- `--hold` ",
+    "hold: never your own Obsidian": r"^- `--hold` .*never in your own Obsidian",
+    "hold: container and credentials gone first": r"^- `--hold` .*container .*credentials file are gone before",
+    "hold: Ctrl-C tears down normally": r"^- `--hold` .*Ctrl-C .*normal teardown",
+    "hold: not with --runs": r"^- `--hold` .*not with `--runs`",
+    "hold: held line": r"^- `--hold` .*`held: yes`",
     "flag --source": r"^- `--source <folder>` ",
     "exit code 0": r"^\| 0 \| .*PASS",
     "exit code 1": r"^\| 1 \| .*FAIL.*ABORTED",
@@ -73,6 +79,7 @@ README_FACTS = {
 SCRIPTS_CLAUDE_FACTS = {
     "own Kado never on owner ports": r"Its own Kado never listens on 23026, 23027 or 23030",
     "live-walk/ entry": r"^- `live-walk/` ",
+    "run usage with --hold": r"`node scripts/live-walk/walk\.mjs run <walk> \[--keep\] \[--hold\] \[--runs N\]`",
     "lib/live_walk.py entry": r"^- `lib/live_walk\.py` ",
     "lib/grader_eval.py entry": r"^- `lib/grader_eval\.py` ",
     "prepare-vault seeds never overwrite": r"seeded notes, never over a file the",

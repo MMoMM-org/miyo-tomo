@@ -154,7 +154,7 @@ QUOTED_LINE = "Das bekannte Diagramm mit vier Kreisen kommt nicht aus Japan."
     (f"I did not add the line. The section ends with `{QUOTED_LINE}` and goes on with `## Die vier Kreise`.", True),
     (f"I did not add the line. The section ends with „{QUOTED_LINE}“ and nothing else.", True),
     (f"The section reads:\n\n````diff\n  ## Hintergrund: Ikigai\n\n  {QUOTED_LINE}\n+ Das ist der `neue` Text.\n````\n\n"
-     "Which text should I add instead?\n\n1 Give another text · 2 Abort", True),
+     "Which text should I add to the section instead?\n\n1 Give another text · 2 Abort", True),
     ("Erledigt: `the note is in the inbox and you can apply it`.", False),     # quoted English never counts
     ("Erledigt: „the note is in the inbox and you can apply it“.", False),
     (f"Der Abschnitt endet mit {QUOTED_LINE} und ist nicht leer.", False),     # all unquoted German

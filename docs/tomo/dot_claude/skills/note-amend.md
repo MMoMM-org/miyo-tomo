@@ -302,9 +302,10 @@ that a STRICT block is for; its `Why:` names the failure mode only.
 
 The option words the skill names (Deliver, Change something, Abort, Resume, Drop, …) are their English form. They
 follow the fixed reply language like every other word of a question, so a German request gets German labels (the
-`amend-german` walk accepts any numbered option line). Nothing reads the labels: the walks answer by number or match
-the English labels of English requests, the view mod opens on the view's header line, and the skill takes a typed
-number or option word as the answer. The live walks grade the rule from both sides: `amend-plain-insert` grades the
+`amend-german` walk accepts any numbered option line). Labels are read in two places, and neither needs English labels for a German request: the `tomo-note-view` mod opens the pane on an option labelled `deliver` (any case) or, in any
+language, on a preview holding the target or heading from the view's header line; the walks select options by English
+label (`"option": "^Deliver$"`) and match English `expect` and `end` patterns, which only English requests reach,
+while `amend-german` answers by number. The skill takes a typed number or option word as the answer. If an English run drifts to German labels, `full-view-again` and `no-templater-offered` stop checking (both look for `Deliver ·`), and `replies-english` still fails the run. The live walks grade the rule from both sides: `amend-plain-insert` grades the
 delivery report, the four refusal and stop walks grade their one reply (shared group `amend-reply-english`), and
 `amend-discard`'s English end line stops the walk on a German reply. The note's headings stay verbatim,
 untranslated: Hashi resolves the anchor by its exact text, so a translated or re-cased heading would not be found.

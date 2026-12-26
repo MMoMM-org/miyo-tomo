@@ -1,4 +1,4 @@
-// version: 0.1.9
+// version: 0.1.10
 // walk.test.mjs — pins walk.mjs (spec 049 T3.6, PRD F7, F8-AC3, F12): the
 // preconditions that exit 2 before anything starts, the order of a run
 // (checks and the secret scan inside the environment, owner state before and
@@ -178,13 +178,21 @@ const readResult = (world, dir, file) => readFileSync(path.join(world.layout.res
 // ---- arguments ---------------------------------------------------------------
 
 test("parseArgs: run, list and snapshot; everything else is a usage error", () => {
-	assert.deepEqual(parseArgs(["run", "w", "--keep", "--runs", "3"]), { command: "run", walk: "w", keep: true, runs: 3 });
+	assert.deepEqual(parseArgs(["run", "w", "--keep", "--runs", "3"]), { command: "run", walk: "w", keep: true, hold: false, runs: 3 });
 	assert.deepEqual(parseArgs(["list"]), { command: "list" });
 	assert.deepEqual(parseArgs(["snapshot"]), { command: "snapshot", source: null });
 	assert.deepEqual(parseArgs(["snapshot", "--source", "/v"]), { command: "snapshot", source: "/v" });
 	for (const argv of [[], ["walk"], ["run"], ["run", "w", "--runs", "0"], ["run", "w", "--runs", "x"], ["run", "w", "--runs", "21"], ["run", "w", "--bogus"], ["run", "../w"], ["list", "x"], ["snapshot", "--source", "rel"]]) {
 		assert.throws(() => parseArgs(argv), UsageError, JSON.stringify(argv));
 	}
+});
+
+test("parseArgs: --hold holds one run, alone or with --keep; --hold with --runs above 1 is a usage error", () => {
+	assert.deepEqual(parseArgs(["run", "w", "--hold"]), { command: "run", walk: "w", keep: false, hold: true, runs: 1 });
+	assert.deepEqual(parseArgs(["run", "w", "--keep", "--hold", "--runs", "1"]), { command: "run", walk: "w", keep: true, hold: true, runs: 1 });
+	assert.throws(() => parseArgs(["run", "w", "--hold", "--runs", "2"]), (error) => error instanceof UsageError && /--hold holds one run/.test(error.message));
+	assert.throws(() => parseArgs(["run", "w", "--runs", "3", "--hold"]), UsageError);
+	assert.throws(() => parseArgs([]), (error) => error instanceof UsageError && error.message.includes("run <walk> [--keep] [--hold] [--runs N]"));
 });
 
 test("wrong arguments exit 2 and start nothing", async () => {

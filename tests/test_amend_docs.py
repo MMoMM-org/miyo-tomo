@@ -351,6 +351,9 @@ SKILL_SENTENCES = [
                  "replies"),
     ("Language", "They follow the fixed reply language like every other word of a question, so a German request gets "
                  "German labels"),
+    ("Language", "Labels are read in two places, and neither needs English labels for a German request:"),
+    ("Language", "If an English run drifts to German labels, `full-view-again` and `no-templater-offered` stop "
+                 "checking (both look for `Deliver ·`), and `replies-english` still fails the run."),
     # Why Templater Syntax Is Refused, Never Escaped (ADR-6)
     ("Templater", "`stage`'s templater check is proven offline only."),
     ("Language", "The heading goes to `new` without its `#` marks for the same reason: `new` finds the anchor as "
@@ -373,6 +376,7 @@ def test_skill_mirror_pins_sentence(heading, sentence):
 
 
 SKILL_STALE = [
+    "Nothing reads the labels",  # the view mod tests /deliver/i, the walks match English labels
     "No STRICT block yet; the next live walk decides",  # 2026-12-26 re-run: 6 of 9 replied in German
     "The skill asks and drafts in the language the user writes in (F3-AC9).",  # 2026-12-26: draft = note, talk = user
     "Its tools are Read, Bash and AskUserQuestion",            # SKILL.md 0.1.1 added Write

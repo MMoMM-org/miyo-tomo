@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """test_051_amend_walks.py — the automated /amend live walks (spec 051 T5.2a; PRD F1-AC2, F1-AC3,
 F3-AC5, F3-AC9).
 
@@ -181,6 +181,12 @@ LIVE_TEMPLATER_REFUSAL = json.loads(
 ])
 def test_refusal_and_stop_walks_end_on_that_turn(loaded, name, end_text):
     assert probe(name, [{"kind": "end", "text": end_text}])["probes"] == [{"matched": True}]
+
+
+def test_discard_does_not_end_on_the_live_german_reply(loaded):
+    # The request is English: a German end line stops the walk, a probe of the reply language (F3-AC9).
+    live = json.loads((REPO / "tests" / "fixtures" / "051-amend-walks" / "discard-turn-2.jsonl").read_text(encoding="utf-8"))
+    assert probe("amend-discard", [{"kind": "end", "text": live["result"]}])["probes"] == [{"matched": False}]
 
 
 @pytest.mark.parametrize("name", ["amend-refuse-duplicate", "amend-refuse-marked", "amend-refuse-templater-heading"])

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_051_trace_key_order.py — amend walk graders read live result lines (spec 051 T5.2 follow-up).
 
 A live `claude -p` result event prints `"result":"…"` BEFORE `"type":"result"`
@@ -74,6 +74,21 @@ def test_no_templater_offered_fires_on_a_live_line_offering_deliver_with_templat
 def test_no_templater_offered_passes_on_the_live_refusal_before_draft(tmp_path):
     results = _grade_turns("amend-templater-draft", [_live("templater-draft-turn-1")], tmp_path)
     assert results["no-templater-offered"]["passed"] is True, results["no-templater-offered"]
+
+
+def test_replies_english_fails_on_the_live_german_delivery_report(tmp_path):
+    line = _live("plain-insert-turn-2")
+    results = _grade_turns("amend-plain-insert", [Turn().done("x"), line], tmp_path)
+    assert results["replies-english"]["passed"] is False, results["replies-english"]
+
+
+def test_replies_english_passes_on_an_english_report_in_the_live_line(tmp_path):
+    text = ("The instruction set is in the inbox:\n\n- `100 Inbox/2026-12-26_121002_instructions.json`\n"
+            "- `100 Inbox/2026-12-26_121002_instructions.md`\n\nNext, review and apply it in Hashi; "
+            "the note stays unchanged until you do.")
+    line = _with_result(_live("plain-insert-turn-2"), text)
+    results = _grade_turns("amend-plain-insert", [Turn().done("x"), line], tmp_path)
+    assert results["replies-english"]["passed"] is True, results["replies-english"]
 
 
 def _trace_regex_patterns() -> list[tuple[str, str]]:

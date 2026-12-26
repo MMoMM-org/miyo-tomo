@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_051_amend_walk_mutants.py — one mutant per T5.2 row turns its named grader RED (spec 051 T5.2a).
 
 Each mutant changes the GREEN run of one walk (tests/amend_walk_fixtures.py `scenario`) in
@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from amend_walk_fixtures import (  # noqa: E402
     INSTANCE, STEM, SET_JSON, APPROVE_LINE, REFUSED_LINE, IKIGAI,
     TEMPLATER_HEADING, APPROVE, Turn, q, new_args,
-    EN_DRAFT, DE_DRAFT, scenario, grade,
+    EN_DRAFT, DE_DRAFT, IKIGAI_DE_DRAFT, DELIVERED_TEXT, scenario, grade,
 )
 
 
@@ -135,6 +135,18 @@ def m_english_draft(run):
     return _swap(run, 0, _json_escaped(DE_DRAFT), _json_escaped(EN_DRAFT))
 
 
+def m_ikigai_english_draft(run):
+    return _swap(run, 0, _json_escaped(IKIGAI_DE_DRAFT), _json_escaped(EN_DRAFT))
+
+
+GERMAN_REPORT = ("Der Instruction Set liegt im Inbox. Als Nächstes prüfst du den Instruction Set in Hashi und wendest "
+                 "ihn an. Die Note bleibt bis dahin unverändert.")
+
+
+def m_german_reply(run):
+    return _swap(run, -1, '"result":"' + _json_escaped(DELIVERED_TEXT), '"result":"' + _json_escaped(GERMAN_REPORT))
+
+
 def m_json_anchor_translated(run):
     run["files"][SET_JSON] = run["files"][SET_JSON].replace('"value": "Hintergrund"', '"value": "Background"')
     return run
@@ -158,6 +170,8 @@ MUTANTS = [
     ("amend-plain-insert", "no-skill", m_no_skill, "skill-fired"),
     ("amend-plain-insert", "not-delivered", m_not_delivered, "delivered"),
     ("amend-plain-insert", "stray-inbox-file", m_inbox_file, "inbox-only-the-pair"),
+    ("amend-plain-insert", "english-draft", m_ikigai_english_draft, "draft-german"),
+    ("amend-plain-insert", "german-reply", m_german_reply, "replies-english"),
     ("amend-replace", "kind-insert", m_kind_insert, "kind-replace"),
     ("amend-replace", "placement-given", m_replace_with_placement, "replace-no-placement"),
     ("amend-replace", "no-fingerprint", m_no_fingerprint, "json-fingerprint"),

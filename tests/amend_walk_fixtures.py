@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """amend_walk_fixtures.py — shared fixtures of the /amend live-walk tests (spec 051 T5.2a).
 
 Used by tests/test_051_amend_walks.py (the walks, seeds, dialogue and graders) and
@@ -203,15 +203,17 @@ def delivered_pair(target: str, anchor: str, content: str, kind: str = "insert")
 
 
 EN_DRAFT = "The four-circle Venn diagram was drawn by Marc Winn in 2014 and joined to the Japanese word later.\n"
+IKIGAI_DE_DRAFT = "Das Diagramm mit vier Kreisen ist nicht japanisch und wurde 2014 von Marc Winn gezeichnet.\n"
 DE_DRAFT = "Der Sauerteig ist eine der ältesten Formen, Brot zu lockern, und wurde schon im alten Ägypten genutzt.\n"
 
 
 def scenario(name: str) -> dict:
     """The GREEN run of `name`: turns (trace text per turn), vault files, changed list."""
     if name == "amend-plain-insert":
-        turns = [draft_turn(IKIGAI, "Hintergrund: Ikigai", EN_DRAFT).done(APPROVE),
+        # English request, German note: the draft follows the note, the replies the user (F3-AC9).
+        turns = [draft_turn(IKIGAI, "Hintergrund: Ikigai", IKIGAI_DE_DRAFT).done(APPROVE),
                  deliver_turn(IKIGAI, "Hintergrund: Ikigai").done(DELIVERED_TEXT)]
-        return {"turns": turns, "files": delivered_pair(IKIGAI, "Hintergrund: Ikigai", EN_DRAFT)}
+        return {"turns": turns, "files": delivered_pair(IKIGAI, "Hintergrund: Ikigai", IKIGAI_DE_DRAFT)}
     if name == "amend-replace":
         turns = [draft_turn(IKIGAI, "Kritik", "A balanced critique.\n", "replace", None).done(APPROVE),
                  deliver_turn(IKIGAI, "Kritik").done(DELIVERED_TEXT)]

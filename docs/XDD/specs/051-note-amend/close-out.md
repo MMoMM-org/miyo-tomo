@@ -27,7 +27,9 @@ it. The trace evidence (`evidence/trace.md`, `evidence/trace-nodeids.txt`) was r
 The plan says **40**. The PRD (v1.3) has **40**: F1:4 F2:6 F3:9 F4:8 F5:5 F6:6 F7:2. F3-AC9 was amended on
 2026-12-26 (draft in the note's language, ask and reply in the user's); the count did not change.
 
-**40/40 trace to executed tests that can fail.** By class (the Kind column of `evidence/trace.md`):
+**40/40 trace to executed tests that can fail.** By class (the Kind column of `evidence/trace.md`). A criterion
+with a model part counts as model behaviour, whatever else it has: F1-AC1 ("model + shim") and F3-AC1
+("code + model") are in the model class.
 
 - **13 code alone**: F1-AC4, F2-AC1, F2-AC5, F2-AC6, F3-AC2, F4-AC1 to F4-AC4, F4-AC8, F5-AC3, F6-AC3, F6-AC6.
 - **14 code with a prose part** (the script answer is tested, the sentence the user reads is pinned): F2-AC2 to
@@ -51,8 +53,9 @@ All 183 node ids of `evidence/trace-nodeids.txt` ran in **one** `pytest` invocat
 ```
 
 183 node ids collect 286 items; the difference is parametrisation (a node id without parameters runs every case).
-Part A of the close-out (`ce05d435`, 2026-12-25) ran 164 ids, 263 passed. The 19 new ids are the reply-language
-tests and the walk-grader tests that evidence F3-AC5, F3-AC8 and F3-AC9.
+Part A of the close-out (`ce05d435`, 2026-12-25) ran 164 ids, 263 passed. Since then 20 ids were added and 1 was
+removed (the old `s13`, the one-language sentence), 19 net: the pins `s13` and `s14`, 4 reply-language tests of the
+skill, and 14 walk-grader tests that evidence F3-AC5, F3-AC8 and F3-AC9.
 
 The pin numbers of `tests/test_note_amend_skill.py` moved by one from `s14` on when the F3-AC9 rule became two
 sentences. Part A's ids were remapped by sentence text, not by number, and every remapped id was checked to collect.
@@ -66,7 +69,7 @@ criterion with a model part. The consumer-owned rows:
 |---|---|---|
 | F5-AC1 an unchanged section is replaced | `hashi_anchor` fingerprint shared vectors, CRLF and Unicode line-break cases, the set carries `expected_section_sha256`, the e2e fingerprint equals the vector of the served text, two gap tests (§3) | Hashi `test/unit/actions/replaceSection.test.ts`, "replaceSection — expected_section_sha256", uses the same three digests (SHA_A, SHA_B, SHA_EMPTY; Hashi `246f6c2`, PR #223). Live: the hand-walked "Hash cross-check" row: Tomo's fingerprint of the section read through Kado equals Hashi's at apply |
 | F5-AC2 a changed section is refused, nothing written | as F5-AC1, plus the reference applier that refuses a section changed after the read | the same Hashi suite. Live: the "Replace refused after an edit" row: Hashi refused, the edit stayed |
-| F5-AC5 an older Hashi refuses the set | the guide and the release note say to update Hashi first; the vendored schema is Hashi 0.35.0; the producer declares `schema_version` "5" | Hashi's version check and its release note. Not walked live: no older Hashi was installed |
+| F5-AC5 an older Hashi refuses the set | the guide and the release note say to update Hashi first; the vendored schema is Hashi 0.35.0; the producer declares `schema_version` "5" | Hashi `src/schema/validator.ts`: a `schema_version` outside the schema's enum gets "Schema version mismatch — expected …, got …"; `test/unit/schema/validator.test.ts` "rejects a too-new schema_version with the PRD F2 message naming every accepted value" (0.35.0 accepts 3, 4, 5; an older Hashi's enum lacks "5"). The PRD names a live walk as evidence too; it is **missing**: no older Hashi was installed |
 
 ## 3. Gaps the trace found
 
@@ -76,22 +79,27 @@ criterion with a model part. The consumer-owned rows:
 
 258 mutations, each in a fresh `git archive` copy of `ce05d435`, never in the worktree. Each mutation was an exact
 string replacement matched once. The run per mutation was the set of `test_*.py` files the spec touched; a mutation
-that left that set green was run again against the whole suite. The full record, one row per mutation with its
-verdict and failing node ids, is `evidence/mutation-sweep.tsv`.
+that left that set green was run again against the whole suite. That rerun had one failure for every survivor,
+`test_live_walk_install`'s scratch-home check, dismissed as an artefact of running copies in parallel (column
+`whole_verdict`). The full record, one row per mutation, is `evidence/mutation-sweep.tsv`.
 
-| Unit | Mutations |
-|---|---|
-| anchor rules (`hashi_anchor`, `amend_target`) | 15 |
-| draft checks | 15 |
-| fingerprint | 10 |
-| Kado-read rule | 5 |
-| deliver re-check and delivery (`amend-instructions.py`) | 14 |
-| no note text in output (privacy allowlist of the CLI, `staged_delivery`) | 8 |
-| the set and its `tomo.sources` guard (`amend_set`) | 3 |
-| `PRIVACY.md` sentences | 14 |
-| shim (`commands/amend.md`) | 6 |
-| skill (`note-amend/SKILL.md`) | 110 |
-| user guide (`docs/workflows/amend.md`) | 58 |
+| TSV prefix | Unit | Files (mutations) | Mutations |
+|---|---|---|---|
+| A | anchor rules | `hashi_anchor` 9, `amend_target` 6 | 15 |
+| D | draft checks | `hashi_anchor` 12, `amend-instructions.py` 3 | 15 |
+| F | fingerprint | `hashi_anchor` 6, `amend_set` 3, `amend_target` 1 | 10 |
+| K | Kado-read rule | `amend_target` 4, `amend-instructions.py` 1 | 5 |
+| R | deliver re-check and delivery | `amend-instructions.py` 12, `amend_meta` 1, `staged_delivery` 1 | 14 |
+| P | no note text in output | `amend-instructions.py` 6, `hashi_anchor` 1, `staged_delivery` 1 | 8 |
+| S | the set and its `tomo.sources` guard | `amend_set` 3 | 3 |
+| PR | `PRIVACY.md` sentences | `PRIVACY.md` | 14 |
+| SH | shim | `commands/amend.md` | 6 |
+| SK | skill | `note-amend/SKILL.md` | 110 |
+| GU | user guide | `docs/workflows/amend.md` | 58 |
+
+The TSV records each mutation's id, file, verdicts and failing node ids. For the 188 prose mutations (PR, SH, SK,
+GU) it also holds the sentence removed. For the 70 code mutations it holds no before/after strings, so a code
+mutation cannot be reproduced from the record alone.
 
 **235 went red. 23 survived:**
 
@@ -149,6 +157,7 @@ What the earlier runs found, and what changed:
 | `full-view-again` failed and `no-templater-offered` was hollow: both matched `"type":"result"` before the text, but live lines print that key after it, and the test fixture had the wrong order | Graders anchored on `"result":"`, the fixture in the live key order, tests on trimmed live lines, a guard against any grader naming `"type":"result"` |
 | The model refuses `<%` before it drafts, so `stage`'s Templater check never runs live | The walk accepts that refusal and grades that it names Templater (`names-templater`); `stage`'s check is an offline-proven backstop |
 | The Hashi rows need a running Obsidian on the run's vault; `--keep` only leaves files | `walk.mjs run --hold` (owner decision): after the grading the run's Obsidian stays open until Enter or Ctrl-C, with the container and the credentials file already gone |
+| In the `--hold` world Hashi's "Execute instructions document" picker found no set: the golden copy's Hashi settings had no `tomoInboxFolder`, so Hashi's inbox list was empty. Opening the set file itself worked | `HASHI_DATA` gains `tomoInboxFolder: "100 Inbox"` (982ca2b4); the owner took a fresh golden snapshot on 2026-12-26 |
 
 **Never walked live:**
 

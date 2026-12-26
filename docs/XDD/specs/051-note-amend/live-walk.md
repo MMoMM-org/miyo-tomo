@@ -47,6 +47,7 @@ configured inbox folder (Hashi `src/commands/registerCommands.ts`).
 | | | The model refuses `<%` before drafting, so `stage`'s templater check never runs live | the walk ends on that refusal (`names-templater` grader); the stage check is an offline-proven backstop only |
 | 20261226T12* | 7 PASS, 1 FAIL, 2 ABORTED, $1.36 | The plain imperative held in only 3 of 9 English requests (replies followed the German note) | observed deviation, so a STRICT line: the reply language is fixed from the request text at the start and kept for every question, reply and option label (SKILL.md 0.1.10); English-reply graders on the refusal and stop walks |
 | | | — | `--hold` added to `walk.mjs run` for the Hashi rows (owner decision): `--keep` only leaves files |
+| `--hold` (Hashi rows) | — | Hashi's "Execute instructions document" picker found no set: the golden copy's Hashi settings had no `tomoInboxFolder`, so Hashi's inbox list was empty; opening the set file itself worked | `HASHI_DATA` gains `tomoInboxFolder: "100 Inbox"` (982ca2b4); golden re-snapshotted by the owner 2026-12-26 |
 
 ## Not covered live
 

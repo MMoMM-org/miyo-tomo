@@ -12,6 +12,8 @@ W5 = tests/test_051_t3_2_wire_v5.py, RF = tests/test_051_t3_3_review_fingerprint
 GAP = tests/test_051_close_out_gaps.py, KO = tests/test_051_trace_key_order.py, WK = tests/test_051_amend_walks.py,
 MU = tests/test_051_amend_walk_mutants.py::test_mutant_fails_its_grader. `SK pin sNN` = SK::test_skill_holds_the_pinned_sentence_once[sNN],
 `SK line lNN` = SK::test_skill_holds_the_pinned_line_once[lNN].
+A criterion with a model part counts as model behaviour in the close-out, whatever else its Kind names
+(F1-AC1 "model + shim", F3-AC1 "code + model").
 "Live" names the T5.2 walk that showed the behaviour (`live-walk.md`, final run 10/10 PASS); "-" means code,
 no live row needed. The pin numbers moved by one from s14 on when F3-AC9 became two sentences; part A's ids were
 remapped by sentence text, not by number.

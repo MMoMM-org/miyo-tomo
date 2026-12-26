@@ -341,7 +341,13 @@ SKILL_SENTENCES = [
     ("Abort", "It asks the user to check the inbox, because the upload in flight may not have landed."),
     ("Abort", "Every chosen drop reports this way: the Abort rule, the kept-draft Drop and the three Drops of step "
               "5 (F6-AC4)."),
-    # Why the User's Language Is Kept and Headings Stay Verbatim
+    # Why the Draft Takes the Note's Language, the Dialogue the User's, and Headings Stay Verbatim
+    ("Language", "The skill writes the draft in the note's language and asks and replies in the language of the "
+                 "user's own message"),
+    ("Language", "in the T5.2 walks every English request about the German Ikigai note got a German draft and "
+                 "German replies."),
+    # Why Templater Syntax Is Refused, Never Escaped (ADR-6)
+    ("Templater", "`stage`'s templater check is proven offline only."),
     ("Language", "The heading goes to `new` without its `#` marks for the same reason: `new` finds the anchor as "
                  "Hashi does, by the text after the marks,"),
     # Why the Runtime Details Look the Way They Do
@@ -362,6 +368,7 @@ def test_skill_mirror_pins_sentence(heading, sentence):
 
 
 SKILL_STALE = [
+    "The skill asks and drafts in the language the user writes in (F3-AC9).",  # 2026-12-26: draft = note, talk = user
     "Its tools are Read, Bash and AskUserQuestion",            # SKILL.md 0.1.1 added Write
     "`allowed-tools` are Read, Bash and AskUserQuestion",
     "(resume or drop of a kept draft, Deliver / Change something / Abort) may be a dialog",  # approval only

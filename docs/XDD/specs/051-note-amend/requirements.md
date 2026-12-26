@@ -1,7 +1,7 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.2"
+version: "1.3"
 ---
 
 # Product Requirements Document
@@ -117,7 +117,7 @@ Once a note has left the inbox, Tomo has no supported way to change it (#299):
   - [ ] Given the new text already appears word for word in the note, or is blank, When Tomo checks the draft, Then it says so and does not offer Deliver
   - [ ] Given the new text contains a heading at the target heading's level or above it (for an H2 target: any H1 or H2), or an unclosed code block, When Tomo checks the draft, Then it says the text would break the note's structure and does not offer Deliver
   - [ ] Given the new text contains Templater syntax, When Tomo checks the draft, Then it is never delivered in a form that Templater would run
-  - [ ] Given the user writes in one language, When Tomo asks and drafts, Then it uses that language and keeps the note's headings exactly as they are
+  - [ ] Given the user writes in one language and the note is in another, When Tomo drafts, asks and replies, Then it drafts the new text in the note's language, asks every question and writes every reply in the language of the user's message, and keeps the note's headings exactly as they are (amended 2026-12-26, owner decision after the T5.2 live walks)
 
 #### Feature 4: Delivery
 

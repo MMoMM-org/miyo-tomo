@@ -1,8 +1,8 @@
 ---
 title: "/amend: change a filed note through Hashi, with the user's approval"
 status: approved
-version: "1.9"
-date: "2026-12-24"
+version: "1.10"
+date: "2026-12-26"
 ---
 
 # Solution Design Document
@@ -564,7 +564,7 @@ def test_new_refuses_duplicate_heading(fake_vault):
 2. Skill runs `amend-instructions.py drafts`; if any, it offers resume or drop first (F6-AC2).
 3. Skill asks in plain text for anything missing (F1-AC3), then runs `new --target … --anchor … --kind insert --placement inside`.
 4. Script: inbox check → full Kado read → `locate` (CRLF lines read as Hashi's patched parser does) → marker check → writes `meta.json` (with `note_sha256`, `section_sha256`) and `section.md` → `ok`.
-5. Skill reads `section.md`, writes `draft.md` in the user's language, runs `stage`.
+5. Skill reads `section.md`, writes `draft.md` in the note's language, runs `stage`.
 6. Script (no Kado call): `draft_findings` against `section.md` → on pass writes `view.md` → `ok`. On a finding → `refused`, no Deliver (F3-AC6/7/8).
 7. Skill asks Deliver / Change something / Abort with the view in every option preview; the mod shows `view.md` (F3-AC4). Without AskUserQuestion, or when the user asks to see the draft, the same question in plain text after the full view.
 8. Deliver → script re-reads the note; unreadable → `refused unreadable`, nothing written; `sha256(content) != note_sha256` → `changed`, nothing written (F4-AC5); `draft_findings` against the full note fails → `refused` with `check`, nothing written. Else (`--restem` moves the stage only now) builds the set and readable file, runs `StagedDelivery` (json, then md), removes the stage → `delivered`.
@@ -768,7 +768,7 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 | F2-AC1, F2-AC2 | `lib/amend_target` | Full Kado read in the same run; `unreadable` wording |
 | F2-AC3, F2-AC4, F2-AC5 | `lib/hashi_anchor.locate` | `anchor-missing` + headings; `anchor-duplicate` + occurrences; Hashi heading rules |
 | F2-AC6 | `amend-instructions.py` | No delivery path from a refused `new` (stage requires an ok meta) |
-| F3-AC1, F3-AC4, F3-AC5, F3-AC9 | `note-amend` skill | Placement choice; Deliver/Change/Abort with the view; full revision shown again; user language, headings verbatim |
+| F3-AC1, F3-AC4, F3-AC5, F3-AC9 | `note-amend` skill | Placement choice; Deliver/Change/Abort with the view; full revision shown again; draft in the note's language, questions and replies in the user's language, headings verbatim |
 | F3-AC2, F3-AC3 | `lib/amend_set` (view) + mod | `+`/`-` view with context; subsection notice for replace |
 | F3-AC6, F3-AC7, F3-AC8 | `lib/hashi_anchor.draft_findings` | blank / already-present; heading-level / open-fence; templater (ADR-6) |
 | F4-AC1, F4-AC2, F4-AC3 | `lib/amend_set` + `instructions-dryrun.py` | One action, top-level inbox; both schemas + dry-run accept; `tomo.sources: []` |
@@ -802,7 +802,7 @@ PRD v1.1 criteria traced to the owning component (tests named in the plan):
 
 - Never `str.splitlines()` for spans or fingerprints (ADR-2).
 - `section_end` takes the heading's index, not the heading; always `cut_at_rule=False` (Hashi has no thematic-break cut).
-- The view mod opens on the amend view by its header line, not by an English "Deliver" label (the skill drafts in the user's language).
+- The view mod opens on the amend view by its header line, not by an English "Deliver" label (questions and replies follow the user's language, the draft the note's, so no label around the view is fixed).
 - Always a full Kado read; a `partial` read hashes a different string (CON-7).
 - Every insert ends in one blank line and every replace content ends in `"\n"`, so the block never glues to the next heading. `needs_blank_after` copies `review_section_plan`'s rule; through `build_action` it is always true (both insertion points are a heading line or EOF).
 - One shared helper splits lines (one trailing `\r` dropped) and trims blank lines with `JS_WS`, for both the presence check and the emitted block.

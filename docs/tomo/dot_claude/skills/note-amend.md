@@ -155,6 +155,10 @@ make the view and the JSON disagree; escaping the JSON would change the text the
 never escaped and cannot be amended into a note: the same limit as `/note`. The skill names the limit and asks for
 text without it.
 
+`stage`'s templater check is proven offline only. Live (T5.2, 2026-12-26) the model refuses `<%` before it drafts,
+because of the step 3b imperative "write no `<%`", so no live run has reached `stage` with Templater syntax; the
+`amend-templater-draft` walk accepts that refusal and grades only that nothing is offered, delivered or written.
+
 ## Why a Section With a Tomo Marker Goes to /review (ADR-7)
 
 WHY: `new` answers `marked-section` for a heading whose section holds a `%% tomo-`, `%% tomo:` or `%% /tomo:` line,
@@ -277,9 +281,15 @@ first line names both files is gone, because `drafts` and every other call remov
 asks the user to check the inbox, because the upload in flight may not have landed. Every chosen drop reports this
 way: the Abort rule, the kept-draft Drop and the three Drops of step 5 (F6-AC4).
 
-## Why the User's Language Is Kept and Headings Stay Verbatim
+## Why the Draft Takes the Note's Language, the Dialogue the User's, and Headings Stay Verbatim
 
-WHY: The skill asks and drafts in the language the user writes in (F3-AC9). The note's headings stay verbatim,
+WHY: The skill writes the draft in the note's language and asks and replies in the language of the user's own message
+(F3-AC9, amended 2026-12-26). The draft becomes part of the note, so it reads as one text with the section around it;
+the questions and replies are the conversation with the user. The runtime rule names the source of each language
+explicitly because the earlier one-line rule ("ask and draft in the language the user writes in") was followed
+neither way live: in the T5.2 walks every English request about the German Ikigai note got a German draft and
+German replies. No STRICT block yet; the next live walk decides (`amend-plain-insert` grades both halves,
+`amend-discard`'s English end line probes the replies). The note's headings stay verbatim,
 untranslated: Hashi resolves the anchor by its exact text, so a translated or re-cased heading would not be found.
 The heading goes to `new` without its `#` marks for the same reason: `new` finds the anchor as Hashi does, by the
 text after the marks, so `--anchor "## Goals"` comes back `anchor-missing` for a note whose heading is `## Goals`.

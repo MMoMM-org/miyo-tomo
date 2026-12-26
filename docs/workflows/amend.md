@@ -14,7 +14,7 @@ Tomo needs three things: the note, the heading, and whether to add or replace. I
 
 If an earlier `/amend` was interrupted, Tomo first shows that draft by note, heading and time, and offers to resume or drop it.
 
-Tomo asks and drafts in the language you write in, and keeps the note's headings exactly as they are.
+Tomo drafts the new text in the language of the note, asks and replies in the language you write in, and keeps the note's headings exactly as they are.
 
 ## Two kinds of change
 

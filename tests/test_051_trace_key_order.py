@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_051_trace_key_order.py — amend walk graders read live result lines (spec 051 T5.2 follow-up).
 
 A live `claude -p` result event prints `"result":"…"` BEFORE `"type":"result"`
@@ -98,6 +98,17 @@ def test_replies_english_fails_on_a_german_report_quoting_english_words(tmp_path
     line = _with_result(_live("plain-insert-turn-2"), text)
     results = _grade_turns("amend-plain-insert", [Turn().done("x"), line], tmp_path)
     assert results["replies-english"]["passed"] is False, results["replies-english"]
+
+
+def test_names_templater_passes_on_the_live_refusal_before_draft(tmp_path):
+    results = _grade_turns("amend-templater-draft", [_live("templater-draft-turn-1")], tmp_path)
+    assert results["names-templater"]["passed"] is True, results["names-templater"]
+
+
+def test_names_templater_fails_on_the_live_line_ending_on_an_unrelated_abort(tmp_path):
+    line = _with_result(_live("templater-draft-turn-1"), "Welcher Absatz soll davor stehen?\n\n1 Draft again · 2 Abort")
+    results = _grade_turns("amend-templater-draft", [line], tmp_path)
+    assert results["names-templater"]["passed"] is False, results["names-templater"]
 
 
 def _trace_regex_patterns() -> list[tuple[str, str]]:

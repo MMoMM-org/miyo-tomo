@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """amend_walk_fixtures.py — shared fixtures of the /amend live-walk tests (spec 051 T5.2a).
 
 Used by tests/test_051_amend_walks.py (the walks, seeds, dialogue and graders) and
@@ -142,8 +142,9 @@ class Turn:
     def done(self, text: str) -> str:
         self.events.append({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]},
                             "parent_tool_use_id": None, "session_id": "s"})
-        self.events.append({"type": "result", "subtype": "success", "is_error": False, "result": text, "session_id": "s",
-                            "total_cost_usd": 0.1, "duration_ms": 1000})
+        # Live key order: `result` before `type` (tests/fixtures/051-amend-walks/).
+        self.events.append({"session_id": "s", "total_cost_usd": 0.1, "is_error": False, "subtype": "success",
+                            "result": text, "type": "result", "duration_ms": 1000})
         return "".join(f"{_line(e)}\n" for e in self.events)
 
 

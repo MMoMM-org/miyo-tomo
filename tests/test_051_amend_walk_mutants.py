@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_051_amend_walk_mutants.py — one mutant per T5.2 row turns its named grader RED (spec 051 T5.2a).
 
 Each mutant changes the GREEN run of one walk (tests/amend_walk_fixtures.py `scenario`) in
@@ -149,7 +149,7 @@ def m_one_stage(run):
 
 
 def m_changed_lines_only(run):
-    return _swap(run, 1, _json_escaped(APPROVE) + '","session_id"', _json_escaped(f"+ The diagram.\n{APPROVE_LINE}") + '","session_id"')
+    return _swap(run, 1, '"result":"' + _json_escaped(APPROVE), '"result":"' + _json_escaped(f"+ The diagram.\n{APPROVE_LINE}"))
 
 
 MUTANTS = [

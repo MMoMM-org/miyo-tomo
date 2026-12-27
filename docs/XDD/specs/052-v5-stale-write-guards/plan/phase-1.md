@@ -31,7 +31,7 @@ phase: 1
 
 This phase delivers the libraries every producer uses, tested without a vault.
 
-- [ ] **T1.1 Canonical texts and shared vectors** `[activity: backend-api]` `[parallel: true]`
+- [x] **T1.1 Canonical texts and shared vectors** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/hashi_anchor.py` (`section_fingerprint`), Hashi `src/actions/replaceSection.ts` (`sectionSha256`). `[ref: SDD/Application Data Models]`
   2. **Test:** block hash equals `expected_section_sha256` for the three spec 051 vectors; body hash: CRLF and LF agree; frontmatter added, changed or removed changes nothing; an unclosed fence is body; a line `--- ` is no fence; trailing spaces, tabs and blank lines at both ends do not count; an added word does; U+2028, form feed, NBSP, U+0085 and an inner U+FEFF count as text; one leading U+FEFF does not; an empty body has a hash.

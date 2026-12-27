@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_baseline_recording.py — shared-ctx-builder.py records what Pass 1 read of each source (052 T2.1).
 
 PRD F4-AC5; SDD Primary Flow "Which sources", ADR-2. The builder runs as the Pass 1 skills call it: a process
 with their argv, in an instance folder, against a fake Kado on 127.0.0.1. The routing plans come from the real
-inbox-triage.py. The limits of a silent Kado are checked on lib/pass1_baselines.py itself, without waiting.
+inbox-triage.py. The limits of a silent Kado and bugs in the recording: test_052_baseline_limits.py.
 
 All data is synthetic; every file goes to tmp_path.
 """
@@ -31,9 +31,7 @@ from test_live_walk_kado import KEY, FakeKado  # noqa: E402
 from lib import pass1_baselines as pb  # noqa: E402
 from lib import source_baselines  # noqa: E402
 from lib.guard_text import body_sha256  # noqa: E402
-from lib.kado_client import (  # noqa: E402
-    KadoClient, KadoConnectionError, KadoError, KadoNotFoundError, KadoRateLimitError,
-)
+from lib.kado_client import KadoClient  # noqa: E402
 
 INBOX = "100 Inbox/"
 SLEEP, DRESDEN = INBOX + "Sleep.md", INBOX + "Places/Dresden.md"
@@ -223,7 +221,8 @@ def test_a_kado_that_is_down_stops_nothing(instance, kado):
     assert_for_users(line)
 
 
-@pytest.mark.parametrize("plan", [None, "{", "[]", '{"action": "suggest", "fresh_sources": 5}'])
+@pytest.mark.parametrize("plan", [None, "{", "[]", '{"action": "suggest", "fresh_sources": 5}',
+                                  pytest.param("[" * 200_000, id="nested too deeply")])
 def test_without_a_usable_plan_nothing_is_recorded_and_the_log_says_so(instance, kado, plan):
     if plan is not None:
         write_plan(instance, plan)
@@ -274,6 +273,44 @@ def test_a_record_that_cannot_be_saved_is_told_in_plain_words(instance, kado):
     assert "[shared-ctx] baselines: state/source-baselines.json " in done.stderr
 
 
+def test_a_damaged_record_is_told_even_when_no_source_was_read(instance, kado):
+    """The next run finds a rewritten file, so this is the only run that can say it."""
+    suggest_plan(instance)
+    (instance / "state").mkdir()
+    (instance / pb.REGISTRY).write_text("{", encoding="utf-8")
+    kado.notes.clear()
+    build(instance, url_of(kado))
+    damaged, unread = warnings(instance)
+    assert_for_users(damaged)
+    assert "were damaged" in damaged and "before this run" in damaged
+    assert "could not read 4 inbox notes" in unread
+    build(instance, url_of(kado))
+    assert len(warnings(instance)) == 1
+
+
+def test_a_retried_read_is_logged_and_not_told_as_a_loss(instance, kado):
+    suggest_plan(instance)
+    kado.rate_limit_next = 1
+    done = build(instance, url_of(kado))
+    assert None not in recorded(instance).values() and warnings(instance) == []
+    (line,) = [ln for ln in done.stderr.split("\n") if "[kado-retry]" in ln]
+    assert line.startswith("[shared-ctx] baselines: [kado-retry] ")
+
+
+def test_the_context_is_written_before_the_first_source_is_read(instance, kado):
+    suggest_plan(instance)
+    answer, written = kado.answer, []
+
+    def look_first(auth, body):
+        if json.loads(body)["params"].get("arguments", {}).get("operation") == "note":
+            written.append((instance / "tomo-tmp" / "shared-ctx.json").exists())
+        return answer(auth, body)
+
+    kado.answer = look_first
+    build(instance, url_of(kado))
+    assert written == [True] * 4
+
+
 def test_when_no_source_was_read_only_that_is_told(instance, kado):
     suggest_plan(instance)
     (instance / "state").write_text("a file in the way", encoding="utf-8")
@@ -283,46 +320,24 @@ def test_when_no_source_was_read_only_that_is_told(instance, kado):
     assert "could not read 4 inbox notes" in line
 
 
-# ---------------------------------------------------------------- a Kado that does not answer
+# ---------------------------------------------------------------- a bug or a broken setup stops no run
 
-class SilentKado:
-    """``read_note`` raises the given errors in turn, then answers."""
-
-    def __init__(self, *errors):
-        self.errors, self.calls = list(errors), 0
-
-    def read_note(self, path):
-        self.calls += 1
-        if self.errors:
-            error = self.errors.pop(0)
-            if error is not None:
-                raise error
-        return {"content": path, "created": 1, "modified": 2, "size": 1}
+def test_a_kado_address_without_a_scheme_stops_nothing(instance, kado):
+    suggest_plan(instance)
+    done = build(instance, "127.0.0.1")
+    assert done.returncode == 0, done.stderr
+    assert set(recorded(instance).values()) == {None}
+    (line,) = warnings(instance)
+    assert_for_users(line)
+    assert "could not read 4 inbox notes" in line
+    assert "[shared-ctx] baselines: a read failed (ValueError)" in done.stderr
+    assert "unknown url type" not in done.stderr
 
 
-def record_with(instance, monkeypatch, make_client, count=6) -> dict:
-    monkeypatch.chdir(instance)
-    write_plan(instance, {"action": "suggest", "fresh_sources": [{"path": f"N{i}.md"} for i in range(count)]})
-    pb.record_for_plan(RUN, Path("tomo-tmp/routing-plan.json"), make_client)
-    return recorded(instance)
-
-
-@pytest.mark.parametrize("error", [KadoConnectionError("timed out"), KadoRateLimitError("busy", 429)])
-def test_two_unanswered_reads_in_a_row_end_the_waiting(instance, monkeypatch, error):
-    client = SilentKado(*[error] * 6)
-    assert set(record_with(instance, monkeypatch, lambda: client).values()) == {None}
-    assert client.calls == 2
-
-
-@pytest.mark.parametrize("between", [None, KadoNotFoundError("gone")])
-def test_an_answer_in_between_keeps_the_reads_going(instance, monkeypatch, between):
-    lost = KadoConnectionError("timed out")
-    client = SilentKado(lost, between, lost, between)
-    stored = record_with(instance, monkeypatch, lambda: client)
-    assert client.calls == 6 and stored["N5.md"] == body_sha256("N5.md")
-
-
-def test_a_client_that_cannot_be_made_counts_as_not_read(instance, monkeypatch):
-    def no_config():
-        raise KadoError("Kado token not found")
-    assert set(record_with(instance, monkeypatch, no_config).values()) == {None}
+def test_a_path_that_is_no_valid_text_can_still_be_told(instance, kado):
+    write_plan(instance, {"action": "suggest", "fresh_sources": [{"path": "bad\udcff.md"}]})
+    done = build(instance, url_of(kado))
+    assert done.returncode == 0, done.stderr
+    (line,) = warnings(instance)
+    assert_for_users(line)
+    assert "bad\\udcff.md" in line

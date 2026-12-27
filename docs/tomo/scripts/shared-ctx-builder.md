@@ -368,7 +368,7 @@ every analyst in both Pass 1 flows, knows the run id and is called by skills tha
 A step of its own would need a new call in an eval-gated skill. The script makes one call;
 which sources, the limits and the wording are in `lib/pass1_baselines.py` (see its page).
 
-WHY after the context is written: the recording cannot change the context, and when it fails with
-a bug the context is there to look at. The script still returns only when every read has ended.
+WHY after the context is written: the recording cannot change the context, and when the
+command is killed while it waits for Kado the context is there to look at. The script still returns only when every read has ended.
 
 WHY not with `--skip-reconcile`: that flag means a run without Kado.

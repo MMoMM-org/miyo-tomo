@@ -42,24 +42,50 @@ kind of loss, saying which notes Tomo will keep and what to do:
 
 - notes that could not be read, by path, at most five, then a count;
 - nothing could be saved, so all notes of this run stay;
-- the record was damaged and replaced, so notes of earlier suggestions stay.
+- the record was damaged, so notes of earlier suggestions stay. This is said even when no source
+  could be read: the file is rewritten all the same, and the next run would find nothing wrong.
+
+Only a `WARN:` line of the libraries is a loss; a retried read is logged and not told. A path can
+hold characters that UTF-8 cannot write; they are escaped, because the warnings go to a UTF-8 file.
 
 A run without a usable plan is only logged. `/inbox` cannot reach this script without one, and
 Pass 2 reports every source it keeps. A normal run prints nothing new, so the eval stub of the
 script still shows its real output.
 
-## WHY Two Unanswered Reads End the Waiting
+## WHY Waiting for a Silent Kado Is Limited
 
-The Kado client waits up to 30 seconds for an answer and retries a rate limit four times. `record`
-asks for every source, so ten sources and a hanging Kado mean five minutes, and the skill's
-command is killed after two: the whole run would fail over a safety net. One lost answer can be
-chance, so the limit is two in a row, about one minute. "Not found" or "no access" is an answer
-and resets the count. The remaining sources are stored as null like every unread one.
+The skill's command is killed after two minutes, and then the whole run fails over a safety net. The
+Kado client waits up to 30 seconds for an answer. It also retries a rate limit four times and sleeps
+up to 60 seconds before each retry, so a single read can take four minutes. Two limits:
 
+- Two unanswered reads in a row end the reading. One lost answer can be chance. "Not found" or
+  "no access" is an answer and resets the count.
+- Unanswered reads may take 40 seconds in all. This covers lost answers with good ones in between, and
+  through the client's `attempt_gate` it also stops the retries inside one read. 40 leaves
+  room for two timeouts of 30 seconds, the second begun before the limit.
+
+A wait that has begun is not cut short, so the total is 40 seconds plus the last one: about one minute
+for timeouts, at most about 100 seconds when Kado asks for a pause of 60 just before the limit (130 if
+that reply itself takes the full 30). A Kado that does this is not expected; its usual pauses are a few seconds.
+
+Reads that are answered do not count, however many there are and also when they needed a retry: a
+large inbox is read to the end. The remaining sources are stored as null like every unread one.
 A client that cannot be created is handled in the same place, so its sources get their null too.
+
+## WHY Every Exception Is Caught
+
+The skills abort the run when the script fails, and a missing record only means that Tomo keeps
+sources. So a bug here must not cost the user the analysis. Only the exception's type is logged; its
+message could hold note text. A failure inside one read costs that source only. A plan that cannot
+be used is logged like a missing one, whatever the reason.
+
+When the recording itself fails, it is repeated once without reading, which stores null for every source
+of the run. The file is replaced in one piece, so the failed attempt left no hash, but an earlier
+call of the script under the same run id may have. Those hashes describe a text that the analysts may
+not have read. If the file cannot be written at all, they stay; the user is told that nothing was saved.
 
 ## WHY the Client Comes From `lib.kado_client`
 
 `shared-ctx-builder.py` imports the client as `kado_client`, a second module object with its own
 exception classes. `source_baselines` catches `lib.kado_client.KadoError`; an error of the other
-class would pass it and end the run.
+class would be logged as a bug instead of an unread note.

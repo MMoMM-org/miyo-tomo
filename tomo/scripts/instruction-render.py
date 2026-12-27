@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.69.0
+# version: 0.70.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -413,6 +413,9 @@ def main() -> int:
 
     cfg = load_config(args.config)
     cfg["daily_notes.tracker_fields"] = load_tracker_fields(args.shared_ctx)
+    # The Pass 1 runs behind this set, for source_baselines.lookup (spec 052).
+    # Absent in an older parsed file: no run, so no source has a baseline.
+    cfg["source_run_ids"] = suggestions.get("source_run_ids") or []
     inbox_path = cfg["concepts.inbox"]
     profile_name = cfg["profile"]
     conventions = resolve_conventions(

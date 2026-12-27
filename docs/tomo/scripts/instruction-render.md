@@ -1303,3 +1303,14 @@ What is unchanged, deliberately: every action block still opens with
 instruction-set listing and the `applied` reader depend on — and the
 `- **Target:**` / `- **Anchor:**` lines keep their shape, so nothing that
 parses the readable document for those lines moves.
+
+## The Pass 1 Run Ids Travel in `cfg` (spec 052 T2.2, v0.70.0)
+
+WHY: the builders of `delete_source` need `source_run_ids` from the parsed file to look up what
+Pass 1 read. `cfg` already reaches every action builder and already carries one value of the run,
+`daily_notes.tracker_fields`, so the ids go the same way and no signature changes.
+
+WHY an absent field is an empty list: a parsed file from before v0.46.0 of the parser has none. No
+run id means no baseline, so its sources are kept, not deleted on a guess.
+
+`--run-id` is the id of the Pass 2 run and never belongs in this list.

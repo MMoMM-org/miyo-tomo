@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.45.1
+# version: 0.46.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -27,6 +27,7 @@ import sys
 # Put the script dir on the path so `lib.*` resolves both when run as a
 # hyphenated top-level script and when loaded via spec_from_file_location.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E402
+from lib import source_run_ids  # noqa: E402
 from lib.item_key import derive as derive_item_key  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
@@ -516,6 +517,9 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
             }
             for c in wire.get("attachment_conflicts", [])
         ],
+        # The Pass 1 runs this output comes from: Pass 2 looks up the source
+        # baselines under them (spec 052).
+        "source_run_ids": source_run_ids.from_wires(wire),
         "total_sections": total_sections,
         "total_approved": len(confirmed_items),
         "total_skipped": len(skipped_items),
@@ -562,7 +566,9 @@ def build_from_wire_companion(
     combined["proposed_mocs"] = (
         (combined.get("proposed_mocs") or []) + (fan.get("proposed_mocs") or [])
     )
-    return build_from_wire(combined, moc_template)
+    out = build_from_wire(combined, moc_template)
+    out["source_run_ids"] = source_run_ids.from_wires(primary_wire, fan_wire)
+    return out
 
 
 def _load_moc_template() -> str:
@@ -1744,6 +1750,9 @@ def main() -> int:
         # instruction-render suppresses the paired delete_source for these.
         "tag_handler_keep_source_group_ids": tag_handler_keep_source_group_ids,
         "attachment_conflict_remedies": attachment_conflict_remedies,
+        # Same field as on the wire path. `resolve_text` is empty without a
+        # readable fan document, which then adds no id.
+        "source_run_ids": source_run_ids.from_markdown(text, resolve_text),
         "total_sections": total_sections,
         "total_approved": len(confirmed_items),
         "total_skipped": len(skipped_items),

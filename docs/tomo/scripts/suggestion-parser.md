@@ -1598,3 +1598,20 @@ moved modules as well: the spec 038 literal harvest (`PARSER_SOURCES`, same 63
 literals as before) and the ADR-7 marker test in `tests/test_link_members.py`.
 The rationale sections above still describe the moved functions. Only their
 file changed.
+
+## `source_run_ids` Names the Pass 1 Runs Behind the Output (spec 052 T2.2, v0.46.0)
+
+WHY: Pass 2 may delete a source only if its body is still the one Pass 1 read. Those hashes are
+stored under the id of the Pass 1 run, and `parsed-suggestions.json` is all the renderer gets, so
+the parser has to pass the id on. The list holds the id of the document, then the id of a merged
+fan. A document without a usable id adds nothing.
+
+WHY the id follows the authority of the run: an edited wire is the only source of its output
+(ADR-026), so its id counts and the frontmatter is not asked, even if the wire has none. When the
+Markdown is used, the ids come from the frontmatter.
+
+WHY the companion merge sets the field again: `build_from_wire` sees one combined wire that carries
+the primary's id only. Without the fan's id the sources the fan read would be judged by the text the
+primary run read.
+
+The rules for a single id are in `lib/source_run_ids.md`.

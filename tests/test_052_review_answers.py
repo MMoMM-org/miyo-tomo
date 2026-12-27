@@ -46,8 +46,12 @@ STATES = {
     "moved": (1, "else", False), "moved-edited": (1, "else", True), "moved-top": (1, "top", False),
     "gone": (0, None, False), "gone-half": (0, "half", None), "gone-moved": (0, "else", False),
     "gone-edited": (0, "else", True), "gone-unknown": (0, "else", None),
+    # the heading is gone, and the block cannot be replaced where it sits
+    "gone-top": (0, "top", False), "gone-inside": (0, "review", False), "gone-twin": (0, "twin", False),
+    "gone-split": (0, "split", False),
 }
-PLACES = {"half": "{start}\n", "else": "## Else {key}\n{block}"}
+PLACES = {"half": "{start}\n", "else": "## Else {key}\n{block}", "twin": "## Else {key}\n## Else {key}\n{block}",
+          "split": "## Else {key}\n{start}\n### Within\n{end}\n"}
 REVIEWS = {"absent": None, "same": False, "edited": True, "unknown": None}      # "Tomo Review": whether it was edited
 OWN_ITEMS = ({}, {"done": "new in a group"}, {"s9": "new in an analysis row"})  # what goes there without an answer
 ENDS = {"delivered", "nothing-to-deliver"}
@@ -60,11 +64,11 @@ def note(states: dict, review: str) -> str:
     top = sections = inside = ""
     for key, state in states.items():
         times, where, _ = STATES[state]
-        start = rsp.start_marker(key, PERIOD)
-        block = f"{start}\n- old {key}\n{rsp.end_marker(key, PERIOD)}\n"
+        start, end = rsp.start_marker(key, PERIOD), rsp.end_marker(key, PERIOD)
+        block = f"{start}\n- old {key}\n{end}\n"
         for n in range(times):
             sections += f"## {KEYS[key]}\n{block if where == 'home' and n == 0 else ''}own words\n"
-        sections += PLACES.get(where, "").format(key=key, start=start, block=block)
+        sections += PLACES.get(where, "").format(key=key, start=start, end=end, block=block)
         top += block if where == "top" else ""
         inside += block if where == "review" else ""
     tomo = "" if review == "absent" else f"## {HEADING}\n{MARKER}\n- old\n{inside}"
@@ -123,7 +127,7 @@ def follow(states: dict, review: str, own: dict) -> tuple:
 def test_every_offered_answer_leads_on(review: str):
     found, reached = [], set()
     for pair in itertools.product(STATES, repeat=2):
-        if review == "absent" and "inside" in pair:
+        if review == "absent" and any(STATES[state][1] == "review" for state in pair):
             continue
         for own in OWN_ITEMS:
             wrong, names = follow(dict(zip(KEYS, pair)), review, own)

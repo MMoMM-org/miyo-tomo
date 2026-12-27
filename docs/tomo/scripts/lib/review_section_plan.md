@@ -212,8 +212,8 @@ decision (T5.5: it refuses `choice-invalid`; docs/tomo/scripts/review-instructio
 `SectionPlan.offers` names the choices a stop that stays offers, so the
 output can list them next to the stop and the skill never offers one the
 planner would ignore: the tuple the stop accepts, plus `confirm-moved` where
-it opens another path — a missing heading whose block is intact (the moved
-path decides from there), and a block moved under a heading (`skip` or
+it opens another path — a missing heading whose intact block can be replaced
+where it sits (below), and a block moved under a heading (`skip` or
 `confirm-moved`; moved into the preamble only `skip`, never replaced
 without a scope). `landing-off-limits` offers nothing. A choice that was
 taken leaves `offers` empty: the section has no stop.
@@ -242,6 +242,15 @@ intact pair keeps it at `section-missing`. A hidden copy (fenced,
 indented, quoted, inside other text) never reaches these steps: step 3b
 stops it `section-broken` first, which offers `skip` only, as does a
 broken block whose mapped heading is found.
+
+### WHY `confirm-moved` Is Offered Only Where It Is Taken (spec 052 T2.5)
+
+When the mapped heading was gone, every intact, unedited block used to offer `confirm-moved`. A block above the first
+heading, under a heading that is there twice, around a heading, inside "Tomo Review" or in an off-limits section cannot
+be replaced there. The answer ran into that next stop and came back as `choice-invalid`: the user read that the note
+had changed and was asked the same question again. The planner now tries the answer on a copy of the plan and offers it
+only when the block would be replaced, so the rules of the moved path stay in one place. Everywhere else `skip` is the
+only choice, as beside a broken block.
 
 ## WHY Notices `block-replaced` and `block-moved-confirmed`
 

@@ -413,6 +413,24 @@ def test_missing_on_rerun_with_an_intact_block_offers_no_review():
     assert plan(row("s1", "A", 2), ["## B"]).offers == ("skip", "review"), "no block: review stays"
 
 
+@pytest.mark.parametrize(("lines", "off_limits", "offers"), [
+    pytest.param(["## B", start(), "- old", end()], [], ("skip", "confirm-moved"), id="under-another-heading"),
+    pytest.param([start(), "- old", end(), "## B"], [], ("skip",), id="above-the-first-heading"),
+    pytest.param(["## B", "## B", start(), "- old", end()], [], ("skip",), id="under-a-doubled-heading"),
+    pytest.param(["## B", start(), "### Within", end()], [], ("skip",), id="around-a-heading"),
+    pytest.param(["## Tomo Review", rht.marker_line(WEEK), start(), "- old", end()], [], ("skip",),
+                 id="inside-tomo-review"),
+    pytest.param(["## B", start(), "- old", end()], [{"heading": "B", "level": 2, "parent": None, "occurrence": 1}],
+                 ("skip",), id="off-limits"),
+])
+def test_missing_on_rerun_offers_confirm_moved_only_where_the_block_can_be_replaced(lines, off_limits, offers):
+    """Offered anyway, the answer ran into the next stop and was refused as `choice-invalid` (spec 052 T2.5)."""
+    p = plan(row("s1", "A", 2), lines, off_limits=off_limits)
+    assert p.mode == "missing" and p.offers == offers
+    assert (p.notices, p.scope, p.block_at) == ([], None, None), "trying the answer leaves no trace in the plan"
+    assert plan(row("s1", "A", 2), lines, off_limits=off_limits, choice="skip").mode == "skip"
+
+
 def test_ambiguous_on_rerun_with_an_intact_block_offers_no_review():
     lines = ["## A", start(), "- old", end(), "## A"]
     p = plan(row("s1", "A", 2), lines)

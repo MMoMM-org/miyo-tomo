@@ -1,5 +1,5 @@
 # review_section_plan.py — whether one mapped review section goes into an existing note, and where.
-# version: 0.9.0
+# version: 0.9.1
 """Plan one kept, mapped section of a ``/review`` delivery into a note's text (spec 046 T5.1; PRD
 F4-AC2, F4-AC3, F4-AC4, F5-AC1, F5-AC2, F5-AC3, F5-AC5; Rules 3, 4, 8, 9; SDD Runtime View /
 Complex Logic, ADR-4, ADR-10, ADR-12).
@@ -13,7 +13,8 @@ scoped to the mapped heading for ``under`` / ``end``, unscoped for ``before``), 
 (the user's choice at a stop) or a stop: ``missing``, ``ambiguous``, ``broken``, ``moved``,
 ``in-review``, ``landing-off-limits``, ``edited`` (``SectionPlan.stop`` names it). ``choice`` (``skip``,
 ``review``, ``confirm-moved``, ``keep``, ``replace``) answers only the stop that offers it — ``review`` never beside any marker of the
-section and period, intact pair or not; ``SectionPlan.offers`` names what a stop that stays offers. ``review_at`` is the planned
+section and period, intact pair or not, ``confirm-moved`` only for a block that can be replaced where it sits;
+``SectionPlan.offers`` names what a stop that stays offers. ``review_at`` is the planned
 insertion index of a new "Tomo Review" section; an existing one is found by its spec 045 marker.
 ``place_off_limits`` runs the landing check on spec 045's "Tomo Review" placement, ``review_off_limits`` where it sits;
 both read the note's headings after the frontmatter (``hashi_anchor.body_headings``).
@@ -42,7 +43,7 @@ Design notes: docs/tomo/scripts/lib/review_section_plan.md
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from lib import hashi_anchor
@@ -249,12 +250,14 @@ def plan_section(row: dict, note_text: str, period: str, items: Sequence[dict], 
     earlier = bool(starts or ends)                                          # any earlier block material
     routable = (SKIP,) if earlier else (SKIP, REVIEW)                       # Rule 8: one Tomo copy per section
     state = edited(plan.start_marker, note.lines[starts[0] + 1:ends[0]]) if pair else None
+    tr = note.review_range(period)
     if mapped is None and not (pair and (state is not False or choice == CONFIRM_MOVED)):
+        confirmed = pair and _rerun(replace(plan), note, None, placement, (starts[0], ends[0]), CONFIRM_MOVED,
+                                    off_limits, tr, state).mode == REPLACE  # offered only where it is taken
         return _stop(plan, MISSING, choice, routable,                       # step 5, also on a re-run
-                     (SKIP, CONFIRM_MOVED) if pair else None)
+                     (SKIP, CONFIRM_MOVED) if confirmed else None)
     if mapped is not None and note.ambiguous(mapped):
         return _stop(plan, AMBIGUOUS, choice, routable)                     # Rule 9: Hashi takes the first
-    tr = note.review_range(period)
     if not starts and not ends:
         return _first_delivery(plan, note, mapped, placement, choice, off_limits, tr, review_at)
     if pair:

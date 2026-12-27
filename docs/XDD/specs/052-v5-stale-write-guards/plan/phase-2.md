@@ -44,7 +44,7 @@ This phase makes Tomo know what it read, keep sources it is unsure about, and as
   4. **Validate:** existing shared-context tests unchanged; Kado call count is one per source; no text on stderr.
   5. **Success:** Tomo knows what the analysis was based on `[ref: PRD/F4-AC5]`
 
-- [ ] **T2.2 Run ids reach Pass 2** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.2 Run ids reach Pass 2** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `suggestion-parser.py` (wire and Markdown path, fan merge), `synthesis-conductor.md` for the calls (read only). `[ref: SDD/Primary Flow]`
   2. **Test:** `source_run_ids` from the wire, from the frontmatter, with a merged fan, and from a document without one (empty list).

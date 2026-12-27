@@ -1,6 +1,6 @@
 --- a/skills/periodic-review/SKILL.md
 +++ b/skills/periodic-review/SKILL.md
-@@ -97,8 +97,7 @@
+@@ -97,9 +97,8 @@
  Run `plan` once after each run of step 4; the only other `plan` calls are the `condense-incomplete` line and the Replace path of the `proposals-invalid` line below. Branch on `status` first:
  - `refused` with `read-stale` → run step 4 with `--fresh`, once per run, counted over `plan`, `check` and `write` together, and continue there; a second `read-stale` → show it and stop.
  - `refused` with `stage-missing` or `stage-invalid` → run step 4 again, once, and continue there; a second refusal → show `problems` verbatim and stop.
@@ -10,6 +10,7 @@
 -# STRICT — send every `Agent()` call of a round in ONE message. Why: one call per message runs the agents one after another, a quarter's digesters sixteen times as long.
  # STRICT — every `Agent()` call names `subagent_type` with the job's `agent`. Why: a call without it starts a general-purpose agent with every tool and none of the review agent's rules.
  
+ ```text
 @@ -138,7 +137,7 @@
  Run `check` at most twice after each `plan`. Branch on `status` first:
  - `refused` → the `refused` lines of `plan` above.

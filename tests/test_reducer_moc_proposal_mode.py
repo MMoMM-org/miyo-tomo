@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.7.0
+# version: 0.7.1
 """test_reducer_moc_proposal_mode.py — T3.1: suggestions-reducer --moc-proposal-mode
 
 Nine tests cover the `--moc-proposal-mode` branch and `render_moc_proposal_doc`
@@ -419,7 +419,7 @@ _SCRIPT = str(SCRIPT_PATH)
 def test_cli_missing_input_flag(tmp_path: Path) -> None:
     """--moc-proposal-mode without --input → exit 1."""
     result = subprocess.run(
-        ["python3", _SCRIPT, "--moc-proposal-mode", "--output-dir", str(tmp_path)],
+        [sys.executable, _SCRIPT, "--moc-proposal-mode", "--output-dir", str(tmp_path)],
         capture_output=True,
     )
     assert result.returncode == 1, (
@@ -433,7 +433,7 @@ def test_cli_nonexistent_input_file(tmp_path: Path) -> None:
     bad_path = tmp_path / "does-not-exist.json"
     result = subprocess.run(
         [
-            "python3", _SCRIPT,
+            sys.executable, _SCRIPT,
             "--moc-proposal-mode",
             "--input", str(bad_path),
             "--output-dir", str(tmp_path),
@@ -452,7 +452,7 @@ def test_cli_malformed_json_input(tmp_path: Path) -> None:
     bad_json.write_text("{ not valid json !!!", encoding="utf-8")
     result = subprocess.run(
         [
-            "python3", _SCRIPT,
+            sys.executable, _SCRIPT,
             "--moc-proposal-mode",
             "--input", str(bad_json),
             "--output-dir", str(tmp_path),

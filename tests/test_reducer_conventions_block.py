@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_reducer_conventions_block.py — reducer suffix + conventions block (028 T2.3).
 
 The reducer must:
@@ -66,7 +66,7 @@ def _run(tmp_path: Path, profile: str) -> dict:
     out = tmp_path / f"doc-{profile}.json"
     result = subprocess.run(
         [
-            "python3", str(SCRIPT_PATH),
+            sys.executable, str(SCRIPT_PATH),
             "--state", str(state),
             "--items-dir", str(items),
             "--run-id", "test-run",
@@ -179,7 +179,7 @@ def _run_with_moc_topic(tmp_path: Path, profile: str, topic: str) -> dict:
     out = tmp_path / f"doc-{profile}.json"
     result = subprocess.run(
         [
-            "python3", str(SCRIPT_PATH),
+            sys.executable, str(SCRIPT_PATH),
             "--state", str(state),
             "--items-dir", str(items),
             "--run-id", "test-run",

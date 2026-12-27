@@ -1,6 +1,7 @@
 # Dependabot version updates, weekly: the pinned GitHub Actions (Dependabot
 # moves the commit SHA and the version comment beside it together) and, for a
-# repository with a package.json at its root, npm.
+# repository with a package.json at its root, npm; here, pip for the test
+# dependencies in requirements-dev.txt.
 #
 # The commit-message prefix makes Dependabot's pull request titles
 # Conventional Commits ("chore(deps): bump …"), which the required "PR title"
@@ -22,3 +23,11 @@ updates:
       codeql-action:
         patterns:
           - "github/codeql-action*"
+  # The exact pins in requirements-dev.txt, which the required "CI" check tests.
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope

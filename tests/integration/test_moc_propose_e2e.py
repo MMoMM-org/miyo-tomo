@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """test_moc_propose_e2e.py — F-43 T6.1 + spec 021 T4.1: Producer-side end-to-end integration tests.
 
 Tests the full Tomo pipeline for /moc-propose:
@@ -112,6 +112,7 @@ def _pkm_cluster() -> tuple[dict, list[dict]]:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
+@pytest.mark.integration
 def test_privat_test_reachable():
     """Verify Privat-Test is accessible and has ≥1 cluster of 3+ atomic notes."""
     assert PRIVAT_TEST_ROOT.exists(), (

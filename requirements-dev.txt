@@ -1,0 +1,8 @@
+# Host-side lint and test dependencies, installed by .github/workflows/ci.yml.
+# Exact pins: CI tests these versions, Dependabot moves them. Tomo's runtime
+# dependencies (PyYAML, jsonschema) ship in the Docker image; faster-whisper is
+# left out because the voice_model tests are opt-in.
+jsonschema==4.26.0
+pytest==9.0.3
+PyYAML==6.0.3
+ruff==0.15.12

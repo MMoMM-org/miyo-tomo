@@ -1,5 +1,5 @@
 # tracker_values.py — a daily note's current tracker value, found where Hashi's update_tracker finds it.
-# version: 0.1.0
+# version: 0.1.1
 """The Hashi mirror tracker proposals read a daily note through (spec 052, ADR-5).
 
 A proposal shows the value it would replace, and the instruction set carries that value as
@@ -53,13 +53,13 @@ def _inline_value(lines: Sequence[str], field: str) -> Optional[str]:
     """The first match of the highest class: own line, then bracketed, then parenthesized."""
     name = re.escape(field)
     by_priority = (
-        re.compile(rf"{_S}*(?:[-*]{_S}+)?(?:>{_S}+)?{name}::{_S}*({_DOT}*)\Z"),
-        re.compile(rf".*?\[{name}::{_S}*([^\]]*)\]", re.DOTALL),
-        re.compile(rf".*?\({name}::{_S}*([^)]*)\)", re.DOTALL),
+        re.compile(rf"^{_S}*(?:[-*]{_S}+)?(?:>{_S}+)?{name}::{_S}*({_DOT}*)\Z"),
+        re.compile(rf"\[{name}::{_S}*([^\]]*)\]"),
+        re.compile(rf"\({name}::{_S}*([^)]*)\)"),
     )
     for pattern in by_priority:
         for line in lines:
-            match = pattern.match(line)
+            match = pattern.search(line)
             if match:
                 return match.group(1).strip(rht.JS_WS)
     return None

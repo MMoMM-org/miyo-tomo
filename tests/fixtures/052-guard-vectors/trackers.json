@@ -580,6 +580,14 @@
       "expected": "7"
     },
     {
+      "name": "callout: value is trimmed as JavaScript trims",
+      "syntax": "callout_body",
+      "field": "f",
+      "section": "H",
+      "content": "> [!note] H\n> f:: 7\ufeff",
+      "expected": "7"
+    },
+    {
       "name": "callout: field absent",
       "syntax": "callout_body",
       "field": "Sport",
@@ -633,6 +641,14 @@
       "field": "Sport",
       "section": "[!habits] Habits",
       "content": "> [!habits] Habits\n> Mood:: 3\n\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "callout: an indented > line ends it",
+      "syntax": "callout_body",
+      "field": "f",
+      "section": "H",
+      "content": "> [!note] H\n  > x\n> f:: 1",
       "expected": null
     },
     {

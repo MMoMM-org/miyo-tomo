@@ -68,7 +68,7 @@ This phase makes Tomo know what it read, keep sources it is unsure about, and as
   4. **Validate:** RED by dropping one record; the evals' stub contract tests stay green.
   5. **Success:** a deliberate gap never stops a correct run, an accidental one still does `[ref: PRD/F1-AC4, F2-AC8]`
 
-- [ ] **T2.5 `/review` asks about edited blocks** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.5 `/review` asks about edited blocks** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/review_section_plan.py` (`_rerun`, `_stop`), `lib/review_actions.py` ("Tomo Review"), `review-instructions.py`, the periodic-review skill and its `pass2.md`, `docs/tomo` pages. `[ref: SDD/ADR-9]`
   2. **Test:** unedited → replaced as today; edited → stop `block-edited` with keep and replace; unknown → the same stop, marked as unknown; keep → no action for this section, others go on; replace → replaced; the "Tomo Review" section likewise; delivery remembers the hashes, a refused or stopped one does not; a resumed delivery keeps the answer.

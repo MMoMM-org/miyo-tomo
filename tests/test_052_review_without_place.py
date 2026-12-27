@@ -8,7 +8,12 @@ the reference applier of tests/e2e_046_sections_walk.py. A mutation falsifies:
 - `keep` for "Tomo Review" while another section's items go there: `test_items_sent_to_a_kept_tomo_review_stop`;
 - that stop having no way out: `test_the_stop_ends_with_either_answer`;
 - the text a kept "Tomo Review" does not get missing in the preview: `test_items_that_go_there_by_default_are_shown_as_left_out`;
-- "Tomo Review" replaced unasked in a setup without mapped sections: `test_an_edited_tomo_review_without_mapping`.
+- "Tomo Review" replaced unasked in a setup without mapped sections: `test_an_edited_tomo_review_without_mapping`;
+- the answer for a "Tomo Review" that gets nothing refused:
+  `test_the_stop_ends_also_when_nothing_is_left_for_tomo_review`;
+- that answer written into the record: `test_an_answer_that_decides_nothing_does_not_refuse_the_resume`.
+
+tests/test_052_review_answers.py follows every offered answer through the planner.
 """
 from __future__ import annotations
 
@@ -112,6 +117,42 @@ def test_the_stop_ends_with_either_answer(homeless: BlockWalk, answer: str):
     assert ("commented" in homeless.note) == (answer == "leave-out")
 
 
+@pytest.fixture
+def nothing_else(homeless):
+    """`homeless` with every group item unticked: only what the user sends to "Tomo Review" is meant for it."""
+    sections, divider, groups = homeless.doc(K.doc).partition("## Tomo Review %%review%%")
+    assert "- [x] Group item v2" in groups
+    homeless.edit_document(K.doc, sections + divider + groups.replace("- [x] ", "- [ ] "))
+    return homeless
+
+
+@pytest.mark.parametrize("answer", ["keep", "replace"])
+def test_the_stop_ends_also_when_nothing_is_left_for_tomo_review(nothing_else: BlockWalk, answer: str):
+    """`skip` for the section leaves "Tomo Review" without items, so its own answer decides nothing any more."""
+    asked = nothing_else.preview(K.stem, *choose(s1="skip", s3="review", tomo_review="keep"))
+    assert set(stops(asked)) == {"s3", REVIEW} and asked["problems"] == [NO_PLACE], asked
+    flags = choose(s1="skip", s3="skip", tomo_review=answer)
+    out = nothing_else.preview(K.stem, *flags)
+    assert out["problems"] == [] and "choices_invalid" not in out, out
+    assert "review-section-kept" in out["notices"] and out["section_md"] == "", out
+    assert modes(out) == {"s1": "skip", "s2": "replace", "s3": "skip"}, "no entry for a section that gets nothing"
+    assert nothing_else.deliver(K.stem, *flags)["status"] == "delivered"
+    assert [a["action"] for a in nothing_else.set_json(K.stem)["actions"]] == ["replace_between_markers"]
+    assert set(nothing_else.hashi_apply(K.stem)) == {"applied"}
+    assert "- Group item v1, commented" in nothing_else.note and "Lessons item v2" in nothing_else.note
+
+
+@pytest.mark.parametrize("answer", ["keep", "replace"])
+def test_with_every_section_kept_or_left_out_there_is_nothing_to_deliver(nothing_else: BlockWalk, answer: str):
+    """The skill then says that every section was kept or left out, so no name beside it may say otherwise."""
+    nothing_else.user_edits("- Lessons item v1", "- Lessons item v1, mine")
+    flags = choose(s1="skip", s2="keep", s3="skip", tomo_review=answer)
+    for out in (nothing_else.preview(K.stem, *flags), nothing_else.deliver(K.stem, *flags)):
+        assert out["problems"] == ["nothing-to-deliver"] and "choices_invalid" not in out, out
+        assert modes(out) == {"s1": "skip", "s2": "keep", "s3": "skip"}, out
+    assert "commented" in nothing_else.note and "Lessons item v1, mine" in nothing_else.note
+
+
 def test_a_stopped_delivery_resumes_with_the_items_left_out(homeless: BlockWalk):
     path = f"{INBOX}{K.stem}_instructions.md"
     homeless.vault.fail[("write_note", path)] = KadoError("503")
@@ -122,6 +163,19 @@ def test_a_stopped_delivery_resumes_with_the_items_left_out(homeless: BlockWalk)
     assert homeless.deliver(K.stem)["status"] == "resumed"
     assert homeless.set_json(K.stem)["actions"] == actions
     assert [a["action"] for a in actions] == ["replace_between_markers"]
+
+
+@pytest.mark.parametrize("again", [{"tomo_review": "keep"}, {}], ids=["the-other-answer", "not-asked"])
+def test_an_answer_that_decides_nothing_does_not_refuse_the_resume(nothing_else: BlockWalk, again: dict):
+    """Without the stored payloads the plan is built again and compared with the record: the set stays the same."""
+    path = f"{INBOX}{K.stem}_instructions.md"
+    nothing_else.vault.fail[("write_note", path)] = KadoError("503")
+    out = nothing_else.deliver(K.stem, *choose(s1="skip", s3="skip", tomo_review="replace"))
+    assert out["status"] == "stopped", out
+    del nothing_else.vault.fail[("write_note", path)]
+    (nothing_else.stage(K.stem) / "payloads.json").unlink()
+    out = nothing_else.deliver(K.stem, *choose(s1="skip", s3="skip", **again))
+    assert out["status"] == "resumed", out
 
 
 def test_a_routed_section_that_holds_nothing_does_not_stop():

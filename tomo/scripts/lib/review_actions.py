@@ -1,5 +1,5 @@
 # review_actions.py — the instruction set a /review delivery writes: where the section lands and what it holds.
-# version: 0.11.0
+# version: 0.11.1
 """Build the delivery plan of an approved review (spec 045; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -47,7 +47,7 @@ T5.2): ``ReviewPlan.sections`` (``choices`` answer stops), analysis and routed s
 Review", blocks spliced into a new note, ``landing-off-limits``, ``review-section-kept``. An earlier "Tomo
 Review" that ``edited`` does not know as unedited is ``ReviewPlan.review_part``, a stop the user
 answers under the key ``tomo-review`` (spec 052 ADR-9); kept, it gets no action and ``section_md`` holds what does not
-land, and a section sent there stops. The new
+land, and a section sent there stops; with nothing left for it, it stays as it is and either answer counts. The new
 note's text is composed by ``review_new_note``; imports go one way: this module ->
 ``review_new_note`` -> ``review_section_set`` -> ``review_section_plan`` -> ``review_hashi_text``.
 
@@ -348,6 +348,8 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
         _, level, text = above
         plan.place = {"anchor": text, "placement": REPLACE, "level": level}
         if not groups:                         # nothing left for the earlier section: it stays as it is
+            if rsp.REVIEW_KEY in mapped.choices:   # asked while items were meant for it, answered together with them
+                plan.review_part = rsp.SectionPlan(rsp.REVIEW_KEY, mapped.choices[rsp.REVIEW_KEY], "", "")
             plan.notices.append(rsp.REVIEW_SECTION_KEPT)
             plan.actions = rss.compose(plan.sections, target.path)
             return plan

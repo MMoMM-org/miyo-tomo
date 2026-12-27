@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # shared-ctx-builder.py — Phase A: build distilled shared context for fan-out.
-# version: 1.17.0
+# version: 1.18.0
 """
 Build the per-run shared-context JSON consumed by Phase-B subagents during
 /inbox fan-out. The output distills the discovery cache, profile, and user
@@ -27,6 +27,9 @@ Outputs:
   run, also on an error exit; empty when the run printed no WARN line, so a
   warning from an earlier run is never carried over. Printing it (e.g. with
   `cat`) yields exactly the lines to relay to the user and nothing else.
+  state/source-baselines.json in the instance: the hash of every inbox note the
+  run analyses, picked from routing-plan.json beside --output (spec 052). Not
+  with --skip-reconcile, and not outside an instance.
 
 Exit: 0 on success, 1 on error.
 """
@@ -66,6 +69,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 from lib.render_actions import DEFAULT_ASSET_FOLDER  # noqa: E402
 from lib.moc_folders import in_moc_folders, moc_folder_prefixes  # noqa: E402
 from lib.moc_tags import is_excluded_moc  # noqa: E402
+from lib.pass1_baselines import record_for_plan  # noqa: E402
 from lib.vault_paths import path_key  # noqa: E402
 
 
@@ -823,7 +827,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--skip-reconcile",
         action="store_true",
-        help="Skip the listDir-vs-cache MOC reconcile step (offline / test mode)",
+        help="Offline / test mode: skip the listDir-vs-cache MOC reconcile step and the recording of the sources",
     )
     p.add_argument(
         "--warnings-out",
@@ -966,6 +970,9 @@ def build(args: argparse.Namespace) -> int:
 
     ensure_parent(out_path)
     out_path.write_bytes(data)
+
+    if not args.skip_reconcile:
+        record_for_plan(run_id, out_path.parent / "routing-plan.json")
 
     print(
         f"mocs_total={map_notes_total_before} "

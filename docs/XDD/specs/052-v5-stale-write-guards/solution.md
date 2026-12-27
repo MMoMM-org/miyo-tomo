@@ -1,6 +1,6 @@
 ---
 title: "Applying a set never overwrites what the user changed since"
-status: draft
+status: approved
 version: "1.1"
 ---
 
@@ -40,7 +40,7 @@ version: "1.1"
 | specId | 052-v5-stale-write-guards |
 | architecture | Optimistic locking per action: the producer states what it read, the consumer compares while writing |
 | adrs | ADR-1 to ADR-9 |
-| nextSteps | Send the Hashi and Kokoro handoffs, decompose |
+| nextSteps | Decompose; wait for Hashi's reply on the contract |
 
 ---
 

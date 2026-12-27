@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-27 |
-| **Current Phase** | SDD |
+| **Current Phase** | PLAN |
 | **Decomposition tier** | {{DECOMPOSITION_TIER}} |
 | **Model tier** | {{MODEL_TIER}} |
 | **Last Updated** | 2026-12-27 |
@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.1: F1–F7 Must, F8 Should; 45 criteria, 28 carried out by Hashi |
-| solution.md | in_progress | v1.1: ADR-1 to ADR-9 confirmed, all 45 criteria owned; findings of the independent review worked in |
+| solution.md | completed | v1.1: ADR-1 to ADR-9 confirmed, all 45 criteria owned; findings of the independent review worked in |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -44,6 +44,7 @@
 | 2026-12-27 | ADR-1 to ADR-8 confirmed | Owner chose every recommendation: one MOC entry action per note, a missing `up::` line only at a certain place, refusals decided in the Instruction Fixer. |
 | 2026-12-27 | `/review` asks before it replaces a block the user edited (ADR-9, F3-AC3, F3-AC4) | Owner decision after the review: the check in the set would only have covered edits made after the new run. |
 | 2026-12-27 | Independent design review: 4 blockers, 9 should fix, 3 minor; all worked into v1.1 | Among them: a left-out tracker would have deleted its source; "drop" had no field; the shared relationship builder could not replace; the coverage check would have stopped correct runs. |
+| 2026-12-27 | SDD v1.1 approved; handoffs sent to Hashi (contract) and Kokoro (exception, ADR-038/ADR-029) | Owner approval. Hashi's reply on the contract gates every field that goes on the wire; Kokoro's record is a merge condition. |
 
 ## Context
 

@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.0: F1–F7 Must, F8 Should; 43 criteria, 28 carried out by Hashi |
-| solution.md | in_progress | |
+| solution.md | in_progress | v1.0 draft: ADR-1 to ADR-8, all 43 criteria owned; ADRs wait for confirmation |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -38,6 +38,9 @@
 | 2026-12-27 | Three existing Hashi faults leave this spec | Owner decision. Handoff `_outbox/for-hashi/2026-12-27_tomo-to-hashi_three-handler-bugs-tracker-crlf-up-link.md`. |
 | 2026-12-27 | No check on checkbox trackers; every `.md` deletion protected, audio and attachments not | Research: a box not at its target is necessarily at the other state. Shown to the owner before the PRD, no objection. |
 | 2026-12-27 | PRD approved (v1.0, 43 criteria); continue to the SDD | Owner approval. Two unverified assumptions are checked first: Kado returns the body unchanged after a frontmatter write; Obsidian's link adjustment after a rename happens at a moment Hashi can wait for. |
+| 2026-12-27 | Source baselines in the Tomo instance (`state/`), not in the note's frontmatter | Owner decision. Covers tag-handler sources, no vault change; without a baseline Tomo deletes nothing. |
+| 2026-12-27 | The suggestions wire gets the current tracker value without a new version | Owner decision, same exception as v5. The field is optional, open documents stay valid. |
+| 2026-12-27 | Live test of Obsidian 1.15.0 in a throw-away vault (owner's go) | Links are rewritten when `renameFile` resolves, for every answer in the "Update links" dialog; the body stays byte-identical after a frontmatter write. Both open assumptions of the PRD hold. The link setting is checked by Kado, not by Hashi. |
 
 ## Context
 

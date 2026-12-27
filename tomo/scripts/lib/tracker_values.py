@@ -1,5 +1,5 @@
 # tracker_values.py — a daily note's current tracker value, found where Hashi's update_tracker finds it.
-# version: 0.1.1
+# version: 0.1.2
 """The Hashi mirror tracker proposals read a daily note through (spec 052, ADR-5).
 
 A proposal shows the value it would replace, and the instruction set carries that value as
@@ -16,10 +16,10 @@ Design notes: docs/tomo/scripts/lib/tracker_values.md
 from __future__ import annotations
 
 import re
-from typing import List, Optional, Sequence, Tuple
+from typing import Optional, Sequence, Tuple
 
 from lib import review_hashi_text as rht
-from lib.hashi_anchor import _frontmatter_close, body_headings, hashi_lines
+from lib.hashi_anchor import body_headings, hashi_lines, non_body_mask
 
 TICKED = "true"
 NO_VALUE = ""
@@ -102,10 +102,8 @@ def _heading_span(lines: Sequence[str], name: str) -> Optional[Tuple[int, int]]:
 
 def _callout_span(lines: Sequence[str], kind: Optional[str], title: str) -> Optional[Tuple[int, int]]:
     """The first callout of that title (and type, if given); it runs through the ``>`` lines below."""
-    skipped: List[bool] = rht.fenced_mask(lines)
-    first_body_line = _frontmatter_close(lines) + 1
-    for index in range(first_body_line, len(lines)):
-        opener = None if skipped[index] else _CALLOUT_RE.fullmatch(lines[index])
+    for index, outside in enumerate(non_body_mask(lines)):
+        opener = None if outside else _CALLOUT_RE.fullmatch(lines[index])
         if not opener or not _same(opener.group(2), title):
             continue
         if kind is not None and opener.group(1).lower() != kind.lower():

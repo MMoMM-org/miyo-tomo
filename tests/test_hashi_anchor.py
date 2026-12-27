@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """test_hashi_anchor.py — lib/hashi_anchor.py, the Hashi 0.34.4 mirror /amend reads a note through (051 T1.1).
 
 PRD F2-AC3, F2-AC4, F2-AC5 (missing / duplicate anchor, Hashi heading rules), F3-AC6, F3-AC7, F3-AC8
@@ -74,6 +74,18 @@ def test_crlf_note_has_the_headings_of_its_lf_twin():
 
 
 # --- locate ------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text, marked", [
+    ("---\na: 1\n---\nx\n```\ny\n```\nz", [0, 1, 2, 4, 5, 6]),
+    ("x\n---\na: 1\n---", []),
+    ("---\na: 1", []),
+    ("---\n```\n---\nx\n```\ny", [0, 1, 2, 3, 4]),
+    ("", []),
+])
+def test_non_body_mask_marks_frontmatter_and_fences(text, marked):
+    for lines in (text.split("\n"), crlf(text).split("\n")):
+        assert ha.non_body_mask(lines) == [index in marked for index in range(len(lines))]
+
 
 def test_locate_found_returns_hashi_text():
     located = ha.locate(IKIGAI, "Hintergrund: Ikigai")

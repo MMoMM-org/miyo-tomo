@@ -46,9 +46,10 @@ only there, U+0085 and U+001C to U+001F only here, and `.` stops at U+2028. The 
 
 ## WHY It Builds on `hashi_anchor`
 
-Headings, line splitting and the frontmatter rule already have a Hashi mirror there. Only the callout
-lookup is new: `moc_structure` and `review_md` read callouts by other rules (fold signs, hyphenated
-types, nesting) and would find sections Hashi does not.
+Headings, line splitting and the rule for lines that are no body (`non_body_mask`: frontmatter and fenced
+code) already have a Hashi mirror there. Only the callout lookup is new: `moc_structure` and `review_md`
+read callouts by other rules (fold signs, hyphenated types, nesting) and would find sections Hashi does
+not.
 
 ## WHY an Unknown Syntax Raises
 

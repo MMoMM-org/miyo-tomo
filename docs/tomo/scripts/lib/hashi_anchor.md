@@ -31,6 +31,11 @@ behaviour in their own suites. `hashi_anchor` adds only the two rules Hashi's PR
   fence mask: Hashi computes the fence mask over all lines and only then adds the
   frontmatter, so a fence opener inside the frontmatter still toggles.
 
+`non_body_mask` is that rule for every reader that must skip what is no note body: `tracker_values` (callout
+sections) and `relationship_lines` (marker lines and the `[!connect]` callout). `frontmatter_close` is public
+because `relationship_lines` also looks for a property inside the frontmatter, which the mask cannot tell from
+a fence.
+
 When Hashi's parser changes, this mirror changes with it.
 
 ## WHY `bare()` Duplicates (Deliberately Conservative)

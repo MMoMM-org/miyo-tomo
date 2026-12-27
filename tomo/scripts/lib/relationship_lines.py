@@ -1,5 +1,5 @@
 # relationship_lines.py — finds a relationship marker line as Hashi does and builds the one action for it.
-# version: 0.1.1
+# version: 0.1.2
 """One action per note and marker, carrying the line it was built from (spec 052 T1.3).
 
 Hashi replaces a whole ``up::`` / ``related::`` line, so two actions for one line overwrite each other, and
@@ -19,7 +19,7 @@ import re
 from typing import Callable, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from lib import review_hashi_text as rht
-from lib.hashi_anchor import _frontmatter_close
+from lib.hashi_anchor import frontmatter_close, non_body_mask
 from lib.profile_conventions import marker_word
 
 CAUSE_NOTE_UNREADABLE = "note-unreadable"
@@ -147,7 +147,7 @@ def _connect_callout(lines: Sequence[str], outside: Sequence[bool]) -> Optional[
     return None
 
 
-def _missing_line_action(lines: Sequence[str], close: int, outside: Sequence[bool], path: str, marker: str,
+def _missing_line_action(lines: Sequence[str], outside: Sequence[bool], path: str, marker: str,
                          links: Sequence[str], entry: Mapping) -> Tuple[Optional[dict], Optional[str]]:
     """ADR-7: a missing line is written only where the place is certain."""
     if entry["position"] == "connect_callout":
@@ -160,7 +160,7 @@ def _missing_line_action(lines: Sequence[str], close: int, outside: Sequence[boo
     if entry["position"] == "frontmatter":
         key = marker_word(marker)
         key_re = re.compile(rf"""^(["']?){re.escape(key)}\1[ \t]*:(?:\s|$)""")
-        if any(key_re.match(line) for line in lines[1:max(close, 1)]):
+        if any(key_re.match(line) for line in lines[1:max(frontmatter_close(lines), 1)]):
             return None, CAUSE_PROPERTY_EXISTS
         values = [f"[[{link}]]" for link in links]
         return {"action": "edit_frontmatter", "path": path, "property": key, "operation": "set",
@@ -186,8 +186,7 @@ def build(content: Optional[str], path: str, marker: str, *, add: Iterable[str] 
         return None, CAUSE_NOT_CONFIGURED
 
     lines = content.split("\n")
-    close = _frontmatter_close(lines)
-    outside = [index <= close or fenced for index, fenced in enumerate(rht.fenced_mask(lines))]
+    outside = non_body_mask(lines)
     located = _locate(lines, marker)
     if located and outside[located[0]]:
         return None, CAUSE_LINE_OUTSIDE_BODY
@@ -212,7 +211,7 @@ def build(content: Optional[str], path: str, marker: str, *, add: Iterable[str] 
         return None, cause or CAUSE_NO_CHANGE
 
     if located is None:
-        action, missing = _missing_line_action(lines, close, outside, path, marker, fresh, entry)
+        action, missing = _missing_line_action(lines, outside, path, marker, fresh, entry)
         return ({"id": next_id(), **action}, cause) if action else (None, missing)
     new_line = marker + _edited_value(value, gone, fresh, replacing, entry["separator"])
     return {"id": next_id(), "action": "add_relationship", "target_moc_path": path, "marker": marker,

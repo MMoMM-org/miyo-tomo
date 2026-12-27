@@ -1,5 +1,5 @@
 # hashi_anchor.py — a filed note's headings, sections and fingerprint as Hashi 0.34.4 reads them.
-# version: 0.3.1
+# version: 0.3.2
 """The Hashi mirror /amend checks a note and a draft through (spec 051).
 
 An /amend proposal names a heading anchor; Hashi resolves it later, so every check before Deliver
@@ -62,16 +62,23 @@ def block_lines(content: str) -> List[str]:
     return found
 
 
-def _frontmatter_close(lines: Sequence[str]) -> int:
+def frontmatter_close(lines: Sequence[str]) -> int:
     """Index of the closing ``---`` of the leading frontmatter (Hashi's ``trimEnd``), or -1."""
     if not lines or lines[0].rstrip(rht.JS_WS) != _FRONTMATTER:
         return -1
     return next((i for i in range(1, len(lines)) if lines[i].rstrip(rht.JS_WS) == _FRONTMATTER), -1)
 
 
+def non_body_mask(lines: Sequence[str]) -> List[bool]:
+    """Per line, whether Hashi's ``nonBodyLineMask`` marks it: the leading frontmatter, delimiters included,
+    and fenced lines. The fences are read over all lines, so one opened in the frontmatter counts."""
+    close = frontmatter_close(lines)
+    return [index <= close or fenced for index, fenced in enumerate(rht.fenced_mask(lines))]
+
+
 def body_headings(lines: Sequence[str]) -> List[Heading]:
     """``review_hashi_text.hashi_headings(lines)`` without the headings in the leading frontmatter."""
-    close = _frontmatter_close(lines)
+    close = frontmatter_close(lines)
     return [h for h in rht.hashi_headings(lines) if h[0] > close]
 
 

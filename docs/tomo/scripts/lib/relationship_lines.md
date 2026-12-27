@@ -63,6 +63,9 @@ The anchor value is the callout's opening line without `>`. Hashi takes the firs
 title, which is the first `[!connect]` callout Tomo saw; Tomo's templates hold two (navigation, then
 categories).
 
+Callouts in the frontmatter or a code block do not count. `hashi_anchor.non_body_mask` marks those lines, for
+the marker line too, so every mirror skips the same ones.
+
 One trailing `\r` is removed before the opener is matched, so a CRLF note has the same callouts as its LF twin.
 Hashi 0.35.x matches the opener with its `\r` and does not find a callout with a title there. That is a bug, not
 a rule: following it would leave the change out, or put it into a later callout without a title. Until Hashi is

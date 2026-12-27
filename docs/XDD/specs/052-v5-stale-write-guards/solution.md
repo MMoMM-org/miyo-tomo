@@ -13,7 +13,7 @@ version: "1.0"
 - [x] All required sections are complete
 - [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Architecture pattern is clearly stated with rationale
-- [ ] **All architecture decisions confirmed by user**
+- [x] **All architecture decisions confirmed by user**
 - [x] Every interface has specification
 
 ### QUALITY CHECKS (Should Pass)
@@ -40,7 +40,7 @@ version: "1.0"
 | specId | 052-v5-stale-write-guards |
 | architecture | Optimistic locking per action: the producer states what it read, the consumer compares while writing |
 | adrs | ADR-1 to ADR-8 |
-| nextSteps | Confirm the ADRs, send the Hashi and Kokoro handoffs, decompose |
+| nextSteps | Send the Hashi and Kokoro handoffs, decompose |
 
 ---
 
@@ -477,41 +477,41 @@ Unknown values read `(current value unknown)`. Without a current value there is 
 
 ## Architecture Decisions
 
-- [ ] **ADR-1: Expectations are required fields in v5.** Table under Application Data Models.
+- [x] **ADR-1: Expectations are required fields in v5.** Table under Application Data Models.
   - Rationale: a producer cannot forget the check. Short values as text allow a useful comparison; longer texts leave only a hash.
   - Trade-offs: sets with these actions from before the update are refused as a whole; Hashi and Tomo must be updated one after the other.
-  - User confirmed: _pending_
-- [ ] **ADR-2: Source baselines live in `state/source-baselines.json`, recorded by `shared-ctx-builder.py`.**
+  - User confirmed: yes (2026-12-27)
+- [x] **ADR-2: Source baselines live in `state/source-baselines.json`, recorded by `shared-ctx-builder.py`.**
   - Rationale: the script runs before every analyst in both Pass 1 flows, knows the run id and has a Kado client, so no gated file changes. One place covers tag-handler sources too.
   - Trade-offs: a new instance has no baselines and deletes nothing it did not read itself. The script gets a second duty, kept to one library call.
-  - User confirmed: location yes (2026-12-27); recording place _pending_
-- [ ] **ADR-3: Hashi carries expectations along while a set runs, and saves them with the `applied` flags.**
+  - User confirmed: yes (2026-12-27)
+- [x] **ADR-3: Hashi carries expectations along while a set runs, and saves them with the `applied` flags.**
   - Rationale: works for every kind of own change, link rewrites included, and never hides a user's edit. Measured: the text is final when the rename returns.
   - Alternatives: skipping touched notes would lose user edits; changing the order is impossible, because moves must come first.
   - Trade-offs: extra reads per action in Hashi, limited to notes with a pending expectation.
-  - User confirmed: _pending_
-- [ ] **ADR-4: One `link_to_moc` per note, with `new_section`; `depends_on` on every action that needs a filed note.**
+  - User confirmed: yes (2026-12-27)
+- [x] **ADR-4: One `link_to_moc` per note, with `new_section`; `depends_on` on every action that needs a filed note.**
   - Behaviour: when the MOC has a `##` heading with this text, the entry goes to the end of that section. Otherwise Hashi writes heading, blank line and entry at the action's anchor. Tomo stops merging bullets.
   - Rationale: one failed move costs one entry. A shared action would be marked done as a whole, and the missing entry never retried.
   - Trade-offs: a new ability in Hashi; Tomo's coverage check and Markdown view change where they counted merged bullets.
-  - User confirmed: _pending_
-- [ ] **ADR-5: Current tracker values are read in the reducer and travel as optional `current_value`.** The suggestions wire stays `"4"`.
+  - User confirmed: yes (2026-12-27)
+- [x] **ADR-5: Current tracker values are read in the reducer and travel as optional `current_value`.** The suggestions wire stays `"4"`.
   - Rationale: the daily notes are already probed there; the user sees the value where they decide.
   - Trade-offs: Hashi must ship the field before Tomo sends it, as with v5.
-  - User confirmed: format yes (2026-12-27); place _pending_
-- [ ] **ADR-6: Refusals are decided in Hashi's Instruction Fixer**, which gains "Apply anyway" and "Drop" and can run a single action.
+  - User confirmed: yes (2026-12-27)
+- [x] **ADR-6: Refusals are decided in Hashi's Instruction Fixer**, which gains "Apply anyway" and "Drop" and can run a single action.
   - Rationale: the Fixer already edits actions of a set. No second screen.
   - Trade-offs: the largest piece of work in Hashi in this spec.
-  - User confirmed: decision in Hashi yes (2026-12-27); Fixer as the place _pending_
-- [ ] **ADR-7: A missing `up::` or `related::` line is inserted only where the place is certain.**
+  - User confirmed: yes (2026-12-27)
+- [x] **ADR-7: A missing `up::` or `related::` line is inserted only where the place is certain.**
   - Configured position `connect_callout` and the note has a `[!connect]` callout: `insert_under_marker` inside it, with `expected_absent_marker`. Position `frontmatter`: `edit_frontmatter` with `expected_absent`. Anything else: left out and reported.
   - Rationale: today Tomo sends `add_relationship`, which always fails without the line. Asking for a place belongs to `/connect`.
   - Trade-offs: some notes still get no line, but now the user learns why.
-  - User confirmed: _pending_
-- [ ] **ADR-8: The body Pass 2 read counts as the source's state only when a filed note contains it verbatim.** Otherwise the Pass 1 baseline counts.
+  - User confirmed: yes (2026-12-27)
+- [x] **ADR-8: The body Pass 2 read counts as the source's state only when a filed note contains it verbatim.** Otherwise the Pass 1 baseline counts.
   - Rationale: a summary made from the older text does not carry a later addition.
   - Trade-offs: a template that changes the body, for example by moving attachments, falls back to the stricter Pass 1 state.
-  - User confirmed: _pending_
+  - User confirmed: yes (2026-12-27)
 
 ---
 

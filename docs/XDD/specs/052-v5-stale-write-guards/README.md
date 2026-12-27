@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.0: F1–F7 Must, F8 Should; 43 criteria, 28 carried out by Hashi |
-| solution.md | in_progress | v1.0 draft: ADR-1 to ADR-8, all 43 criteria owned; ADRs wait for confirmation |
+| solution.md | in_progress | v1.0 draft: ADR-1 to ADR-8, all 43 criteria owned; ADRs confirmed, independent review running |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -41,6 +41,7 @@
 | 2026-12-27 | Source baselines in the Tomo instance (`state/`), not in the note's frontmatter | Owner decision. Covers tag-handler sources, no vault change; without a baseline Tomo deletes nothing. |
 | 2026-12-27 | The suggestions wire gets the current tracker value without a new version | Owner decision, same exception as v5. The field is optional, open documents stay valid. |
 | 2026-12-27 | Live test of Obsidian 1.15.0 in a throw-away vault (owner's go) | Links are rewritten when `renameFile` resolves, for every answer in the "Update links" dialog; the body stays byte-identical after a frontmatter write. Both open assumptions of the PRD hold. The link setting is checked by Kado, not by Hashi. |
+| 2026-12-27 | ADR-1 to ADR-8 confirmed | Owner chose every recommendation: one MOC entry action per note, a missing `up::` line only at a certain place, refusals decided in the Instruction Fixer. |
 
 ## Context
 

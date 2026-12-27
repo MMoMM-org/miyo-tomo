@@ -1,0 +1,50 @@
+# Specification: 052-v5-stale-write-guards
+
+## Status
+
+| Field | Value |
+|-------|-------|
+| **Created** | 2026-12-27 |
+| **Current Phase** | PRD |
+| **Decomposition tier** | {{DECOMPOSITION_TIER}} |
+| **Model tier** | {{MODEL_TIER}} |
+| **Last Updated** | 2026-12-27 |
+
+## Documents
+
+| Document | Status | Notes |
+|----------|--------|-------|
+| requirements.md | in_progress | v1.0 draft: F1–F7 Must, F8 Should; waits for the owner's approval |
+| solution.md | pending | |
+| plan/ | pending | |
+
+**Status values**: `pending` | `in_progress` | `completed` | `skipped`
+
+**Decomposition tier**: `Direct` (no plan) | `Incremental` (phase plan). Set by the classifier at the decomposition step and confirmed by the user; leave the placeholder until then. Read back by `spec.py --read`, which treats anything it does not recognise as absent.
+
+**Model tier**: `routine` | `hard` | `frontier`. The classifier recommends it at the decomposition step and the user confirms it; leave the placeholder until then. `spec.py --read` treats anything it does not recognise as absent.
+
+## Decisions Log
+
+| Date | Decision | Rationale |
+|------|----------|-----------|
+| 2026-12-27 | Spec created from the idea document `docs/XDD/ideas/2026-12-27-v5-stale-write-guards.md` | Prerequisite for `/connect` (#300, part of #301), which gets its own spec. |
+| 2026-12-27 | All four unguarded actions get a guard: `add_relationship`, `update_tracker`, `replace_between_markers`, `delete_source` | Owner decision. Trackers included, which replaces Hashi's rule of 2026-04-29 that Tomo's value wins. |
+| 2026-12-27 | v5 is extended in place, no v6; Hashi releases first | Owner decision (non-default; v6 was recommended). v5 is days old and the owner knows of no other user. |
+| 2026-12-27 | A conflict refuses only the one affected action; all others on the same note are applied | Owner decision. Real dependencies stay withheld: a source delete, and the MOC link of a note that was not moved. |
+| 2026-12-27 | Start with the PRD; research mode Standard (three parallel agents) | Owner choice, both as recommended. |
+| 2026-12-27 | Trackers: the proposal shows current → new and is not ticked by default | Owner decision. Tomo knows no current value today, and the user's entry would otherwise count as the expected one. |
+| 2026-12-27 | A refused change is decided in Hashi (current text beside the proposal, apply anyway or drop) | Owner decision. `/inbox` and `/review` cannot re-propose a single change today. |
+| 2026-12-27 | Three existing Hashi faults leave this spec | Owner decision. Handoff `_outbox/for-hashi/2026-12-27_tomo-to-hashi_three-handler-bugs-tracker-crlf-up-link.md`. |
+| 2026-12-27 | No check on checkbox trackers; every `.md` deletion protected, audio and attachments not | Research: a box not at its target is necessarily at the other state. Shown to the owner before the PRD, no objection. |
+
+## Context
+
+Hashi applies instruction sets possibly days after Tomo read the notes. Four actions overwrite or
+delete without checking whether the user edited the note since. A failed `move_note` also leaves
+its `link_to_moc` in place, which then points to another note of the same name.
+
+Builds on spec 051 (wire v5, `expected_section_sha256`, Kokoro ADR-038).
+
+---
+*This file is managed by the xdd-meta skill.*

@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.1: F1–F7 Must, F8 Should; 45 criteria, 28 carried out by Hashi |
-| solution.md | completed | v1.1: ADR-1 to ADR-9 confirmed, all 45 criteria owned; findings of the independent review worked in |
+| solution.md | completed | v1.2 (Hashi's contract review worked in): ADR-1 to ADR-9 confirmed, all 45 criteria owned; findings of the independent review worked in |
 | plan/ | completed | Incremental tier; 5 phases, 26 tasks (21 deliverables + 4 phase validations + close-out); phases 1 and 2 do not wait for Hashi |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -48,6 +48,9 @@
 | 2026-12-27 | Decomposition tier: Incremental | Classifier recommended Incremental (7 Must features, 45 criteria, 7 new components; no parallel markers). Accepted. |
 | 2026-12-27 | Model tier: hard | Classifier recommended hard (high_risks=4, adr_count=9, novel_pattern=false). Accepted. |
 | 2026-12-27 | Plan written (5 phases, 26 tasks) | Phase 3 (wire) waits for Hashi's release, the merge also for Kokoro's record. All 45 criteria and all components mapped. |
+| 2026-12-27 | Hashi accepts the contract; field names unchanged | Reply `_inbox/from-hashi/2026-12-27_hashi-to-tomo_spec-052-contract-review.md`. Details of points 2 to 8 are in the consumer contract of solution.md. Hashi writes the schema text next. |
+| 2026-12-27 | Residual accepted: an edit within the milliseconds of a handler's own write counts as the set's change | Owner decision. Hashi cannot tell the two apart; to be named in the ADR-038 amendment. |
+| 2026-12-27 | `dropped` is allowed on every action kind, not only on refusals | Owner decision on Hashi's proposal. A set can always be finished; a source whose deletion waited on a dropped action stays. |
 
 ## Context
 

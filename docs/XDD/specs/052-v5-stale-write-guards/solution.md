@@ -344,7 +344,7 @@ def edited(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> b
 | `insert_under_marker` | `expected_absent_marker` | string | no | No line in the body starts with this marker |
 | `link_to_moc` | `new_section` | string | no | Not a comparison: the heading to create or extend (ADR-4) |
 | `link_to_moc`, `add_relationship`, `insert_under_marker`, `edit_frontmatter` | `depends_on` | array of ids | no | As on `delete_source` |
-| every action in this table, `replace_section`, `edit_frontmatter` | `dropped` | `true` | no | Written by Hashi only: the user dropped the change |
+| every action kind | `dropped` | `true` | no | Written by Hashi only: the user dropped the change. Never together with `applied: true` |
 
 **Canonical texts**
 
@@ -374,9 +374,13 @@ def edited(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> b
    - Directly around the handler. What a hook changes counts as an edit.
    - After a rename, only when before and after differ in link targets alone. An edit that arrives while the "Update links" dialog waits stays a conflict.
    - Never for `expected_absent_marker`.
-4. A refused action never satisfies a dependency. Neither does an action with `dropped: true`, in this and every later run; it is not attempted again. For the clean-up after a full apply, a set with a dropped action counts as fully handled, but only notes named by applied deletions go.
-5. `new_section`: see ADR-4.
-6. "Apply anyway" stores the text just shown as the new expectation and runs this one action. The normal comparison then catches a change in between (F6-AC4).
+   - Hashi re-reads only the notes an action can change; for `move_note`, `move_asset` and `create_moc` every note with a pending expectation.
+   - "Link targets alone": the texts are equal once the whole inside of every `[[…]]`, `![[…]]` and `](…)` is replaced by a placeholder, alias included.
+   - An expectation on a path that does not exist at the start is checked first directly after the action that creates it. No Tomo producer does this today.
+   - Accepted residual (owner, 2026-12-27): an edit that lands on the same note between the read before and the read after a handler counts as the set's own change. The window is the handler's duration.
+4. A refused action never satisfies a dependency. Neither does an action with `dropped: true`, in this and every later run; it is not attempted again. For the clean-up after a full apply, handled means `applied`, `skipped-already`, `dropped`, or withheld because a dependency was dropped; only notes named by applied deletions go.
+5. `new_section`: see ADR-4. The heading text is compared without its `#`s, trimmed, after `toLowerCase()`. "Already done" is checked only within that section. `anchor` and `placement` stay required and are used when the heading is not found. A new heading is always `##`.
+6. "Apply anyway" stores the text just shown as the new expectation and runs this one action. The normal comparison then catches a change in between (F6-AC4). Its dependents wait for the next run of the set.
 7. `delete_source` reads the file from disk directly before trashing it.
 8. The comparison rule for each text stands under "Canonical texts" and in the shared vectors. The vectors decide.
 

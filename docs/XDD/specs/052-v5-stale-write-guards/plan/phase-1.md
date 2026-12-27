@@ -55,7 +55,7 @@ This phase delivers the libraries every producer uses, tested without a vault.
   4. **Validate:** RED per table row by turning `replace_all` into `add`; ruff clean.
   5. **Success:** one change per line, or a named reason for none `[ref: PRD/F1-AC4, F1-AC5; SDD/ADR-7]`
 
-- [ ] **T1.4 Dependencies and the record of left-out actions** `[activity: backend-api]` `[parallel: true]`
+- [x] **T1.4 Dependencies and the record of left-out actions** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/render_withhold.py` (`withdraw_unjustified_deletes`), `lib/render_helpers.py` (`WITHDRAWAL_GUARDS`), Hashi `planner.ts` (`KIND_ORDER`). `[ref: SDD/Error Handling]`
   2. **Test:** `annotate`: a MOC entry, relationship, insert or frontmatter edit on a note moved or created in the same set names that action; a note already filed gets none; a new MOC entered in its parent names `create_moc`. `withdraw`: a chain of three goes completely; an unrelated action stays; an empty `depends_on` stays. Every named id runs earlier in Hashi's order. `left_out.record` has id, kind, note, field, cause and no text.

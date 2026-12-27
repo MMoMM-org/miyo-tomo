@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: Reading, withdrawal and the /review question"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 2
 ---
@@ -60,7 +60,7 @@ This phase makes Tomo know what it read, keep sources it is unsure about, and as
   4. **Validate:** RED by returning an empty body on a Kado error; the "Not deleted" relay names each cause in words the user knows.
   5. **Success:** no source goes when Tomo is not sure `[ref: PRD/F4-AC5, F4-AC6, F4-AC7, F5-AC2]`
 
-- [ ] **T2.4 Withdrawal and coverage across all kinds** `[activity: backend-api]`
+- [x] **T2.4 Withdrawal and coverage across all kinds** `[activity: backend-api]`
 
   1. **Prime:** `lib/render_withhold.py`, `instructions-diff.py`, `lib/instructions_diff_expected.py`, `_extensions.py`, `_garden.py`, `_reconcile.py`, `instruction-render.py` (guard assertion near 935). `[ref: SDD/Error Handling; Coverage check]`
   2. **Test:** each cause of a left-out or replaced action: the set's `tomo` block records it and `instructions-diff` exits 0; the same action missing **without** a record still exits 1; a withdrawn move withdraws the MOC entry and the deletion.
@@ -76,6 +76,6 @@ This phase makes Tomo know what it read, keep sources it is unsure about, and as
   4. **Validate:** RED by treating unknown as unedited; prose pins match exactly once; `SKILL.md` of periodic-review is not eval-gated (check CLAUDE.md again).
   5. **Success:** the user's edits survive a new run unless they say otherwise `[ref: PRD/F3-AC3, F3-AC4]`
 
-- [ ] **T2.6 Phase Validation** `[activity: validate]`
+- [x] **T2.6 Phase Validation** `[activity: validate]`
 
   - Run the full suite in parallel parts and ruff. Run a set with every left-out cause through render, diff and dry-run. Confirm with `git diff --stat main` that no eval-gated file changed.

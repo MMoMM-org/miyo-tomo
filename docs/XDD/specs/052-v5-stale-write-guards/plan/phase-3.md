@@ -26,6 +26,14 @@ phase: 3
 - Phases 1 and 2.
 - Hashi's release.
 
+**Findings from phase 2**:
+- Every producer: report a change it leaves out through the list `left_out_changes` (`left_out.record` or `left_out.from_action`), never in another way. Cause `merged` needs `merged_into`; `no-change` is reconciled and not shown. New causes need words in `left_out_notices._REASONS`.
+- T3.2: record `no-change`, then the check for members of a new MOC can be exact. The check takes the markers from the profile named in the set; tell it when they come from the vault configuration.
+- T3.3: `instruction-render.py` creates the Kado client only when there are confirmed items. A document with daily updates only has none, so Pass 2 could not read a tracker there.
+- T3.5: once `annotate` runs, `insert_links` and `withdraw_linking_inserts` can go. `render_member_lines` stays: the paired `related::` line does not name the MOC.
+- Pin when the first producer exists: `_settle_merges` drops `replaced_by` (else a lost change counts as made), the field check in `_require_survivor`, the left-out `link_to_moc` and `peer_marker` in `instructions_diff_extensions`, both fallbacks in `left_out.change_of`. Take the `expected_absent_marker` pop out of the test fixture when the schema has the field.
+- The "Not deleted" line for a place taken in the vault says "claimed by another approved item". Correct it to "the place of the new note is taken or claimed twice"; the old words are pinned in `evals/_lib/stubs.sh`, two graders and one fixture, so it needs a full eval run.
+
 **Findings from phase 1**:
 - T3.2: `relationship_lines.build` takes the whole `relationships` block and returns `relationship-not-configured` without a complete entry. Today's producers fall back to the profile's markers, so the caller must pass those defaults, or such vaults lose the changes.
 - T3.2: `(action, "single-link-only")` has both values set: write the action and report the rest. `(None, "no-change")` counts as done: reconcile it, do not report a failure. A failed read is `content=None`, never `""`.

@@ -55,6 +55,7 @@
 | 2026-12-27 | Phase 1 complete: seven pure libraries plus `guard_state`, shared vectors | Full suite 16,068 tests, 0 failing (baseline 14,507, 0 failing). Reviews found and closed text loss on a relationship line (embeds, links in comments) and an unreadable state file being overwritten. |
 | 2026-12-27 | A source filed whole is deleted even without a Pass 1 record | Clarifies ADR-8 against stricter sentences in the design's tables and F4-AC7: the filed note holds exactly that text, so keeping the source protects nothing. A failed read in Pass 2 still keeps it. |
 | 2026-12-27 | Model escalation: T2.5 opus → opus@max | Trigger: second review FAIL |
+| 2026-12-27 | Phase 2 complete | Full suite 16,617 tests, 0 failing on Python 3.14 and 3.11 (the CI's version). Reviews also closed: a new MOC that is not created left its members with a link to another note; approved review items lost beside a kept 'Tomo Review'; text above a dash line cut from a filed note. Found and left out: a source's own properties are not filed (#322). |
 
 ## Context
 

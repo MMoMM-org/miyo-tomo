@@ -217,6 +217,9 @@ graph LR
 | `lib/relationship_lines.py` | new | Finds a marker line as Hashi does; builds the one action per note and marker. Pure |
 | `lib/action_dependencies.py` | new | Sets `depends_on` for actions that need a moved or created note, and withdraws dependents when an action is withdrawn. Pure |
 | `lib/left_out.py` | new | One record per action that was left out or replaced by another kind: id, kind, note, field, cause |
+| `lib/left_out_notices.py` | new | The user's words for each change left out |
+| `lib/render_dependents.py`, `lib/render_member_lines.py`, `lib/new_moc_parents.py` | new | Withdraw what depends on a dropped action, take back lines that point at a MOC which is not created |
+| `lib/instructions_diff_left_out.py` | new | Settles each record against exactly one approved change |
 | `lib/guard_state.py` | new | Loads and saves the two state files; tells unreadable from damaged |
 | `lib/review_block_log.py` | new | Remembers the hash of every block and "Tomo Review" section that `/review` delivered |
 | Existing producers | modified | Call the libraries; keep their own logic |
@@ -244,6 +247,11 @@ tomo/
 │       ├── relationship_lines.py      # NEW
 │       ├── action_dependencies.py     # NEW
 │       ├── left_out.py                # NEW
+│       ├── left_out_notices.py        # NEW: the user's words for changes left out
+│       ├── render_dependents.py       # NEW: the one pass that withdraws what depends on a dropped action
+│       ├── render_member_lines.py     # NEW: takes back the lines built for a new MOC that is not created
+│       ├── new_moc_parents.py         # NEW: which new MOCs will not be created, asked before rendering
+│       ├── instructions_diff_left_out.py  # NEW: settles each record against one approved change
 │       ├── review_block_log.py        # NEW
 │       ├── review_block_edits.py      # NEW: the blocks of a delivery, and the question "edited?" for the planners
 │       ├── guard_state.py             # NEW: load, save and damaged-file handling of the two state files

@@ -334,3 +334,12 @@ def test_a_run_that_passes_is_silent_about_nothing(pass2, monkeypatch, tmp_path,
     created = {a["title"] for a in result.doc["actions"] if a["action"] == "create_moc"}
     if "moc" in reason and "place" in reason:
         assert "Rest" not in created and "[[Rest]]" not in json.dumps(result.doc["actions"])
+
+
+def test_a_new_moc_does_not_name_a_parent_moc_that_is_not_created(pass2, tmp_path):  # noqa: F811
+    child = {**RUNS, "parent_moc": "Rest", "parent_mocs": ["Rest"]}
+    result = pass2([MOC_ITEM, child], template="up:: {{up}}\n\n{{body}}\n", notes={**REST_TAKEN, WALK: "# Walk\n"})
+    (moc,) = [a for a in result.doc["actions"] if a["action"] == "create_moc"]
+    text = (tmp_path / "tomo-tmp" / "rendered" / moc["rendered_file"]).read_text(encoding="utf-8")
+    assert "[[Rest]]" not in text
+    assert result.audit.returncode == 0, result.audit.stdout

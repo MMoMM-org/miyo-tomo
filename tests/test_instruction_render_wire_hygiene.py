@@ -393,8 +393,8 @@ class TestFitConfidenceTelemetry:
 # ── T4.2 — the dangling-id audit (spec 036 Phase 4, PRD F5-AC4) ─────────────
 #
 # Producer-side tripwire matching `_validate_action_paths`' abort shape: every
-# id a `delete_source` names in `depends_on` must exist in the same action
-# set. Scoped to `delete_source` only (settled ruling 1). Both failure modes
+# id an action names in `depends_on` must exist in the same action set; only a
+# `delete_source` must have the field. Both failure modes
 # this audits are UNREACHABLE through the real pipeline — `withdraw_unjustified_
 # deletes` already withdraws a delete whose justification did not survive —
 # so a violation here means an unknown-shaped bug (ADR-6), and the test
@@ -460,13 +460,14 @@ class TestAssertNoDanglingDependencies:
         assert "D04" in joined and "GHOST04" in joined
         assert "D05" in joined and "GHOST05" in joined
 
-    def test_non_delete_action_with_dangling_depends_on_is_out_of_scope(self):
-        """The audit is delete_source-scoped (settled ruling 1) — an
-        add_relationship's own (irrelevant) depends_on is never checked."""
-        actions = [{
-            "id": "R01", "action": "add_relationship", "depends_on": ["GHOST06"],
-        }]
-        assert assert_no_dangling_dependencies(actions) == []
+    def test_every_kind_with_a_dangling_depends_on_is_a_violation(self):
+        """Every kind can declare depends_on since spec 052 ADR-4, but only a delete must."""
+        violations = assert_no_dangling_dependencies([
+            {"id": "R01", "action": "add_relationship", "depends_on": ["GHOST06"]},
+            {"id": "R02", "action": "add_relationship"},
+        ])
+        assert len(violations) == 1
+        assert "R01 (add_relationship)" in violations[0] and "GHOST06" in violations[0]
 
     def test_delete_naming_its_own_id_is_not_a_violation(self):
         """Existence only, not well-formedness — a self-referencing depends_on
@@ -540,9 +541,9 @@ def _stub_dangling_audit_pipeline(monkeypatch, base_dir: Path, fixture_actions: 
 class TestAssertNoDanglingDependenciesIntegration:
     """At the `_ir` module seam (`main()`).
 
-    `_ir.withdraw_unjustified_deletes` is the live binding — instruction-
-    render.py does `from lib.render_actions import (..., withdraw_unjustified_
-    deletes)`, so the caller re-resolves the name in ITS OWN module namespace,
+    `_ir.withdraw_dependents` is the live binding — instruction-
+    render.py does `from lib.render_actions import (..., withdraw_
+    dependents)`, so the caller re-resolves the name in ITS OWN module namespace,
     never `lib.render_actions`'s (settled ruling 4). Patching the latter would
     silently no-op.
     """
@@ -550,7 +551,7 @@ class TestAssertNoDanglingDependenciesIntegration:
     def test_dangling_id_aborts_exit_2_no_file_with_unpatched_control(self, monkeypatch, tmp_path):
         actions = [_delete_action(id="D_INT01", depends_on=["GHOST_INT01"])]
 
-        # Control FIRST, completely unpatched: withdraw_unjustified_deletes
+        # Control FIRST, completely unpatched: withdraw_dependents
         # withdraws the dangling delete_source before the audit ever sees it
         # (this failure mode is unreachable through the real pipeline —
         # settled ruling 3), so this run must succeed. If it didn't, the
@@ -560,10 +561,10 @@ class TestAssertNoDanglingDependenciesIntegration:
         assert _ir.main() == 0
         assert (control_out / "instructions.json").exists()
 
-        # Patched: withdraw_unjustified_deletes replaced with a pass-through,
+        # Patched: withdraw_dependents replaced with a pass-through,
         # so the dangling delete_source survives to reach the new audit.
         patched_out = _stub_dangling_audit_pipeline(monkeypatch, tmp_path / "patched", actions)
-        monkeypatch.setattr(_ir, "withdraw_unjustified_deletes", lambda a: (a, []))
+        monkeypatch.setattr(_ir, "withdraw_dependents", lambda a, _ids, _left: (a, [], {}))
         assert _ir.main() == 2
         assert not (patched_out / "instructions.json").exists()
 
@@ -576,7 +577,7 @@ class TestAssertNoDanglingDependenciesIntegration:
         assert (control_out / "instructions.json").exists()
 
         patched_out = _stub_dangling_audit_pipeline(monkeypatch, tmp_path / "patched", [action])
-        monkeypatch.setattr(_ir, "withdraw_unjustified_deletes", lambda a: (a, []))
+        monkeypatch.setattr(_ir, "withdraw_dependents", lambda a, _ids, _left: (a, [], {}))
         assert _ir.main() == 2
         assert not (patched_out / "instructions.json").exists()
 

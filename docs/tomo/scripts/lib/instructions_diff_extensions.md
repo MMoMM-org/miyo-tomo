@@ -17,3 +17,7 @@ The rationale for the per-member rules (deduplicated members, case-insensitive
 `already_linked` and `no_relationship`, `add_relationship` kept out of the count
 table) is in `docs/tomo/scripts/instructions-diff.md` under "An Extension Is
 Checked Per Member, Not as a Move".
+
+A record in `tomo.left_out` settles a member's line or entry like the older `no_relationship` list does (v0.2.0,
+spec 052 T2.4). A member that is not there is in both: the list says why the extension owes no line, the record
+is what the user reads.

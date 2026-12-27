@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """instructions_diff_expected.py — both sides of the Pass-2 coverage comparison.
 
 Extracted from instructions-diff.py (#216). `derive_expected` re-derives what
@@ -56,13 +56,14 @@ def derive_expected(parsed: dict, tag_handler_groups: list[dict] | None = None) 
                               "expected_links": [moc_stem, ...],
                               "item_key": str}},
         "expected_daily_kinds": [
-            {"kind": "update_tracker", "date", "value", "source_stem"},
+            {"kind": "update_tracker", "date", "daily_note_path", "field",
+             "value", "source_stem"},
             {"kind": "update_log_entry", "date", "source_stem"},
             {"kind": "update_log_link", "date", "source_stem"},
         ],
-        # No "key" on any of the three (removed 2026-09-11): matching below
-        # is by "kind" alone (_subtract_skipped_daily) — "key"'s value was
-        # never read on any of them, whether it held a tracker field name
+        # A tracker names its field: a left-out record is matched by it
+        # (spec 052). No "key" on any of the three (removed 2026-09-11): its
+        # value was never read, whether it held a tracker field name
         # (update_tracker), a note stem (update_log_link), or 40 characters
         # of the note's own content (update_log_entry — the one with an
         # actual privacy concern, MiYo Constitution L2). Removed uniformly
@@ -178,6 +179,8 @@ def derive_expected(parsed: dict, tag_handler_groups: list[dict] | None = None) 
             expected_daily.append({
                 "kind": "update_tracker",
                 "date": date,
+                "daily_note_path": day.get("daily_note_path"),
+                "field": t.get("field"),
                 "value": t.get("value"),
                 "source_stem": _stem(t.get("source_stem")),
             })

@@ -22,7 +22,8 @@ import X` keeps working for every caller and test.
 | `render_garden_actions.py` | `build_garden_audit_actions`, edit_note_text and edit_frontmatter builders, `UnsupportedShapeError` |
 | `render_inbox_actions.py` | `_build_move_note_actions`, `_build_move_asset_actions`, `_resolve_daily_path`, `_build_daily_update_actions` |
 | `render_source_actions.py` | `group_id` loader, `_tag_handler_group_has_resolvable_target`, insert_under_marker and delete_source builders |
-| `render_withhold.py` | `validate_destinations` and its clash helpers, the shared withdrawal machinery, `withdraw_unjustified_deletes` |
+| `render_withhold.py` | `validate_destinations` and its clash helpers, the shared withdrawal machinery |
+| `render_dependents.py` | `withdraw_dependents`, `withdraw_unjustified_deletes` (spec 052) |
 | `render_attachment_withhold.py` | `suppress_moves_for_unfiled_attachments`, `claimed_rendered_files`, `manifest_without_withheld_staging` |
 | `render_contested_links.py` | `contested_note_names`, `qualify_contested_moc_links` |
 
@@ -1318,12 +1319,11 @@ a violation aborts the run with exit 2 and writes nothing — matching
 delete is unrecoverable, and that asymmetry is what justifies a second,
 independent check over trusting the filter to have worked.
 
-**Why it is `delete_source`-scoped**, even though PRD F5-AC4 reads
-generically ("every id in every `depends_on`"): Feature 5's title and all its
-ACs are delete-scoped, as is the SDD's Error Handling Criteria. The separate
-record that Hashi "will read the field on any action kind" describes
-*their* consumption policy, not our producer-side audit scope — no builder
-populates `depends_on` on any other action kind today.
+**Why it covers every kind (v0.35.0, spec 052 T2.4)**: spec 036 kept it to
+`delete_source`, because no other kind had the field. Spec 052 ADR-4 gives it to
+four more. An unknown id there means that a pass took an action out without
+reporting it, and the change would never be applied. Only a deletion must have the
+field at all.
 
 **Why self-reference and cycles are NOT checked** — a deliberate non-goal.
 The audit tests existence only, not semantic well-formedness.
@@ -1338,7 +1338,7 @@ above). The audit mirrors that same missing-vs-empty-list distinction.
 how the tests work instead.** `assert_no_dangling_dependencies` cannot see
 a dangling id or a missing `depends_on` in a live run, because
 `withdraw_unjustified_deletes` has already removed it upstream. The tests
-therefore patch `_ir.withdraw_unjustified_deletes` — the binding in
+therefore patch `_ir.withdraw_dependents` — the binding in
 `instruction-render`'s own namespace, never `lib.render_actions`'s — to
 make the offending delete survive to the audit. Each abort test carries an
 **unpatched control run** asserting exit 0 and a written file: if a refactor

@@ -185,3 +185,9 @@ holds one phrase per cause that no other cause has.
 
 `_KEPT_SOURCE_REASONS` holds the words for the user. Each says what happened and, where the user has to
 act, what to do. They never mention hashes, records' file names or run ids.
+
+## A Missing Id Can Have a Cause Instead of a Guard (spec 052 T2.4, v0.9.0)
+
+A deletion can wait for a change that a producer left out, or that was withdrawn with the move it needed. No
+guard dropped it, so `attribute_withdrawal_causes` takes a second map from id to cause token. A guard's
+report comes first. An id in neither stays `unattributed`.

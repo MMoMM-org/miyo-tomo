@@ -20,3 +20,6 @@ one verbatim.
 
 The rationale for garden mode itself (versions 0.7.0 and 0.8.0) is in
 `docs/tomo/scripts/instructions-diff.md`.
+
+WHY each fix needs an action or a record of its own (v0.2.0, spec 052 T2.4): two fixes on one note could both
+point at one action while the other was lost. See `docs/tomo/scripts/lib/instructions_diff_left_out.md`.

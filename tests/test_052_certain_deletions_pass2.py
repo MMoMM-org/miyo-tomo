@@ -114,7 +114,7 @@ class Result:
 @pytest.fixture
 def pass2(tmp_path, monkeypatch, capsys):
     def run(confirmed=(), daily_updates=(), skipped=(), *, note=BODY, template=WHOLE, baseline=BODY, notes=None,
-            groups=(), remedies=()):
+            groups=(), remedies=(), upstream="suggestions"):
         if baseline is not None:
             (tmp_path / REGISTRY.parent).mkdir(exist_ok=True)
             entry = {RUN: {"body_sha256": body_sha256(baseline), "read_at": "2026-12-27T12:00:03Z"}}
@@ -134,7 +134,7 @@ def pass2(tmp_path, monkeypatch, capsys):
         monkeypatch.setattr(ir, "KadoClient", lambda: FakeKado({k: v for k, v in vault.items() if v is not None}))
         monkeypatch.setattr(sys, "argv", [
             "instruction-render.py", "--suggestions", "parsed.json", "--output-dir", "tomo-tmp/rendered",
-            "--config", "config.yaml", "--upstream-type", "suggestions", "--run-id", "2026-12-28-090000-ef56",
+            "--config", "config.yaml", "--upstream-type", upstream, "--run-id", "2026-12-28-090000-ef56",
             "--tag-handler-groups-dir", "groups", "--shared-ctx", "none.json",
         ])
         return Result(tmp_path, ir.main(), capsys)

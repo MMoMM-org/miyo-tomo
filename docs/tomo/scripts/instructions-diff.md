@@ -17,7 +17,8 @@ that holds each function changed.
 | `instructions-diff.py` | CLI: argparse, `load_json` (exit 2), `_load_tag_handler_groups`, `main`, re-exports |
 | `lib/instructions_diff_keys.py` | identity and parsing helpers: `_stem`, `_moc_stem`, `_key_segments`, `_keys_match`, `_confirmed_key`, `_daily_key`, `_same_note_as_any`, `_unique_members`, `_parse_supporting_items`, `_bullet_titles` |
 | `lib/instructions_diff_expected.py` | `derive_expected`, `summarize_actual`, the `group_id` load from `tag-handler-group.py` |
-| `lib/instructions_diff_reconcile.py` | `_CLASH_WITHDRAWAL_GUARDS`, every `_subtract_*`, `_unresolvable_link_notes` |
+| `lib/instructions_diff_left_out.py` | the `left_out` records, dropped sources, trackers and inserts by name (spec 052) |
+| `lib/instructions_diff_reconcile.py` | every `_subtract_*`, `_unresolvable_link_notes` |
 | `lib/instructions_diff_extensions.py` | `_reconcile_extensions` (extend_moc per-member check) |
 | `lib/instructions_diff_garden.py` | garden-audit mode: `GARDEN_ACTION_ORDER`, `_GARDEN_EXPECTED_KINDS`, `_is_garden_parsed`, `_garden_item_covered`, `run_diff_garden` |
 | `lib/instructions_diff_report.py` | `ACTION_ORDER`, `run_diff` (suggestions-mode report and exit code) |
@@ -42,6 +43,19 @@ of the CLI file.
 WHY `load_json` and `_load_tag_handler_groups` stay in the CLI: they are the
 script's file I/O, and `load_json` owns exit code 2. The lib modules take
 parsed dicts and stay I/O-free except for printing the report.
+
+## Version 0.25.0 — deliberate gaps are matched by name (spec 052 T2.4)
+
+WHY: Pass 2 leaves changes out on purpose and records them. How the records are matched is in
+`lib/instructions_diff_left_out.md`. Three reported drops stopped a correct run and no longer do:
+
+- a source Kado could not confirm (`tomo.dropped_sources`);
+- a new MOC whose place is taken, and the entries into it;
+- a clash on a note whose source has two deletions, one ticked and one of its own.
+
+For the last one, every withdrawn deletion is subtracted by its own record in `delete_withdrawals`. The path
+lists of the two move guards count only in a set without such a record, so the filter by guard name
+(`_CLASH_WITHDRAWAL_GUARDS`) is gone. `tomo.skipped_daily` is matched by kind and day.
 
 ## Version 0.7.0 — dedicated garden-audit mode (2026-07-23)
 

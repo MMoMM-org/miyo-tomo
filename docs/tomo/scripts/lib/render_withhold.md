@@ -15,7 +15,7 @@ The decisions baked into this code are explained in `docs/tomo/scripts/lib/rende
 - A Withheld Move Takes Its MOC Bullets With It (spec 034 T5.5)
 - The Path-Keyed Delete Withdrawal Retires (spec 036 T2.3, ADR-4)
 
-## `withdraw_unjustified_deletes` Repeats Until Nothing Changes (spec 052 T2.3, v0.2.0)
+## `withdraw_unjustified_deletes` Moved Out (spec 052 T2.4, v0.3.0)
 
-WHY: one round was enough while no action depended on a deletion. The deletion of a recording now names the
-deletion of its transcript, so taking out one can leave the other without its reason.
+WHY: the module stood at 500 lines, and the pass now covers every kind that names a dependency. See
+`docs/tomo/scripts/lib/render_dependents.md`. The name is still importable from here.

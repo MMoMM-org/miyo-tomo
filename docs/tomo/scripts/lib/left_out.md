@@ -25,3 +25,18 @@ The record is written into the instruction set and its cause can reach stderr, w
 note text (CON-3). A fixed token such as `child-missing` cannot carry any; a sentence built at the
 call site could. The error for a bad cause does not repeat it, for the same reason. The words the
 user reads belong to the report, not to the record.
+
+## HOW a Producer Reports a Change (v0.2.0)
+
+`build_actions` and `build_garden_audit_actions` receive the list `left_out_changes`. A builder appends
+`left_out.record(...)`, or `left_out.from_action(action, cause)` when the action is already built. Nothing else
+is needed: the renderer withdraws what depends on it, writes `tomo.left_out` and tells the user.
+A deletion that needs the change keeps its id in `depends_on`.
+
+`change_of` is the one place that says which fields name the note and the change of a kind; the check compares
+by it. `update_log_entry` and `update_log_link` are not in it: nothing tells two entries of one day apart.
+
+## WHY `merged` and `no-change`
+
+Several approved changes can end in one action, or in none because the note already is that way. Both leave an
+approved item without an action of its own, which is no gap. They are recorded but not reported.

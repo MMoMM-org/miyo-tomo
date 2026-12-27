@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """render_garden_actions.py — garden-audit action assembly (spec 030/032).
 
 Split out of render_actions.py (#216, Constitution L2 file size). Garden-audit
@@ -211,6 +211,7 @@ def build_garden_audit_actions(
     confirmed: list[dict],
     counter: list[int] | None = None,
     parent_marker: str = "up::",
+    left_out_changes: list[dict] | None = None,
 ) -> list[dict]:
     """Assemble Hashi actions from garden-audit confirmed_items (spec 030).
 
@@ -242,6 +243,9 @@ def build_garden_audit_actions(
     before an edit_note_text yields link_to_moc, add_relationship, edit_note_text
     with ascending IDs). Every action is stamped applied=False (build_actions does
     this centrally; this assembler bypasses it, so it stamps here).
+
+    `left_out_changes`, when given, receives a `left_out.record` for every
+    approved change that gets no action. No builder leaves one out yet.
     """
     counter = counter or [0]
     out: list[dict] = []

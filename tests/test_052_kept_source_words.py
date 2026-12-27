@@ -27,8 +27,9 @@ WORDS = {
     cd.UNREAD_NOW: "could not read it while writing the instructions",
     cd.NOT_FILED: "a note you approved from it could not be created",
     cd.TRANSCRIPT_KEPT: "it stays together with its transcript",
+    cd.CONTENT_LEFT_OUT: "a change that was to carry its content over",
 }
-FACT_ONLY = {cd.NOT_FILED, cd.TRANSCRIPT_KEPT}
+FACT_ONLY = {cd.NOT_FILED, cd.TRANSCRIPT_KEPT, cd.CONTENT_LEFT_OUT}
 
 
 def words_for(cause):

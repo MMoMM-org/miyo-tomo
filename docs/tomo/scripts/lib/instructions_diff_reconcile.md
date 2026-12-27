@@ -11,13 +11,14 @@ WHY: each `_subtract_*` removes one kind of deliberate withholding that the
 renderer records in `instructions.tomo`: a skipped daily note, a guard-withheld
 move, a withdrawn delete, an unfiled asset or an unconfirmed MOC link. They
 share one contract: mutate `expected` in place, never go below zero, and return
-the count removed. They also depend on each other's ordering. For example,
-`_subtract_withdrawn_deletes` skips the guards that `_subtract_withheld_moves`
-already handled. Keeping them together keeps that ordering contract in one place.
+the count removed. They also depend on each other. For example,
+`_subtract_withheld_moves` passes over the deletions that have a record of their
+own, because `_subtract_withdrawn_deletes` counts those. Keeping them together keeps that ordering contract in one place.
 
-`_CLASH_WITHDRAWAL_GUARDS` and its subset assertion against
-`render_helpers.WITHDRAWAL_GUARDS` moved with `_subtract_withdrawn_deletes`, its
-only reader. The assertion still runs at import time.
+WHY the entries of a withheld move or MOC are kept in `expected["withheld_links"]`
+(spec 052 T2.4): once every MOC entry names its move, an entry can be withdrawn
+with a record of its own although the move's entries were subtracted already.
+Without the list that record would use up the entry of a namesake that is filed.
 
 `_unresolvable_link_notes` lives here, next to `_subtract_unresolvable_links`,
 because the garden mode and the suggestions report both use it.

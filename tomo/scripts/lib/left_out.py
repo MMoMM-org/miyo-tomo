@@ -1,11 +1,15 @@
 # left_out.py — the record of an action Tomo left out of a set or replaced by another kind.
-# version: 0.1.0
+# version: 0.2.0
 """One shape for "this approved change is not in the set, and here is why" (spec 052).
 
 ``instructions-diff`` stops a run when an approved item has no action. A deliberate gap must
 therefore be written down where the change was left out, in the set's ``tomo`` block, so that the
 check can tell it from an accidental one and the user can be told. The record names the change; it
 never holds the line, value or text that would have been written.
+
+A producer appends ``record(...)`` to the run's ``left_out_changes`` list, or ``from_action(...)`` when it
+has built the action already. ``instruction-render.py`` does the rest: it takes out what depends on the
+change, writes the records to ``tomo.left_out`` and tells the user.
 
 Pure: no Kado, no clock, no file I/O.
 
@@ -14,6 +18,25 @@ Design notes: docs/tomo/scripts/lib/left_out.md
 from __future__ import annotations
 
 import re
+
+# Causes that belong to no single producer.
+NO_CHANGE = "no-change"                       # the note already is as approved
+MERGED = "merged"                             # another action of the set makes this change too
+DEPENDENCY_LEFT_OUT = "dependency-left-out"   # the note it needs is not filed or created
+_DONE = frozenset({NO_CHANGE, MERGED})
+
+# Per kind that can be left out: the field with the note it changes, and the field with what it changes there.
+_CHANGES = {
+    "link_to_moc": ("target_moc_path", "source_note_title"),
+    "add_relationship": ("target_moc_path", "marker"),
+    "remove_up_link": ("path", "link"),
+    "resolve_dead_link": ("path", "target"),
+    "edit_frontmatter": ("path", "property"),
+    "insert_under_marker": ("target_path", None),
+    "update_tracker": ("daily_note_path", "field"),
+}
+
+KINDS = frozenset(_CHANGES)
 
 _CAUSE_RE = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
@@ -34,3 +57,23 @@ def record(
     if replaced_by is not None:
         entry["replaced_by"] = replaced_by
     return entry
+
+
+def change_of(action: dict) -> tuple[str, str | None]:
+    """The ``(note, field)`` of an action's record. KeyError for a kind that is never left out."""
+    note_field, name_field = _CHANGES[action["action"]]
+    note = action.get(note_field) or action.get("target_moc") or ""
+    if action["action"] == "insert_under_marker":
+        return note, action.get("expected_absent_marker") or (action.get("anchor") or {}).get("value")
+    return note, action.get(name_field)
+
+
+def from_action(action: dict, cause: str, replaced_by: str | None = None) -> dict:
+    """The record of an action that was built and is not going into the set."""
+    note, field = change_of(action)
+    return record(action["action"], note, field, cause, action.get("id"), replaced_by)
+
+
+def concerns_user(entry: dict) -> bool:
+    """Whether the user has to be told: False when the note ends up as approved."""
+    return not entry.get("replaced_by") and entry.get("cause") not in _DONE

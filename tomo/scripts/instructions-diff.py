@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.24.0
+# version: 0.25.0
 """instructions-diff.py — Reconcile parsed-suggestions.json with instructions.json.
 
 Pass-2 coverage audit: every approved suggestion should produce a
@@ -18,6 +18,8 @@ cross-checks the two JSONs item-by-item and surfaces:
     parsed-suggestions should produce one matching action.
   - Skip / delete coverage: explicit skipped[] entries and daily-only
     delete inferences reconciled.
+  - Changes left out or made another way on purpose (tomo.left_out): each
+    record must name one approved change by kind, note and field.
   - Observations (soft, non-blocking): e.g. approved `create_moc` with
     no confirmed items linking up to it.
   - Garden-audit docs (confirmed_items carrying garden_action) route to a
@@ -52,7 +54,6 @@ sys.path.insert(0, str(SCRIPT_DIR))
 # the CLI (args, file loading, exit code). Every name below is re-exported so
 # callers that load this script by path keep reaching it here.
 from lib.item_key import derive as _item_key  # noqa: F401
-from lib.render_helpers import WITHDRAWAL_GUARDS  # noqa: F401
 from lib.instructions_diff_keys import (  # noqa: F401
     _BULLET_RE,
     _bullet_titles,
@@ -72,7 +73,6 @@ from lib.instructions_diff_expected import (  # noqa: F401
     summarize_actual,
 )
 from lib.instructions_diff_reconcile import (  # noqa: F401
-    _CLASH_WITHDRAWAL_GUARDS,
     _subtract_skipped_assets,
     _subtract_skipped_daily,
     _subtract_unresolvable_links,

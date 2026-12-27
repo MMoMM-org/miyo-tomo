@@ -1,5 +1,5 @@
 # certain_deletions.py — which inbox sources Tomo may ask Hashi to delete.
-# version: 0.2.0
+# version: 0.3.0
 """Decides per source which text its deletion rests on, and takes out the deletions without one (spec 052).
 
 A source may only go while its text is the one whose content was filed. That is the text Pass 2 read when a
@@ -27,6 +27,7 @@ from lib.text_at_top import has_text_at_top
 UNREAD_NOW = "unread-now"
 NOT_FILED = "not-filed"
 TRANSCRIPT_KEPT = "transcript-kept"
+CONTENT_LEFT_OUT = "content-left-out"         # given by render_dependents
 
 
 def carried_verbatim(source: str, filed: str) -> bool:

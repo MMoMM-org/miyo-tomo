@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """instructions_diff_extensions.py — per-member check of extend_moc items.
 
 Extracted from instructions-diff.py (#216). An extend_moc item has no file
@@ -8,20 +8,25 @@ checked instead against the renderer's tomo.extensions record (spec 042 T4.4).
 from __future__ import annotations
 
 from lib.instructions_diff_keys import _bullet_titles, _moc_stem, _stem
+from lib.instructions_diff_left_out import LeftOutRecords, markers_of, same_name
 
 
 def _reconcile_extensions(
     expected: dict, instrs: dict, unresolvable: list[dict],
+    records: LeftOutRecords | None = None,
 ) -> tuple[list[str], list[str], bool]:
     """Check each extend_moc member against the renderer's tomo.extensions record.
 
     Per member: an add_relationship naming [[MOC]] unless the record lists the
     member in no_relationship; exactly one link_to_moc into the MOC unless
     already linked (or withheld as unresolvable), else none. Subtracts the
-    links not owed from expected link_to_moc. Returns (lines, notes, hard_fail).
+    links not owed from expected link_to_moc. A `tomo.left_out` record settles
+    the relationship or the link it names. Returns (lines, notes, hard_fail).
     """
     tomo_block = instrs.get("tomo") or {}
-    records = {r.get("id"): r for r in tomo_block.get("extensions") or []}
+    left_out = records or LeftOutRecords(instrs)
+    markers = markers_of(instrs)
+    reports = {r.get("id"): r for r in tomo_block.get("extensions") or []}
     withheld = {w.get("id"): w for w in tomo_block.get("withheld_extensions") or []}
     actions = instrs.get("actions") or []
     lines: list[str] = []
@@ -39,7 +44,7 @@ def _reconcile_extensions(
             )
             lines.append(f"    {ext['id']:<6s} extend_moc  [[{moc}]] withheld")
             continue
-        record = records.get(ext["id"])
+        record = reports.get(ext["id"])
         if record is None:
             hard_fail = True
             lines.append(f"    {ext['id']:<6s} extend_moc  [[{moc}]] [MISSING — not rendered]")
@@ -53,7 +58,8 @@ def _reconcile_extensions(
         }
         for member in members:
             owes_link = (member.casefold() not in already
-                         and member not in withheld_links)
+                         and member not in withheld_links
+                         and not left_out.take("link_to_moc", same_name(moc), member))
             if not owes_link:
                 expected["counts"]["link_to_moc"] -= 1
             has_rel = any(
@@ -69,6 +75,10 @@ def _reconcile_extensions(
                      or member in _bullet_titles(a.get("line_to_add")))
             )
             rel_ok = has_rel == (member.casefold() not in no_rel)
+            if not has_rel and left_out.take(
+                "add_relationship", same_name(member), markers.parent_marker, markers.peer_marker
+            ):
+                rel_ok = True
             link_ok = n_links == (1 if owes_link else 0)
             if not (rel_ok and link_ok):
                 hard_fail = True

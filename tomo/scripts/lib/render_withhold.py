@@ -1,16 +1,16 @@
-# version: 0.2.0
-"""render_withhold.py — the destination guard and the delete-withdrawal pass.
+# version: 0.3.0
+"""render_withhold.py — the destination guard.
 
-Split out of render_actions.py (#216, Constitution L2 file size). Post-passes
-over the built action list that withhold what must not ship: every claimant
-of a contested destination (validate_destinations), the paired deletes and
-MOC bullets a dropped move takes with it (shared with the attachment guard),
-and every delete_source whose declared justification did not survive
-(withdraw_unjustified_deletes).
+Split out of render_actions.py (#216, Constitution L2 file size). Post-pass
+over the built action list that withholds every claimant of a contested
+destination (validate_destinations), with the MOC bullets a dropped move takes
+with it (shared with the attachment guard). What depends on a dropped action by
+id is withdrawn afterwards, in render_dependents.
 """
 from __future__ import annotations
 
 from lib.obsidian_filename import sanitize_stem
+from lib.render_dependents import withdraw_unjustified_deletes  # noqa: F401 — re-exported (052)
 from lib.vault_folder_lookup import VaultFolderLookup
 from lib.vault_paths import path_key, same_spelling
 
@@ -426,75 +426,3 @@ def validate_destinations(
         clash["withdrawn_deletes"] = [c for c in candidates if c in removed_deletes]
         clash["withdrawn_moc_links"] = _links_for(clash, removed_moc_links, claimed_links)
     return kept, [clash for clash, _candidates in pending]
-
-
-def withdraw_unjustified_deletes(
-    actions: list[dict],
-) -> tuple[list[dict], list[dict]]:
-    """Drop every delete whose declared justification did not survive the guards.
-
-    Runs ONCE, after every drop site (spec 036 T2.1; wiring into build is
-    T2.3, not this function). Repeats until nothing changes: the delete of an
-    audio file depends on the delete of its transcript (spec 052), so taking
-    out one delete can orphan another.
-
-    Only ``delete_source`` actions are governed — every other action, even one
-    carrying its own (irrelevant) ``depends_on``, passes through untouched.
-
-    ``depends_on: []`` and a missing ``depends_on`` key are NOT the same
-    reading (spec 036 T2.3, owner decision 2026-09-17 — fail closed). A
-    destructive action must justify itself; ``[]`` is a positive assertion
-    that nothing conditions this delete ("perform it unconditionally"), while
-    an absent key declares nothing at all. Reading the absence the same way
-    as the assertion is fail-**open** on a delete: it tells the executor to
-    remove a note whose justification cannot be established. This also
-    matches T1.3's stance — a delete whose partner id could not be resolved
-    is withheld, not shipped.
-
-    - ``depends_on: []`` → kept unconditionally.
-    - ``depends_on`` missing, or explicitly ``None`` → withdrawn. ``None`` is
-      treated identically to a missing key: both mean "nothing declared",
-      not "nothing required".
-    - ``depends_on: [ids...]`` → kept only if every named id survived
-      (AND semantics); withdrawn, naming the missing ones, otherwise.
-
-    Pure: no I/O, does not mutate ``actions`` or any action dict in it.
-    """
-    withdrawn: list[dict] = []
-    while True:
-        actions, found = _withdraw_once(actions)
-        if not found:
-            return actions, withdrawn
-        withdrawn += found
-
-
-def _withdraw_once(actions: list[dict]) -> tuple[list[dict], list[dict]]:
-    """One round of `withdraw_unjustified_deletes` over what is still in the set."""
-    surviving = {a.get("id") for a in actions if a.get("id")}
-    kept: list[dict] = []
-    withdrawn: list[dict] = []
-    for action in actions:
-        if action.get("action") != "delete_source":
-            kept.append(action)
-            continue
-        if action.get("depends_on") is None:
-            withdrawn.append({
-                "id": action.get("id"),
-                "source_path": action.get("source_path"),
-                "reason": action.get("reason"),
-                "missing_dependencies": None,
-                "depends_on_declared": False,
-            })
-            continue
-        missing = [d for d in action["depends_on"] if d not in surviving]
-        if missing:
-            withdrawn.append({
-                "id": action.get("id"),
-                "source_path": action.get("source_path"),
-                "reason": action.get("reason"),
-                "missing_dependencies": missing,
-                "depends_on_declared": True,
-            })
-            continue
-        kept.append(action)
-    return kept, withdrawn

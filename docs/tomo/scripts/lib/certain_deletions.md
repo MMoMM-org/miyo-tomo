@@ -62,6 +62,9 @@ That list names passes that dropped an action another one needs. Here nothing is
 itself is uncertain. The record names its own `cause`, `render_helpers` has the words for it, and
 `instructions-diff` accounts for it through `delete_withdrawals` like every other one.
 
+`content-left-out` is given by `render_dependents`, when a change that carries the content over is not in the
+set. Its words stand with the others.
+
 ## Consequence: Older Suggestions
 
 Suggestions made before this update, or by another Tomo instance, have no record. Of their sources

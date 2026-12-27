@@ -1119,3 +1119,8 @@ WHY `withdrawn_delete_notices`: a source can have two deletions, one the user ti
 entry. Both can be withheld, and the coverage audit needs both records, but the user would read the same line
 twice. The key is the path, not the name, so two notes with one name keep their own lines. The document
 and the relay file both use this function.
+
+## "Changes left out" (spec 052 T2.4, v0.40.0)
+
+WHY a block of its own under "Skipped": the lines come from `left_out_notices`, the same ones the shell report
+prints. The records of missing up-link children are not repeated there; their block names them already.

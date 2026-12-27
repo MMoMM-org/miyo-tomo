@@ -1,4 +1,4 @@
-# version: 0.8.1
+# version: 0.9.0
 """render_helpers.py — pure, cross-module primitives for instruction rendering.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -181,7 +181,8 @@ WITHDRAWAL_GUARDS = (
 
 
 def attribute_withdrawal_causes(
-    withdrawal: dict, drop_sources: dict[str, list[str]]
+    withdrawal: dict, drop_sources: dict[str, list[str]],
+    other_causes: dict[str, str] | None = None,
 ) -> list[dict]:
     """Join one `withdraw_unjustified_deletes` record to the guard(s) that
     dropped its missing id(s) (spec 036 T4.3, PRD F2-AC4 / F6-AC1).
@@ -204,7 +205,9 @@ def attribute_withdrawal_causes(
       which DID name something.
     - a missing id present in exactly one guard's dropped-id list -> `guard`
       names that guard.
-    - a missing id present in NO guard's list -> `guard: "unattributed"`.
+    - a missing id in `other_causes` (spec 052: a change that was left out, or
+      withdrawn with what it needed) -> its kept-source `cause`, no guard.
+    - a missing id present in neither -> `guard: "unattributed"`.
       Structurally unreachable today: `withdraw_unjustified_deletes` runs
       after all five guards (SDD ADR-2), so every id it can name either was
       dropped by one of them or never existed in the set at all. Kept as a
@@ -220,13 +223,17 @@ def attribute_withdrawal_causes(
     for guard, ids in drop_sources.items():
         for dropped_id in ids:
             id_to_guard.setdefault(dropped_id, guard)
-    return [
-        {
-            "missing_id": missing_id,
-            "guard": id_to_guard.get(missing_id, "unattributed"),
-        }
-        for missing_id in withdrawal.get("missing_dependencies") or []
-    ]
+    causes: list[dict] = []
+    for missing_id in withdrawal.get("missing_dependencies") or []:
+        cause = (other_causes or {}).get(missing_id)
+        if cause and missing_id not in id_to_guard:
+            causes.append({"missing_id": missing_id, "guard": None, "cause": cause})
+        else:
+            causes.append({
+                "missing_id": missing_id,
+                "guard": id_to_guard.get(missing_id, "unattributed"),
+            })
+    return causes
 
 
 def describe_withdrawal_cause(cause: dict) -> str:
@@ -296,6 +303,9 @@ _KEPT_SOURCE_REASONS: dict[str, str] = {
         f"which are not filed, so it would be lost. {_CHECK_IT}"
     ),
     "not-filed": "a note you approved from it could not be created",
+    "content-left-out": (
+        "a change that was to carry its content over is not in these instructions"
+    ),
     "transcript-kept": "it stays together with its transcript, which is not deleted",
 }
 
@@ -327,7 +337,8 @@ def describe_withdrawal_cause_for_user(cause: dict) -> str:
 
 
 def build_delete_withdrawal_reports(
-    withdrawn_deletes: list[dict], drop_sources: dict[str, list[str]]
+    withdrawn_deletes: list[dict], drop_sources: dict[str, list[str]],
+    other_causes: dict[str, str] | None = None,
 ) -> list[dict]:
     """Shape the records of `withdraw_unjustified_deletes` and
     `certain_deletions.withhold_uncertain_deletes` for the three report
@@ -343,7 +354,7 @@ def build_delete_withdrawal_reports(
             "action": "delete_source",
             "source_path": w.get("source_path"),
             "reason": w.get("reason"),
-            "causes": attribute_withdrawal_causes(w, drop_sources),
+            "causes": attribute_withdrawal_causes(w, drop_sources, other_causes),
         }
         for w in withdrawn_deletes
     ]

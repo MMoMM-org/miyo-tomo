@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.71.0
+# version: 0.72.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -53,6 +53,8 @@ from lib.basename_census import make_basename_census  # noqa: E402
 from lib.vault_folder_lookup import VaultFolderLookup  # noqa: E402
 from lib.profile_conventions import resolve_conventions  # noqa: E402
 from lib.certain_deletions import SourceStates, withhold_uncertain_deletes  # noqa: E402
+from lib import left_out  # noqa: E402
+from lib.left_out_notices import dropped_source_notices, left_out_notices  # noqa: E402
 from lib.kado_client import KadoClient, KadoError, observed_call_count  # noqa: E402,F401
 from lib.cost_history import append_entry, build_entry  # noqa: E402
 from lib.render_actions import (  # noqa: E402,F401
@@ -81,7 +83,7 @@ from lib.render_actions import (  # noqa: E402,F401
     qualify_contested_moc_links,
     suppress_moves_for_unfiled_attachments,
     validate_destinations,
-    withdraw_unjustified_deletes,
+    withdraw_dependents,
 )
 from lib.render_helpers import (  # noqa: E402,F401
     WITHDRAWAL_GUARDS,
@@ -693,9 +695,13 @@ def main() -> int:
     # untouched (spec 030 SDD: "no new apply path… mirror /moc-propose").
     skipped_assets: list[dict] = []
     extension_reports: list[dict] = []
+    # Every approved change that gets no action, or an action of another kind
+    # (spec 052): the builders and withdraw_dependents append records.
+    left_out_changes: list[dict] = []
     if args.upstream_type == "garden-audit":
         actions = build_garden_audit_actions(
             confirmed, parent_marker=conventions.parent_marker,
+            left_out_changes=left_out_changes,
         )
     else:
         actions, skipped_assets = build_actions(
@@ -707,6 +713,7 @@ def main() -> int:
             peer_marker=conventions.peer_marker,
             attachment_plan=attachment_plan,
             extension_reports=extension_reports,
+            left_out_changes=left_out_changes,
         )
 
     # ── Keep every source whose text is not certain (spec 052) ───────────
@@ -909,17 +916,11 @@ def main() -> int:
                 file=sys.stderr,
             )
 
-    # ── Withdraw deletes whose declared justification did not survive ────
-    # (spec 036 T2.1/T2.3, ADR-2/ADR-4). Runs ONCE, here, after every drop
-    # site above (filter_missing_daily_notes, filter_unappliable_relationships,
-    # and the two render_actions guards — validate_destinations,
-    # suppress_moves_for_unfiled_attachments). Supersedes the path-keyed
-    # delete withdrawal those two guards used to perform inline: a
-    # `delete_source` now declares the ids that justify it (`depends_on`) and
-    # is withdrawn here if any of them did not survive. See
-    # docs/tomo/scripts/lib/render_actions.md for why the id-keyed pass
-    # replaces the path-keyed one.
-    actions, withdrawn_deletes = withdraw_unjustified_deletes(actions)
+    # ── Withdraw what depends on an action that was left out ─────────────
+    # (spec 036 T2.1/T2.3, spec 052 ADR-4). Runs ONCE, after every drop site
+    # above, over every kind that declares `depends_on`. See
+    # docs/tomo/scripts/lib/render_dependents.md.
+    # First the reports of the guards, whose drops are what the pass follows.
     # Attribute each withdrawal to the guard that dropped its missing id
     # (spec 036 T4.3, PRD F2-AC4/F6-AC1): the five ids-dropping guards run
     # above this line — validate_destinations, suppress_moves_for_unfiled_
@@ -954,8 +955,19 @@ def main() -> int:
         "drop_sources guard keys drifted from render_helpers.WITHDRAWAL_"
         "GUARDS — keep the two lists in sync"
     )
+    left_out_changes += [left_out.from_action(a, a["error"]) for a in skipped_rel]
+    actions, withdrawn_deletes, other_causes = withdraw_dependents(
+        actions,
+        [i for ids in drop_sources.values() for i in ids] + [d["id"] for d in uncertain_deletes],
+        left_out_changes,
+    )
+    if left_out_changes:
+        print(f"  [skip] {len(left_out_changes)} change(s) left out or made another way:",
+              file=sys.stderr)
+        for r in left_out_changes:
+            print(f"    • {r['id'] or '?'} {r['kind']} [{r['cause']}]", file=sys.stderr)
     delete_withdrawals = build_delete_withdrawal_reports(
-        uncertain_deletes + withdrawn_deletes, drop_sources
+        uncertain_deletes + withdrawn_deletes, drop_sources, other_causes
     )
     if delete_withdrawals:
         print(
@@ -989,8 +1001,8 @@ def main() -> int:
         return 2
 
     # ── Dangling-dependency audit (spec 036 T4.2, PRD F5-AC4) ────────────
-    # Producer-side tripwire, not a live filter: withdraw_unjustified_deletes
-    # (above) already withdraws every delete_source this would catch, so a
+    # Producer-side tripwire, not a live filter: withdraw_dependents (above)
+    # already withdraws every action this would catch, so a
     # violation here means an unknown-shaped bug upstream (ADR-6). Runs after
     # every drop site (including _validate_action_paths, which only checks
     # path shape and removes nothing) and before any write, matching
@@ -998,7 +1010,7 @@ def main() -> int:
     dangling_violations = assert_no_dangling_dependencies(actions)
     if dangling_violations:
         print(
-            "instruction-render: aborting — dangling delete_source "
+            "instruction-render: aborting — dangling "
             f"dependencies ({len(dangling_violations)}):",
             file=sys.stderr,
         )
@@ -1017,7 +1029,8 @@ def main() -> int:
     sync_notice_relay_file(
         out_dir.parent / WITHHELD_DELETES_RELAY,
         args.run_id,
-        withdrawn_delete_notices(delete_withdrawals),
+        withdrawn_delete_notices(delete_withdrawals) + left_out_notices(left_out_changes)
+        + dropped_source_notices(dropped_missing_source),
     )
 
     # ── Relay withheld-attachment notices the same way (spec 038 T4.5) ────
@@ -1207,7 +1220,9 @@ def main() -> int:
         ]
     # Extension records and withheld extensions (spec 042 T4.4): what
     # instructions-diff needs to check each member. Names and flags only.
+    # What was left out or made another way (spec 052): note, field and cause.
     for key, records in (("extensions", extension_reports),
+                         ("left_out", left_out_changes),
                          ("withheld_extensions", withheld_extensions)):
         if records:
             instructions_doc.setdefault("tomo", {})[key] = records
@@ -1248,6 +1263,7 @@ def main() -> int:
             "attachment_reports": attachment_reports,
             "extension_reports": extension_reports,
             "withheld_extensions": withheld_extensions,
+            "left_out": left_out_changes,
         },
         cfg,
     )

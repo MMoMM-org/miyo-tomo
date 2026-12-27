@@ -1,0 +1,211 @@
+# version: 0.1.0
+"""instructions_diff_left_out.py — settle the left-out records against what was approved.
+
+The renderer records every approved change it left out or made another way in
+`tomo.left_out` (spec 052). The audit must accept exactly these gaps: a record
+settles one expected change, named by kind, note and field. A gap without a
+record and a record without an expected change both stay a mismatch, because
+either one means that the set and its account of itself disagree.
+
+Design notes: docs/tomo/scripts/lib/instructions_diff_left_out.md
+"""
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable
+from pathlib import Path
+
+from lib import left_out
+from lib.instructions_diff_expected import group_id
+from lib.instructions_diff_keys import _parse_supporting_items, _stem
+from lib.profile_conventions import Conventions, resolve_conventions
+from lib.render_source_actions import _marker_to_anchor_value
+from lib.vault_paths import path_key
+
+_PROFILES_DIR = Path(__file__).resolve().parent.parent.parent / "profiles"
+
+
+def same_path(path: str | None) -> Callable[[str], bool]:
+    return lambda note: path_key(note) == path_key(path or "")
+
+
+def same_name(name: str | None) -> Callable[[str], bool]:
+    """For a note the approved document names without its folder."""
+    return lambda note: path_key(_stem(note)) == path_key(_stem(name))
+
+
+def markers_of(instrs: dict) -> Conventions:
+    """The relationship markers of the profile the set was rendered with."""
+    return resolve_conventions(profile_override=instrs.get("profile"), profiles_dir=_PROFILES_DIR)
+
+
+class LeftOutRecords:
+    """The records of one set. Each can be taken once."""
+
+    def __init__(self, instrs: dict):
+        self._actions = instrs.get("actions") or []
+        self._open = list((instrs.get("tomo") or {}).get("left_out") or [])
+        self._replacements: list[dict] = []
+        self._taken: Counter = Counter()
+        self.total = len(self._open)
+        self.problems: list[str] = []
+        ids = {a.get("id") for a in self._actions}
+        for entry in self._open:
+            in_set = entry.get("id") in ids and entry.get("id") is not None
+            if in_set and not entry.get("replaced_by") and entry.get("cause") != left_out.MERGED:
+                self.problems.append(f"{self._name(entry)} is recorded as left out but stands in the set")
+
+    @staticmethod
+    def _name(entry: dict) -> str:
+        return f"{entry.get('kind')} {entry.get('note')} [{entry.get('cause')}]"
+
+    @staticmethod
+    def _key(entry: dict) -> tuple:
+        return entry["kind"], path_key(_stem(entry["note"])), entry.get("field")
+
+    def take_up_to(self, limit: int, kind: str, name: str, field: str) -> None:
+        """Use up records of this change until ``limit`` of them were taken in all."""
+        key = (kind, path_key(_stem(name)), field)
+        while self._taken[key] < limit and self.take(kind, same_name(name), field):
+            pass
+
+    def take(self, kind: str, on_note: Callable[[str], bool], *fields: str | None) -> dict | None:
+        """Use up the first record of this kind, note and one of ``fields`` (none given: any field)."""
+        for index, entry in enumerate(self._open):
+            if entry.get("kind") != kind or not on_note(entry.get("note") or ""):
+                continue
+            if fields and entry.get("field") not in fields:
+                continue
+            del self._open[index]
+            self._taken[self._key(entry)] += 1
+            if entry.get("cause") == left_out.MERGED:
+                self._require_survivor(entry)
+            elif entry.get("replaced_by"):
+                self._replacements.append(entry)
+            return entry
+        return None
+
+    def _on_note(self, kind: str, note: str) -> list[dict]:
+        return [a for a in self._actions
+                if a.get("action") == kind and same_path(note)(left_out.change_of(a)[0])]
+
+    def _require_survivor(self, entry: dict) -> None:
+        kind = entry.get("replaced_by") or entry["kind"]
+        found = self._on_note(kind, entry["note"]) if kind in left_out.KINDS else []
+        if kind == entry["kind"]:
+            found = [a for a in found if left_out.change_of(a)[1] == entry.get("field")]
+        if not found:
+            self.problems.append(f"{self._name(entry)}: no {kind} in the set makes this change")
+
+    def expect_replacements(self, counts: dict[str, int]) -> None:
+        """Add to ``counts`` the action that took the place of each replaced change."""
+        claimed: set[int] = set()
+        while self._replacements:
+            entry = self._replacements.pop(0)
+            kind = entry["replaced_by"]
+            found = [a for a in (self._on_note(kind, entry["note"]) if kind in left_out.KINDS else [])
+                     if id(a) not in claimed]
+            if found:
+                claimed.add(id(found[0]))
+                counts[kind] = counts.get(kind, 0) + 1
+            elif self.take(kind, same_path(entry["note"])) is None:
+                self.problems.append(f"{self._name(entry)}: its replacement {kind} is not in the set")
+
+    def close(self) -> list[str]:
+        """Every disagreement, once all expected changes had their turn."""
+        return self.problems + [f"{self._name(e)} was never expected" for e in self._open]
+
+    def note(self) -> str:
+        return (f"{self.total} change(s) left out or made another way on purpose — excluded from "
+                "expected coverage")
+
+
+def without_dropped_sources(parsed: dict, dropped: list[dict]) -> tuple[dict, list[str]]:
+    """The approved document without the items whose source could not be confirmed, and unmatched records.
+
+    The renderer drops such an item before it builds anything, so the expectation must be derived without it
+    too: a daily entry of the same source, for example, then owes the deletion the item would have owed.
+    """
+    items = list(parsed.get("confirmed_items") or [])
+    unmatched: list[str] = []
+    for record in dropped:
+        key = [record.get(k) or "" for k in ("id", "source_path", "item_key")]
+        index = next((i for i, item in enumerate(items)
+                      if [item.get(k) or "" for k in ("id", "source_path", "item_key")] == key), None)
+        if index is None:
+            unmatched.append(f"dropped source {record.get('id')} was never expected")
+        else:
+            del items[index]
+    return {**parsed, "confirmed_items": items}, unmatched
+
+
+def _is_day(entry: dict) -> Callable[[str], bool]:
+    if entry.get("daily_note_path"):
+        return same_path(entry["daily_note_path"].removesuffix(".md") + ".md")
+    return same_name(entry.get("date"))
+
+
+def subtract_left_out(expected: dict, records: LeftOutRecords) -> None:
+    """Take the recorded trackers and MOC entries out of the expected tallies."""
+    for entry in [e for e in expected["expected_daily"] if e["kind"] == "update_tracker"]:
+        if records.take("update_tracker", _is_day(entry), entry.get("field")):
+            expected["expected_daily"].remove(entry)
+            expected["counts"]["update_tracker"] -= 1
+    # The entry of a move that a guard withheld is no longer expected, but can still have its own record.
+    for moc, title in expected.get("withheld_links") or []:
+        records.take("link_to_moc", same_name(moc), title)
+    for info in expected["by_item"].values():
+        for moc in list(info["expected_links"]):
+            if records.take("link_to_moc", same_name(moc), info["title"]):
+                info["expected_links"].remove(moc)
+                expected["counts"]["link_to_moc"] -= 1
+
+
+def settle_member_relationships(parsed: dict, records: LeftOutRecords, markers: Conventions) -> None:
+    """Use up the records of lines in notes that a new or extended MOC lists.
+
+    How many lines such a note owes depends on its text, which the audit does not have: at most one per MOC
+    and marker.
+    """
+    mocs_of: Counter = Counter()
+    for item in parsed.get("confirmed_items") or []:
+        if item.get("action") == "extend_moc" or "override_preserve_existing_up" in item:
+            mocs_of.update(set(_parse_supporting_items(item.get("supporting_items"))))
+    for member, mocs in mocs_of.items():
+        for marker in (markers.parent_marker, markers.peer_marker):
+            records.take_up_to(mocs, "add_relationship", member, marker)
+
+
+def missing_inserts(parsed: dict, groups: list[dict] | None, instrs: dict, records: LeftOutRecords) -> list[str]:
+    """The approved tag-handler groups without their insert and without a record for it."""
+    approved = set(parsed.get("approved_tag_handler_group_ids") or [])
+    changes = [left_out.change_of(a) for a in instrs.get("actions") or []
+               if a.get("action") == "insert_under_marker"]
+    missing = []
+    for group in groups or []:
+        target = group.get("target_path")
+        if not target or group_id(group) not in approved:
+            continue
+        anchor = group.get("resolved_anchor")
+        change = (target, anchor["value"] if anchor else _marker_to_anchor_value(group.get("marker") or ""))
+        if change in changes:
+            changes.remove(change)
+        elif records.take("insert_under_marker", same_path(target), change[1]) is None:
+            missing.append(f"insert_under_marker {target} [MISSING]")
+    return missing
+
+
+def missing_trackers(expected: dict, instrs: dict) -> list[str]:
+    """The expected trackers no action sets. Equal counts do not show that they are the same ones."""
+    found = [(a.get("date"), a.get("field")) for a in instrs.get("actions") or []
+             if a.get("action") == "update_tracker"]
+    missing = []
+    for entry in expected["expected_daily"]:
+        if entry["kind"] != "update_tracker":
+            continue
+        change = (entry.get("date"), entry.get("field"))
+        if change in found:
+            found.remove(change)
+        else:
+            missing.append(f"update_tracker {change[0]} {change[1]} [MISSING]")
+    return missing

@@ -1,4 +1,4 @@
-# version: 0.34.0
+# version: 0.35.0
 """render_actions.py — instruction-set action builders (public facade).
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -99,6 +99,7 @@ from lib.render_withhold import (  # noqa: F401 — re-exported (#216)
     validate_destinations,
     withdraw_unjustified_deletes,
 )
+from lib.render_dependents import withdraw_dependents  # noqa: F401 — re-exported (052)
 from lib.render_attachment_withhold import (  # noqa: F401 — re-exported (#216)
     _attachment_suppression_reason,
     claimed_rendered_files,
@@ -212,18 +213,18 @@ def _validate_action_paths(actions: list[dict]) -> list[str]:
 
 
 def assert_no_dangling_dependencies(actions: list[dict]) -> list[str]:
-    """Audit that every id a `delete_source` names in `depends_on` exists in
-    this same action set (spec 036 Feature 5, PRD F5-AC4).
+    """Audit that every id an action names in `depends_on` exists in this same
+    action set (spec 036 Feature 5, PRD F5-AC4; every kind since spec 052).
 
     Producer-side tripwire, not a live filter: under ADR-1,
-    `withdraw_unjustified_deletes` already withdraws any `delete_source` whose
+    `withdraw_dependents` already withdraws any `delete_source` whose
     `depends_on` is missing/``None`` or names an id absent from the surviving
     set (SDD Error Handling Criteria), so this audit is expected to be vacuous
     on every real run — a violation here means an unknown-shaped bug upstream
     (ADR-6), and the caller is expected to abort rather than ship.
 
-    Scoped to `delete_source` ONLY (Feature 5 and its ACs are delete-scoped;
-    no builder populates `depends_on` on any other action kind today). A
+    On any other kind `depends_on` is optional, so only an unknown id counts:
+    a pass took an action out without reporting it. On a `delete_source` a
     missing `depends_on` key (or an explicit ``None``) is a violation of equal
     severity to, but distinguishable wording from, a dangling id — mirroring
     `withdraw_unjustified_deletes`' own missing-vs-empty-list distinction.
@@ -233,18 +234,19 @@ def assert_no_dangling_dependencies(actions: list[dict]) -> list[str]:
     Existence only — not well-formedness. A `depends_on` naming its own
     delete's id, or forming a cycle, is not checked (deliberate non-goal).
 
-    Returns a list of violation messages (one per offending `delete_source`;
+    Returns a list of violation messages (one per offending action;
     empty means the invariant holds), each self-contained like
-    `_validate_action_paths`'s: it names both the offending delete's id and
+    `_validate_action_paths`'s: it names both the offending action's id and
     the fault. Caller is expected to abort on a non-empty result.
     """
     existing_ids = {a.get("id") for a in actions if a.get("id")}
     violations: list[str] = []
     for action in actions:
-        if action.get("action") != "delete_source":
-            continue
+        kind = action.get("action")
         action_id = action.get("id", "<no-id>")
-        if "depends_on" not in action or action.get("depends_on") is None:
+        if action.get("depends_on") is None:
+            if kind != "delete_source":
+                continue
             violations.append(
                 f"{action_id} (delete_source): missing required 'depends_on' "
                 f"field — a delete_source must declare the id(s) that justify it"
@@ -253,7 +255,7 @@ def assert_no_dangling_dependencies(actions: list[dict]) -> list[str]:
         missing = sorted({d for d in action["depends_on"] if d not in existing_ids})
         if missing:
             violations.append(
-                f"{action_id} (delete_source): depends_on names unknown id(s) "
+                f"{action_id} ({kind}): depends_on names unknown id(s) "
                 f"{missing!r} — not present in this action set"
             )
     return violations
@@ -297,6 +299,7 @@ def build_actions(
     peer_marker: str = "related::",
     attachment_plan: AttachmentPlan | None = None,
     extension_reports: list[dict] | None = None,
+    left_out_changes: list[dict] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Assemble the full ordered action list.
 
@@ -327,6 +330,9 @@ def build_actions(
     requires one (ValueError otherwise); one without attachments needs none.
 
     `extension_reports`, when given, receives one record per extend_moc item.
+
+    `left_out_changes`, when given, receives a `left_out.record` for every
+    approved change that gets no action. No builder leaves one out yet.
     """
     counter = [0]
     inbox_path = cfg["concepts.inbox"]

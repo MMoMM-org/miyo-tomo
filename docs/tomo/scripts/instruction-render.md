@@ -1326,3 +1326,13 @@ and a deletion must appear in one report only, or the coverage audit subtracts i
 
 WHY `add_not_filed` gets the approved items as parsed: the filter for missing sources has already shortened
 `confirmed`, and those items are the ones whose content is not filed.
+
+## Changes Left Out on Purpose (spec 052 T2.4, v0.72.0)
+
+`main` owns one list, `left_out_changes`. The builders get it, `filter_unappliable_relationships`' drops are
+added to it, and `withdraw_dependents` adds what goes with them. It becomes `tomo.left_out`, a block in
+`instructions.md` and lines in the run-level relay file. WHY one list: the coverage check, the document and the
+shell must agree on what is missing, and a producer must not have to know about any of them.
+
+WHY in `withheld-deletes.md`, although it is no deletion: `synthesis-conductor.md` copies every line of that file
+and is eval-gated. A third file would need a change there.

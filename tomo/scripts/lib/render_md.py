@@ -1,4 +1,4 @@
-# version: 0.39.1
+# version: 0.40.0
 """render_md.py — deterministic markdown rendering for the instruction set.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -21,6 +21,7 @@ from lib.refusal_sentences import (
     unchecked_target_sentence,
     withheld_attachment_remedy,
 )
+from lib.left_out_notices import left_out_notices
 from lib.render_helpers import (
     WITHDRAWAL_GUARDS,
     _moc_stem,
@@ -1224,7 +1225,11 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
                 "after applying.")
             body_parts.append("")
     withheld_extensions = metadata.get("withheld_extensions") or []
-    if (skipped_daily or skipped_rel or skipped_assets or dropped_sources
+    # skipped_rel has its own block below; a change is reported once here.
+    own_block = {a.get("id") for a in skipped_rel}
+    left_out_lines = left_out_notices(
+        [r for r in metadata.get("left_out") or [] if r.get("id") not in own_block])
+    if (left_out_lines or skipped_daily or skipped_rel or skipped_assets or dropped_sources
             or unresolvable_links or unresolved_conflicts or withheld_extensions):
         body_parts.append("## Skipped — un-appliable actions")
         body_parts.append("")
@@ -1258,6 +1263,13 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
             body_parts.append("")
             for entry in unresolved_conflicts:
                 body_parts.append(_render_unresolved_conflict_bullet(entry))
+            body_parts.append("")
+        if left_out_lines:
+            body_parts.append(
+                "**Changes left out** — you approved them, but they are not in "
+                "these instructions:")
+            body_parts.append("")
+            body_parts.extend(left_out_lines)
             body_parts.append("")
         if skipped_daily:
             body_parts.append(

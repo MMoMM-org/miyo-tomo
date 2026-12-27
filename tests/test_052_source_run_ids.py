@@ -196,6 +196,7 @@ def _doc(*lines: str) -> str:
 
 @pytest.mark.parametrize("text, expected", [
     (_doc("run_id: r1", "tomo:", "  run_id: r1"), ["r1"]),
+    (_doc("run_id: r1", "tomo: x"), ["r1"]),  # a `tomo:` the user turned into text
     (_doc("run_id: r1"), ["r1"]),
     (_doc("tomo:", "  run_id: r1"), ["r1"]),
     (_doc('run_id: "r1"'), ["r1"]),

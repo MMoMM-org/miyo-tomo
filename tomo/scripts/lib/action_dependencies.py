@@ -1,5 +1,5 @@
 # action_dependencies.py — which action of a set needs a note the same set moves or creates.
-# version: 0.1.0
+# version: 0.1.1
 """Set and follow ``depends_on`` across an instruction set (spec 052 ADR-4).
 
 When Hashi cannot move a note or create a MOC, nothing may link to that note and nothing may be
@@ -16,7 +16,7 @@ Design notes: docs/tomo/scripts/lib/action_dependencies.md
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from lib.render_helpers import _moc_stem
 from lib.vault_paths import path_key
@@ -63,25 +63,32 @@ def _link_targets(value: object) -> list[str]:
     ]
 
 
-def _written_to(path: str, providers: list[dict]) -> list[dict]:
-    """The providers of the note at ``path``, named by its place after or before the move."""
-    key = _key(path)
-    return [p for p in providers if key in (_key(p.get("destination")), _key(p.get("source")))]
+def _place_keys(provider: dict) -> set[str]:
+    """What an action that writes into the note calls it: its path after or before the move."""
+    return {_key(provider.get("destination")), _key(provider.get("source"))}
 
 
-def _linked(target: str, providers: list[dict]) -> list[dict]:
-    """The providers of the note a link names: by path, by file name, or by unsanitised title."""
+def _name_keys(provider: dict) -> set[str]:
+    """What a link calls the note: its path, any end of it down to the file name, or its raw title."""
+    parts = _key(provider.get("destination")).split("/")
+    return {"/".join(parts[i:]) for i in range(len(parts))} | {_key(provider.get("title"))}
+
+
+def _index(providers: list[dict], keys_of: Callable[[dict], set[str]]) -> dict[str, list[dict]]:
+    index: dict[str, list[dict]] = {}
+    for provider in providers:
+        for key in keys_of(provider):
+            index.setdefault(key, []).append(provider)
+    return index
+
+
+def _linked(target: str, by_name: dict[str, list[dict]]) -> list[dict]:
+    """The providers of the note a link names."""
     # The whole target first: a title may hold a `#` that starts no heading.
     for name in (target, target.split("#", 1)[0]):
         key = _key(name)
-        if not key:
-            continue
-        found = [
-            p for p in providers
-            if f"/{_key(p.get('destination'))}".endswith(f"/{key}") or _key(p.get("title")) == key
-        ]
-        if found:
-            return found
+        if key and key in by_name:
+            return by_name[key]
     return []
 
 
@@ -95,21 +102,20 @@ def _authors_of_entry(found: list[dict], target_moc: str | None) -> list[dict]:
     return named or found
 
 
-def _needed(action: dict, providers: list[dict]) -> list[dict]:
+def _needed(action: dict, by_place: dict[str, list[dict]], by_name: dict[str, list[dict]]) -> list[dict]:
     path_field, text_field, before_field = _FIELDS[action["action"]]
     path = action.get(path_field)
+    needed: list[dict] = []
     if path:
-        needed = _written_to(path, providers)
+        needed += by_place.get(_key(path), [])
     elif action["action"] == "link_to_moc":
         # Not resolved yet: until then the MOC is known by its title only.
-        needed = _linked(action.get("target_moc") or "", providers)
-    else:
-        needed = []
+        needed += _linked(action.get("target_moc") or "", by_name)
     before = {_key(t) for t in _link_targets(action.get(before_field))} if before_field else set()
     for target in _link_targets(action.get(text_field)):
         if _key(target) in before:
             continue
-        found = _linked(target, providers)
+        found = _linked(target, by_name)
         if len(found) > 1 and action["action"] == "link_to_moc":
             found = _authors_of_entry(found, action.get("target_moc"))
         needed += found
@@ -123,11 +129,12 @@ def annotate(actions: list[dict]) -> None:
     declares its own reasons, and an empty list there means "delete unconditionally".
     """
     providers = [a for a in actions if a.get("action") in PROVIDER_KINDS and a.get("id")]
+    by_place, by_name = _index(providers, _place_keys), _index(providers, _name_keys)
     for action in actions:
         if action.get("action") not in _FIELDS:
             continue
         ids = list(action.get("depends_on") or [])
-        needed = {p["id"] for p in _needed(action, providers)}
+        needed = {p["id"] for p in _needed(action, by_place, by_name)}
         added = [p["id"] for p in providers if p["id"] in needed and p["id"] not in ids]
         if added:
             action["depends_on"] = ids + added
@@ -136,8 +143,9 @@ def annotate(actions: list[dict]) -> None:
 def withdraw(actions: list[dict], dropped_ids: set[str]) -> list[dict]:
     """Remove from ``actions`` everything that depends on a dropped action, however indirectly.
 
-    ``dropped_ids`` names the actions the caller left out. Returns the withdrawn actions, a cause
-    before its effect, with ``depends_on`` unchanged so that the caller can name the reason. No
+    ``dropped_ids`` names the actions the caller left out. Returns the withdrawn actions round by
+    round: each depends on a dropped action or on one listed before it, though another of its causes
+    may follow it. Their ``depends_on`` is unchanged so that the caller can name the reason. No
     ``depends_on`` is ever shortened: an emptied one would turn a deletion that needed something
     into an unconditional one.
     """
@@ -151,7 +159,8 @@ def withdraw(actions: list[dict], dropped_ids: set[str]) -> list[dict]:
         if not found:
             break
         withdrawn += found
-        gone.update(a.get("id") for a in found)
-    ids = {id(a) for a in withdrawn}
-    actions[:] = [a for a in actions if id(a) not in ids]
+        gone.update(a["id"] for a in found if a.get("id"))
+        # Now, not at the end: an action without an id is not in `gone` and would be found again.
+        taken = {id(a) for a in found}
+        actions[:] = [a for a in actions if id(a) not in taken]
     return withdrawn

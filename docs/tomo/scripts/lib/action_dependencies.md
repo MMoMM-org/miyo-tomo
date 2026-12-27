@@ -53,7 +53,9 @@ would stay. Spec 036 met the same ordering fault with deletions.
 ## WHY `withdraw` Repeats, and Never Shortens a List
 
 A withdrawn relationship can itself be what a deletion needs, so the search repeats until nothing
-new is found. The withdrawn actions keep their `depends_on`: it names the reason to report. No list
+new is found. They are returned round by round: each depends on a dropped action or on one listed
+before it. An action with causes in different rounds goes with the first of them, so a later cause
+can follow it in the list. The withdrawn actions keep their `depends_on`: it names the reason to report. No list
 is cut down either, because removing the last id would turn a conditional deletion into an
 unconditional one.
 

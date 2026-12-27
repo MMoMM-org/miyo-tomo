@@ -23,7 +23,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tomo" / "script
 
 from lib import action_dependencies as deps  # noqa: E402
 from lib.render_garden_actions import build_garden_audit_actions  # noqa: E402
+from lib.render_inbox_actions import _build_move_note_actions  # noqa: E402
 from lib.render_moc_actions import _build_create_moc_actions, _build_link_to_moc_actions  # noqa: E402
+from lib.render_source_actions import _build_insert_under_marker_actions, group_id  # noqa: E402
 from lib.render_up_preservation import _make_add_rel  # noqa: E402
 
 # Copied from KIND_ORDER in Hashi's src/executor/planner.ts (at abd92d6). Hashi runs a set in this
@@ -100,6 +102,7 @@ NEEDS = {
     "insert links a moved note in a table": (insert(content="| [[Tomato Care\\|care]] | x |"), ["I01"]),
     "frontmatter names a new moc": (frontmatter(value="[[Garden (MOC)]]"), ["I02"]),
     "frontmatter list names a new moc": (frontmatter(value=["[[Old (MOC)]]", "[[Garden (MOC)]]"]), ["I02"]),
+    "frontmatter map names a new moc": (frontmatter(value={"a": "[[Garden (MOC)]]"}), ["I02"]),
 }
 
 NEEDS_NOTHING = {
@@ -134,11 +137,23 @@ def test_annotate_leaves_an_action_on_filed_notes_as_it_is(action):
     assert actions[2] == action
 
 
+def test_what_one_action_needs_does_not_reach_the_next():
+    actions = [new_moc(), move(), insert("I12", MOC, "[[Tomato Care]]"), insert("I13", MOC)]
+    deps.annotate(actions)
+    assert [a["depends_on"] for a in actions[2:]] == [["I02", "I01"], ["I02"]]
+
+
 def test_a_raw_title_links_the_sanitised_file():
     moc = {**new_moc(title="Sleep- Basics #1"), "title": "Sleep: Basics #1"}
     actions = [moc, relationship(line="up:: [[Sleep: Basics #1]]"), link(target="Sleep: Basics #1", line="- [[Filed]]")]
     deps.annotate(actions)
     assert [a["depends_on"] for a in actions[1:]] == [["I02"], ["I02"]]
+
+
+def test_an_umlaut_in_decomposed_form_links_the_composed_file():
+    actions = [move(title="K\u00fcrbis"), link(line="- [[Ku\u0308rbis]]")]
+    deps.annotate(actions)
+    assert actions[1]["depends_on"] == ["I01"]
 
 
 def test_annotate_keeps_ids_and_is_idempotent():
@@ -174,6 +189,27 @@ def test_two_moves_of_one_name_are_told_apart_by_the_target_moc():
     assert actions[3]["depends_on"] == ["I01", "I02"]      # cannot be told apart: both
 
 
+def test_a_new_moc_is_told_apart_from_a_moved_namesake_by_its_parent():
+    actions = [
+        {**new_moc("I01", "Dresden"), "parent_moc": "Cities (MOC)"},
+        move("I02", "Dresden", parent_mocs=["Travel (MOC)"]),
+        link("I10", "Cities (MOC)", "- [[Dresden]]"),
+    ]
+    deps.annotate(actions)
+    assert actions[2]["depends_on"] == ["I01"]
+
+
+def test_only_a_moc_entry_tells_namesakes_apart():
+    """The parent says whose entry a MOC line is; it says nothing about whom a relationship means."""
+    actions = [
+        move("I01", "Dresden", "Atlas/A", parent_mocs=["Cities (MOC)"]),
+        move("I02", "Dresden", "Atlas/B", parent_mocs=["Travel (MOC)"]),
+        relationship(line="up:: [[Dresden]]", target_moc="Travel (MOC)"),
+    ]
+    deps.annotate(actions)
+    assert actions[2]["depends_on"] == ["I01", "I02"]
+
+
 def test_annotate_on_the_real_builders():
     """A renamed or moved field in a builder must fail here, not in a delivered set."""
     counter = [0]
@@ -193,6 +229,28 @@ def test_annotate_on_the_real_builders():
     assert [a["action"] for a in actions] == [
         "create_moc", "link_to_moc", "add_relationship", "link_to_moc", "add_relationship", "edit_frontmatter"]
     assert all(a["depends_on"] == ["I01"] for a in actions[1:])
+
+
+def test_annotate_on_the_real_move_and_insert_builders():
+    """Each expected id rests on one builder field; the comment names it."""
+    counter = [0]
+    actions = _build_move_note_actions(
+        [{"title": "Dresden", "rendered_file": "a.md", "destination": "Atlas/A/", "parent_mocs": ["Cities (MOC)"]},
+         {"title": "Dresden", "rendered_file": "b.md", "destination": "Atlas/B/", "parent_mocs": ["Travel (MOC)"]}],
+        "100 Inbox/", counter)
+    groups = [
+        {"handler": "log", "target_path": "Atlas/B/Dresden.md", "marker": "## Log", "composed_block": "Text"},
+        {"handler": "log", "target_path": "Atlas/Filed.md", "marker": "## Log", "composed_block": "[[Atlas/A/Dresden]]"},
+    ]
+    actions += _build_insert_under_marker_actions(groups, [group_id(g) for g in groups], counter)[0]
+    actions.append(link("I05", "Travel (MOC)", "- [[Dresden]]"))
+    deps.annotate(actions)
+    assert [(a["action"], a.get("depends_on")) for a in actions] == [
+        ("move_note", None), ("move_note", None),
+        ("insert_under_marker", ["I02"]),      # insert target_path, move destination
+        ("insert_under_marker", ["I01"]),      # insert content, move destination
+        ("link_to_moc", ["I02"]),              # move parent_mocs
+    ]
 
 
 def test_every_named_id_runs_earlier_in_hashis_order():
@@ -248,6 +306,16 @@ def test_withdraw_without_a_drop_changes_nothing_and_keeps_the_callers_set():
     dropped = {"I01"}
     deps.withdraw(actions[1:], dropped)
     assert dropped == {"I01"}
+
+
+def test_an_action_without_an_id_is_withdrawn_but_causes_nothing():
+    def nameless(*ids):
+        return {k: v for k, v in delete(depends_on=ids).items() if k != "id"}
+    unrelated = delete("I05", [None])
+    actions = [nameless("I01"), relationship("I02", depends_on=["I01"]), nameless("I02"), unrelated]
+    assert deps.withdraw(actions, {"I01"}) == [
+        nameless("I01"), relationship("I02", depends_on=["I01"]), nameless("I02")]
+    assert actions == [unrelated]
 
 
 def test_a_withheld_move_takes_its_entry_and_the_deletion():

@@ -170,6 +170,7 @@ def test_text_at_the_top_in_one_of_two_runs_leaves_no_baseline(registry):
     record(registry, {NOTE: OLD}, R2)
     assert sb.lookup(registry, NOTE, [R1, R2]) is None
     assert sb.why_uncertain(registry, NOTE, iter([R1, R2])) == sb.TEXT_AT_TOP
+    assert sb.why_uncertain(registry, NOTE, [R2, R1]) == sb.TEXT_AT_TOP
     assert sb.why_uncertain(registry, NOTE, [R2]) is None
 
 

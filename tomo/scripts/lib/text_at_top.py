@@ -1,5 +1,5 @@
 # text_at_top.py — whether a note loses text when everything between its first two `---` lines is dropped.
-# version: 0.1.0
+# version: 0.1.1
 """Tells properties from ordinary text at the top of an inbox source (spec 052).
 
 ``guard_text`` takes everything between a first line ``---`` and the next ``---`` as frontmatter, as Obsidian
@@ -48,7 +48,8 @@ def has_text_at_top(content: str) -> bool:
         found = _PROPERTY.match(text)
         if found:
             named, value = True, found["value"].strip(_BLANK)
-            takes_list = not value or value.startswith("#")
+            if line[0] not in _BLANK:  # a key inside a list item does not end the list
+                takes_list = not value or value.startswith("#")
         elif not named:
             return True
         elif not (line[0] in _BLANK or _CLOSING.fullmatch(text) or (takes_list and _LIST_ITEM.match(text))):

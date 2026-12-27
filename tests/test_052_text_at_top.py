@@ -28,6 +28,7 @@ PROPERTIES = [
     ("a name in quotes", '"my title": Sleep'),
     ("an empty value", "aliases:"),
     ("a list", "tags:\n- a\n- b"),
+    ("a list of maps", "people:\n- name: A\n  role: B\n- name: C"),
     ("an indented list", "tags:\n  - a\n  - b\ntitle: x"),
     ("an empty list item", "tags:\n-\ntitle: x"),
     ("a list behind a comment", "tags: # mine\n# more\n- a"),

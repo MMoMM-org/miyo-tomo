@@ -1,0 +1,86 @@
+# source_baselines.py — which text of an inbox source a run worked from.
+# version: 0.1.0
+"""Records the body hash of every inbox source before the analysts read it, and looks it up when the
+instruction set is built (spec 052).
+
+A source may only be deleted while its body is still the one that was processed. Pass 1 and Pass 2 are
+separate sessions, so what Pass 1 read has to survive between them, in ``state/source-baselines.json``.
+
+A returned hash permits a deletion. Whatever is uncertain (not read, read twice with different results,
+malformed, damaged) is therefore no baseline. The file holds paths, run ids, hashes and times, no note text.
+
+Design notes: docs/tomo/scripts/lib/source_baselines.md
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional
+
+from lib import guard_state
+from lib.guard_text import body_sha256
+from lib.kado_client import KadoError
+
+_SECTION = "sources"
+_TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+_MAX_AGE = timedelta(days=180)
+
+
+def record(client, run_id: str, paths: Iterable[str], registry: Path) -> List[str]:
+    """Store what ``run_id`` reads of each path now; returns the paths that could not be read.
+
+    When the run already has an entry for a path, the entry keeps its hash only if this read gives the same
+    one; otherwise it becomes null and stays null.
+    """
+    hashes = {path: _read_hash(client, path) for path in dict.fromkeys(paths)}
+    now = guard_state.utc_now()
+    sources = guard_state.load(registry, _SECTION)
+    for path, found in hashes.items():
+        runs = sources.setdefault(path, {})
+        if run_id in runs and _hash_of(runs[run_id]) != found:
+            found = None
+        runs[run_id] = {"body_sha256": found, "read_at": now.strftime(_TIME_FORMAT)}
+    guard_state.save(registry, _SECTION, _without_old_runs(sources, now))
+    return [path for path, found in hashes.items() if found is None]
+
+
+def lookup(registry: Path, path: str, run_ids: Iterable[str]) -> Optional[str]:
+    """The one hash all of ``run_ids`` recorded for ``path``; None when there is none or no certain one.
+
+    Runs without an entry for the path are ignored: they did not process it.
+    """
+    runs = guard_state.load(registry, _SECTION).get(path, {})
+    found = {_hash_of(runs[run_id]) for run_id in run_ids if run_id in runs}
+    return found.pop() if len(found) == 1 else None
+
+
+def _read_hash(client, path: str) -> Optional[str]:
+    try:
+        note = client.read_note(path)
+        # The client answers an empty Kado reply with {}: that is no empty note.
+        content = note.get("content") if isinstance(note, dict) else None
+        return body_sha256(content) if isinstance(content, str) else None
+    except (KadoError, UnicodeError):
+        return None
+
+
+def _hash_of(entry: object) -> Optional[str]:
+    value = entry.get("body_sha256") if isinstance(entry, dict) else None
+    return value if guard_state.is_sha256(value) else None
+
+
+def _without_old_runs(sources: Dict[str, dict], now: datetime) -> Dict[str, dict]:
+    kept = {
+        path: {run_id: entry for run_id, entry in runs.items() if _is_recent(entry, now)}
+        for path, runs in sources.items()
+    }
+    return {path: runs for path, runs in kept.items() if runs}
+
+
+def _is_recent(entry: object, now: datetime) -> bool:
+    """False without a usable time as well: such an entry would otherwise never go."""
+    try:
+        read_at = datetime.strptime(entry["read_at"], _TIME_FORMAT).replace(tzinfo=timezone.utc)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return now - read_at <= _MAX_AGE

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_relationship_lines.py — lib/relationship_lines.py, one action per note and marker (052 T1.3).
 
 PRD F1-AC4, F1-AC5; SDD Complex Logic (operation table), ADR-7. The cases live in
@@ -92,6 +92,15 @@ def test_expected_line_is_what_find_line_returns(case):
     action, _cause = run(case)
     if action is not None and action["action"] == "add_relationship":
         assert action["expected_line"] == rl.find_line(case["content"], case["marker"])
+
+
+@pytest.mark.parametrize("case", VECTORS["build"], ids=names(VECTORS["build"]))
+def test_the_next_run_does_not_add_again(case):
+    action, cause = run(case)
+    if action is None or cause or action["action"] != "add_relationship":
+        return                                      # `single-link-only`: a second run may bring the next link
+    after = case["content"].replace(action["expected_line"], action["line"])
+    assert run({**case, "content": after, "remove": []})[0] is None
 
 
 def test_every_cause_is_a_fixed_identifier_and_has_a_vector():

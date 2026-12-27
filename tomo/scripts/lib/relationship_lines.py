@@ -1,12 +1,13 @@
 # relationship_lines.py — finds a relationship marker line as Hashi does and builds the one action for it.
-# version: 0.1.3
+# version: 0.1.4
 """One action per note and marker, carrying the line it was built from (spec 052 T1.3).
 
 Hashi replaces a whole ``up::`` / ``related::`` line, so two actions for one line overwrite each other, and
 an action built from an older line overwrites the user's edit. ``build`` therefore takes everything approved
 for a note and marker, returns one action, and names the line it read (``expected_line``) or that there was
-none (``expected_absent_marker``, ``expected_absent``). ``find_line`` mirrors Hashi's locator in
-``addRelationship.ts``; the shared vectors are ``tests/fixtures/052-guard-vectors/lines.json``.
+none (``expected_absent_marker``, ``expected_absent``). The action does exactly what was approved and leaves
+all other text alone; where that is not certain there is a cause and no action. ``find_line`` mirrors Hashi's
+locator in ``addRelationship.ts``; the shared vectors are ``tests/fixtures/052-guard-vectors/lines.json``.
 
 Marker, separator, position and the number of links come from vault-config's ``relationships`` block.
 A cause is a fixed identifier, never note text. No Kado, no clock, no file I/O.
@@ -25,6 +26,7 @@ from lib.profile_conventions import marker_word
 CAUSE_NOTE_UNREADABLE = "note-unreadable"
 CAUSE_NOT_CONFIGURED = "relationship-not-configured"
 CAUSE_LINE_WITHOUT_LINK = "line-without-link"
+CAUSE_LINE_UNCLEAR = "line-unclear"
 CAUSE_LINE_OUTSIDE_BODY = "line-outside-body"
 CAUSE_NO_CERTAIN_PLACE = "no-certain-place"
 CAUSE_PROPERTY_EXISTS = "property-exists"
@@ -37,14 +39,15 @@ _LIST_BULLET_RE = re.compile(rf"^(?:[-*+]|[0-9]+\.){_WS}+")      # addRelationsh
 # markdownStructure.ts CALLOUT_FIRST_LINE_RE with ECMAScript's `.`. Matched on a line without its trailing `\r`:
 # Hashi 0.35.x keeps it and misses a titled callout in a CRLF note, a bug the contract does not follow.
 _CALLOUT_OPENER_RE = re.compile(rf"^>{_WS}*(\[!([A-Za-z0-9_]+)\]{_WS}*[^\n\r\u2028\u2029]*)\Z")
-# A marker line read from the left, the earliest token wins. ``link`` is a certain link to another note (group 2:
-# its inner text). ``plain`` is what no change may touch: comment, inline code, embed, uncertain brackets. A
-# comment or backtick that is not closed runs to the end of the line. An escaped bracket or backtick opens nothing.
+# A marker line read from the left, the earliest token wins. ``inner`` stands between brackets that hold no further
+# bracket; ``_is_link`` tells whether it is a link. ``unsure`` was opened and not properly closed: a comment or
+# backtick hides the rest of the line, brackets end at the next ``]]``. An escaped character opens nothing. ``^id``
+# after white space is a block id if it ends the line.
 _TOKEN_RE = re.compile(
-    r"\\[\\`\[]"
-    rf"|(?P<link>\[\[((?!{_WS}*[#\]|])[^\[\]|]+(?:\|[^\[\]]*)?)\]\])"
-    r"|(?P<plain>%%.*?(?:%%|\Z)|<!--.*?(?:-->|\Z)|(?P<ticks>`+)(?:.*?(?<!`)(?P=ticks)(?!`)|.*)|!?\[\[.*?\]\])")
-_BLOCK_ID_RE = re.compile(rf"(?:\A|(?<={_WS}))\^[A-Za-z0-9-]+\Z")
+    r"\\[\\`\[]|%%.*?%%|<!--.*?-->|(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)"
+    rf"|(?P<embed>!)?\[\[(?P<inner>[^\[\]]*)\]\]|(?<={_WS})\^[A-Za-z0-9-]+"
+    r"|(?P<unsure>(?:%%|<!--|`).*|\[\[.*?(?:\]\]|\Z))")
+_NAME_RE = re.compile(r"\[\[([^\[\]]+)")                        # whatever opening brackets name, link or not
 
 _ENTRY_FIELDS = {"marker", "position", "multi", "separator"}
 
@@ -67,23 +70,14 @@ def find_line(content: str, marker: str) -> Optional[str]:
     return located[1] if located else None
 
 
-def _links(value: str) -> List[re.Match]:
-    """The links on a marker line that a change may touch; ``[2]`` is the inner text."""
-    return [token for token in _TOKEN_RE.finditer(value) if token["link"]]
+def _is_link(token: re.Match) -> bool:
+    """Whether ``token`` is a link to another note, the only text a change may touch."""
+    return not token["embed"] and bool(_target(token["inner"] or ""))
 
 
-def _tail_start(value: str) -> int:
-    """Where the block id, comments, embeds and code at the end of ``value`` begin, their whitespace included."""
-    starts = {token.end(): token.start() for token in _TOKEN_RE.finditer(value) if token["plain"]}
-    end = len(value.rstrip(rht.JS_WS))
-    while True:
-        start = starts.get(end)            # first: what looks like a block id may stand in an unclosed comment
-        if start is None:
-            block_id = _BLOCK_ID_RE.search(value[:end])
-            if not block_id:
-                return end
-            start = block_id.start()
-        end = len(value[:start].rstrip(rht.JS_WS))
+def _plain(tokens: Iterable[re.Match]) -> List[str]:
+    """What no change may touch, in line order: comments, code, embeds, uncertain brackets, the block id."""
+    return [token[0] for token in tokens if not _is_link(token)]
 
 
 def _target(link: str) -> str:
@@ -103,10 +97,16 @@ def _has(links: Iterable[str], link: str) -> bool:
     return any(_same(link, other) for other in links)
 
 
+def _meant(links: Sequence[str], name: str) -> List[str]:
+    """What a removal of ``name`` means among ``links``: the same target; only without one the same name."""
+    exact = [link for link in links if _target(link) == _target(name)]
+    return exact or [link for link in links if _same(link, name)]
+
+
 def _distinct(links: Iterable[str]) -> List[str]:
     out: List[str] = []
     for link in links:
-        if _target(link) and not _has(out, link):
+        if not _has(out, link):
             out.append(link)
     return out
 
@@ -117,40 +117,47 @@ def _joined(links: Iterable[str], separator: str) -> str:
 
 def _cut(value: str, link: re.Match, separator: str) -> str:
     """``value`` without ``link`` and one separator, the one before it if there is one."""
-    core = separator.strip(rht.JS_WS)
-    pattern = rf"{_WS}*{re.escape(core)}{_WS}*" if core else rf"{_WS}+"
+    core = separator.strip(rht.JS_WS)       # empty for a separator of white space: then only that before it goes
     before, after = value[:link.start()], value[link.end():]
-    found = re.search(rf"{pattern}\Z", before)
-    if found:
-        return before[:found.start()] + after
-    return before + re.sub(rf"\A{pattern}", "", after, count=1)
+    if before.rstrip(rht.JS_WS).endswith(core):
+        return before.rstrip(rht.JS_WS).removesuffix(core).rstrip(rht.JS_WS) + after
+    if after.lstrip(rht.JS_WS).startswith(core):
+        return before + after.lstrip(rht.JS_WS).removeprefix(core).lstrip(rht.JS_WS)
+    return before + after
 
 
 def _append(value: str, links: Sequence[str], separator: str) -> str:
-    """``value`` with ``links`` after its last text, before what ``_tail_start`` finds."""
-    end = _tail_start(value)
-    value, tail = value[:end], value[end:]
-    core = separator.strip(rht.JS_WS)
-    if not value:
+    """``value`` with ``links`` after its last text: before the comments and the block id at its end."""
+    blanked = _TOKEN_RE.sub(lambda t: " " * len(t[0]) if t[0].startswith(("%%", "<!--", "^")) else t[0], value)
+    end = len(blanked.rstrip(rht.JS_WS))
+    text, core = value[:end], separator.strip(rht.JS_WS)
+    if not text:
         glue = " "
-    elif core and value.endswith(core):
+    elif text.endswith(core):
         glue = separator[len(separator.rstrip(rht.JS_WS)):]
     else:
         glue = separator
-    return value + glue + _joined(links, separator) + tail
+    return text + glue + _joined(links, separator) + value[end:]
 
 
-def _to_cut(found: Sequence[re.Match], wanted: Sequence[str], remove: Iterable[str],
+def _unclear(value: str, tokens: Sequence[re.Match], remove: Iterable[str], replacing: bool) -> bool:
+    """Whether it is uncertain which links this change is about: something not closed hides a link while all are to
+    be replaced, or what a removal means is on the line only as plain text, or as links to several notes."""
+    if replacing and any(_NAME_RE.search(token["unsure"] or "") for token in tokens):
+        return True
+    links = {token["inner"] for token in tokens if _is_link(token)}
+    meant = [_meant(_NAME_RE.findall(value), name) for name in remove]
+    return any(names and len({_target(name) for name in links.intersection(names)}) != 1 for names in meant)
+
+
+def _to_cut(free: Sequence[re.Match], wanted: Sequence[str], remove: Iterable[str],
             replacing: bool) -> List[re.Match]:
-    """The links that go, in line order: all unwanted ones when replacing, else one per removal."""
-    if replacing:
-        return [link for link in found if not _has(wanted, link[2])]
+    """The links of ``free`` that go: one per removal, and all unwanted ones when replacing."""
     gone: List[re.Match] = []
     for name in remove:
-        hit = next((m for m in found if m not in gone and _same(m[2], name) and not _has(wanted, name)), None)
-        if hit:
-            gone.append(hit)
-    return sorted(gone, key=lambda link: link.start())
+        meant = _meant([link["inner"] for link in free], name)
+        gone += [link for link in free if link["inner"] in meant and link not in gone][:1]
+    return [link for link in free if link in gone or (replacing and not _has(wanted, link["inner"]))]
 
 
 def _edited_value(value: str, gone: Sequence[re.Match], fresh: Sequence[str], in_place: bool,
@@ -175,7 +182,7 @@ def _connect_callout(lines: Sequence[str], outside: Sequence[bool]) -> Optional[
     return None
 
 
-def _missing_line_action(lines: Sequence[str], outside: Sequence[bool], path: str, marker: str,
+def _missing_line_action(lines: Sequence[str], outside: Sequence[bool], path: str, new_line: str,
                          links: Sequence[str], entry: Mapping) -> Tuple[Optional[dict], Optional[str]]:
     """ADR-7: a missing line is written only where the place is certain."""
     if entry["position"] == "connect_callout":
@@ -183,10 +190,9 @@ def _missing_line_action(lines: Sequence[str], outside: Sequence[bool], path: st
         if callout:
             return {"action": "insert_under_marker", "target_path": path,
                     "anchor": {"type": "callout", "value": callout}, "placement": "inside",
-                    "content": f"{marker} {_joined(links, entry['separator'])}",
-                    "expected_absent_marker": marker}, None
+                    "content": new_line, "expected_absent_marker": entry["marker"]}, None
     if entry["position"] == "frontmatter":
-        key = marker_word(marker)
+        key = marker_word(entry["marker"])
         key_re = re.compile(rf"""^(["']?){re.escape(key)}\1[ \t]*:(?:\s|$)""")
         if any(key_re.match(line) for line in lines[1:max(frontmatter_close(lines), 1)]):
             return None, CAUSE_PROPERTY_EXISTS
@@ -220,28 +226,37 @@ def build(content: Optional[str], path: str, marker: str, *, add: Iterable[str] 
         return None, CAUSE_LINE_OUTSIDE_BODY
     line = located[1] if located else ""
     value = line[len(marker):]
-    found = _links(value)
-    if value.strip(rht.JS_WS) and not found:
+    tokens = list(_TOKEN_RE.finditer(value))
+    found = [token for token in tokens if _is_link(token)]
+    if value and not found:
         return None, CAUSE_LINE_WITHOUT_LINK
 
     replacing = replace_all is not None
-    wanted = _distinct([*(replace_all or ()), *add])
+    asked = _distinct([*(replace_all or ()), *add])
+    # Without `multi` one new link is written; what the user has on the line is theirs.
+    wanted = asked[:1] if replacing and not entry["multi"] else asked
+    keep = {_target(name) for name in wanted}
+    remove = [name for name in remove if _target(name) not in keep]             # asked to go and to stay: it stays
+    if _unclear(value, tokens, remove, replacing):
+        return None, CAUSE_LINE_UNCLEAR
+    gone = _to_cut([link for link in found if _target(link["inner"]) not in keep], wanted, remove, replacing)
+    stays = [link["inner"] for link in found if link not in gone]
+    fresh = [name for name in wanted if not _has(stays, name)]
     cause = None
-    if not entry["multi"]:
-        # The limit is on newly approved links; what the user has on the line is theirs.
-        kept = [] if replacing else [w for w in wanted if _has((m[2] for m in found), w)]
-        allowed = kept + [w for w in wanted if w not in kept][:1]
-        cause = CAUSE_SINGLE_LINK_ONLY if len(allowed) < len(wanted) else None
-        wanted = allowed
-    gone = _to_cut(found, wanted, remove, replacing)
-    fresh = [w for w in wanted if not _has((m[2] for m in found), w)]
+    if not entry["multi"] and (len(wanted) < len(asked) or len(fresh) > 1):
+        fresh, cause = fresh[:1], CAUSE_SINGLE_LINK_ONLY
     if not gone and not fresh:
         return None, cause or CAUSE_NO_CHANGE
 
-    if located is None:
-        action, missing = _missing_line_action(lines, outside, path, marker, fresh, entry)
-        return ({"id": next_id(), **action}, cause) if action else (None, missing)
     in_place = replacing or len(gone) == len(found)
-    new_line = marker + _edited_value(value, gone, fresh, in_place, entry["separator"])
+    new_line = find_line(marker + _edited_value(value, gone, fresh, in_place, entry["separator"]), marker) or ""
+    # Read once more, as the next run will: the links are those that stay and the new ones, all else is as it was.
+    again = list(_TOKEN_RE.finditer(new_line[len(marker):]))
+    links = [token["inner"] for token in again if _is_link(token)]
+    if sorted(links) != sorted([*stays, *fresh]) or _plain(again) != _plain(tokens):
+        return None, CAUSE_LINE_UNCLEAR
+    if located is None:
+        action, missing = _missing_line_action(lines, outside, path, new_line, fresh, entry)
+        return ({"id": next_id(), **action}, cause) if action else (None, missing)
     return {"id": next_id(), "action": "add_relationship", "target_moc_path": path, "marker": marker,
-            "line": new_line.rstrip(rht.JS_WS), "expected_line": line, "source_note_title": None}, cause
+            "line": new_line, "expected_line": line, "source_note_title": None}, cause

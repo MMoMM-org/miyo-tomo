@@ -1,6 +1,6 @@
 ---
 title: "Applying a set never overwrites what the user changed since"
-status: draft
+status: approved
 version: "1.0"
 ---
 

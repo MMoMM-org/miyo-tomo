@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-27 |
-| **Current Phase** | PRD |
+| **Current Phase** | SDD |
 | **Decomposition tier** | {{DECOMPOSITION_TIER}} |
 | **Model tier** | {{MODEL_TIER}} |
 | **Last Updated** | 2026-12-27 |
@@ -14,8 +14,8 @@
 
 | Document | Status | Notes |
 |----------|--------|-------|
-| requirements.md | in_progress | v1.0 draft: F1–F7 Must, F8 Should; waits for the owner's approval |
-| solution.md | pending | |
+| requirements.md | completed | v1.0: F1–F7 Must, F8 Should; 43 criteria, 28 carried out by Hashi |
+| solution.md | in_progress | |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -37,6 +37,7 @@
 | 2026-12-27 | A refused change is decided in Hashi (current text beside the proposal, apply anyway or drop) | Owner decision. `/inbox` and `/review` cannot re-propose a single change today. |
 | 2026-12-27 | Three existing Hashi faults leave this spec | Owner decision. Handoff `_outbox/for-hashi/2026-12-27_tomo-to-hashi_three-handler-bugs-tracker-crlf-up-link.md`. |
 | 2026-12-27 | No check on checkbox trackers; every `.md` deletion protected, audio and attachments not | Research: a box not at its target is necessarily at the other state. Shown to the owner before the PRD, no objection. |
+| 2026-12-27 | PRD approved (v1.0, 43 criteria); continue to the SDD | Owner approval. Two unverified assumptions are checked first: Kado returns the body unchanged after a frontmatter write; Obsidian's link adjustment after a rename happens at a moment Hashi can wait for. |
 
 ## Context
 

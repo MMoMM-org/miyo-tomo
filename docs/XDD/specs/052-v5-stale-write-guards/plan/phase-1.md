@@ -63,7 +63,7 @@ This phase delivers the libraries every producer uses, tested without a vault.
   4. **Validate:** RED by stopping `withdraw` after one round.
   5. **Success:** no action outlives what it needs `[ref: PRD/F5-AC2, F5-AC3]`
 
-- [ ] **T1.5 The two state stores** `[activity: backend-api]` `[parallel: true]`
+- [x] **T1.5 The two state stores** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/squelch.py` (atomic write), its tests; `tests/conftest.py`. `[ref: SDD/Data Storage Changes]`
   2. **Test:** `source_baselines`: record, unreadable source stored as null, lookup with one run, two equal, two different, a run without an entry, a null entry, no file, a damaged file; runs older than 180 days go. `review_block_log`: remember, edited, unedited, matches an older delivery, unknown; at most five hashes. Neither file ever holds note text.

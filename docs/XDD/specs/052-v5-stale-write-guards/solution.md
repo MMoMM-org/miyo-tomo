@@ -213,6 +213,7 @@ graph LR
 | `lib/relationship_lines.py` | new | Finds a marker line as Hashi does; builds the one action per note and marker. Pure |
 | `lib/action_dependencies.py` | new | Sets `depends_on` for actions that need a moved or created note, and withdraws dependents when an action is withdrawn. Pure |
 | `lib/left_out.py` | new | One record per action that was left out or replaced by another kind: id, kind, note, field, cause |
+| `lib/guard_state.py` | new | Loads and saves the two state files; tells unreadable from damaged |
 | `lib/review_block_log.py` | new | Remembers the hash of every block and "Tomo Review" section that `/review` delivered |
 | Existing producers | modified | Call the libraries; keep their own logic |
 | `instructions-dryrun.py` | modified | Rejects a v5 set without the required expectations |
@@ -236,6 +237,8 @@ tomo/
 │       ├── action_dependencies.py     # NEW
 │       ├── left_out.py                # NEW
 │       ├── review_block_log.py        # NEW
+│       ├── guard_state.py             # NEW: load, save and damaged-file handling of the two state files
+│       ├── hashi_anchor.py            # MODIFY: public `non_body_mask`, `frontmatter_close`
 │       ├── daily_updates_doc.py       # MODIFY: parse the current value
 │       ├── render_up_preservation.py  # MODIFY: through relationship_lines
 │       ├── render_garden_actions.py   # MODIFY: read the note, same builder
@@ -251,10 +254,22 @@ tomo/
 ├── schemas/
 │   ├── instructions.schema.json, suggestions-wire.schema.json, suggestions-doc.schema.json  # MODIFY
 │   └── hashi-instructions.schema.json, hashi-suggestions-wire.schema.json                   # REPLACE from release
+├── dot_claude/skills/periodic-review/SKILL.md  # MODIFY: the block-edited question (not eval-gated)
 └── CHANGELOG.md                       # MODIFY: wire history
-tomo/dot_claude/skills/periodic-review/SKILL.md  # MODIFY: the block-edited question (not eval-gated)
-docs/tomo/scripts/…                    # WHY pages for every new or changed file
-tests/fixtures/052-guard-vectors/      # NEW: texts, trackers, lines; shared with Hashi
+```
+
+```
+docs/
+└── tomo/scripts/lib/                  # WHY pages for every new or changed file, among them
+    └── guard_text.md, guard_state.md, source_baselines.md, review_block_log.md, tracker_values.md,
+        relationship_lines.md, action_dependencies.md, left_out.md  # NEW
+```
+
+```
+tests/
+├── fixtures/052-guard-vectors/        # NEW: texts, trackers, lines; shared with Hashi
+├── guard_vectors/texts.test.mjs       # NEW: the text vectors in Node
+└── test_052_*.py                      # NEW: one file per library
 ```
 
 ### Interface Specifications

@@ -51,6 +51,7 @@
 | 2026-12-27 | Hashi accepts the contract; field names unchanged | Reply `_inbox/from-hashi/2026-12-27_hashi-to-tomo_spec-052-contract-review.md`. Details of points 2 to 8 are in the consumer contract of solution.md. Hashi writes the schema text next. |
 | 2026-12-27 | Residual accepted: an edit within the milliseconds of a handler's own write counts as the set's change | Owner decision. Hashi cannot tell the two apart; to be named in the ADR-038 amendment. |
 | 2026-12-27 | `dropped` is allowed on every action kind, not only on refusals | Owner decision on Hashi's proposal. A set can always be finished; a source whose deletion waited on a dropped action stays. |
+| 2026-12-27 | Model escalation: T1.3 opus → opus@max | Trigger: second review FAIL |
 
 ## Context
 

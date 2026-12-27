@@ -9,6 +9,7 @@ All data is synthetic; every file goes to tmp_path.
 """
 from __future__ import annotations
 
+import errno
 import json
 import sys
 from pathlib import Path
@@ -30,6 +31,20 @@ FIRST, SECOND = [f"- {SECRET} one", ""], [f"- {SECRET} two"]
 @pytest.fixture
 def log(tmp_path):
     return tmp_path / "state" / "review-blocks.json"
+
+
+@pytest.fixture
+def refuse_reading(monkeypatch):
+    """Makes every read of one file fail; it still exists and could be replaced."""
+    real = Path.read_text
+
+    def start(target, error):
+        def read_text(self, *args, **kwargs):
+            if self == target:
+                raise error
+            return real(self, *args, **kwargs)
+        monkeypatch.setattr(Path, "read_text", read_text)
+    return start
 
 
 def stored(log):
@@ -124,12 +139,40 @@ def test_a_target_that_is_not_a_mapping_is_unknown_and_replaced(log):
     assert rbl.edited(log, WEEK, WINS, FIRST) is False
 
 
-def test_a_log_that_cannot_be_written_does_not_stop_the_run(tmp_path, capsys):
+def test_a_state_folder_that_is_a_file_gives_one_warning(tmp_path, capsys):
     (tmp_path / "state").write_text("a file where the folder should be", encoding="utf-8")
     log = tmp_path / "state" / "review-blocks.json"
     rbl.remember(log, WEEK, WINS, FIRST)
-    assert "not written" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert err.count("WARN") == 1 and "cannot be read (NotADirectoryError)" in err
     assert rbl.edited(log, WEEK, WINS, FIRST) is None
+
+
+@pytest.mark.parametrize("error", [
+    PermissionError(errno.EACCES, SECRET), OSError(errno.EIO, SECRET), OSError(errno.EMFILE, SECRET),
+], ids=["no permission", "input/output error", "too many open files"])
+def test_a_log_that_cannot_be_read_is_left_alone(log, refuse_reading, capsys, error):
+    rbl.remember(log, WEEK, WINS, FIRST)
+    before = log.read_bytes()
+    refuse_reading(log, error)
+    rbl.remember(log, WEEK, WINS, SECOND)
+    assert log.read_bytes() == before
+    err = capsys.readouterr().err
+    assert err.count("WARN") == 1 and "cannot be read" in err and SECRET not in err
+    assert rbl.edited(log, WEEK, WINS, FIRST) is None
+
+
+def test_a_log_that_cannot_be_written_does_not_stop_the_run(log, monkeypatch, capsys):
+    rbl.remember(log, WEEK, WINS, FIRST)
+    before = log.read_bytes()
+
+    def refuse(*_args):
+        raise PermissionError("no")
+
+    monkeypatch.setattr("os.replace", refuse)
+    rbl.remember(log, WEEK, WINS, SECOND)
+    assert "not written" in capsys.readouterr().err
+    assert log.read_bytes() == before
 
 
 def test_text_without_a_hash_is_unknown_and_not_remembered(log, capsys):

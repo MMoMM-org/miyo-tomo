@@ -1,10 +1,10 @@
 # guard_state.py — reading and writing the two state files of the stale-write guards.
-# version: 0.1.0
+# version: 0.1.1
 """The file handling that ``source_baselines`` and ``review_block_log`` share (spec 052).
 
 Both keep hashes in a small JSON file, ``{"version": 1, "<section>": {<vault path>: {…}}}``. Losing such a
-file only means that Tomo is no longer certain, so neither a damaged nor an unwritable file stops a run:
-both are named on stderr, by path and error class, never with file content.
+file only means that Tomo is no longer certain, so a damaged, unreadable or unwritable file stops no run:
+each is named on stderr, by path and error class, never with file content.
 
 Design notes: docs/tomo/scripts/lib/guard_state.md
 """
@@ -13,9 +13,8 @@ from __future__ import annotations
 import json
 import re
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
 from lib.note_io import atomic_write_text
 
@@ -24,22 +23,23 @@ VERSION = 1
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
-def utc_now() -> datetime:
-    """The clock of both stores, in one place so that tests can set it."""
-    return datetime.now(timezone.utc)
-
-
 def is_sha256(value: object) -> bool:
     return isinstance(value, str) and _SHA256.fullmatch(value) is not None
 
 
-def load(path: Path, section: str) -> Dict[str, dict]:
-    """The section's mapping per vault path; empty when the file is missing or, with a warning, damaged."""
+def load(path: Path, section: str) -> Optional[Dict[str, dict]]:
+    """The section's mapping per vault path; empty when the file is missing or, with a warning, damaged.
+
+    None, with a warning, when the file cannot be read: its entries may be intact, so do not save over them.
+    """
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError, RecursionError) as exc:
+    except OSError as exc:
+        print(f"WARN: {path} cannot be read ({type(exc).__name__}); left unchanged.", file=sys.stderr)
+        return None
+    except (ValueError, RecursionError) as exc:
         return _damaged(path, type(exc).__name__)
     if not isinstance(data, dict) or data.get("version") != VERSION or not isinstance(data.get(section), dict):
         return _damaged(path, "unexpected form")

@@ -10,6 +10,7 @@ All data is synthetic; every file goes to tmp_path.
 """
 from __future__ import annotations
 
+import errno
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -20,7 +21,6 @@ import pytest
 TESTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS_DIR.parent / "tomo" / "scripts"))
 
-from lib import guard_state  # noqa: E402
 from lib import source_baselines as sb  # noqa: E402
 from lib.guard_text import body_sha256  # noqa: E402
 from lib.kado_client import (  # noqa: E402
@@ -55,13 +55,27 @@ class FakeKado:
 @pytest.fixture(autouse=True)
 def clock(monkeypatch):
     now = {"value": NOON}
-    monkeypatch.setattr(guard_state, "utc_now", lambda: now["value"])
+    monkeypatch.setattr(sb, "_utc_now", lambda: now["value"])
     return now
 
 
 @pytest.fixture
 def registry(tmp_path):
     return tmp_path / "state" / "source-baselines.json"
+
+
+@pytest.fixture
+def refuse_reading(monkeypatch):
+    """Makes every read of one file fail; it still exists and could be replaced."""
+    real = Path.read_text
+
+    def start(target, error):
+        def read_text(self, *args, **kwargs):
+            if self == target:
+                raise error
+            return real(self, *args, **kwargs)
+        monkeypatch.setattr(Path, "read_text", read_text)
+    return start
 
 
 def record(registry, notes, run=R1):
@@ -116,15 +130,15 @@ def test_a_programming_error_is_not_swallowed(registry):
         record(registry, {NOTE: AttributeError("bug")})
 
 
-@pytest.mark.parametrize("first, second, baseline", [
-    (OLD, OLD, H1),
-    (OLD, NEW, None),
-    (KadoConnectionError("down"), OLD, None),
-    (OLD, KadoConnectionError("down"), None),
+@pytest.mark.parametrize("first, second, baseline, unread", [
+    (OLD, OLD, H1, []),
+    (OLD, NEW, None, []),
+    (KadoConnectionError("down"), OLD, None, []),
+    (OLD, KadoConnectionError("down"), None, [NOTE]),
 ], ids=["same text", "different text", "retry succeeds", "second read fails"])
-def test_a_second_record_by_the_same_run_can_only_lose_certainty(registry, first, second, baseline):
+def test_a_second_record_by_the_same_run_can_only_lose_certainty(registry, first, second, baseline, unread):
     record(registry, {NOTE: first})
-    record(registry, {NOTE: second})
+    assert record(registry, {NOTE: second}) == unread, "only what this call could not read"
     assert sb.lookup(registry, NOTE, [R1]) == baseline
     record(registry, {NOTE: second})
     assert sb.lookup(registry, NOTE, [R1]) == baseline, "a third read must not restore it"
@@ -134,6 +148,13 @@ def test_a_malformed_entry_of_the_same_run_is_not_replaced_by_a_hash(registry):
     put(registry, {NOTE: {R1: entry("not a hash")}})
     record(registry, {NOTE: OLD})
     assert sb.lookup(registry, NOTE, [R1]) is None
+
+
+def test_a_path_with_a_lone_surrogate_is_recorded_and_found(registry):
+    odd = "100 Inbox/a\udc80.md"
+    assert record(registry, {odd: OLD, OTHER: NEW}) == []
+    assert sb.lookup(registry, odd, [R1]) == H1
+    assert sb.lookup(registry, OTHER, [R1]) == H2
 
 
 def test_runs_and_paths_are_kept_side_by_side(registry):
@@ -161,11 +182,26 @@ def test_an_entry_without_a_usable_time_goes_on_write(registry, read_at):
     assert set(stored(registry)["sources"]) == {OTHER}
 
 
-def test_a_registry_that_cannot_be_written_does_not_stop_the_run(tmp_path, capsys):
+def test_a_state_folder_that_is_a_file_gives_one_warning(tmp_path, capsys):
     (tmp_path / "state").write_text("a file where the folder should be", encoding="utf-8")
     registry = tmp_path / "state" / "source-baselines.json"
     assert record(registry, {NOTE: OLD, OTHER: KadoNotFoundError("gone")}) == [OTHER]
-    assert "not written" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert err.count("WARN") == 1 and "cannot be read (NotADirectoryError)" in err
+    assert sb.lookup(registry, NOTE, [R1]) is None
+
+
+@pytest.mark.parametrize("error", [
+    PermissionError(errno.EACCES, SECRET), OSError(errno.EIO, SECRET), OSError(errno.EMFILE, SECRET),
+], ids=["no permission", "input/output error", "too many open files"])
+def test_a_registry_that_cannot_be_read_is_left_alone(registry, refuse_reading, capsys, error):
+    record(registry, {NOTE: OLD, OTHER: OLD})
+    before = registry.read_bytes()
+    refuse_reading(registry, error)
+    assert record(registry, {NOTE: NEW, OTHER: KadoNotFoundError("gone")}) == [OTHER]
+    assert registry.read_bytes() == before
+    err = capsys.readouterr().err
+    assert err.count("WARN") == 1 and "cannot be read" in err and SECRET not in err
     assert sb.lookup(registry, NOTE, [R1]) is None
 
 

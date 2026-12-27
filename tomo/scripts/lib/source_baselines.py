@@ -1,5 +1,5 @@
 # source_baselines.py — which text of an inbox source a run worked from.
-# version: 0.1.0
+# version: 0.1.1
 """Records the body hash of every inbox source before the analysts read it, and looks it up when the
 instruction set is built (spec 052).
 
@@ -30,18 +30,21 @@ def record(client, run_id: str, paths: Iterable[str], registry: Path) -> List[st
     """Store what ``run_id`` reads of each path now; returns the paths that could not be read.
 
     When the run already has an entry for a path, the entry keeps its hash only if this read gives the same
-    one; otherwise it becomes null and stays null.
+    one; otherwise it becomes null and stays null. A registry that cannot be read is left as it is.
     """
     hashes = {path: _read_hash(client, path) for path in dict.fromkeys(paths)}
-    now = guard_state.utc_now()
+    unread = [path for path, found in hashes.items() if found is None]
     sources = guard_state.load(registry, _SECTION)
+    if sources is None:
+        return unread
+    now = _utc_now()
     for path, found in hashes.items():
         runs = sources.setdefault(path, {})
         if run_id in runs and _hash_of(runs[run_id]) != found:
             found = None
         runs[run_id] = {"body_sha256": found, "read_at": now.strftime(_TIME_FORMAT)}
     guard_state.save(registry, _SECTION, _without_old_runs(sources, now))
-    return [path for path, found in hashes.items() if found is None]
+    return unread
 
 
 def lookup(registry: Path, path: str, run_ids: Iterable[str]) -> Optional[str]:
@@ -49,9 +52,14 @@ def lookup(registry: Path, path: str, run_ids: Iterable[str]) -> Optional[str]:
 
     Runs without an entry for the path are ignored: they did not process it.
     """
-    runs = guard_state.load(registry, _SECTION).get(path, {})
+    runs = (guard_state.load(registry, _SECTION) or {}).get(path, {})
     found = {_hash_of(runs[run_id]) for run_id in run_ids if run_id in runs}
     return found.pop() if len(found) == 1 else None
+
+
+def _utc_now() -> datetime:
+    """A function of its own so that tests can set the time."""
+    return datetime.now(timezone.utc)
 
 
 def _read_hash(client, path: str) -> Optional[str]:

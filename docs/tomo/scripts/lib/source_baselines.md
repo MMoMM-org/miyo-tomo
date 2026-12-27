@@ -35,6 +35,10 @@ alternative could delete text no analyst saw. A new run gets its own entry.
 `record` returns only paths that could not be read in this call. A path that lost its baseline
 through different texts is not in the list; Pass 2 reports it as "Not deleted".
 
+When the registry itself cannot be read, `record` stores nothing and the old entries stay (see
+`guard_state.md`). A hash this run recorded earlier then still counts, even if this call read
+another text. Hashi compares it with the body before it deletes.
+
 ## WHY an Empty Reply Is Not an Empty Note
 
 `KadoClient` returns `{}` when Kado sends no payload. An existing empty note has a `content` of
@@ -49,4 +53,9 @@ cannot be encoded for the hash. Anything else is a bug and is raised.
 
 Suggestions are approved within days. Runs older than 180 days are dropped for all paths on every
 write, so the file does not grow forever. An entry without a usable time could never expire, so it
-goes too. In both cases the source is kept.
+goes too.
+
+A dropped entry no longer takes part in `lookup`. Without any other entry there is no baseline and
+no deletion. If the dropped entry was null or held another hash, the hash of a remaining run can
+count where the result was `None` before. What holds in every case: Hashi deletes only when the
+current body equals the surviving hash, so text changed since that run's read is not deleted.

@@ -13,8 +13,8 @@ knows what Tomo delivered, and `/review` asks when the note holds something else
 
 `False` lets `/review` replace the block without a question, so only a match gives it. `True` and
 `None` both lead to the question; they differ in what the user is told. `None` covers blocks
-delivered before this log existed or from another instance, a damaged file, malformed hashes, and
-text that cannot be hashed.
+delivered before this log existed or from another instance, a damaged or unreadable file, malformed
+hashes, and text that cannot be hashed.
 
 ## WHY Five Hashes
 

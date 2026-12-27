@@ -9,13 +9,23 @@ Both stores need the same read, the same handling of a damaged file and the same
 `lib/squelch.py` has the pattern, but tied to its own entries. The write itself is
 `note_io.atomic_write_text`, so no further copy of it exists.
 
-## WHY Damage and Write Errors Never Raise
+## WHY Damage, Read and Write Errors Never Raise
 
 The files make Tomo certain about something; without them it is uncertain, and both callers then
 take the safe way: no deletion, or a question. A run that stops would be the larger loss. A
 missing file is normal on a new instance and gives no warning. A damaged one is named on every
 read and replaced by the next write. A file of another version counts as damaged, because its
 entries cannot be trusted to mean the same.
+
+## WHY an Unreadable File Is Not a Damaged One
+
+Missing permission, an input/output error or too many open files say nothing about the content.
+Treated as empty, an intact file would be overwritten: all other entries would be lost, and a
+second record by the same run would no longer meet its first hash and would certify another text.
+So `load` answers `None` instead of an empty mapping, and the callers save nothing. The run goes
+on without the new entries. A state folder that is really a file belongs here too.
+
+## WHY a Failed Write Only Warns
 
 When the write fails, the old file stays. The warning names the path and the error class only.
 

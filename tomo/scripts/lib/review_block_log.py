@@ -1,5 +1,5 @@
 # review_block_log.py — which blocks /review delivered, so that an edited one is noticed.
-# version: 0.1.0
+# version: 0.1.1
 """Remembers the hash of every block and "Tomo Review" section ``/review`` delivered, and tells whether the
 one in the note is still among them (spec 052).
 
@@ -25,12 +25,17 @@ _MAX_HASHES = 5
 
 
 def remember(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> None:
-    """Put the delivered block first in its list; the oldest beyond five go."""
+    """Put the delivered block first in its list; the oldest beyond five go.
+
+    A log that cannot be read is left as it is.
+    """
     delivered = _hash(lines)
     if delivered is None:
         print(f"WARN: a block of {target} has no hash and is not remembered.", file=sys.stderr)
         return
     targets = guard_state.load(log, _SECTION)
+    if targets is None:
+        return
     older = [value for value in _hashes(targets, target, start_marker) if value != delivered]
     targets.setdefault(target, {})[start_marker] = [delivered, *older][:_MAX_HASHES]
     guard_state.save(log, _SECTION, targets)
@@ -38,7 +43,7 @@ def remember(log: Path, target: str, start_marker: str, lines: Sequence[str]) ->
 
 def edited(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> Optional[bool]:
     """False: a block Tomo delivered. True: none of them. None: unknown, nothing usable is on record."""
-    known = _hashes(guard_state.load(log, _SECTION), target, start_marker)
+    known = _hashes(guard_state.load(log, _SECTION) or {}, target, start_marker)
     current = _hash(lines)
     if not known or current is None:
         return None

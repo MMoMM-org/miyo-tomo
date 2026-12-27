@@ -58,3 +58,5 @@ without repeating the planner's rules (docs/tomo/scripts/review-instructions.md,
 
 `block-edited` covers an edited block and one Tomo has no record of; `edit_state` lets the skill say which. The
 entry `tomo-review` carries no `lines`, because the preview prints the same text as `section_md`.
+A kept block reports its `edit_state` too: the stop `items-without-place` lists a "Tomo Review" the user chose to keep, and
+its edits still decide what `replace` would discard.

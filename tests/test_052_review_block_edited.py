@@ -23,59 +23,19 @@ import pytest
 TESTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS_DIR))
 
-from e2e_046_sections_walk import KINDS, SectionWalk, blocks, proposals  # noqa: E402
+from e2e_046_sections_walk import blocks  # noqa: E402
+from e2e_052_block_walk import K, LOG, BlockWalk, modes, stops  # noqa: E402
 from review_e2e_walk import INBOX  # noqa: E402
 from review_skill_helpers import _section  # noqa: E402
 from lib import review_actions as ra  # noqa: E402
 from lib import review_block_edits as rbe  # noqa: E402
 from lib import review_section_plan as rsp  # noqa: E402
+from lib import review_section_report as rsr  # noqa: E402
 from lib.kado_client import KadoError  # noqa: E402
 
-K = KINDS["week"]
 SET_MD = f"{INBOX}{K.stem}_instructions.md"
-LOG = Path("state") / "review-blocks.json"
 KEYS = ["s1", "s2", "s3"]
 REVIEW = "tomo-review"
-
-
-class BlockWalk(SectionWalk):
-    """The mapped week of the 046 walk, plus a target note that does not exist yet."""
-
-    def hashi_apply(self, stem: str) -> list[str]:
-        doc = self.set_json(stem)
-        if doc["actions"][0]["action"] != "move_note":
-            return super().hashi_apply(stem)
-        [move] = doc["actions"]
-        self.vault.files[move["destination"]] = self.vault.files.pop(move["source"])
-        self.vault._bump(move["destination"])
-        move["applied"] = True
-        path = f"{INBOX}{stem}_instructions.json"
-        self.vault.files[path] = json.dumps(doc).encode("utf-8")
-        self.vault._bump(path)
-        return ["applied"]
-
-    # ── one review of the week, up to the approved document ──
-    def review(self, version: str) -> None:
-        if self.pass1(K.period, K.kind, proposals(K, version))["status"] == "refused":
-            assert self.replace(K.stem, "--confirm")["status"] == "replaced"
-        self.approve(K.doc)
-
-    def landed(self, version: str, *flags: str) -> None:
-        self.review(version)
-        out = self.deliver(K.stem, *flags)
-        assert out["status"] == "delivered", out
-        assert set(self.hashi_apply(K.stem)) == {"applied"}
-
-    @property
-    def note(self) -> str:
-        return self.vault.text(K.target)
-
-    def user_edits(self, old: str, new: str) -> None:
-        assert self.note.count(old) == 1, (old, self.note)
-        self.edit_document(K.target, self.note.replace(old, new))
-
-    def log(self) -> dict | None:
-        return json.loads(LOG.read_text(encoding="utf-8")) if LOG.exists() else None
 
 
 @pytest.fixture
@@ -84,14 +44,6 @@ def walk(tmp_path, monkeypatch, capsys, request):
     w.setup_mapped(K)
     yield w
     assert [p for p in w.vault.recorded if not p.startswith(INBOX)] == [], "Tomo wrote outside the inbox"
-
-
-def stops(out: dict) -> dict:
-    return {s["key"]: (s["stop"], s["edit_state"], s["choices"]) for s in out["sections"] if "stop" in s}
-
-
-def modes(out: dict) -> dict:
-    return {s["key"]: s["mode"] for s in out["sections"]}
 
 
 STOP = ("block-edited", "edited", ["keep", "replace"])
@@ -313,7 +265,7 @@ def test_a_moved_edited_block_is_one_question(lines, state):
     assert p.block_at == {"heading": "B", "level": 2} and p.scope is None
     assert _plan(lines, state, "confirm-moved").stop == "block-edited", "a confirmed place is not a consent to the edits"
     kept = _plan(lines, state, "keep")
-    assert kept.mode == "keep" and kept.stop is None and kept.action("I01", "n.md") is None
+    assert kept.mode == "keep" and kept.stop is None and kept.offers == () and kept.action("I01", "n.md") is None
     replaced = _plan(lines, state, "replace")
     assert replaced.action("I01", "n.md")["scope"] == {"heading": "B", "level": 2}
     assert replaced.notices == ["block-replaced", "block-moved-confirmed"]
@@ -327,7 +279,6 @@ def test_an_edit_choice_does_not_answer_a_moved_block_that_is_unedited(choice):
 
 def test_keep_for_a_block_that_is_unedited_again_is_not_taken():
     assert _plan(["## A", *BLOCK], False, "keep").mode == "replace"
-    from lib import review_section_report as rsr
     assert rsr.untaken([_plan(["## A", *BLOCK], False, "keep")], {"s1": "keep"}) == ["s1"]
 
 
@@ -349,15 +300,24 @@ def test_tomo_review_takes_only_the_edit_choices(walk: BlockWalk, value, code):
 
 
 PINS = (
-    "- for `block-edited` with `edit_state` `edited`: the user changed Tomo's earlier block since it was delivered, and "
+    "- for `edit_state` `edited`: the user changed Tomo's earlier block since it was delivered, and "
     "replacing it discards these changes",
-    "- for `block-edited` with `edit_state` `unknown`: Tomo has no record of this block and cannot tell whether the user "
+    "- for `edit_state` `unknown`: Tomo has no record of this block and cannot tell whether the user "
     "changed it, and replacing it discards any changes",
-    "- for `block-edited` with `block_at`: the block sits under `block_at.heading` and is replaced there",
-    "`keep` leaves the block as it is, `replace` puts the new text in its place",
-    "`block-edited` or `landing-off-limits` with no other problem in `problems` →",
+    "- for `block-edited` with `block_at`: the block sits under `block_at.heading`, and `replace` replaces it there",
+    "`keep` leaves the block as it is and its new items do not land, `replace` puts the new text in its place",
+    "`block-edited`, `items-without-place` or `landing-off-limits` with no other problem in `problems` →",
+    "- for `items-without-place`: the items of these sections were to go into the \"Tomo Review\" section, which was to "
+    "stay as it is, so they have no place; either `skip` for every such section, or `replace` for the \"Tomo Review\" "
+    "section",
+    "- the section `<section heading>` (step 5) of its `key`; the `key` `tomo-review` is named \"Tomo Review\"",
+    "- its `placement`; the `key` `tomo-review` has none",
+    "and the section choice flags of the last `preview` for every section not listed,",
+    "For `mode` `keep` or `skip`, say that these lines do not land.",
+    "With an entry of `key` `tomo-review` and `mode` `keep` in `sections`, say that the items in `section_md` do not land.",
     "The entry with `key` `tomo-review` is the \"Tomo Review\" section itself: name it so, with its `mode` only.",
-    "With `review-section-kept` in `notices`, leave this line out.",
+    "With `review-section-kept` in `notices` or a `stop` in the entry `tomo-review`, leave this line out.",
+    "- `nothing-to-deliver` beside `choice-invalid` → only the line of `choice-invalid` applies.",
     "- `nothing-to-deliver` after a rerun with section choices → say that every section was kept or left out, so nothing "
     "is delivered, and that the document stays open; stop.",
 )
@@ -369,6 +329,21 @@ def test_the_skill_says_it_exactly_once(pin):
 
 
 def test_the_names_in_the_skill_are_the_scripts():
-    assert rsp.STOPS[rsp.EDITED] == "block-edited" and rsp.REVIEW_KEY == REVIEW
-    plan = ra.ReviewPlan("replace", K.target, False, [], {})
-    assert plan.parts == [] and rsp.REVIEW_SECTION_KEPT == "review-section-kept"
+    """Each sentence is built from the scripts' names and read in the skill, so a rename on either side fails."""
+    skill, stop = _section("7. Preview"), rsp.STOPS
+    states = [_plan(["## A", *BLOCK], state).edit_state for state in (True, None)]
+    for sentence in (
+        f"`{stop[rsp.EDITED]}`, `{stop[rsp.NO_PLACE]}` or `{stop[rsp.OFF_LIMITS_LANDING]}` with no other problem",
+        f"- for `edit_state` `{states[0]}`: the user changed", f"- for `edit_state` `{states[1]}`: Tomo has no record",
+        f"- for `{stop[rsp.EDITED]}` with `block_at`:", f"- for `{stop[rsp.NO_PLACE]}`: the items",
+        f"either `{rsp.SKIP}` for every such section, or `{rsp.REPLACE}` for the",
+        f"`{rsp.KEEP}` leaves the block as it is", f"`{rsp.REPLACE}` puts the new text",
+        f"the `key` `{rsp.REVIEW_KEY}` is named", f"the `key` `{rsp.REVIEW_KEY}` has none",
+        f"The entry with `key` `{rsp.REVIEW_KEY}` is", f"a `stop` in the entry `{rsp.REVIEW_KEY}`",
+        f"entry of `key` `{rsp.REVIEW_KEY}` and `mode` `{rsp.KEEP}`", f"For `mode` `{rsp.KEEP}` or `{rsp.SKIP}`, say",
+        f"With `{rsp.REVIEW_SECTION_KEPT}` in `notices`", f"- `{rsp.REVIEW_SECTION_KEPT}` →",
+        f"- `{ra.NOTHING_TO_DELIVER}` beside `{rsr.CHOICE_INVALID}` → only the line of `{rsr.CHOICE_INVALID}`",
+    ):
+        assert skill.count(sentence) == 1, sentence
+    [entry] = rsr.report([_plan(["## B", *BLOCK], True)], lines=False)
+    assert {"stop", "edit_state", "block_at", "choices", "key", "placement", "mode"} <= set(entry)

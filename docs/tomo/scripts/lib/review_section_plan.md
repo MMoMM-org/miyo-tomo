@@ -334,5 +334,17 @@ and send the user back to the first question, for ever. So a block that is edite
 is gone, stops only as `block-edited`, with `block_at`; `replace` then also confirms the place. `--confirm-moved`
 alone never covers edits: a block edited between the preview and Deliver stops again.
 
+### WHY Items for a Kept "Tomo Review" Are Their Own Stop
+
+`review` sends a section's items to "Tomo Review", and `keep` leaves "Tomo Review" as it is. Each answer is valid, but
+together they give the items no place. The first version delivered the rest and reported success, so approved items were
+lost unseen. `stop_without_place` turns the pair into the stop `items-without-place`. It lists the sections that hold such
+items and "Tomo Review" itself, each with the choices it had before: any one of them alone would be a dead end, because
+`skip` belongs to the section and `replace` to "Tomo Review". Both answers count as taken (`review_section_report.untaken`),
+since `choice-invalid` would say that the note changed.
+
+Items that go to "Tomo Review" without an answer (the groups, the rows a query fills) do not stop: their only way out is
+the question about "Tomo Review" itself, and that has just been answered. The preview shows them as left out.
+
 Stops where the block cannot be replaced at all (broken, inside "Tomo Review", off limits, ambiguous) come first
 and stay as they were.

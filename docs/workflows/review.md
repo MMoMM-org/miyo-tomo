@@ -102,7 +102,7 @@ How the result lands in your note:
 
 - Items for a mapped section go between Tomo's own invisible markers. Your text around them stays untouched.
 - A later delivery replaces Tomo's earlier block in that section. If you edited the block, or Tomo cannot tell whether you did, `/review` asks first whether to keep or replace it. Text outside the block is kept.
-- When the note already holds Tomo's review section, it is replaced, not added to.
+- When the note already holds Tomo's review section, a later delivery replaces it; it is not added to. If you edited the section, or Tomo cannot tell whether you did, `/review` asks first whether to keep or replace it. If you keep it, the new items meant for it do not land.
 
 When the preview cannot place a mapped section, it names it and asks what to do with that section. That happens when the heading is missing from the note, appears twice, or Tomo's earlier block in it is broken or was moved. You can leave the section out, put its items into the "Tomo Review" section, or, for a moved block, replace the block where it sits now.
 

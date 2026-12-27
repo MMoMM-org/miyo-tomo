@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-instructions.py — Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
-# version: 0.8.0
+# version: 0.8.1
 """Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
 
 ``preview`` builds the plan from the approved document and the target note as they are now and prints it; nothing is
@@ -63,6 +63,8 @@ Rules: a refusing problem means nothing is written; a second set for the stem is
     a block or "Tomo Review" that differs from every one Tomo delivered there, or that Tomo has no record of,
     stops block-edited (keep|replace); a delivery that ran to its end records the blocks it uploaded in
     state/review-blocks.json beside the config folder, a stopped or refused one records nothing.
+    A section sent to a "Tomo Review" the user keeps stops items-without-place, both named with their choices.
+    A kept "Tomo Review" gets nothing: preview's section_md then holds the text that does not land.
     A stop of a section whose block holds lines refuses until a choice answers it; a choice no plan took refuses
     choice-invalid; a malformed or doubled choice exits 2; a plan without an action is nothing-to-deliver.
     drop refuses already-applied on any applied action (no partial withdrawal); its set read answers absent only

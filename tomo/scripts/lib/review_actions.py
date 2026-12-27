@@ -1,5 +1,5 @@
 # review_actions.py — the instruction set a /review delivery writes: where the section lands and what it holds.
-# version: 0.10.0
+# version: 0.11.0
 """Build the delivery plan of an approved review (spec 045; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -46,7 +46,8 @@ the list a resume of a delivery begun with ``--place-anchor`` offers again.
 T5.2): ``ReviewPlan.sections`` (``choices`` answer stops), analysis and routed sub-parts in "Tomo
 Review", blocks spliced into a new note, ``landing-off-limits``, ``review-section-kept``. An earlier "Tomo
 Review" that ``edited`` does not know as unedited is ``ReviewPlan.review_part``, a stop the user
-answers under the key ``tomo-review`` (spec 052 ADR-9). The new
+answers under the key ``tomo-review`` (spec 052 ADR-9); kept, it gets no action and ``section_md`` holds what does not
+land, and a section sent there stops. The new
 note's text is composed by ``review_new_note``; imports go one way: this module ->
 ``review_new_note`` -> ``review_section_set`` -> ``review_section_plan`` -> ``review_hashi_text``.
 
@@ -356,17 +357,14 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
             return _refuse(plan, HEADING_COLLISION, headings)
         if _level_or_refuse(plan, rc.BEFORE, level, headings) is None:
             return plan
-        section_md, body = render_section(text, level, period, groups)
+        plan.section_md, body = render_section(text, level, period, groups)
         if _keeps_review(plan, mapped, period, rbe.review_lines(target.text or "", above), body):
-            if plan.review_part.mode == rsp.KEEP:
+            if not rsp.stop_without_place(plan.sections, plan.review_part) and plan.review_part.mode == rsp.KEEP:
                 plan.notices.append(rsp.REVIEW_SECTION_KEPT)
                 plan.actions = rss.compose(plan.sections, target.path)
-            else:
-                plan.section_md = section_md
             return plan
         if rht.bare(text) != rht.bare(setup.heading):
             plan.problems.append(HEADING_RENAMED)
-        plan.section_md = section_md
         plan.actions = rss.compose(plan.sections, target.path, {
             "action": "replace_section", "target_path": target.path, "anchor": {"type": "heading", "value": text},
             "content": body, "expected_section_sha256": hashi_anchor.section_fingerprint(target.text or "", above)})

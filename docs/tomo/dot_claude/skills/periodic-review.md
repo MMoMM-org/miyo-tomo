@@ -1048,8 +1048,21 @@ The answer flags are given as one rule (`--confirm-moved` for `confirm-moved`, `
 choice) instead of one spelled-out flag per choice, because there are now five.
 
 `nothing-to-deliver` after section choices has its own line: "nothing is ticked" and an offer to start over would be
-wrong right after the user chose to keep every block. The `mode` `replace` line is left out beside
-`review-section-kept`: it would say that a kept section is replaced.
+wrong right after the user chose to keep every block. Beside `choice-invalid` that line would be untrue: everything was
+unticked since the preview, so no choice met a section. The rerun without choices then says that nothing is ticked.
+The `mode` `replace` line is left out beside `review-section-kept` and while the entry `tomo-review` stops: it would say
+that a kept section is replaced, or decide what the user is being asked.
+
+Approved items never disappear unsaid, so three lines name what does not land: the `keep` choice itself, the lines
+printed for a kept or skipped section, and `review-section-kept` for a "Tomo Review" the user chose to keep.
+`items-without-place` stops when the user sent a section's items to "Tomo Review" and keeps that section as it is. The two
+ways out belong to different entries, so the line names both.
+
+The stop line needs a name for `tomo-review` too, since that key has no row in the config and no placement. The edit
+lines go by `edit_state`, not by the stop's name, because "Tomo Review" carries it at both stops.
+
+A rerun repeats the flags of the last preview for the sections not listed. A second question can follow the first (the
+items sent to "Tomo Review" are what makes it stop), and a rerun with only the new answers would ask the first one again.
 
 ### Why the "Tomo Review" Place Landing Off Limits Has Its Own Line (Spec 046 T5.7)
 

@@ -434,4 +434,6 @@ section is not known to be unedited; otherwise every output is what it was befor
 compose the block actions.
 
 `keep` ends as an earlier section with nothing new does: notice `review-section-kept`, no `replace_section`, the
-mapped sections go on. The question comes after the refusals that no choice can answer.
+mapped sections go on. `section_md` still holds the text that does not land, so the preview can show what is left out;
+an earlier section with nothing new has an empty `section_md`. A section whose items the user sent there stops instead
+(`lib/review_section_plan.md`, "WHY Items for a Kept "Tomo Review" Are Their Own Stop"). The question comes after the refusals that no choice can answer.

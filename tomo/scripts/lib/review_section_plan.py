@@ -1,5 +1,5 @@
 # review_section_plan.py — whether one mapped review section goes into an existing note, and where.
-# version: 0.8.0
+# version: 0.9.0
 """Plan one kept, mapped section of a ``/review`` delivery into a note's text (spec 046 T5.1; PRD
 F4-AC2, F4-AC3, F4-AC4, F5-AC1, F5-AC2, F5-AC3, F5-AC5; Rules 3, 4, 8, 9; SDD Runtime View /
 Complex Logic, ADR-4, ADR-10, ADR-12).
@@ -20,7 +20,8 @@ both read the note's headings after the frontmatter (``hashi_anchor.body_heading
 
 A block is only replaced when ``edited(start_marker, lines)`` says False: one Tomo delivered, unchanged. True and
 None (unknown) stop ``edited``, which ``keep`` and ``replace`` answer; for a moved block ``replace`` also confirms the
-place, ``confirm-moved`` alone does not cover the edits (spec 052 ADR-9).
+place, ``confirm-moved`` alone does not cover the edits (spec 052 ADR-9). ``stop_without_place`` stops the sections
+the user sent to a "Tomo Review" the user also keeps: ``no-place``, items that would land nowhere.
 
 The delivery's sections as a set — every row planned, a new note's routing, the "Tomo Review"
 sub-parts, the splice and the composed actions — are ``review_section_set``'s (T5.4).
@@ -51,11 +52,11 @@ from lib import review_mapping
 from lib.review_mapping import HeadingKey, TemplateHeading, landing_off_limits, row_key
 
 INSERT, REPLACE, SKIP, REVIEW, KEEP = "insert", "replace", "skip", "review", "keep"
-MISSING, AMBIGUOUS, BROKEN, MOVED, IN_REVIEW, OFF_LIMITS_LANDING, EDITED = (
-    "missing", "ambiguous", "broken", "moved", "in-review", "landing-off-limits", "edited")
+MISSING, AMBIGUOUS, BROKEN, MOVED, IN_REVIEW, OFF_LIMITS_LANDING, EDITED, NO_PLACE = (
+    "missing", "ambiguous", "broken", "moved", "in-review", "landing-off-limits", "edited", "no-place")
 STOPS = {MISSING: "section-missing", AMBIGUOUS: "section-ambiguous", BROKEN: "section-broken",
          MOVED: "section-moved", IN_REVIEW: "block-in-review-section", OFF_LIMITS_LANDING: "landing-off-limits",
-         EDITED: "block-edited"}
+         EDITED: "block-edited", NO_PLACE: "items-without-place"}
 CONFIRM_MOVED = "confirm-moved"
 CHOICES = (SKIP, REVIEW, CONFIRM_MOVED, KEEP, REPLACE)
 REVIEW_KEY = "tomo-review"                             # the "Tomo Review" section where sections go by key
@@ -92,7 +93,7 @@ class SectionPlan:
     blank_after: bool = True                              # an insert: a blank line ends the block (none follows)
     notices: List[str] = field(default_factory=list)
     offers: Tuple[str, ...] = ()                          # a stop: the choices that answer it
-    edit_state: Optional[str] = None                      # an edited stop: "edited" | "unknown"
+    edit_state: Optional[str] = None                      # not known to be unedited: "edited" | "unknown"
 
     @property
     def stop(self) -> Optional[str]:
@@ -212,10 +213,19 @@ def stops_edited(plan: SectionPlan, state: Optional[bool], choice: Optional[str]
     user did not choose ``replace``. Then ``plan`` is kept, or stops ``edited``."""
     if state is False or choice == REPLACE:
         return False
-    if choice != KEEP:
-        plan.edit_state = "edited" if state else "unknown"
+    plan.edit_state = "edited" if state else "unknown"
     _stop(plan, EDITED, choice, (KEEP,), (KEEP, REPLACE))
     return True
+
+
+def stop_without_place(plans: Sequence[SectionPlan], review: SectionPlan) -> bool:
+    """Whether ``plans`` send items to "Tomo Review" (``review``) that the user keeps: those plans and ``review`` stop."""
+    homeless = [p for p in plans if p.mode == REVIEW and p.lines] if review.mode == KEEP else []
+    for p in homeless:
+        p.mode, p.offers = NO_PLACE, (SKIP, REVIEW)
+    if homeless:
+        review.mode, review.offers = NO_PLACE, (KEEP, REPLACE)
+    return bool(homeless)
 
 
 def plan_section(row: dict, note_text: str, period: str, items: Sequence[dict], *, choice: Optional[str] = None,

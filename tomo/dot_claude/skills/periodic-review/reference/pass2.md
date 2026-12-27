@@ -1,5 +1,5 @@
 # Periodic Review — Pass 2
-# version: 0.3.0
+# version: 0.4.0
 
 Steps 6 to 9 of the periodic-review skill (`SKILL.md` beside `reference/`). Its Rules apply.
 
@@ -42,6 +42,7 @@ With a chosen heading add `--place-anchor "<heading>"`. Branch on `status` first
   - `not-approved` → name the box `- [ ] Approved`; stop.
   - `approved-line-missing` → say the Approved line is missing; restore `- [ ] Approved` at the line start and tick it; stop.
   - `section-checkbox-missing` → run `python3 scripts/review-doc.py parse --stem <stem>` and say its `section-checkbox-missing` line of step 6; stop.
+  - `nothing-to-deliver` beside `choice-invalid` → only the line of `choice-invalid` applies.
   - `nothing-to-deliver` after a rerun with section choices → say that every section was kept or left out, so nothing is delivered, and that the document stays open; stop.
   - `nothing-to-deliver` → say nothing is ticked and ask `1 Start over · 2 Abort` as in step 6.
   - `place-missing`, `place-too-deep` or `user-heading-collision` with `mode` `replace` → say what is wrong with the heading above the Tomo marker in the target note: there is none (`place-missing`); it is one of the user's own sections, or another heading in the note has the same name (`user-heading-collision`); it is too deep to replace under, the review heading would pass level 5 (`place-too-deep`). Ask `1 Start over · 2 Abort`; Start over → step 4 with the entry's `period` and `kind`, Abort → stop.
@@ -51,22 +52,23 @@ With a chosen heading add `--place-anchor "<heading>"`. Branch on `status` first
   - `set-exists` → say an instruction set for this review waits for Hashi and is not applied yet; nothing is delivered. Stop.
   - `set-withdrawn` → say an earlier Drop emptied the instruction set but did not finish (its readable file may still list the actions); nothing is delivered. Ask `1 Drop · 2 Abort`; Drop → step 9 with `<stem>`, Abort → stop.
   - `landing-off-limits` with no entry of `sections` carrying a `stop` → say that the "Tomo Review" section, placed at `place.anchor`, would land in an off-limits section, that the place is changed with `/review setup`, and that nothing is delivered; stop.
-  - `section-missing`, `section-ambiguous`, `section-broken`, `section-moved`, `block-in-review-section`, `block-edited` or `landing-off-limits` with no other problem in `problems` →
+  - `section-missing`, `section-ambiguous`, `section-broken`, `section-moved`, `block-in-review-section`, `block-edited`, `items-without-place` or `landing-off-limits` with no other problem in `problems` →
     - Print the plan as `ok` with empty `problems` below does, without its question.
     - Then per entry of `sections` with a `stop` one line in `<language>` (`review.language` of `config/vault-config.yaml`, Read it), naming:
-      - the section `<section heading>` (step 5) of its `key`
-      - its `placement`
+      - the section `<section heading>` (step 5) of its `key`; the `key` `tomo-review` is named "Tomo Review"
+      - its `placement`; the `key` `tomo-review` has none
       - why it stops: its heading is not in the target note, is there more than once, Tomo's earlier block in it is broken, the block was moved under `block_at.heading`, the block sits inside the "Tomo Review" section, or it would land in an off-limits section
-      - for `block-edited` with `edit_state` `edited`: the user changed Tomo's earlier block since it was delivered, and replacing it discards these changes
-      - for `block-edited` with `edit_state` `unknown`: Tomo has no record of this block and cannot tell whether the user changed it, and replacing it discards any changes
-      - for `block-edited` with `block_at`: the block sits under `block_at.heading` and is replaced there
-      - its `choices`: `skip` leaves the section out, `review` puts its items into the "Tomo Review" section, `confirm-moved` replaces the block where it sits now, `keep` leaves the block as it is, `replace` puts the new text in its place
+      - for `edit_state` `edited`: the user changed Tomo's earlier block since it was delivered, and replacing it discards these changes
+      - for `edit_state` `unknown`: Tomo has no record of this block and cannot tell whether the user changed it, and replacing it discards any changes
+      - for `block-edited` with `block_at`: the block sits under `block_at.heading`, and `replace` replaces it there
+      - for `items-without-place`: the items of these sections were to go into the "Tomo Review" section, which was to stay as it is, so they have no place; either `skip` for every such section, or `replace` for the "Tomo Review" section
+      - its `choices`: `skip` leaves the section out, `review` puts its items into the "Tomo Review" section, `confirm-moved` replaces the block where it sits now, `keep` leaves the block as it is and its new items do not land, `replace` puts the new text in its place
     - Beside another problem only that problem's line applies.
     - An entry with empty `choices` → say that it can only be aborted; nothing is delivered; stop.
-    - Otherwise ask per listed section for one of its `choices`, or 0 Abort, and end the turn. The answer → rerun `preview` with `--confirm-moved <key>` for `confirm-moved` and `--section-choice <key>=<choice>` for every other choice, per listed section, keep these flags for step 8 and branch on the rerun by this list; `ok` with empty `problems` → its bullet below, its question included. 0 → stop.
+    - Otherwise ask per listed section for one of its `choices`, or 0 Abort, and end the turn. The answer → rerun `preview` with `--confirm-moved <key>` for `confirm-moved` and `--section-choice <key>=<choice>` for every other choice, per listed section, and the section choice flags of the last `preview` for every section not listed, keep these flags for step 8 and branch on the rerun by this list; `ok` with empty `problems` → its bullet below, its question included. 0 → stop.
   - `choice-invalid` → say the note changed since the preview: the choice for each key in `choices_invalid` answers no stop of that section now; rerun `preview` without the section choice flags and branch on the rerun by this list.
-- `ok` with empty `problems` → print `target`, `mode` (`insert`, `replace` or `new-note`), `place` (`anchor`, `placement`, `level`) and `section_md` in full, in a fenced block, copied from the Bash result, then per entry of `sections` the section `<section heading>` (step 5) of its `key`, its `placement`, its `mode` and its `lines` in a fenced block. The entry with `key` `tomo-review` is the "Tomo Review" section itself: name it so, with its `mode` only. Then one line for `mode` `replace`, per entry of `notices` and per flag set:
-  - `mode` `replace` → the note already holds Tomo's review section; it is replaced, not added to. With `review-section-kept` in `notices`, leave this line out.
+- `ok` with empty `problems` → print `target`, `mode` (`insert`, `replace` or `new-note`), `place` (`anchor`, `placement`, `level`) and `section_md` in full, in a fenced block, copied from the Bash result, then per entry of `sections` the section `<section heading>` (step 5) of its `key`, its `placement`, its `mode` and its `lines` in a fenced block. For `mode` `keep` or `skip`, say that these lines do not land. The entry with `key` `tomo-review` is the "Tomo Review" section itself: name it so, with its `mode` only. Then one line for `mode` `replace`, per entry of `notices` and per flag set:
+  - `mode` `replace` → the note already holds Tomo's review section; it is replaced, not added to. With `review-section-kept` in `notices` or a `stop` in the entry `tomo-review`, leave this line out.
   - `heading-renamed` → the marker was found under a renamed heading; the section is replaced there.
   - `target_appeared` true → the target note was created since Pass 1; the plan targets it instead of a new note.
   - `variant_missing` or `templater_hint` → the template's Tomo variant is gone, or the template holds Templater code; the readable instructions say to run Templater after the move.
@@ -74,7 +76,7 @@ With a chosen heading add `--place-anchor "<heading>"`. Branch on `status` first
   - `unlanded-items` → `unlanded` kept items are under a heading the parser does not know and do not land.
   - `block-replaced` → per entry of `sections` with this notice: Tomo's earlier block in that section is replaced; edits inside the block are replaced, text outside it is kept.
   - `block-moved-confirmed` → that block is replaced where it sits now.
-  - `review-section-kept` → the earlier "Tomo Review" section gets nothing new and stays as it is.
+  - `review-section-kept` → the earlier "Tomo Review" section gets nothing new and stays as it is. With an entry of `key` `tomo-review` and `mode` `keep` in `sections`, say that the items in `section_md` do not land.
   - `section-dropped` → per entry of `dropped`: the section `<section heading>` of its `key` is left out, and the user's own `added` items in it are dropped with it.
   - `section-empty` → per key in `empty`: the section `<section heading>` is empty and receives nothing.
 

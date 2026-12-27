@@ -25,27 +25,32 @@ from review_cli_contract import REPO, load_script
 from review_skill_helpers import _section, _skill_text
 
 STOPS_HEAD = ("- `section-missing`, `section-ambiguous`, `section-broken`, `section-moved`, `block-in-review-section`, "
-              "`block-edited` or `landing-off-limits` with no other problem in `problems` →")
+              "`block-edited`, `items-without-place` or `landing-off-limits` with no other problem in `problems` →")
 NO_CHOICES = "- An entry with empty `choices` → say that it can only be aborted; nothing is delivered; stop."
 QUESTION = ("- Otherwise ask per listed section for one of its `choices`, or 0 Abort, and end the turn. The answer → "
             "rerun `preview` with `--confirm-moved <key>` for `confirm-moved` and `--section-choice <key>=<choice>` for "
-            "every other choice, per listed section, keep these flags for step 8 and branch on the rerun by this list; `ok` with "
+            "every other choice, per listed section, and the section choice flags of the last `preview` for every section "
+            "not listed, keep these flags for step 8 and branch on the rerun by this list; `ok` with "
             "empty `problems` → its bullet below, its question included. 0 → stop.")
 PRINT_PLAN = "- Print the plan as `ok` with empty `problems` below does, without its question."
 LANGUAGE = "one line in `<language>` (`review.language` of `config/vault-config.yaml`, Read it)"
 PER_ENTRY = f"- Then per entry of `sections` with a `stop` {LANGUAGE}, naming:"
-NAMED = ("- the section `<section heading>` (step 5) of its `key`",
-         "- its `placement`",
+NAMED = ("- the section `<section heading>` (step 5) of its `key`; the `key` `tomo-review` is named \"Tomo Review\"",
+         "- its `placement`; the `key` `tomo-review` has none",
          "- why it stops: its heading is not in the target note, is there more than once, Tomo's earlier block in "
          "it is broken, the block was moved under `block_at.heading`, the block sits inside the \"Tomo Review\" "
          "section, or it would land in an off-limits section",
-"- for `block-edited` with `edit_state` `edited`: the user changed Tomo's earlier block since it was delivered, "
+         "- for `edit_state` `edited`: the user changed Tomo's earlier block since it was delivered, "
          "and replacing it discards these changes",
-         "- for `block-edited` with `edit_state` `unknown`: Tomo has no record of this block and cannot tell whether the "
+         "- for `edit_state` `unknown`: Tomo has no record of this block and cannot tell whether the "
          "user changed it, and replacing it discards any changes",
-         "- for `block-edited` with `block_at`: the block sits under `block_at.heading` and is replaced there",
+         "- for `block-edited` with `block_at`: the block sits under `block_at.heading`, and `replace` replaces it there",
+         "- for `items-without-place`: the items of these sections were to go into the \"Tomo Review\" section, which was "
+         "to stay as it is, so they have no place; either `skip` for every such section, or `replace` for the \"Tomo "
+         "Review\" section",
          "- its `choices`: `skip` leaves the section out, `review` puts its items into the \"Tomo Review\" "
-         "section, `confirm-moved` replaces the block where it sits now, `keep` leaves the block as it is, `replace` "
+         "section, `confirm-moved` replaces the block where it sits now, `keep` leaves the block as it is and its new "
+         "items do not land, `replace` "
          "puts the new text in its place")
 BESIDE = "- Beside another problem only that problem's line applies."
 

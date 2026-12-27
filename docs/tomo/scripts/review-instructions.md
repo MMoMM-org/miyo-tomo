@@ -541,7 +541,8 @@ changes it. A test reads the order off the fake's call log.
 
 A re-run used to replace whatever the user had written into Tomo's block. It now asks first, through the stops and
 flags that exist. The rules are in `lib/review_section_plan.md`, "WHY an Edited Block Stops as `block-edited`"; "Tomo
-Review" takes part under the key `tomo-review` (`lib/review_actions.md`). The answer survives a stopped delivery in the
+Review" takes part under the key `tomo-review` (`lib/review_actions.md`). `items-without-place` follows from it: a section
+sent to a "Tomo Review" the user keeps (same page). The answer survives a stopped delivery in the
 stored payloads. After the update every block delivered before it is unknown and asked about once.
 
 ## WHY `generated` and `run_id` Come From `meta.json`

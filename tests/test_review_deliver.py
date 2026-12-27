@@ -136,7 +136,7 @@ def test_cli_every_problem_name_is_pinned_to_refusing_or_notice():
                                  # spec 046 T5.5: the section stops and the choice refusals
                                  "section-missing", "section-ambiguous", "section-broken", "section-moved",
                                  "block-in-review-section", "landing-off-limits", "choice-invalid", "choices-needed",
-                                 "block-edited"}                       # spec 052 T2.5
+                                 "block-edited", "items-without-place"}   # spec 052 T2.5
     assert set(rdl.NOTICES) == {"heading-renamed", "unlanded-items", "variant_missing", "templater_hint",
                                 "template_unmergeable", "block-replaced", "block-moved-confirmed",
                                 "review-section-kept", "section-dropped", "section-empty"}

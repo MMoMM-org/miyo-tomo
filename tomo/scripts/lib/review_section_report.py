@@ -1,5 +1,5 @@
 # review_section_report.py — what a /review delivery reports and records of its mapped section plans.
-# version: 0.2.0
+# version: 0.2.1
 """The delivery's readings of the mapped section plans besides the actions (spec 046 T5.5, T6.2; PRD F4-AC4,
 F4-AC6, F3-AC4, F3-AC5; SDD ADR-12).
 
@@ -61,7 +61,7 @@ def untaken(plans: Sequence[rsp.SectionPlan], choices: Dict[str, str]) -> List[s
             return False
         if choice == rsp.CONFIRM_MOVED:
             return rsp.BLOCK_MOVED_CONFIRMED in p.notices
-        return p.mode == choice
+        return p.mode in (choice, rsp.NO_PLACE)            # there it was taken, and clashes with another one
     return [key for key, choice in choices.items() if not taken(key, choice)]
 
 

@@ -17,7 +17,7 @@ Brainstorm result for #300 and part of #301, 2026-12-27. The owner approved scop
 | Scope | Filed notes and `/note`, in one spec (owner) | Solves #300 completely with one shared logic. |
 | Approval | In the chat, one approval, one instruction set (owner) | Fits a single note. A suggestions document is the `/inbox` way. |
 | Entry point | New command `/connect`; `/note` uses the same logic (owner) | `/amend` stays limited to one change in one note. |
-| Existing values | Only add. Never replace an `up::` or remove a tag (owner) | The user's structure wins. |
+| Existing values | A filled `up::` gets proposals too (owner). Tomo replaces it only when the user picks that; tags are never removed | A better parent may be the reason for running `/connect`. Without this, the user would have to clear `up::` first. |
 | Amount | One note per run (owner) | Keeps the approval readable. |
 
 ### Approaches considered
@@ -33,8 +33,8 @@ Brainstorm result for #300 and part of #301, 2026-12-27. The owner approved scop
 1. The user runs `/connect <note>` or asks in plain words.
 2. Tomo reads the note through Kado and records what is there: `up::`, `related::`, tags, and whether the chosen MOC already links it.
 3. Tomo picks MOCs by meaning with the `/inbox` building blocks: all MOC names, then details of at most 6. It reads the chosen MOC fresh through Kado before it names a position.
-4. Tomo shows a numbered list with a short reason per item, only for what is missing:
-   - `up::` to the best MOC, only when the line is absent or empty
+4. Tomo shows a numbered list with a short reason per item, for what is missing or could fit better:
+   - `up::` to the best MOC. When `up::` is already filled, the item shows the current parent and the proposed one, and the user picks add or replace
    - the link in that MOC, with its exact position
    - at most 3 new `related::` links, also next to existing ones
    - tags, only with prefixes from the configuration
@@ -60,9 +60,12 @@ The same list appears with the draft, under the same approval. `up::`, `related:
 
 ## Rules
 
-- **State of a relationship:** absent, empty, filled or unreadable. Filled means at least one link. Tomo fills an empty line. It extends only a filled `related::` line, by appending: everything already on the line, plain text included, stays as it is. An unreadable line, meaning text without any link, is reported and left alone.
+- **State of a relationship:** absent, empty, filled or unreadable. Filled means at least one link. Tomo fills an empty line. It extends a filled line by appending: everything already on the line, plain text included, stays as it is. Only a replacement the user picked for `up::` removes a link, and only the link it names. An unreadable line, meaning text without any link, is reported and left alone.
 - **Position of a missing line:** the connect callout and the frontmatter are supported. For any other position, a missing callout or no configured position, Tomo asks for a heading.
-- **Existing parent:** when `up::` is filled, Tomo proposes no other parent. It can still propose the link in the MOC that `up::` names, when that is missing.
+- **Existing parent (owner):** a filled `up::` is compared with the MOCs that fit.
+  - A better or additional MOC fits: Tomo proposes it as old → new, with the reason. The choices are add (default) and replace. When the configuration allows one parent only, the choices are replace and keep.
+  - The current parent fits best: Tomo says so and proposes no other. It still proposes the link in that MOC when it is missing.
+  - After a replacement, the old MOC still lists the note. Tomo says so and does not remove that entry.
 - **No fitting MOC:** Tomo says so and points to `/moc-propose`. It invents none.
 - **Everything connected:** Tomo says so and delivers nothing.
 - **Refused notes:** unreadable, in the inbox, or maintained by `/review`. Nothing is written.
@@ -88,6 +91,7 @@ The same list appears with the draft, under the same approval. `up::`, `related:
 
 - Per action, one success and one refusal, validated against Hashi's schema.
 - A conflict on `up::` alone: tags, `related::` and the MOC link are still applied.
+- A filled `up::`: add keeps the old parent, replace removes only the named link, keep changes nothing.
 - Each relationship state and each configured position.
 - `/note`: a failed move leaves the MOC without the link.
 - Live walks for both entry points, modelled on the Okonomiyaki case from #300.
@@ -102,6 +106,7 @@ The same list appears with the draft, under the same approval. `up::`, `related:
 
 ## Parking lot
 
+- Removing the note's entry from the old MOC after a replaced `up::`
 - Replacing text in other notes with a link to a new note (#301)
 - Several notes in one run
 - Creating a MOC

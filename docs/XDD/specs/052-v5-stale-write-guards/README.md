@@ -54,6 +54,7 @@
 | 2026-12-27 | Model escalation: T1.3 opus → opus@max | Trigger: second review FAIL |
 | 2026-12-27 | Phase 1 complete: seven pure libraries plus `guard_state`, shared vectors | Full suite 16,068 tests, 0 failing (baseline 14,507, 0 failing). Reviews found and closed text loss on a relationship line (embeds, links in comments) and an unreadable state file being overwritten. |
 | 2026-12-27 | A source filed whole is deleted even without a Pass 1 record | Clarifies ADR-8 against stricter sentences in the design's tables and F4-AC7: the filed note holds exactly that text, so keeping the source protects nothing. A failed read in Pass 2 still keeps it. |
+| 2026-12-27 | Model escalation: T2.5 opus → opus@max | Trigger: second review FAIL |
 
 ## Context
 

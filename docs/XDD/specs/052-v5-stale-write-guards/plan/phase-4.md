@@ -1,0 +1,58 @@
+---
+title: "Phase 4: What the user sees: current values and documentation"
+status: pending
+version: "1.0"
+phase: 4
+---
+
+# Phase 4: What the user sees: current values and documentation
+
+## Phase Context
+
+**GATE**: Read all referenced files before starting this phase.
+
+**Specification References**:
+- `[ref: SDD/User Interface & UX]`
+- `[ref: SDD/Architecture Decisions; ADR-5]`
+- `[ref: SDD/Deployment View]`
+
+**Key Decisions**:
+- ADR-5: the reducer reads the daily note once and fully, where it only probed before.
+- The tracker line keeps its form; only a suffix is added.
+
+**Dependencies**:
+- Phase 1 for T4.1. Phase 3 for the wire field and the documentation.
+
+---
+
+## Tasks
+
+This phase shows the current value where the user decides, and documents what is protected.
+
+- [ ] **T4.1 Current tracker values in the suggestions** `[activity: backend-api]`
+
+  1. **Prime:** `suggestions-reducer.py` (1067-1080, 2000-2030, 2655), `suggestions-render.py`, `lib/daily_updates_doc.py` (`RE_DAILY_TRACKER_LINE`), `suggestions-doc.schema.json`, the decision inventory. `[ref: SDD/User Interface & UX]`
+  2. **Test:** filled, blank, unknown, missing daily note, equal to the proposal (not proposed, and the source is not counted as captured by it); suffix in the Markdown, `current_value` in the wire; both survive the round trip; a value with a backtick or parenthesis; an older document parses as before; one read per daily note; the accept box stays unticked.
+  3. **Implement:** the read through `tracker_values`, suffix, field, parser.
+  4. **Validate:** RED by leaving out "no value yet"; no value on stderr; the docs picture fixture is regenerated.
+  5. **Success:** the user sees 7 → 6 before ticking `[ref: PRD/F2-AC1 to F2-AC4]`
+
+- [ ] **T4.2 User documentation and privacy** `[activity: documentation]` `[parallel: true]`
+
+  1. **Prime:** `docs/workflows/inbox.md`, `review.md` (line 104), `garden-audit.md`, `note.md`, `docs/troubleshooting.md`, `PRIVACY.md`. `[ref: PRD/F8]`
+  2. **Test:** pins: what is protected; what a refusal means and where to decide it; the `/review` question; audio and attachments are not covered; old values in a set, fingerprints, `state/` files, the new read of daily notes; no inner names of Hashi or Tomo in user pages.
+  3. **Implement:** the pages; the sentence that edits inside a review block are replaced goes.
+  4. **Validate:** each pin matches exactly once; links resolve.
+  5. **Success:** the user can rely on what is written `[ref: PRD/F8-AC1 to F8-AC3]`
+
+- [ ] **T4.3 Wire reference, WHY pages and release notes** `[activity: documentation]` `[parallel: true]`
+
+  1. **Prime:** `docs/instructions-json.md` (479-481, 1072, 1625-1630), `tomo/CHANGELOG.md`, `docs/tomo/scripts/`, `docs/XDD/backlog.md`. `[ref: SDD/Deployment View]`
+  2. **Test:** pins: every new field is described; "Tomo's intent wins" and "ignores unknown fields" are gone; the exception for v5 with its date; the order of the update and how to rebuild a refused set, a delivered review included; one WHY page per new library.
+  3. **Implement:** the pages; a backlog entry for daily log entries of a note that was not moved.
+  4. **Validate:** the rebuild path in the release notes is tried on a fake vault before it is written down.
+  5. **Success:** a safe change-over `[ref: PRD/F7-AC5]`
+
+- [ ] **T4.4 Phase Validation** `[activity: validate]`
+
+  - Run the full suite in parallel parts and ruff. Read every changed page once from the user's side.

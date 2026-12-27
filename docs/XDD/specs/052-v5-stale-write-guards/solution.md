@@ -597,7 +597,7 @@ Unknown values read `(current value unknown)`. Without a current value there is 
   - User confirmed: yes (2026-12-27)
 
 - [x] **ADR-9: `/review` notices edited blocks and asks.** It remembers the hash of each block it delivered. When the block in the note matches none of them, the plan stops with `block-edited` and the choices keep and replace.
-  - Rationale: the expectation in the set only covers edits after the run. The question reuses the stop mechanism for moved or broken blocks. The "Tomo Review" section is treated the same way.
+  - Rationale: the expectation in the set only covers edits after the run. The question reuses the stop mechanism for moved or broken blocks. The "Tomo Review" section is treated the same way. When its text is kept but sections send their items there, a second stop `items-without-place` lists them, so that no approved item is dropped unsaid.
   - Trade-offs: a block delivered before the update, or from another Tomo instance, is unknown and leads to one question.
   - User confirmed: yes (2026-12-27)
 

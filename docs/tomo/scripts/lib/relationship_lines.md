@@ -1,0 +1,63 @@
+# WHY: lib/relationship_lines.py
+
+> Rationale for decisions in `tomo/scripts/lib/relationship_lines.py` (spec 052 T1.3, ADR-7).
+> The module finds the `up::` / `related::` line Hashi would replace and builds the one action for it.
+> No Kado, no clock, no file I/O.
+
+## WHY One Action per Note and Marker
+
+Hashi's `add_relationship` replaces the whole marker line. Two actions for one line overwrite each other,
+and with the stale-write guard the second would also be refused. `build` therefore receives everything
+approved for a note and marker (`add`, `remove`, `replace_all`) and returns one action.
+
+The action carries the line it was built from, so Hashi can refuse it when the user has edited that line
+since. When there was no line it carries that fact instead: `expected_absent_marker` on an insert,
+`expected_absent` on a frontmatter edit.
+
+## WHY a Mirror of Hashi's Locator
+
+`expected_line` is compared with the line Hashi finds. If Tomo read another line, every such action would be
+refused, or the wrong line guarded. `find_line` follows `addRelationship.ts`: one `>` prefix, optional
+indent, one bullet, then the marker as a literal prefix; first match in the whole file. Whitespace is
+ECMAScript's (`review_hashi_text.JS_WS`), at the end too, so Hashi's side is a plain `trimEnd()`. Lines are
+split on `\n` only.
+
+## WHY Text Is Edited, Not Rebuilt
+
+The line used to be rebuilt from its links, which dropped plain text and aliases. Now links are cut, swapped
+or appended in place and everything else stays byte for byte. Only trailing whitespace goes, as in
+`expected_line`.
+
+- `remove` cuts one link and one separator, the one before it if there is one, as Hashi's `remove_up_link`.
+- `replace_all` puts the new links where the first old one stood, so `see also [[Old]]` stays readable. A
+  link that is both old and wanted is not touched.
+- An emptied line keeps its marker: the field is part of the note's structure.
+
+Links are compared by target: alias, heading and `.md` do not count. A bare name matches a path that ends in
+it. Two paths must be equal, because two folders can hold notes of the same name.
+
+## WHY Some Lines Are Left Out
+
+`build` returns a cause instead of guessing. The causes are fixed identifiers that end up in the set's `tomo`
+block, so they never hold note text.
+
+| Cause | Reason |
+|---|---|
+| `note-unreadable` | The read failed (`content` is None). An empty text would look like "no line" |
+| `relationship-not-configured` | No complete entry for the marker. A guessed separator or place could damage the line |
+| `line-without-link` | Text without a wikilink: Tomo cannot tell what it means |
+| `line-outside-body` | Hashi's first match stands in the frontmatter or a code block; rewriting it would break YAML or change a sample |
+| `no-certain-place` | No line, and no place ADR-7 calls certain |
+| `property-exists` | No line, position `frontmatter`, but the property is there; `expected_absent` would always be refused |
+| `single-link-only` | `multi: false`. Comes **with** an action when the first new link was written and the others were not |
+| `no-change` | The line already looks as approved |
+
+`multi: false` limits newly approved links only. A link the user has on the line is theirs to remove.
+
+## WHY the `[!connect]` Callout Is Matched Like This
+
+The anchor value is the callout's opening line without `>`. Hashi takes the first callout with that type and
+title, which is the first `[!connect]` callout Tomo saw; Tomo's templates hold two (navigation, then
+categories). Hashi's opener regex cannot match a title followed by `\r`, so a titled callout in a CRLF note is
+not found when the set is applied. The mirror has the same limit, and the change is left out with
+`no-certain-place` rather than sent to fail.

@@ -52,7 +52,7 @@ This phase makes Tomo know what it read, keep sources it is unsure about, and as
   4. **Validate:** parser snapshot tests change by this field only.
   5. **Success:** the right baseline is found for every source `[ref: PRD/F4-AC5]`
 
-- [ ] **T2.3 Deletions that are certain** `[activity: backend-api]`
+- [x] **T2.3 Deletions that are certain** `[activity: backend-api]`
 
   1. **Prime:** `lib/render_source_actions.py` (four sites and the audio file), `lib/render_io.py` (`read_note_body`), `instruction-render.py` (render loop), spec 036 tests. `[ref: SDD/Implementation Examples; which state counts]`
   2. **Test:** every row of the source table in the SDD; carried verbatim: whole lines in one piece, not for `Milch` in `Milchkaffee`, never for an empty body, not when an embed was rewritten; a failed read in Pass 2 → no deletion; a source with a note and a daily entry depends on both; an audio file depends on its transcript's deletion; the checkbox "Delete source" is treated the same.

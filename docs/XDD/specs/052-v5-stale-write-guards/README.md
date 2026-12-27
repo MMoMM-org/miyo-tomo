@@ -5,9 +5,9 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-27 |
-| **Current Phase** | PLAN |
-| **Decomposition tier** | {{DECOMPOSITION_TIER}} |
-| **Model tier** | {{MODEL_TIER}} |
+| **Current Phase** | Ready |
+| **Decomposition tier** | Incremental |
+| **Model tier** | hard |
 | **Last Updated** | 2026-12-27 |
 
 ## Documents
@@ -16,7 +16,7 @@
 |----------|--------|-------|
 | requirements.md | completed | v1.1: F1–F7 Must, F8 Should; 45 criteria, 28 carried out by Hashi |
 | solution.md | completed | v1.1: ADR-1 to ADR-9 confirmed, all 45 criteria owned; findings of the independent review worked in |
-| plan/ | pending | |
+| plan/ | completed | Incremental tier; 5 phases, 26 tasks (21 deliverables + 4 phase validations + close-out); phases 1 and 2 do not wait for Hashi |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -45,6 +45,9 @@
 | 2026-12-27 | `/review` asks before it replaces a block the user edited (ADR-9, F3-AC3, F3-AC4) | Owner decision after the review: the check in the set would only have covered edits made after the new run. |
 | 2026-12-27 | Independent design review: 4 blockers, 9 should fix, 3 minor; all worked into v1.1 | Among them: a left-out tracker would have deleted its source; "drop" had no field; the shared relationship builder could not replace; the coverage check would have stopped correct runs. |
 | 2026-12-27 | SDD v1.1 approved; handoffs sent to Hashi (contract) and Kokoro (exception, ADR-038/ADR-029) | Owner approval. Hashi's reply on the contract gates every field that goes on the wire; Kokoro's record is a merge condition. |
+| 2026-12-27 | Decomposition tier: Incremental | Classifier recommended Incremental (7 Must features, 45 criteria, 7 new components; no parallel markers). Accepted. |
+| 2026-12-27 | Model tier: hard | Classifier recommended hard (high_risks=4, adr_count=9, novel_pattern=false). Accepted. |
+| 2026-12-27 | Plan written (5 phases, 26 tasks) | Phase 3 (wire) waits for Hashi's release, the merge also for Kokoro's record. All 45 criteria and all components mapped. |
 
 ## Context
 

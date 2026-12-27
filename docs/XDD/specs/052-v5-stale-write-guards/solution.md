@@ -254,7 +254,7 @@ tomo/
 └── CHANGELOG.md                       # MODIFY: wire history
 tomo/dot_claude/skills/periodic-review/SKILL.md  # MODIFY: the block-edited question (not eval-gated)
 docs/tomo/scripts/…                    # WHY pages for every new or changed file
-tests/fixtures/052-guard-vectors.json  # NEW: shared with Hashi
+tests/fixtures/052-guard-vectors/      # NEW: texts, trackers, lines; shared with Hashi
 ```
 
 ### Interface Specifications
@@ -408,7 +408,7 @@ Had the user edited the note earlier, the expectation would not have held at ste
 
 #### Test Examples as Interface Documentation
 
-`tests/fixtures/052-guard-vectors.json` holds inputs and expected results for marker lines, tracker values, blocks and bodies, with CRLF, callout, bullet, empty and duplicate cases. Both repos run the same file.
+`tests/fixtures/052-guard-vectors/` (`texts.json`, `trackers.json`, `lines.json`) holds inputs and expected results for marker lines, tracker values, blocks and bodies, with CRLF, callout, bullet, empty and duplicate cases. Both repos run the same files.
 
 ## Runtime View
 

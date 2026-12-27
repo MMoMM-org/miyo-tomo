@@ -34,6 +34,7 @@ phase: 3
 - T3.2: rule 4.2 with several existing parents: `replace_all` removes them all, so every old parent goes to `related::`, not only the first.
 - T3.2: `resolve_dead_link` without a replacement keeps the display text, `build(remove=...)` drops it. Decide which applies on a marker line.
 - T3.4: a `/review` delivery resumed from stored payloads replaces a block without asking again. The hash must be the one of the lines read at the first attempt, stored in the payload and never computed again at resume. Test exactly this: stop at `set_json`, the user edits the block, resume.
+- T3.4: `docs/instructions-json.md` and the schema's text on `depends_on` do not name the daily actions and the transcript's deletion yet.
 - T3.5: set `expected_line` before `annotate` runs, or links already on the line count as new. `annotate` must not run before `_merge_new_section_links` as long as that exists: the merge keeps only the first `depends_on`.
 - T3.5: two moves with one file name and no deciding parent: the entry depends on both. Check against the spec 034 tests.
 
@@ -70,7 +71,7 @@ This phase puts the expectations on the wire, for every producer in one step.
 - [ ] **T3.4 Block and source hashes on the wire** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/review_section_plan.py`, `lib/render_source_actions.py`, `note-instructions.py`, `lib/note_actions.py`, `lib/note_meta.py`. `[ref: SDD/Application Data Models]`
-  2. **Test:** `/review`: hash of the lines it read, CRLF included; `/inbox`: the internal field of T2.3 becomes `expected_body_sha256`; `/note`: hash taken at `new`, kept in `meta.json`, used on a resumed delivery; an older kept draft without the hash → no deletion, reported.
+  2. **Test:** `/review`: hash of the lines it read, CRLF included; `/inbox`: the hash of `SourceStates.expected(path)` (T2.3, `certain_deletions`) becomes `expected_body_sha256`; `/note`: hash taken at `new`, kept in `meta.json`, used on a resumed delivery; an older kept draft without the hash → no deletion, reported.
   3. **Implement:** the three fields; meta version tolerant of older drafts.
   4. **Validate:** RED by hashing at delivery instead of at `new`.
   5. **Success:** blocks and sources carry what was read `[ref: PRD/F3-AC1, F3-AC2, F4-AC1 to F4-AC4]`

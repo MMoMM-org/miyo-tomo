@@ -209,6 +209,9 @@ graph LR
 |---|---|---|
 | `lib/guard_text.py` | new | The canonical texts and their SHA-256: block and note body. Pure |
 | `lib/source_baselines.py` | new | Records and looks up what a run read of each inbox source |
+| `lib/pass1_baselines.py` | new | Picks the sources of a Pass 1 run, bounds the wait for Kado, words the warnings |
+| `lib/source_run_ids.py` | new | Reads the run ids of the approved documents |
+| `lib/certain_deletions.py` | new | Decides which text counts for a source (ADR-2, ADR-8) and withholds uncertain deletions |
 | `lib/tracker_values.py` | new | Finds a tracker's current value as Hashi does. Pure |
 | `lib/relationship_lines.py` | new | Finds a marker line as Hashi does; builds the one action per note and marker. Pure |
 | `lib/action_dependencies.py` | new | Sets `depends_on` for actions that need a moved or created note, and withdraws dependents when an action is withdrawn. Pure |
@@ -232,6 +235,9 @@ tomo/
 │   └── lib/
 │       ├── guard_text.py              # NEW
 │       ├── source_baselines.py        # NEW
+│       ├── pass1_baselines.py         # NEW: which sources Pass 1 records, how long it waits, what the user hears
+│       ├── source_run_ids.py          # NEW: the run ids of the approved documents
+│       ├── certain_deletions.py       # NEW: which text counts for a source; withholds uncertain deletions
 │       ├── tracker_values.py          # NEW
 │       ├── relationship_lines.py      # NEW
 │       ├── action_dependencies.py     # NEW
@@ -399,9 +405,11 @@ A source `Schlaf.md` is processed by run R1. H1 is the hash of the text the anal
 | Edited between the passes, note template with the body | R1: H1 | H2 | yes | H2 | deleted; the new text is in the filed note |
 | Edited between the passes, summary only | R1: H1 | H2 | no | H1 | body is H2 → kept |
 | Tomo or a plugin wrote frontmatter | R1: H1 | H1 | either | H1 | deleted |
-| No entry, or Pass 2 could not read it | – | – | – | none | no deletion in the set, "Not deleted" with the reason |
+| No usable entry, body filed whole | – | H2 | yes | H2 | deleted; the text is in the filed note |
+| No usable entry, not filed whole | – | H2 | no | none | no deletion in the set, "Not deleted" with the reason |
+| Pass 2 could not read it, or an approved note of it was not made | any | – | – | none | no deletion in the set, "Not deleted" with the reason |
 
-"Carried verbatim" means: the canonical body of at least one filed note of this source contains the lines of the source's canonical body, as whole lines and in one piece. An empty body is never "carried". Frontmatter and title do not count.
+"Carried verbatim" means: the canonical body of at least one filed note of this source contains the lines of the source's canonical body, as whole lines and in one piece. An empty body is never "carried". Frontmatter and title do not count. A body carried verbatim counts even when Pass 1 has no entry, a null entry or differing hashes (ADR-8). A failed read in Pass 2, or an approved note of the source that was not made, outranks it.
 
 #### Example: a tracker (traced)
 
@@ -469,10 +477,10 @@ The baseline is recorded before the analysts start. An edit made while they work
 
 | Situation | Behaviour |
 |---|---|
-| Kado cannot read a source in Pass 1 | No baseline; the run goes on; no deletion later |
+| Kado cannot read a source in Pass 1 | No baseline; the run goes on; no deletion later, unless a filed note holds the whole body Pass 2 read |
 | Kado cannot read a source in Pass 2 | Today the body counts as empty. New: no deletion for it, with the reason |
-| Registry missing or damaged | Treated as empty: no deletion, reported. Never a crash |
-| Several runs contributed to one source with different hashes | No deletion, reported |
+| Registry missing or damaged | Treated as empty: no deletion unless a filed note holds the whole body, reported. Never a crash |
+| Several runs contributed to one source with different hashes | No deletion unless a filed note holds the whole body, reported |
 | Current tracker value unknown, or a document from before the update | Pass 2 reads it. No value: proceed. A value: leave the change out and say so |
 | Relationship target not readable | Leave the change out and say so. No guess from an empty text |
 | Marker line missing | ADR-7 |
@@ -482,7 +490,7 @@ The baseline is recorded before the analysts start. An edit made while they work
 | A tracker change is left out | Its action id stays in the `depends_on` of its source's deletion, which is therefore withdrawn and reported. The list never becomes empty: `[]` means "delete unconditionally" |
 | Any action is withdrawn | `action_dependencies.withdraw` also withdraws what depends on it, until nothing changes, and reports each |
 
-**Coverage check.** `instructions-diff` stops a run when an approved item has no action. Every action that is left out, or replaced by another kind (ADR-7), is recorded through `left_out`, stands in the set's `tomo` block, and is reconciled there. New causes are added to `WITHDRAWAL_GUARDS`. The user sees them in the existing report lines ("Not deleted: …" and the unappliable changes), so no gated prose changes.
+**Coverage check.** `instructions-diff` stops a run when an approved item has no action. Every action that is left out, or replaced by another kind (ADR-7), is recorded through `left_out`, stands in the set's `tomo` block, and is reconciled there. Only a pass that drops an action another one depends on needs a name in `WITHDRAWAL_GUARDS`; the gated evals list those names, so a new one means an edit there. The user sees them in the existing report lines ("Not deleted: …" and the unappliable changes), so no gated prose changes.
 
 ### Complex Logic
 
@@ -515,7 +523,7 @@ Two new parents approved for one note: with several parents allowed, both are wr
 4. Kokoro records the amendment. Then Tomo merges.
 5. The user applies waiting sets, updates Hashi, then Tomo.
 
-Inbox notes read before the update have no baseline. Tomo keeps them and says so; the release notes mention it.
+Inbox notes read before the update have no baseline. Tomo deletes them only when a filed note holds the whole text; it keeps the others and says so. The release notes mention it.
 
 ---
 
@@ -556,7 +564,7 @@ Unknown values read `(current value unknown)`. Without a current value there is 
   - User confirmed: yes (2026-12-27)
 - [x] **ADR-2: Source baselines live in `state/source-baselines.json`, recorded by `shared-ctx-builder.py`.**
   - Rationale: the script runs before every analyst in both Pass 1 flows, knows the run id and has a Kado client, so no gated file changes. One place covers tag-handler sources too.
-  - Trade-offs: a new instance has no baselines and deletes nothing it did not read itself. The script gets a second duty, kept to one library call.
+  - Trade-offs: a new instance has no baselines and deletes only what it filed whole or read itself. The script gets a second duty, kept to one library call.
   - User confirmed: yes (2026-12-27)
 - [x] **ADR-3: Hashi carries expectations along while a set runs, and saves them with the `applied` flags.**
   - Rationale: works for every kind of own change, link rewrites included, and never hides a user's edit. Measured: the text is final when the rename returns.

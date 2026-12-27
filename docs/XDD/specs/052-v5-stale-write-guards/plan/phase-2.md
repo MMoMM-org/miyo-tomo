@@ -36,7 +36,7 @@ phase: 2
 
 This phase makes Tomo know what it read, keep sources it is unsure about, and ask before it replaces an edited review block.
 
-- [ ] **T2.1 Baselines recorded in Pass 1** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.1 Baselines recorded in Pass 1** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `shared-ctx-builder.py` (`--run-id`, Kado client at 180-190), `routing-plan.schema.json`, both Pass 1 skills for the call and its order. `[ref: SDD/Primary Flow]`
   2. **Test:** suggest flow: every path of `fresh_sources` and `handled`; fan flow: every `item_key` of `force_atomic_items`; the read happens before the script returns; an unreadable source is stored as null and the run goes on; audio files are not read; no plan file → nothing recorded, a line on stderr; the shared context itself is byte-identical to before.

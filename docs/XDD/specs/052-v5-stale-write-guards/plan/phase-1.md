@@ -39,7 +39,7 @@ This phase delivers the libraries every producer uses, tested without a vault.
   4. **Validate:** RED by using `str.strip` and `splitlines`; the vectors also run in Node with the rule from the SDD, so that both languages are proven here; ruff clean.
   5. **Success:** one definition of "unchanged" for blocks and sources `[ref: PRD/F3-AC1, F4-AC3, F4-AC4]`
 
-- [ ] **T1.2 Tracker values as Hashi finds them** `[activity: backend-api]` `[parallel: true]`
+- [x] **T1.2 Tracker values as Hashi finds them** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** Hashi `src/actions/updateTracker.ts`, `sectionLocator.ts`; Tomo `lib/hashi_anchor.py`. `[ref: SDD/Implementation Gotchas]`
   2. **Test:** per syntax: value, blank value, field absent; priority line, then `[f:: x]`, then `(f:: x)`, first match only; a callout field outside its section is absent; checkbox ticked and unticked; field names with regex characters and spaces; `Sport` never matches `Sport extra`; CRLF; `0` and `false` are values.

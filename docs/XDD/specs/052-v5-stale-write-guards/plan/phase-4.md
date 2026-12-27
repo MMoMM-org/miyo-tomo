@@ -23,6 +23,11 @@ phase: 4
 **Dependencies**:
 - Phase 1 for T4.1. Phase 3 for the wire field and the documentation.
 
+**Findings from phase 1**:
+- T4.1: `tracker_values.current_value` returns None for "field or section absent". On the wire `null` means "unknown". Do not pass None through; a missing daily note is "no value yet" (`""`).
+- T4.1: a checkbox reads as `"true"` or `""`. The comparison "equal to the proposal" must treat a proposed boolean false as `""` and true as `"true"`.
+- T4.1: resolve the alias `task_checkbox` before the call; an unknown syntax raises.
+
 ---
 
 ## Tasks

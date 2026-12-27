@@ -24,6 +24,12 @@ phase: 2
 **Dependencies**:
 - Phase 1.
 
+**Findings from phase 1**:
+- T2.1: a second `record()` with the same run id can only lose certainty (null stays null). Pass 1 always takes a fresh id, so this costs nothing in normal use. `record` returns what it could not read, not what lost its baseline. It has no early stop when Kado is down.
+- T2.3: "carried verbatim" needs the canonical body **lines**. `guard_text` has them only in the private `_body_lines`; make that public there, do not write it again.
+- T2.4: `withdraw` follows the dropped ids only. Ids missing from the set and deletions without `depends_on` stay with `withdraw_unjustified_deletes`. The caller removes the dropped actions and turns what `withdraw` returns into report records.
+- T2.4: `left_out.record` accepts only a token as cause. `note` and `field` are not checked: pass the path and the marker name, never the line.
+
 ---
 
 ## Tasks

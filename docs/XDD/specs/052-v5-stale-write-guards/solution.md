@@ -1,7 +1,7 @@
 ---
 title: "Applying a set never overwrites what the user changed since"
 status: approved
-version: "1.1"
+version: "1.2"
 ---
 
 # Solution Design Document

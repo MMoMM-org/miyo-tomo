@@ -143,6 +143,14 @@ def test_what_one_action_needs_does_not_reach_the_next():
     assert [a["depends_on"] for a in actions[2:]] == [["I02", "I01"], ["I02"]]
 
 
+def test_what_an_unresolved_entry_needs_does_not_reach_the_next():
+    """The MOC is looked up by title here, and that table serves the links of every later action."""
+    actions = [new_moc(), move(), link(target="Garden (MOC)", line="- [[Tomato Care]]"),
+               insert(content="up:: [[Garden (MOC)]]")]
+    deps.annotate(actions)
+    assert [a["depends_on"] for a in actions[2:]] == [["I02", "I01"], ["I02"]]
+
+
 def test_a_raw_title_links_the_sanitised_file():
     moc = {**new_moc(title="Sleep- Basics #1"), "title": "Sleep: Basics #1"}
     actions = [moc, relationship(line="up:: [[Sleep: Basics #1]]"), link(target="Sleep: Basics #1", line="- [[Filed]]")]

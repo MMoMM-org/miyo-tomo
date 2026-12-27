@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -47,6 +47,7 @@ class LeftOutRecords:
         self._open = list((instrs.get("tomo") or {}).get("left_out") or [])
         self._replacements: list[dict] = []
         self._taken: Counter = Counter()
+        self._claimed: set[int] = set()
         self.total = len(self._open)
         self.problems: list[str] = []
         ids = {a.get("id") for a in self._actions}
@@ -85,28 +86,37 @@ class LeftOutRecords:
             return entry
         return None
 
+    def claim(self, action: dict) -> None:
+        """``action`` answers for an approved change of its own, so it cannot replace another one."""
+        self._claimed.add(id(action))
+
     def _on_note(self, kind: str, note: str) -> list[dict]:
         return [a for a in self._actions
                 if a.get("action") == kind and same_path(note)(left_out.change_of(a)[0])]
 
     def _require_survivor(self, entry: dict) -> None:
         kind = entry.get("replaced_by") or entry["kind"]
-        found = self._on_note(kind, entry["note"]) if kind in left_out.KINDS else []
+        found = [a for a in (self._on_note(kind, entry["note"]) if kind in left_out.KINDS else [])
+                 if a.get("id") == entry.get("merged_into")]
         if kind == entry["kind"]:
             found = [a for a in found if left_out.change_of(a)[1] == entry.get("field")]
         if not found:
             self.problems.append(f"{self._name(entry)}: no {kind} in the set makes this change")
 
     def expect_replacements(self, counts: dict[str, int]) -> None:
-        """Add to ``counts`` the action that took the place of each replaced change."""
-        claimed: set[int] = set()
+        """Add to ``counts`` the action that took the place of each replaced change.
+
+        An insert must check for the marker of the line it replaces: another one on the same note is another
+        change.
+        """
         while self._replacements:
             entry = self._replacements.pop(0)
             kind = entry["replaced_by"]
             found = [a for a in (self._on_note(kind, entry["note"]) if kind in left_out.KINDS else [])
-                     if id(a) not in claimed]
+                     if id(a) not in self._claimed
+                     and (kind != "insert_under_marker" or a.get("expected_absent_marker") == entry.get("field"))]
             if found:
-                claimed.add(id(found[0]))
+                self.claim(found[0])
                 counts[kind] = counts.get(kind, 0) + 1
             elif self.take(kind, same_path(entry["note"])) is None:
                 self.problems.append(f"{self._name(entry)}: its replacement {kind} is not in the set")
@@ -179,20 +189,40 @@ def settle_member_relationships(parsed: dict, records: LeftOutRecords, markers: 
 def missing_inserts(parsed: dict, groups: list[dict] | None, instrs: dict, records: LeftOutRecords) -> list[str]:
     """The approved tag-handler groups without their insert and without a record for it."""
     approved = set(parsed.get("approved_tag_handler_group_ids") or [])
-    changes = [left_out.change_of(a) for a in instrs.get("actions") or []
-               if a.get("action") == "insert_under_marker"]
-    missing = []
+    inserts = [a for a in instrs.get("actions") or []
+               if a.get("action") == "insert_under_marker" and not a.get("expected_absent_marker")]
+    usable = {group_id(g) for g in groups or [] if g.get("target_path")}
+    missing = [f"insert_under_marker for {name}: its text is not there any more [MISSING]"
+               for name in sorted(approved - usable)]
     for group in groups or []:
         target = group.get("target_path")
         if not target or group_id(group) not in approved:
             continue
         anchor = group.get("resolved_anchor")
         change = (target, anchor["value"] if anchor else _marker_to_anchor_value(group.get("marker") or ""))
-        if change in changes:
-            changes.remove(change)
+        found = next((a for a in inserts if left_out.change_of(a) == change), None)
+        if found is not None:
+            inserts = [a for a in inserts if a is not found]
+            records.claim(found)
         elif records.take("insert_under_marker", same_path(target), change[1]) is None:
             missing.append(f"insert_under_marker {target} [MISSING]")
     return missing
+
+
+def lines_into_withheld_mocs(parsed: dict, clashes: list[dict], instrs: dict, parent_marker: str) -> list[str]:
+    """The parent lines of notes that lead to a new MOC the renderer did not create.
+
+    Hashi would write them, and the link would lead to whatever has that name.
+    """
+    actions = instrs.get("actions") or []
+    names = {d.get("title") for c in clashes for d in c.get("dropped") or [] if d.get("action") == "create_moc"}
+    # A MOC of the same name can be there in its own right.
+    names -= {a.get("title") for a in actions if a.get("action") == "create_moc"}
+    names -= {_stem(i.get("target_moc")) for i in parsed.get("confirmed_items") or []
+              if i.get("action") == "extend_moc"}
+    return [f"{a.get('id')} add_relationship {a.get('target_moc_path')} leads to a MOC that is not created"
+            for a in actions if a.get("action") == "add_relationship" and a.get("marker") == parent_marker
+            and any(f"[[{name}]]" in (a.get("line") or "") for name in names)]
 
 
 def missing_trackers(expected: dict, instrs: dict) -> list[str]:

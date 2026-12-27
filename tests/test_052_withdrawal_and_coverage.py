@@ -102,7 +102,10 @@ def assert_only_the_record_lets_it_pass(tmp_path, result, key="left_out"):
     """The set passes as written. Without any one record, or with one that names something else, it does not."""
     assert result.audit.returncode == 0, result.audit.stdout
     schema = json.loads((SCRIPTS_DIR.parent / "schemas" / "hashi-instructions.schema.json").read_text(encoding="utf-8"))
-    validate(result.doc, schema)
+    on_the_wire = copy.deepcopy(result.doc)
+    for action in on_the_wire["actions"]:
+        action.pop("expected_absent_marker", None)  # a field of phase 3
+    validate(on_the_wire, schema)
     records = result.doc["tomo"][key]
     assert records
     for index in range(len(records)):
@@ -185,9 +188,7 @@ def test_equal_trackers_can_become_one_action(pass2, producer, tmp_path):  # noq
     def merge(actions, records):
         first, second = [a for a in actions if a["action"] == "update_tracker"]
         actions.remove(second)
-        for deletion in (a for a in actions if a["action"] == "delete_source"):
-            deletion["depends_on"] = [first["id"] if i == second["id"] else i for i in deletion["depends_on"]]
-        records.append(left_out.from_action(second, left_out.MERGED))
+        records.append(left_out.from_action(second, left_out.MERGED, merged_into=first["id"]))
     producer(merge)
     result = pass2([], trackers(("Sleep", "6"), ("Sleep", "6")))
     assert kinds(result) == ["update_tracker", "delete_source"]
@@ -212,7 +213,7 @@ def test_a_record_of_an_action_that_is_in_the_set_is_refused(pass2, tmp_path):  
 EXTENSION = {"id": "S05", "action": "extend_moc", "target_moc": "Nights", "supporting_items": ["Walk"],
              "override_preserve_existing_up": False}
 INSERT = {"action": "insert_under_marker", "target_path": WALK, "placement": "inside", "content": "up:: [[Nights]]",
-          "anchor": {"type": "callout", "value": "[!connect] Links"}}
+          "anchor": {"type": "callout", "value": "[!connect] Links"}, "expected_absent_marker": "up::"}
 VAULT = {MOC: "# Nights\n", WALK: "# Walk\n"}
 
 
@@ -268,10 +269,11 @@ GARDEN = [
 
 def test_garden_fixes_of_one_line_become_one_action(pass2, producer, tmp_path):  # noqa: F811
     def one_line(actions, records):
+        line = next(a for a in actions if a["action"] == "add_relationship")
         for kind in ("remove_up_link", "resolve_dead_link"):
             gone = next(a for a in actions if a["action"] == kind)
             actions.remove(gone)
-            records.append(left_out.from_action(gone, left_out.MERGED, "add_relationship"))
+            records.append(left_out.from_action(gone, left_out.MERGED, "add_relationship", line["id"]))
     producer(one_line, "build_garden_audit_actions")
     result = pass2(GARDEN, notes=VAULT, upstream="garden-audit")
     assert kinds(result) == ["link_to_moc", "add_relationship"]
@@ -440,7 +442,7 @@ def test_a_clash_does_not_use_up_the_deletion_of_a_namesake(pass2, monkeypatch):
 
 def test_every_relationship_cause_has_its_own_words():
     causes = {v for k, v in vars(relationship_lines).items() if k.startswith("CAUSE_")} - {left_out.NO_CHANGE}
-    assert causes | {left_out.DEPENDENCY_LEFT_OUT, "child-missing", "non-markdown-asset"} == set(_REASONS)
+    assert causes | {left_out.DEPENDENCY_LEFT_OUT, left_out.PART_LEFT_OUT, "child-missing", "non-markdown-asset"} == set(_REASONS)
     assert len(set(_REASONS.values())) == len(_REASONS)
 
 
@@ -456,6 +458,7 @@ def test_each_kind_names_what_was_not_changed():
 
 
 def test_a_change_that_is_made_is_not_reported():
-    records = [left_out.record("add_relationship", WALK, "up::", cause, None, other) for cause, other in (
-        (left_out.NO_CHANGE, None), (left_out.MERGED, None), ("line-missing", "insert_under_marker"))]
+    records = [left_out.record("add_relationship", WALK, "up::", cause, None, other, survivor)
+               for cause, other, survivor in ((left_out.NO_CHANGE, None, None), (left_out.MERGED, None, "I01"),
+                                              ("line-missing", "insert_under_marker", None))]
     assert left_out_notices(records) == []

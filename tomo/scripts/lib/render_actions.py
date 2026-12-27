@@ -1,4 +1,4 @@
-# version: 0.35.0
+# version: 0.36.0
 """render_actions.py — instruction-set action builders (public facade).
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -56,6 +56,7 @@ from lib.render_up_preservation import (  # noqa: F401 — re-exported (#216)
     emit_up_preservation_actions,
     extract_first_up_marker,
 )
+from lib.render_member_lines import MemberLines
 from lib.render_moc_actions import (  # noqa: F401 — re-exported (#216)
     _build_create_moc_actions,
     _build_link_to_moc_actions,
@@ -99,7 +100,11 @@ from lib.render_withhold import (  # noqa: F401 — re-exported (#216)
     validate_destinations,
     withdraw_unjustified_deletes,
 )
-from lib.render_dependents import withdraw_dependents  # noqa: F401 — re-exported (052)
+from lib.render_dependents import (  # noqa: F401 — re-exported (052)
+    insert_links,
+    withdraw_dependents,
+    withdraw_linking_inserts,
+)
 from lib.render_attachment_withhold import (  # noqa: F401 — re-exported (#216)
     _attachment_suppression_reason,
     claimed_rendered_files,
@@ -300,6 +305,7 @@ def build_actions(
     attachment_plan: AttachmentPlan | None = None,
     extension_reports: list[dict] | None = None,
     left_out_changes: list[dict] | None = None,
+    member_lines: MemberLines | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Assemble the full ordered action list.
 
@@ -333,6 +339,9 @@ def build_actions(
 
     `left_out_changes`, when given, receives a `left_out.record` for every
     approved change that gets no action. No builder leaves one out yet.
+
+    `member_lines`, when given, learns which relationship line belongs to
+    which new MOC, for the case that a guard leaves the MOC out.
     """
     counter = [0]
     inbox_path = cfg["concepts.inbox"]
@@ -344,7 +353,7 @@ def build_actions(
     out.extend(_build_create_moc_actions(manifest, inbox_path, counter))
     out.extend(_build_up_preservation_actions(
         manifest, kado_client, counter,
-        parent_marker=parent_marker, peer_marker=peer_marker,
+        parent_marker=parent_marker, peer_marker=peer_marker, member_lines=member_lines,
     ))
     out.extend(_build_moc_extension_actions(
         confirmed, kado_client, counter,
@@ -390,7 +399,7 @@ def build_actions(
     # merge with all new related:: links, emit one action per target with
     # the combined line. Per contract (docs/instructions-json.md §882-886),
     # multi-link aggregation is done Tomo-side before emission.
-    out = _aggregate_related_actions(out, kado_client, peer_marker)
+    out = _aggregate_related_actions(out, kado_client, peer_marker, member_lines)
 
     # Stamp the per-action applied flag. Tomo Hashi (the consumer) flips this
     # to true on successful execution; Tomo only ever emits false. See

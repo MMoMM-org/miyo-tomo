@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.25.0
+# version: 0.26.0
 """instructions-diff.py — Reconcile parsed-suggestions.json with instructions.json.
 
 Pass-2 coverage audit: every approved suggestion should produce a

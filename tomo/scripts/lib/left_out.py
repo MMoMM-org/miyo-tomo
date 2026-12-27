@@ -1,5 +1,5 @@
 # left_out.py — the record of an action Tomo left out of a set or replaced by another kind.
-# version: 0.2.0
+# version: 0.3.0
 """One shape for "this approved change is not in the set, and here is why" (spec 052).
 
 ``instructions-diff`` stops a run when an approved item has no action. A deliberate gap must
@@ -23,6 +23,7 @@ import re
 NO_CHANGE = "no-change"                       # the note already is as approved
 MERGED = "merged"                             # another action of the set makes this change too
 DEPENDENCY_LEFT_OUT = "dependency-left-out"   # the note it needs is not filed or created
+PART_LEFT_OUT = "part-left-out"               # the same for some links of a line; the others are in the set
 _DONE = frozenset({NO_CHANGE, MERGED})
 
 # Per kind that can be left out: the field with the note it changes, and the field with what it changes there.
@@ -43,19 +44,26 @@ _CAUSE_RE = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
 def record(
     kind: str, note: str, field: str | None, cause: str,
-    action_id: str | None, replaced_by: str | None = None,
+    action_id: str | None, replaced_by: str | None = None, merged_into: str | None = None,
 ) -> dict:
     """Return the record of one action of ``kind`` on ``note`` that is not in the set.
 
     ``field`` is the marker, tracker or property name, None where the kind has none. ``cause`` is a
     fixed token such as ``child-missing``; free text raises ValueError, because it could carry note
     text. ``replaced_by`` is the kind of the action that took its place; the key is absent without one.
+    ``merged_into`` is the id of the action that makes a ``MERGED`` change, and required for that cause only:
+    what depends on the merged action is moved to it (``render_dependents``), so a producer changes no
+    ``depends_on`` itself.
     """
     if not isinstance(cause, str) or not _CAUSE_RE.fullmatch(cause):
         raise ValueError(f"left_out.record: cause for {kind} is not a token (a-z, 0-9, '-', '_')")
+    if (cause == MERGED) != bool(merged_into):
+        raise ValueError(f"left_out.record: merged_into for {kind} belongs to the cause '{MERGED}' and only to it")
     entry = {"id": action_id, "kind": kind, "note": note, "field": field, "cause": cause}
     if replaced_by is not None:
         entry["replaced_by"] = replaced_by
+    if merged_into is not None:
+        entry["merged_into"] = merged_into
     return entry
 
 
@@ -68,10 +76,12 @@ def change_of(action: dict) -> tuple[str, str | None]:
     return note, action.get(name_field)
 
 
-def from_action(action: dict, cause: str, replaced_by: str | None = None) -> dict:
+def from_action(
+    action: dict, cause: str, replaced_by: str | None = None, merged_into: str | None = None,
+) -> dict:
     """The record of an action that was built and is not going into the set."""
     note, field = change_of(action)
-    return record(action["action"], note, field, cause, action.get("id"), replaced_by)
+    return record(action["action"], note, field, cause, action.get("id"), replaced_by, merged_into)
 
 
 def concerns_user(entry: dict) -> bool:

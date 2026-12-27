@@ -141,9 +141,14 @@ def pass2(tmp_path, monkeypatch, capsys):
     return run
 
 
-def assert_reported(result, *lines):
-    """The same line in the relay and in the document, and an audit that lets the run go on."""
+def assert_reported(result, *lines, also=()):
+    """The same line in the relay and in the document, and an audit that lets the run go on.
+
+    `also` are the relay lines of the guards: the document has a section of its own for each guard.
+    """
     assert result.rc == 0
+    assert result.relay[len(lines):] == list(also)
+    result.relay = result.relay[:len(lines)]
     assert len(result.relay) == len(lines), result.relay
     for shown, (name, words) in zip(result.relay, lines):
         assert shown.startswith(f"- ⚠️ **Not deleted:** [[{name}]] — "), shown
@@ -265,14 +270,18 @@ def test_a_source_a_tag_handler_used_is_protected_the_same(pass2):
 def test_a_missing_daily_note_keeps_the_source_of_note_and_entry(pass2):
     result = pass2([item()], daily(), notes={DAILY: None})
     assert result.deleted == []
-    assert_reported(result, ("Sleep", "its daily note does not exist"))
+    assert_reported(
+        result, ("Sleep", "its daily note does not exist"),
+        also=["- ⚠️ **Not changed:** the log entry in [[2026-12-27]] — there is no daily note for this day"])
 
 
 def test_a_clash_and_no_record_together_do_not_stop_the_run(pass2):
     twins = [item(), item("S03", audio_peer="Sleep.m4a")]
     result = pass2(twins, template=SUMMARY, baseline=None)
     assert result.deleted == []
-    assert_reported(result, ("Sleep", "no record"), ("Sleep.m4a", "together with its transcript"))
+    assert_reported(
+        result, ("Sleep", "no record"), ("Sleep.m4a", "together with its transcript"),
+        also=["- ⚠️ **Not filed:** [[Sleep log]] — another approved note claims the same place"])
 
 
 def test_a_note_that_could_not_be_made_keeps_the_source_of_a_ticked_delete(pass2):

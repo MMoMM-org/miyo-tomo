@@ -1,7 +1,10 @@
 # left_out_notices.py — the sentence the user reads for a change that is not in the set.
-# version: 0.1.0
+# version: 0.2.0
 """Turns the records of ``left_out`` into lines for the instruction document and the shell report (spec 052),
-and those of sources that were not confirmed into lines for the shell report.
+and the reports of the guards into lines for the shell report: the document has a section of its own for each.
+
+A run that passes the coverage check shows the user nothing of the document. So every guard that takes out an
+approved change needs its line here.
 
 The record holds a token, because it is also read by the coverage check and may reach stderr. The words
 live here, once, so that both places the user reads carry the same line. No ids, no action names, no
@@ -11,6 +14,8 @@ Design notes: docs/tomo/scripts/lib/left_out_notices.md
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from lib import left_out
 from lib.render_helpers import _stem
 
@@ -19,6 +24,8 @@ _REASONS = {
     "child-missing": "the note was not found",
     "non-markdown-asset": "the file is not a note",
     left_out.DEPENDENCY_LEFT_OUT: "it needs a note that these instructions do not file or create",
+    left_out.PART_LEFT_OUT: "it belongs to a note that these instructions do not file or create; the rest of the line "
+                            "is in them",
     "line-outside-body": "the line stands in a part of the note that Tomo does not change, such as a code block",
     "line-unclear": "Tomo cannot read the line with certainty",
     "line-without-link": "the line holds text but no link, so Tomo leaves it as it is",
@@ -40,6 +47,8 @@ def _subject(entry: dict) -> str:
         return f"the link to `{field}` in {note}"
     if kind == "insert_under_marker":
         return f"the text for {note}"
+    if entry["cause"] == left_out.PART_LEFT_OUT:
+        return f"a part of `{field}` in {note}"
     return f"`{field}` in {note}" if field else note
 
 
@@ -54,12 +63,68 @@ def left_out_notices(records: list[dict]) -> list[str]:
 
 def dropped_source_notices(records: list[dict]) -> list[str]:
     """One line per source of which no note was made, because Kado could not confirm it."""
-    lines = [
-        f"- ⚠️ **Not filed:** [[{_stem(record['probed_path'])}]] — " + (
-            "there is no note at its place in the inbox any more"
-            if record.get("kind") == "not-found" else
-            "Tomo could not reach it. It stays in the inbox; run `/inbox` again when Kado answers"
-        )
-        for record in records
+    def reason(record: dict) -> str:
+        if record.get("kind") != "not-found":
+            return "Tomo could not reach it. It stays in the inbox; run `/inbox` again when Kado answers"
+        if record.get("item_key") or "/" in (record.get("source_path") or ""):
+            return "there is no note at its place in the inbox any more"
+        # An older document names the note without its folder.
+        return ("Tomo looked for it only at the top of the inbox, not in its subfolders, and there is no note of "
+                "that name")
+    lines = [f"- ⚠️ **Not filed:** [[{_stem(record['probed_path'])}]] — {reason(record)}" for record in records]
+    return list(dict.fromkeys(lines))
+
+
+def _withheld_notes(reports: list[dict], reason_of: Callable[[dict], str]) -> list[str]:
+    """One line per note or new MOC that a guard left out, with its entries in MOCs."""
+    links = [link for report in reports for link in report.get("withdrawn_moc_links") or []]
+    lines = []
+    for report in reports:
+        for dropped in report.get("dropped") or []:
+            title = dropped.get("title")
+            is_moc = dropped.get("action") == "create_moc"
+            line = f"- ⚠️ **{'Not created' if is_moc else 'Not filed'}:** [[{title}]] — {reason_of(report)}"
+            if is_moc:
+                line += ". Its entries and the links to it are left out too"
+            mocs = list(dict.fromkeys(f"[[{link['target_moc']}]]" for link in links
+                                      if link.get("source_note_title") == title))
+            if mocs:
+                line += f". Its entry in {', '.join(mocs)} is left out too"
+            lines.append(line)
+    return lines
+
+
+def _missing_day(action: dict) -> str:
+    day = f"[[{_stem(action.get('daily_note_path')) or action.get('date')}]]"
+    what = {
+        "update_tracker": f"`{action.get('field')}` in",
+        "update_log_entry": "the log entry in",
+        "update_log_link": f"the link to [[{action.get('target_stem')}]] in the log of",
+    }[action["action"]]
+    return f"- ⚠️ **Not changed:** {what} {day} — there is no daily note for this day"
+
+
+_MOC_NOT_FOUND = {"absent": "there is no note of that name"}
+_NOT_EXTENDED = {"absent": "there is no note of that name", "ambiguous": "several notes have that name"}
+_MOC_UNCHECKED = "Tomo could not check whether that MOC is there"
+
+
+def guard_notices(
+    *, destination_clashes: list[dict], attachment_suppressions: list[dict], skipped_daily: list[dict],
+    unresolvable_links: list[dict], withheld_extensions: list[dict],
+) -> list[str]:
+    """One line per approved change that a guard took out, from the reports the guards return."""
+    lines = _withheld_notes(destination_clashes, lambda clash: (
+        "there is already a note at its place" if clash.get("kind") == "vault_collision"
+        else "another approved note claims the same place"))
+    lines += _withheld_notes(attachment_suppressions, lambda _report: "a file it embeds could not be filed")
+    lines += [_missing_day(action) for action in skipped_daily]
+    lines += [
+        f"- ⚠️ **Not changed:** the entry for [[{r.get('source_note_title')}]] in [[{r.get('target_moc')}]] — "
+        f"{_MOC_NOT_FOUND.get(r.get('cause'), _MOC_UNCHECKED)}" for r in unresolvable_links
+    ]
+    lines += [
+        f"- ⚠️ **Not extended:** [[{w.get('target_moc')}]] — {_NOT_EXTENDED.get(w.get('kind'), _MOC_UNCHECKED)}. "
+        "Nothing was changed for its notes" for w in withheld_extensions
     ]
     return list(dict.fromkeys(lines))

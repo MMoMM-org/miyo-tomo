@@ -23,7 +23,8 @@ import X` keeps working for every caller and test.
 | `render_inbox_actions.py` | `_build_move_note_actions`, `_build_move_asset_actions`, `_resolve_daily_path`, `_build_daily_update_actions` |
 | `render_source_actions.py` | `group_id` loader, `_tag_handler_group_has_resolvable_target`, insert_under_marker and delete_source builders |
 | `render_withhold.py` | `validate_destinations` and its clash helpers, the shared withdrawal machinery |
-| `render_dependents.py` | `withdraw_dependents`, `withdraw_unjustified_deletes` (spec 052) |
+| `render_dependents.py` | `withdraw_dependents`, `withdraw_unjustified_deletes`, `insert_links`, `withdraw_linking_inserts` (spec 052) |
+| `render_member_lines.py` | `MemberLines`: which relationship line belongs to which new MOC (spec 052) |
 | `render_attachment_withhold.py` | `suppress_moves_for_unfiled_attachments`, `claimed_rendered_files`, `manifest_without_withheld_staging` |
 | `render_contested_links.py` | `contested_note_names`, `qualify_contested_moc_links` |
 

@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """render_up_preservation.py — Rule 4.x up::/related:: preservation actions.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns the
@@ -15,8 +15,10 @@ import sys
 
 from lib.kado_client import KadoError
 from lib.render_emit import _next_id
+from lib.render_member_lines import MemberLines
 from lib.up_parse import up_marker_re as _up_marker_re
 from lib.supporting_items import parse_supporting_items as _parse_supporting_items
+from lib.vault_paths import _dest_join
 
 
 # Matches the first ``<peer_marker>`` line in a note body (Rule 4.x). MULTILINE
@@ -42,8 +44,11 @@ def _extract_existing_related(content: str, peer_marker: str = "related::") -> l
 
 def _aggregate_related_actions(
     actions: list[dict], kado_client, peer_marker: str = "related::",
+    member_lines: MemberLines | None = None,
 ) -> list[dict]:
     """Merge peer-marker actions per target note with existing vault values.
+
+    `member_lines`, when given, learns which action each part came from.
 
     Per contract (docs/instructions-json.md §882-886), Tomo reads the
     existing peer-marker line and emits one combined action per target.
@@ -76,9 +81,11 @@ def _aggregate_related_actions(
 
         # Collect new stems from actions
         new_stems = []
+        parts = []
         for a in rel_actions:
             for wl in _WIKILINK_RE.finditer(a.get("line", "")):
                 stem = wl.group(1).strip()
+                parts.append((a["id"], stem))
                 if stem and stem not in existing and stem not in new_stems:
                     new_stems.append(stem)
 
@@ -90,6 +97,8 @@ def _aggregate_related_actions(
         # Keep the first action as template, update line
         merged_action = dict(rel_actions[0])
         merged_action["line"] = combined_line
+        if member_lines is not None:
+            member_lines.add_merged(merged_action["id"], existing, parts)
         merged.append(merged_action)
 
     # Reassemble: non-related actions + merged related actions (in original order)
@@ -270,6 +279,7 @@ def _build_up_preservation_actions(
     counter: list[int],
     parent_marker: str = "up::",
     peer_marker: str = "related::",
+    member_lines: MemberLines | None = None,
 ) -> list[dict]:
     """Emit add_relationship actions for existing-up:: preservation on MOC children.
 
@@ -285,6 +295,8 @@ def _build_up_preservation_actions(
 
     Called by ``build_actions`` after create_moc but before link_to_moc so
     the up:: actions on the children are present in the ordered output.
+
+    `member_lines`, when given, learns which new MOC each action was built for.
     """
     if kado_client is None:
         return []
@@ -300,10 +312,11 @@ def _build_up_preservation_actions(
         new_moc_stem = m.get("title", "")
         override_flag = bool(m.get("override_preserve_existing_up", False))
         for child_stem in _parse_supporting_items(m.get("supporting_items")):
-            out.extend(
-                emit_up_preservation_actions(
-                    child_stem, new_moc_stem, override_flag, kado_client, counter,
-                    parent_marker=parent_marker, peer_marker=peer_marker,
-                )
+            emitted = emit_up_preservation_actions(
+                child_stem, new_moc_stem, override_flag, kado_client, counter,
+                parent_marker=parent_marker, peer_marker=peer_marker,
             )
+            if member_lines is not None:
+                member_lines.add(emitted, _dest_join(m.get("destination", ""), new_moc_stem))
+            out.extend(emitted)
     return out

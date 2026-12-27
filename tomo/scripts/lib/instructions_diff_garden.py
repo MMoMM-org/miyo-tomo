@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """instructions_diff_garden.py — garden-audit mode of the coverage audit.
 
 Extracted from instructions-diff.py (#216). Garden-audit envelopes carry
@@ -128,6 +128,7 @@ def run_diff_garden(parsed: dict, instrs: dict) -> tuple[int, list[str]]:
         found = next((a for a in unclaimed if _garden_action_matches(kind, item, a)), None)
         if found is not None:
             unclaimed = [a for a in unclaimed if a is not found]
+            records.claim(found)
         elif _take_record(kind, item, records, markers):
             expected_counts[kind] -= 1
         else:

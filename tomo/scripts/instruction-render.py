@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.72.0
+# version: 0.73.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -54,7 +54,9 @@ from lib.vault_folder_lookup import VaultFolderLookup  # noqa: E402
 from lib.profile_conventions import resolve_conventions  # noqa: E402
 from lib.certain_deletions import SourceStates, withhold_uncertain_deletes  # noqa: E402
 from lib import left_out  # noqa: E402
-from lib.left_out_notices import dropped_source_notices, left_out_notices  # noqa: E402
+from lib.left_out_notices import dropped_source_notices, guard_notices, left_out_notices  # noqa: E402
+from lib.new_moc_parents import made_parents, mocs_not_created  # noqa: E402
+from lib.render_member_lines import MemberLines  # noqa: E402
 from lib.kado_client import KadoClient, KadoError, observed_call_count  # noqa: E402,F401
 from lib.cost_history import append_entry, build_entry  # noqa: E402
 from lib.render_actions import (  # noqa: E402,F401
@@ -77,6 +79,7 @@ from lib.render_actions import (  # noqa: E402,F401
     emit_up_preservation_actions,
     extract_first_up_marker,
     group_id,
+    insert_links,
     claimed_rendered_files,
     make_folder_listing,
     manifest_without_withheld_staging,
@@ -84,6 +87,7 @@ from lib.render_actions import (  # noqa: E402,F401
     suppress_moves_for_unfiled_attachments,
     validate_destinations,
     withdraw_dependents,
+    withdraw_linking_inserts,
 )
 from lib.render_helpers import (  # noqa: E402,F401
     WITHDRAWAL_GUARDS,
@@ -508,6 +512,9 @@ def main() -> int:
             census=census,
         )
 
+    # The new MOCs no rendered note may name as its parent (spec 052).
+    not_created = mocs_not_created(confirmed, folder_lookup.notes if folder_lookup is not None else None)
+
     # Which text each source's deletion rests on (spec 052).
     source_states = SourceStates(cfg["source_run_ids"])
 
@@ -529,8 +536,7 @@ def main() -> int:
         audio_peer = item.get("audio_peer")
         template_ref = item.get("template", "")
         tags = item.get("tags", [])
-        parent_moc = item.get("parent_moc", "")
-        parent_mocs = item.get("parent_mocs", [])
+        parent_moc, parent_mocs = made_parents(item, not_created)
         destination = item.get("destination", "")
         summary = item.get("summary", "")
         attachments = item.get("attachments", [])
@@ -698,6 +704,7 @@ def main() -> int:
     # Every approved change that gets no action, or an action of another kind
     # (spec 052): the builders and withdraw_dependents append records.
     left_out_changes: list[dict] = []
+    member_lines = MemberLines()
     if args.upstream_type == "garden-audit":
         actions = build_garden_audit_actions(
             confirmed, parent_marker=conventions.parent_marker,
@@ -714,7 +721,9 @@ def main() -> int:
             attachment_plan=attachment_plan,
             extension_reports=extension_reports,
             left_out_changes=left_out_changes,
+            member_lines=member_lines,
         )
+    linked_by_insert = insert_links(actions)
 
     # ── Keep every source whose text is not certain (spec 052) ───────────
     # Before the guards below: they report the deletes a withheld move takes
@@ -956,6 +965,8 @@ def main() -> int:
         "GUARDS — keep the two lists in sync"
     )
     left_out_changes += [left_out.from_action(a, a["error"]) for a in skipped_rel]
+    actions = member_lines.withdraw(actions, left_out_changes)
+    actions = withdraw_linking_inserts(actions, linked_by_insert, left_out_changes)
     actions, withdrawn_deletes, other_causes = withdraw_dependents(
         actions,
         [i for ids in drop_sources.values() for i in ids] + [d["id"] for d in uncertain_deletes],
@@ -1030,7 +1041,13 @@ def main() -> int:
         out_dir.parent / WITHHELD_DELETES_RELAY,
         args.run_id,
         withdrawn_delete_notices(delete_withdrawals) + left_out_notices(left_out_changes)
-        + dropped_source_notices(dropped_missing_source),
+        + dropped_source_notices(dropped_missing_source)
+        + guard_notices(
+            destination_clashes=destination_clashes,
+            attachment_suppressions=attachment_suppressions,
+            skipped_daily=skipped_daily, unresolvable_links=unresolvable_links,
+            withheld_extensions=withheld_extensions,
+        ),
     )
 
     # ── Relay withheld-attachment notices the same way (spec 038 T4.5) ────

@@ -41,3 +41,22 @@ the first `depends_on` of the entries it joins. Until then a MOC entry goes with
 `render_withhold._drop_moves_with_paired_deletes`, as before. An entry that does declare `depends_on` goes
 here as well, so the two rules can stand side by side while T3.5 changes over. `instructions-diff` accepts
 the record of an entry whose move it has already subtracted.
+
+## WHY a Merge Is Followed Here (v0.2.0)
+
+When two approved changes end in one action, whatever waited for the merged one must wait for the other. A producer
+that forgot this would have its deletion withdrawn with a false reason. So it names the surviving action in the
+record (`merged_into`, required), and this pass moves the dependency. If the surviving action is not in the set in
+the end, the merged change is left out too: its record gets the same cause, or the coverage check would look for an
+action that is rightly missing.
+
+## WHY Inserts Are Checked by Their Text Only
+
+`insert_links` asks `annotate` which moves and new MOCs the text of a tag-handler insert links to, without writing
+`depends_on` on the action: that field comes with phase 3. The place does not count here. The handler's note was
+there before the run, also when a move wants the same place. MOC entries go by title (above), the lines of members
+by `render_member_lines`. The lines of an extension link to a MOC that was found in the vault. When T3.5 runs
+`annotate` in the renderer, `insert_links` and `withdraw_linking_inserts` can go; decide then about the place.
+
+An entry in the daily log (`update_log_link`) is not covered. It is written even when the note it names is not filed
+(solution.md, Implementation Gotchas; backlog entry in phase 4).

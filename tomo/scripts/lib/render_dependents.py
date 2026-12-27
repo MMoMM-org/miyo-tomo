@@ -1,5 +1,5 @@
 # render_dependents.py — take out what depends on an action that is not in the set.
-# version: 0.1.0
+# version: 0.2.0
 """The last withdrawal of a Pass 2 run: everything that needs an action left out before it (spec 052, 036).
 
 A guard or a producer leaves an action out for its own reason. What depends on that action must go too, or
@@ -18,6 +18,64 @@ from lib import action_dependencies, left_out
 from lib.certain_deletions import CONTENT_LEFT_OUT, TRANSCRIPT_KEPT
 
 
+def insert_links(actions: list[dict]) -> dict[str, list[str]]:
+    """Per insert: the ids of the moves and new MOCs its text links to. Call it before the guards.
+
+    The place it writes into does not count: a handler's note was there before the run. The other kinds have
+    rules of their own (docs/tomo/scripts/lib/render_dependents.md).
+    """
+    probe = [
+        {**a, "target_path": None, "depends_on": None} if a.get("action") == "insert_under_marker" else a
+        for a in actions
+        if a.get("action") in (*action_dependencies.PROVIDER_KINDS, "insert_under_marker")
+    ]
+    action_dependencies.annotate(probe)
+    return {a["id"]: a["depends_on"] for a in probe
+            if a["action"] == "insert_under_marker" and a.get("depends_on")}
+
+
+def withdraw_linking_inserts(
+    actions: list[dict], links: dict[str, list[str]], left_out_changes: list[dict]
+) -> list[dict]:
+    """``actions`` without the inserts that link to a move or new MOC which is not in it; each gets its record."""
+    present = {a.get("id") for a in actions}
+    gone = [a for a in actions if not present.issuperset(links.get(a.get("id"), []))]
+    left_out_changes += [left_out.from_action(a, left_out.DEPENDENCY_LEFT_OUT) for a in gone]
+    taken = {id(a) for a in gone}
+    return [a for a in actions if id(a) not in taken]
+
+
+def _follow_merges(actions: list[dict], left_out_changes: list[dict]) -> list[dict]:
+    """Move every dependency on a merged action to the one that makes its change.
+
+    Writes the end of a chain of merges into each record.
+    """
+    into = {r["id"]: r["merged_into"] for r in left_out_changes if r.get("merged_into")}
+    for start in into:
+        seen = {start}
+        while into[start] in into and into[start] not in seen:
+            seen.add(into[start])
+            into[start] = into[into[start]]
+    for entry in left_out_changes:
+        if entry.get("merged_into"):
+            entry["merged_into"] = into[entry["id"]]
+    return [
+        {**a, "depends_on": list(dict.fromkeys(into.get(i, i) for i in a["depends_on"]))}
+        if not into.keys().isdisjoint(a.get("depends_on") or []) else a
+        for a in actions
+    ]
+
+
+def _settle_merges(actions: list[dict], left_out_changes: list[dict]) -> None:
+    """A change whose surviving action is not in the set after all is left out like that one."""
+    present = {a.get("id") for a in actions}
+    causes = {r["id"]: r["cause"] for r in left_out_changes if r.get("id") and not r.get("merged_into")}
+    for entry in left_out_changes:
+        if entry.get("merged_into") and entry["merged_into"] not in present:
+            entry["cause"] = causes.get(entry.pop("merged_into"), left_out.DEPENDENCY_LEFT_OUT)
+            entry.pop("replaced_by", None)
+
+
 def withdraw_dependents(
     actions: list[dict], dropped_ids: Iterable[str], left_out_changes: list[dict]
 ) -> tuple[list[dict], list[dict], dict[str, str]]:
@@ -28,11 +86,15 @@ def withdraw_dependents(
     ``withdraw_unjustified_deletes`` describes them, ``causes`` with the kept-source cause per id that no
     guard reported. Every other withdrawn action gets its record in ``left_out_changes``.
 
-    Pure except for ``left_out_changes``, which it extends.
+    What depends on a merged action (``left_out.MERGED``) depends on the one named in its record from here on:
+    this is the one place that follows a merge.
+
+    Pure except for ``left_out_changes``, which it extends and whose merges it settles.
     """
+    actions = _follow_merges(actions, left_out_changes)
     present = {a.get("id") for a in actions}
     # The record of a replaced or merged change can carry the id of the action that is in the set.
-    recorded = {r["id"] for r in left_out_changes if r.get("id")} - present
+    recorded = {r["id"] for r in left_out_changes if r.get("id") and not r.get("merged_into")} - present
     remaining = list(actions)
     changes = [
         a for a in action_dependencies.withdraw(remaining, {*dropped_ids, *recorded})
@@ -42,6 +104,7 @@ def withdraw_dependents(
     # The deletions stay for the pass that also finds undeclared ones and names what is missing.
     taken = {id(a) for a in changes}
     kept, deletions = withdraw_unjustified_deletes([a for a in actions if id(a) not in taken])
+    _settle_merges(kept, left_out_changes)
     causes = dict.fromkeys([*recorded, *(a["id"] for a in changes if a.get("id"))], CONTENT_LEFT_OUT)
     causes.update((d["id"], TRANSCRIPT_KEPT) for d in deletions if d.get("id"))
     return kept, deletions, causes

@@ -38,3 +38,25 @@ same place. If T3.2 takes them from the vault configuration, the set must tell t
 The renderer removes an item whose source it cannot confirm before it builds anything. Subtracting its move
 afterwards would miss the consequences: a daily entry of the same source then owes a deletion of its own. So
 the expectation is derived from the same shorter list.
+
+## WHY an Insert Must Name the Marker (v0.2.0)
+
+A tag handler can write into the same note as a line that was to be inserted. Matched by the note alone, its insert
+hid the loss of that line. The insert of ADR-7 checks for the marker of the line it replaces
+(`expected_absent_marker`), so that is compared with the record. An action that answers for an approved change of its
+own is claimed and never counts again.
+
+## WHY a Merged Record Is Matched by Id
+
+It names the action that makes the change. Any other action on the same note is another change.
+
+## WHY Parent Lines Into a Withheld MOC Are Refused
+
+The set could give a note a parent that is not created, and the check passed. It now refuses such a line, except
+when a MOC of that name is created or extended in the same set. `related::` lines are not checked: the note can have
+had that link before.
+
+## WHY an Approved Text Without Its Group Is Missing
+
+The groups are files of the analysis. When one is gone, renderer and check both saw nothing, and the approved text was
+lost behind "RESULT: OK".

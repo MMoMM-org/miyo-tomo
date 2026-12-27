@@ -30,3 +30,19 @@ help much, so a test asks for words for every cause of `relationship_lines`. T3.
 
 Until spec 052 such a source stopped the run with the output of the coverage check. That was the only sign in
 the shell. The run now goes on, so the shell report names the note.
+
+## WHY the Guards Have Lines Too (v0.2.0)
+
+The coverage check accepts what a guard took out. The run then ends with "RESULT: OK", and the shell shows nothing of
+the document. A new MOC whose place was taken, or a note with "Keep source files", was missing without a word: only a
+withheld deletion had a line. So `guard_notices` writes one line per approved change for all five reports. An
+attachment that stays has its own file, `withheld-attachments.md`. The document already has a section for each guard,
+so these lines are in the shell report only. `tests/test_052_told_drops.py` checks every kind against every reason.
+
+A withheld note can have two lines, one for the note and one for its source: they have different names, and both are
+approved changes.
+
+## WHY an Older Document Gets Other Words
+
+It names the source without its folder, so Tomo looked at the top of the inbox only. "There is no note at its place"
+would be wrong for a note in a subfolder.

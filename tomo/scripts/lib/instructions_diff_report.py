@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """instructions_diff_report.py — the suggestions-mode coverage report.
 
 Extracted from instructions-diff.py (#216). `run_diff` derives both sides,
@@ -14,6 +14,7 @@ from lib.instructions_diff_garden import _is_garden_parsed, run_diff_garden
 from lib.instructions_diff_keys import _keys_match, _moc_stem, _parse_supporting_items
 from lib.instructions_diff_left_out import (
     LeftOutRecords,
+    lines_into_withheld_mocs,
     markers_of,
     missing_inserts,
     missing_trackers,
@@ -95,6 +96,8 @@ def run_diff(
     settle_member_relationships(parsed, left_out_records, markers_of(instrs))
     disagreements += missing_inserts(parsed, tag_handler_groups, instrs, left_out_records)
     disagreements += missing_trackers(expected, instrs)
+    disagreements += lines_into_withheld_mocs(
+        parsed, destination_clashes, instrs, markers_of(instrs).parent_marker)
     left_out_records.expect_replacements(expected["counts"])
     disagreements += left_out_records.close()
 

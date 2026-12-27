@@ -1336,3 +1336,12 @@ shell must agree on what is missing, and a producer must not have to know about 
 
 WHY in `withheld-deletes.md`, although it is no deletion: `synthesis-conductor.md` copies every line of that file
 and is eval-gated. A third file would need a change there.
+
+## Nothing Leads to a Note That Is Not Made (spec 052 T2.4, v0.73.0)
+
+WHY three calls instead of one: `made_parents` runs before the notes are rendered, because their text cannot be
+changed later. `MemberLines.withdraw` and `withdraw_linking_inserts` run after the last guard and before
+`withdraw_dependents`, which then follows their records. The reasons are in `lib/new_moc_parents.md`,
+`lib/render_member_lines.md` and `lib/render_dependents.md`.
+
+WHY the guards' reports go into `withheld-deletes.md` as well: see `lib/left_out_notices.md`.

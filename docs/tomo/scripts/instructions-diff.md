@@ -390,3 +390,9 @@ A record missing from `tomo.extensions` is a hard fail: the extension was
 confirmed and not rendered. An extension listed in `tomo.withheld_extensions`
 is expected to produce nothing. Its member links are still reported as an
 observation, so the withholding is visible.
+
+## Version 0.26.0 — no action counts twice (spec 052 T2.4)
+
+A replacing insert is matched by its marker, a merged change by the id of the action that makes it, and an approved
+handler text without its group is missing. A parent line into a MOC that is not created is refused. See
+`docs/tomo/scripts/lib/instructions_diff_left_out.md`.

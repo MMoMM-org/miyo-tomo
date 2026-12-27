@@ -13,3 +13,8 @@ The decisions baked into this code are explained in `docs/tomo/scripts/lib/rende
 
 - An Existing `up::` Target Is Checked Against Obsidian's Link Graph (#82, v0.31.0)
 - No User-Written `up::` Is Dropped — Rule 4.3 Retired (spec 042 T5.3d, v0.33.0)
+
+## The Builders Note What Belongs to Which New MOC (spec 052 T2.4, v0.2.0)
+
+WHY: when the new MOC is not created, its lines have to be found again, also inside a merged `related::` line. See
+`docs/tomo/scripts/lib/render_member_lines.md`.

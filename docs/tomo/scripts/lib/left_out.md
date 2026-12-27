@@ -40,3 +40,11 @@ by it. `update_log_entry` and `update_log_link` are not in it: nothing tells two
 
 Several approved changes can end in one action, or in none because the note already is that way. Both leave an
 approved item without an action of its own, which is no gap. They are recorded but not reported.
+
+A `merged` record must name the surviving action in `merged_into`; `record` refuses it otherwise. The renderer moves
+every `depends_on` to that action (`render_dependents`), so a producer never does (v0.3.0).
+
+## WHY `part-left-out`
+
+Of a merged `related::` line only the links of a MOC that is not created are cut (`render_member_lines`). The line is
+still changed, so "not changed" alone would be wrong.

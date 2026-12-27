@@ -22,6 +22,8 @@ markers = [
 ]
 
 [tool.ruff.lint]
+# Named explicitly: ruff 0.17 widened its default rule set, so a version bump changed what the CI lint checks.
+select = ["E4", "E7", "E9", "F"]
 ignore = ["E402"]
 
 [tool.ruff.lint.per-file-ignores]

@@ -212,6 +212,7 @@ graph LR
 | `lib/pass1_baselines.py` | new | Picks the sources of a Pass 1 run, bounds the wait for Kado, words the warnings |
 | `lib/source_run_ids.py` | new | Reads the run ids of the approved documents |
 | `lib/certain_deletions.py` | new | Decides which text counts for a source (ADR-2, ADR-8) and withholds uncertain deletions |
+| `lib/text_at_top.py` | new | Tells text from properties in the block at the top of a note. Pure |
 | `lib/tracker_values.py` | new | Finds a tracker's current value as Hashi does. Pure |
 | `lib/relationship_lines.py` | new | Finds a marker line as Hashi does; builds the one action per note and marker. Pure |
 | `lib/action_dependencies.py` | new | Sets `depends_on` for actions that need a moved or created note, and withdraws dependents when an action is withdrawn. Pure |
@@ -238,6 +239,7 @@ tomo/
 │       ├── pass1_baselines.py         # NEW: which sources Pass 1 records, how long it waits, what the user hears
 │       ├── source_run_ids.py          # NEW: the run ids of the approved documents
 │       ├── certain_deletions.py       # NEW: which text counts for a source; withholds uncertain deletions
+│       ├── text_at_top.py             # NEW: tells text from properties between the first two fences
 │       ├── tracker_values.py          # NEW
 │       ├── relationship_lines.py      # NEW
 │       ├── action_dependencies.py     # NEW
@@ -301,7 +303,7 @@ tests/
 }
 ```
 
-A source that could not be read is stored with `"body_sha256": null`, which blocks its deletion.
+A source that could not be read is stored with `"body_sha256": null`, which blocks its deletion. So is a source whose block between the first two `---` lines holds text instead of properties, with `"why": "text-at-top"`: that text is neither filed nor part of the hash.
 
 `state/review-blocks.json` has the same form: target path → start marker → list of delivered hashes, newest first, at most 5.
 
@@ -407,9 +409,10 @@ A source `Schlaf.md` is processed by run R1. H1 is the hash of the text the anal
 | Tomo or a plugin wrote frontmatter | R1: H1 | H1 | either | H1 | deleted |
 | No usable entry, body filed whole | – | H2 | yes | H2 | deleted; the text is in the filed note |
 | No usable entry, not filed whole | – | H2 | no | none | no deletion in the set, "Not deleted" with the reason |
+| Text instead of properties between the first two `---` lines | any | any | either | none | no deletion in the set, "Not deleted" with the reason |
 | Pass 2 could not read it, or an approved note of it was not made | any | – | – | none | no deletion in the set, "Not deleted" with the reason |
 
-"Carried verbatim" means: the canonical body of at least one filed note of this source contains the lines of the source's canonical body, as whole lines and in one piece. An empty body is never "carried". Frontmatter and title do not count. A body carried verbatim counts even when Pass 1 has no entry, a null entry or differing hashes (ADR-8). A failed read in Pass 2, or an approved note of the source that was not made, outranks it.
+"Carried verbatim" means: the canonical body of at least one filed note of this source contains the lines of the source's canonical body, as whole lines and in one piece. An empty body is never "carried". Frontmatter and title do not count. A body carried verbatim counts even when Pass 1 has no entry, a null entry or differing hashes (ADR-8). A failed read in Pass 2, an approved note of the source that was not made, or text in the place of the properties outranks it.
 
 #### Example: a tracker (traced)
 

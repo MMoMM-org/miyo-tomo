@@ -398,7 +398,7 @@ named in the privacy allowlist (tests/test_review_privacy.py
 ADR-12: "every stop asks before writing". `lib/review_section_set.compose`
 (T5.4) composes only the sections that plan an `insert` or `replace`; a
 stopped section (`section-missing`, `section-ambiguous`, `section-broken`,
-`section-moved`, `block-in-review-section`, `landing-off-limits`) stays in
+`section-moved`, `block-in-review-section`, `block-edited`, `landing-off-limits`) stays in
 `ReviewPlan.sections` with its mode and gets no action. Delivered as it is,
 the set would quietly leave that section out — the user ticked it and would
 find nothing in the note. So `lib/review_delivery.classify` adds the stop
@@ -411,7 +411,7 @@ items were all unticked) refuses nothing: nothing of it would land, so
 there is nothing to ask about; its mode is still recorded (below).
 
 The answer comes back as flags on `preview` and `deliver` (ADR-12):
-`--section-choice <key>=skip|review` and `--confirm-moved <key>`, both
+`--section-choice <key>=skip|review|keep|replace` and `--confirm-moved <key>`, both
 collected into one `{key: choice}` by the flag parser. The planner
 (`review_section_plan.plan_section`) applies a choice only at the stop that
 offers it; at the CLI level a choice the plan did not take — a key no
@@ -536,6 +536,13 @@ window closes in both orders: a set read before the apply is not applied
 after a set read as applied already holds what that set landed, so the
 re-plan replaces the block. The document is read before both: Hashi never
 changes it. A test reads the order off the fake's call log.
+
+### WHY `block-edited` Is One More Section Stop (spec 052 ADR-9)
+
+A re-run used to replace whatever the user had written into Tomo's block. It now asks first, through the stops and
+flags that exist. The rules are in `lib/review_section_plan.md`, "WHY an Edited Block Stops as `block-edited`"; "Tomo
+Review" takes part under the key `tomo-review` (`lib/review_actions.md`). The answer survives a stopped delivery in the
+stored payloads. After the update every block delivered before it is unknown and asked about once.
 
 ## WHY `generated` and `run_id` Come From `meta.json`
 

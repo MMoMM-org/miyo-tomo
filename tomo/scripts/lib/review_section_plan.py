@@ -1,5 +1,5 @@
 # review_section_plan.py — whether one mapped review section goes into an existing note, and where.
-# version: 0.7.3
+# version: 0.8.0
 """Plan one kept, mapped section of a ``/review`` delivery into a note's text (spec 046 T5.1; PRD
 F4-AC2, F4-AC3, F4-AC4, F5-AC1, F5-AC2, F5-AC3, F5-AC5; Rules 3, 4, 8, 9; SDD Runtime View /
 Complex Logic, ADR-4, ADR-10, ADR-12).
@@ -11,12 +11,16 @@ sub-headings -> ``before`` the first sub-heading, the end of the heading's own t
 (exactly one start and one end marker, in that order, in the row's home: ``replace_between_markers``,
 scoped to the mapped heading for ``under`` / ``end``, unscoped for ``before``), ``skip`` / ``review``
 (the user's choice at a stop) or a stop: ``missing``, ``ambiguous``, ``broken``, ``moved``,
-``in-review``, ``landing-off-limits`` (``SectionPlan.stop`` names it). ``choice`` (``skip``,
-``review``, ``confirm-moved``) answers only the stop that offers it — ``review`` never beside any marker of the
+``in-review``, ``landing-off-limits``, ``edited`` (``SectionPlan.stop`` names it). ``choice`` (``skip``,
+``review``, ``confirm-moved``, ``keep``, ``replace``) answers only the stop that offers it — ``review`` never beside any marker of the
 section and period, intact pair or not; ``SectionPlan.offers`` names what a stop that stays offers. ``review_at`` is the planned
 insertion index of a new "Tomo Review" section; an existing one is found by its spec 045 marker.
 ``place_off_limits`` runs the landing check on spec 045's "Tomo Review" placement, ``review_off_limits`` where it sits;
 both read the note's headings after the frontmatter (``hashi_anchor.body_headings``).
+
+A block is only replaced when ``edited(start_marker, lines)`` says False: one Tomo delivered, unchanged. True and
+None (unknown) stop ``edited``, which ``keep`` and ``replace`` answer; for a moved block ``replace`` also confirms the
+place, ``confirm-moved`` alone does not cover the edits (spec 052 ADR-9).
 
 The delivery's sections as a set — every row planned, a new note's routing, the "Tomo Review"
 sub-parts, the splice and the composed actions — are ``review_section_set``'s (T5.4).
@@ -41,17 +45,20 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from lib import hashi_anchor
+from lib import review_block_edits as rbe
 from lib import review_hashi_text as rht
 from lib import review_mapping
 from lib.review_mapping import HeadingKey, TemplateHeading, landing_off_limits, row_key
 
-INSERT, REPLACE, SKIP, REVIEW = "insert", "replace", "skip", "review"
-MISSING, AMBIGUOUS, BROKEN, MOVED, IN_REVIEW, OFF_LIMITS_LANDING = (
-    "missing", "ambiguous", "broken", "moved", "in-review", "landing-off-limits")
+INSERT, REPLACE, SKIP, REVIEW, KEEP = "insert", "replace", "skip", "review", "keep"
+MISSING, AMBIGUOUS, BROKEN, MOVED, IN_REVIEW, OFF_LIMITS_LANDING, EDITED = (
+    "missing", "ambiguous", "broken", "moved", "in-review", "landing-off-limits", "edited")
 STOPS = {MISSING: "section-missing", AMBIGUOUS: "section-ambiguous", BROKEN: "section-broken",
-         MOVED: "section-moved", IN_REVIEW: "block-in-review-section", OFF_LIMITS_LANDING: "landing-off-limits"}
+         MOVED: "section-moved", IN_REVIEW: "block-in-review-section", OFF_LIMITS_LANDING: "landing-off-limits",
+         EDITED: "block-edited"}
 CONFIRM_MOVED = "confirm-moved"
-CHOICES = (SKIP, REVIEW, CONFIRM_MOVED)
+CHOICES = (SKIP, REVIEW, CONFIRM_MOVED, KEEP, REPLACE)
+REVIEW_KEY = "tomo-review"                             # the "Tomo Review" section where sections go by key
 BLOCK_REPLACED, BLOCK_MOVED_CONFIRMED = "block-replaced", "block-moved-confirmed"
 REVIEW_SECTION_KEPT = "review-section-kept"            # review_actions: an earlier Tomo Review a re-run keeps
 HASHI_PLACEMENT = {"before": "before", "under": "after", "end": "inside"}
@@ -85,6 +92,7 @@ class SectionPlan:
     blank_after: bool = True                              # an insert: a blank line ends the block (none follows)
     notices: List[str] = field(default_factory=list)
     offers: Tuple[str, ...] = ()                          # a stop: the choices that answer it
+    edit_state: Optional[str] = None                      # an edited stop: "edited" | "unknown"
 
     @property
     def stop(self) -> Optional[str]:
@@ -199,8 +207,20 @@ def _stop(plan: SectionPlan, mode: str, choice: Optional[str], allowed: Tuple[st
     return plan
 
 
+def stops_edited(plan: SectionPlan, state: Optional[bool], choice: Optional[str]) -> bool:
+    """Whether the block in the note may not be replaced: it is not known to be unedited (``state`` False) and the
+    user did not choose ``replace``. Then ``plan`` is kept, or stops ``edited``."""
+    if state is False or choice == REPLACE:
+        return False
+    if choice != KEEP:
+        plan.edit_state = "edited" if state else "unknown"
+    _stop(plan, EDITED, choice, (KEEP,), (KEEP, REPLACE))
+    return True
+
+
 def plan_section(row: dict, note_text: str, period: str, items: Sequence[dict], *, choice: Optional[str] = None,
-                 off_limits: Sequence[dict] = (), review_at: Optional[int] = None) -> SectionPlan:
+                 off_limits: Sequence[dict] = (), review_at: Optional[int] = None,
+                 edited: rbe.Edited = rbe.unknown) -> SectionPlan:
     """The plan of section ``row`` (placement before | under | end) into ``note_text``."""
     if choice is not None and choice not in CHOICES:
         raise ValueError(f"unknown choice: {choice}")
@@ -218,7 +238,8 @@ def plan_section(row: dict, note_text: str, period: str, items: Sequence[dict], 
     mapped = note.find(row_key(row))
     earlier = bool(starts or ends)                                          # any earlier block material
     routable = (SKIP,) if earlier else (SKIP, REVIEW)                       # Rule 8: one Tomo copy per section
-    if mapped is None and not (pair and choice == CONFIRM_MOVED):
+    state = edited(plan.start_marker, note.lines[starts[0] + 1:ends[0]]) if pair else None
+    if mapped is None and not (pair and (state is not False or choice == CONFIRM_MOVED)):
         return _stop(plan, MISSING, choice, routable,                       # step 5, also on a re-run
                      (SKIP, CONFIRM_MOVED) if pair else None)
     if mapped is not None and note.ambiguous(mapped):
@@ -227,7 +248,7 @@ def plan_section(row: dict, note_text: str, period: str, items: Sequence[dict], 
     if not starts and not ends:
         return _first_delivery(plan, note, mapped, placement, choice, off_limits, tr, review_at)
     if pair:
-        return _rerun(plan, note, mapped, placement, (starts[0], ends[0]), choice, off_limits, tr)
+        return _rerun(plan, note, mapped, placement, (starts[0], ends[0]), choice, off_limits, tr, state)
     return _stop(plan, BROKEN, choice)                                      # step 8: any other count or order
 
 
@@ -263,7 +284,7 @@ def _home(note: _Note, mapped: int, placement: str, tr, at: int) -> bool:
 
 
 def _rerun(plan, note: _Note, mapped: Optional[int], placement: str, block: Tuple[int, int], choice, off_limits,
-           tr) -> SectionPlan:
+           tr, state: Optional[bool]) -> SectionPlan:
     s, e = block
     if any(s < h[0] < e for h in note.heads):
         return _stop(plan, BROKEN, choice)                                  # straddles a heading
@@ -273,6 +294,8 @@ def _rerun(plan, note: _Note, mapped: Optional[int], placement: str, block: Tupl
     if off_limits and (not hashi_anchor.mirrors_agree(note.text) or note.covered(near, off_limits)):
         return _stop(plan, OFF_LIMITS_LANDING, choice, ())                  # where it actually sits
     if mapped is not None and _home(note, mapped, placement, tr, s) and (placement != "under" or near == mapped):
+        if stops_edited(plan, state, choice):
+            return plan
         _, level, text = note.heads[mapped]
         plan.scope = None if placement == "before" else {"heading": text, "level": level}
         plan.mode, plan.notices = REPLACE, [BLOCK_REPLACED]
@@ -284,7 +307,9 @@ def _rerun(plan, note: _Note, mapped: Optional[int], placement: str, block: Tupl
     if note.first_hit(text, level) != near:
         return _stop(plan, AMBIGUOUS, choice)
     plan.block_at = {"heading": text, "level": level}
-    if choice != CONFIRM_MOVED:
+    if stops_edited(plan, state, choice):                                   # one question: edited, and where it sits
+        return plan
+    if state is False and choice != CONFIRM_MOVED:
         return _stop(plan, MOVED, choice, offers=(SKIP, CONFIRM_MOVED))
     plan.scope = {"heading": text, "level": level}
     plan.mode, plan.notices = REPLACE, [BLOCK_REPLACED, BLOCK_MOVED_CONFIRMED]

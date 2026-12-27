@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.3.2
 """test_review_deliver.py — review-instructions.py preview, deliver, drop, status (spec 045 T4.2, T4.3, T4.4;
 PRD F5-AC1, F5-AC2, F5-AC8 to F5-AC11, F6-AC2, F6-AC4; SDD Internal API Changes, Error Handling,
 ADR-3, ADR-11, ADR-13) and the shared document reader lib/review_doc_read.py.
@@ -135,7 +135,8 @@ def test_cli_every_problem_name_is_pinned_to_refusing_or_notice():
                                  "already-applied", "replan-differs", "anchor-needed",
                                  # spec 046 T5.5: the section stops and the choice refusals
                                  "section-missing", "section-ambiguous", "section-broken", "section-moved",
-                                 "block-in-review-section", "landing-off-limits", "choice-invalid", "choices-needed"}
+                                 "block-in-review-section", "landing-off-limits", "choice-invalid", "choices-needed",
+                                 "block-edited"}                       # spec 052 T2.5
     assert set(rdl.NOTICES) == {"heading-renamed", "unlanded-items", "variant_missing", "templater_hint",
                                 "template_unmergeable", "block-replaced", "block-moved-confirmed",
                                 "review-section-kept", "section-dropped", "section-empty"}

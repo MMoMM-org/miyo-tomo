@@ -314,3 +314,25 @@ comparisons, which the re-review found incomplete. A CRLF line inside a fence co
 alike. Without off-limits rows the planner reads the note as before (the whole list, no check), so nothing
 that was delivered is refused. The check is lifted once the gate and the positions move to `hashi_anchor`
 (backlog).
+
+## WHY an Edited Block Stops as `block-edited` (spec 052 ADR-9, F3-AC3, F3-AC4)
+
+The set's own check only covers edits made after the run. An edit made before it is part of the note the plan
+is built on, and a re-run would replace it. So a block is replaced without a question only when `edited(...)`
+answers False: it matches a block Tomo delivered there. True and None (no usable record) both stop; `edit_state`
+(`edited`, `unknown`) says which, because the user is told something different.
+
+`keep` leaves the block, `replace` replaces it. `keep` does what `skip` does, under the name that fits a block that
+is already there. A choice counts only at this stop, like every other: `keep` for a block that is unedited again is
+`choice-invalid`. `replace` is not, because the block is then replaced as the user asked.
+
+### WHY a Moved, Edited Block Is One Stop
+
+There is one choice per section key, and a choice that no plan took is `choice-invalid`. Two stops in a row for
+one block would need two answers under one key: `--confirm-moved` would lead to `block-edited`, count as not taken,
+and send the user back to the first question, for ever. So a block that is edited and moved, or whose mapped heading
+is gone, stops only as `block-edited`, with `block_at`; `replace` then also confirms the place. `--confirm-moved`
+alone never covers edits: a block edited between the preview and Deliver stops again.
+
+Stops where the block cannot be replaced at all (broken, inside "Tomo Review", off limits, ambiguous) come first
+and stay as they were.

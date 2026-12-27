@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-instructions.py — Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
-# version: 0.7.1
+# version: 0.8.0
 """Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
 
 ``preview`` builds the plan from the approved document and the target note as they are now and prints it; nothing is
@@ -12,7 +12,8 @@ state.
 Usage (cwd = instance root):
     python3 scripts/review-instructions.py preview --stem <period>_review [--place-anchor H] [CHOICES]
     python3 scripts/review-instructions.py deliver --stem <period>_review [--place-anchor H] [CHOICES]
-        CHOICES: [--section-choice <key>=skip|review ...] [--confirm-moved <key> ...] — answers to section stops
+        CHOICES: [--section-choice <key>=skip|review|keep|replace ...] [--confirm-moved <key> ...] — answers to
+                 section stops; <key> tomo-review (keep|replace) is the "Tomo Review" section
     python3 scripts/review-instructions.py drop    --stem <period>_review
     python3 scripts/review-instructions.py status  --stem <period>_review
         [--config config/vault-config.yaml] [--profiles-dir profiles] [--tmp tomo-tmp/review]
@@ -22,7 +23,7 @@ Output: one JSON object on stdout, ASCII-escaped.
              target_appeared?, place {anchor, placement, level}, section_md, escaped_lines, templater_hint,
              variant_missing?, template_unmergeable?, unlanded?, problems [refusing], notices, headings?,
              set_exists, set_applied, resume; mapped: SECTIONS = sections [{key, mode, placement, notices, scope_level?, stop?,
-             choices?, block_at?, lines (preview only)}], dropped [{key, added}], empty [key], choices_invalid?
+             choices?, edit_state? edited|unknown, block_at?, lines (preview only)}], dropped [{key, added}], empty [key], choices_invalid?
     deliver: status delivered|resumed, stem, step "", paths {set_json, set_md, note?}, next hashi-or-by-hand,
              mode, target, place, notices, target_appeared?, SECTIONS
            | status refused, stem, problems [<refusing>|set-exists|set-withdrawn|replan-differs|anchor-needed|
@@ -59,6 +60,9 @@ Rules: a refusing problem means nothing is written; a second set for the stem is
     a new-note record, set_json, set_md) refuses replan-differs when the rebuilt mode, target, place.placement,
     place.level, place.anchor (when recorded) or sections (keys and modes, when recorded) differ — before the
     rebuilt plan's own problems; a finished or withdrawn delivery keeps set-exists or set-withdrawn.
+    a block or "Tomo Review" that differs from every one Tomo delivered there, or that Tomo has no record of,
+    stops block-edited (keep|replace); a delivery that ran to its end records the blocks it uploaded in
+    state/review-blocks.json beside the config folder, a stopped or refused one records nothing.
     A stop of a section whose block holds lines refuses until a choice answers it; a choice no plan took refuses
     choice-invalid; a malformed or doubled choice exits 2; a plan without an action is nothing-to-deliver.
     drop refuses already-applied on any applied action (no partial withdrawal); its set read answers absent only

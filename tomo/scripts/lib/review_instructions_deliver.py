@@ -1,12 +1,12 @@
 # review_instructions_deliver.py — the write side of review-instructions deliver: steps, resume, document mark.
-# version: 0.2.0
+# version: 0.3.0
 """Delivery of one ``Run`` (split out of ``review-instructions.py`` at spec 046 T6.4, constitution L2 file size).
 
 ``deliver_run`` decides between the resume with stored payloads, a refusal and a fresh delivery, then
 ``write_steps`` uploads the undone steps in order through ``lib/staged_delivery`` and marks the document last.
 A set written over an earlier run's applied set goes through ``_overwrite_step``. A step Kado refused with a
 conflict stops with the conflict's name (``review_kado_conflict.conflict_name``) on ``DeliveryStop.reason``, printed
-as ``conflict``. The Kado client is the run's (``run.vault.client``); nothing here constructs one.
+as ``conflict``. Once every step landed, the uploaded blocks are remembered (``review_block_edits``). The Kado client is the run's (``run.vault.client``); nothing here constructs one.
 
 Design notes: docs/tomo/scripts/lib/review_instructions_deliver.md
 """
@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from typing import Dict, Optional
 
 from lib import review_actions as ra
+from lib import review_block_edits as rbe
 from lib import review_delivery as rdl
 from lib import review_doc as rd
 from lib import review_kado_conflict as rkc
@@ -121,6 +122,7 @@ def write_steps(run: Run, paths: Dict[str, str], payloads: Dict[str, str], set_d
         _mark_document(run, delivery)
     except DeliveryStop as stop:
         return _stop_output(run, stop, paths)
+    rbe.remember(run.block_log, set_doc, payloads.get(rdl.NOTE, ""))
     rdl.remove_payloads(run.stage)
     out = run.output(section=False, status="resumed" if resumed else "delivered", step="",
                      paths=rdl.public_paths(paths), next=NEXT)

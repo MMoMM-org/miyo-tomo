@@ -1037,6 +1037,20 @@ the question, so the user reads what lands before deciding what does not. The st
   and must stay. Drop is not offered: it would write a withdrawn set over the earlier set and leave the review
   unlisted with nothing delivered.
 
+### Why an Edited Block Is Asked About in the Same Bullet (Spec 052 ADR-9, F3-AC3, F3-AC4)
+
+`block-edited` is one more stop, so several edited blocks are listed together and answered in one turn, like the
+other stops. The line says by `edit_state` whether the user changed the block or Tomo cannot tell; saying "you edited
+this" about a block Tomo merely has no record of would be wrong. "Tomo Review" comes under the key `tomo-review`, which
+has no row in the config, so the plan bullet says how to name it.
+
+The answer flags are given as one rule (`--confirm-moved` for `confirm-moved`, `--section-choice` for every other
+choice) instead of one spelled-out flag per choice, because there are now five.
+
+`nothing-to-deliver` after section choices has its own line: "nothing is ticked" and an offer to start over would be
+wrong right after the user chose to keep every block. The `mode` `replace` line is left out beside
+`review-section-kept`: it would say that a kept section is replaced.
+
 ### Why the "Tomo Review" Place Landing Off Limits Has Its Own Line (Spec 046 T5.7)
 
 WHY: `landing-off-limits` is two things. Per section it is a stop on a `sections[]` entry (`stop`, empty `choices`).

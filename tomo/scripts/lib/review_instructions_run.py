@@ -1,5 +1,5 @@
 # review_instructions_run.py — the context of one review-instructions run: what it read and the plan built from it.
-# version: 0.1.0
+# version: 0.2.0
 """The ``Run`` of ``review-instructions.py`` and the builder that fills it (split out of the script at spec 046
 T6.4, constitution L2 file size).
 
@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from lib import review_actions as ra
+from lib import review_block_edits as rbe
 from lib import review_config as rc
 from lib import review_delivery as rdl
 from lib import review_state as rs
@@ -63,6 +64,7 @@ class Run:
     pick_headings: List[str]                   # what a heading pick chooses from, refusal or not
     choices: Dict[str, str]                    # --section-choice / --confirm-moved, key -> choice
     counts: Dict[str, dict]                    # the parsed document's section_counts
+    block_log: Path                            # the hashes of the blocks earlier deliveries landed
 
     @property
     def set_exists(self) -> bool:
@@ -137,12 +139,14 @@ def build_run(args: argparse.Namespace, stage: Path, meta: rdl.ReviewMeta, vault
         raise Refused("setup-invalid", errors=[f"/naming/calendar_patterns/{rc.GRANULARITY[setup.kind]}"])
     template = rtr.template(vault, setup, target)
     anchor, choices = getattr(args, "place_anchor", None), getattr(args, "choices", None) or {}
+    block_log = rbe.log_path(args.config)
     plan = ra.build_review_plan(read.parsed.approved_review(), setup, target, template, anchor=anchor,
-                                choices=choices, run_id=meta.run_id, generated=meta.generated)
+                                choices=choices, edited=rbe.checker(block_log, target.path), run_id=meta.run_id,
+                                generated=meta.generated)
     extra, applied_any = _set_problems(held, meta)     # a set with any action applied is written over (ADR-12)
     counts = read.parsed.section_counts()
     problems, notices = rdl.classify(plan, extra, counts, choices)
     # the finished set of an earlier run is written over; the flag outlives the first write for the resume
     replaces_set = not problems and (applied_any or meta.data.get(SET_REPLACED) is True)
     return Run(args.stem, stage, meta, setup, profile, vault, read, paths, held, replaces_set, plan, problems, notices,
-               anchor is not None, ra.pick_headings(setup, target, template), choices, counts)
+               anchor is not None, ra.pick_headings(setup, target, template), choices, counts, block_log)

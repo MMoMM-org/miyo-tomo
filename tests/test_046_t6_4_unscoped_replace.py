@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_046_t6_4_unscoped_replace.py — an unscoped `replace_between_markers` from the real producer path (spec 046 T6.4).
 
 T6.1 proved the action's `$def` with a hand-written set whose action carries a `scope`. A `before` row re-run
@@ -55,7 +55,7 @@ def _built_set() -> dict:
     first = rsp.plan_section(ROW, NOTE, PERIOD, [{"text": "one item"}])
     assert first.mode == rsp.INSERT
     delivered = _apply(NOTE, first.action("I01", TARGET))
-    again = rsp.plan_section(ROW, delivered, PERIOD, [{"text": "second item"}])
+    again = rsp.plan_section(ROW, delivered, PERIOD, [{"text": "second item"}], edited=lambda marker, lines: False)
     assert again.mode == rsp.REPLACE
     plan = ra.ReviewPlan(ra.INSERT, TARGET, False, [], {})
     plan.actions = rss.compose([again], TARGET)

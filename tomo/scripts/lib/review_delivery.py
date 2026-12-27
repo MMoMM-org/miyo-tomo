@@ -1,5 +1,5 @@
 # review_delivery.py — what a /review delivery needs around the plan: problem classes, meta adapter, set paths, peers.
-# version: 0.6.6
+# version: 0.7.0
 """The delivery-side helpers of ``review-instructions.py`` (spec 045; ADR-11, ADR-13).
 
 ``classify(plan)`` splits a ``ReviewPlan``'s problems into ``(problems,
@@ -102,7 +102,7 @@ def classify(plan: ra.ReviewPlan, extra: Sequence[str] = (), counts: Optional[Di
     refuses; the parsed document's section ``counts`` and the user's ``choices`` add theirs."""
     problems: List[str] = []
     notices: List[str] = []
-    section_names = rsr.names(plan.sections, counts or {}, choices or {})
+    section_names = rsr.names(plan.parts, counts or {}, choices or {})
     for name in [*plan.problems, *extra, *section_names, *plan.notices]:
         listed = notices if name in NOTICES else problems
         if name not in listed:
@@ -118,7 +118,7 @@ def classify(plan: ra.ReviewPlan, extra: Sequence[str] = (), counts: Optional[Di
 
 def section_report(plan: ra.ReviewPlan, counts: Dict[str, dict], choices: Dict[str, str], *, lines: bool) -> dict:
     """The output fields of a mapped plan (``review_section_report.fields``)."""
-    return rsr.fields(plan.sections, counts, choices, lines=lines)
+    return rsr.fields(plan.parts, counts, choices, lines=lines)
 
 
 # --- meta.json ------------------------------------------------------------------------
@@ -276,8 +276,8 @@ def plan_record(plan: ra.ReviewPlan, configured_anchor: Optional[str], anchor_pi
     record = {"mode": plan.mode, "target": plan.target, "place": place}
     if anchor_picked:
         record[ANCHOR_PICKED] = True
-    if plan.sections:
-        record[SECTIONS], record[CHOICES_GIVEN] = rsr.record(plan.sections), choices_given
+    if plan.parts:
+        record[SECTIONS], record[CHOICES_GIVEN] = rsr.record(plan.parts), choices_given
     return record
 
 
@@ -290,7 +290,7 @@ def replan_differs(plan: ra.ReviewPlan, record: dict) -> bool:
     keys = ["placement", "level"] + (["anchor"] if recorded.get("anchor") is not None else [])
     return (record.get("mode") != plan.mode or record.get("target") != plan.target
             or any(recorded.get(key) != place.get(key) for key in keys)
-            or (SECTIONS in record and record[SECTIONS] != rsr.record(plan.sections)))
+            or (SECTIONS in record and record[SECTIONS] != rsr.record(plan.parts)))
 
 
 def resume_refusal(meta: ReviewMeta, plan: ra.ReviewPlan, problems: Sequence[str], anchor_picked: bool,

@@ -1,5 +1,5 @@
 # review_section_set.py — the mapped sections of one /review delivery as a set, and the actions they compose.
-# version: 0.4.0
+# version: 0.5.0
 """Plan, route and compose the mapped sections of a ``/review`` delivery (spec 046 T5.2, T5.4; PRD
 F4-AC1, F4-AC5, F2-AC12; SDD ADR-12).
 
@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from lib import review_block_edits as rbe
 from lib import review_section_plan as rsp
 from lib.review_sections import REVIEW as ANALYSIS, display_heading
 from lib.template_syntax import templater_inner_line_indexes
@@ -49,10 +50,11 @@ def _placed(rows: Sequence[dict]) -> List[dict]:
 
 def plan_existing(rows: Sequence[dict], text: str, period: str, items: Dict[str, list], *,
                   choices: Optional[Dict[str, str]] = None, off_limits: Sequence[dict] = (),
-                  review_at: Optional[int] = None) -> List[rsp.SectionPlan]:
+                  review_at: Optional[int] = None, edited: rbe.Edited = rbe.unknown) -> List[rsp.SectionPlan]:
     """Per row placed in the note, mapping order: its plan on an existing note's ``text``."""
     return [rsp.plan_section(r, text, period, items.get(str(r["id"])) or [],
-                             choice=(choices or {}).get(str(r["id"])), off_limits=off_limits, review_at=review_at)
+                             choice=(choices or {}).get(str(r["id"])), off_limits=off_limits, review_at=review_at,
+                             edited=edited)
             for r in _placed(rows)]
 
 

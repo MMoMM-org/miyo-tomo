@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_046_t5_6_skill_choices.py — the per-section choice dialogue of the periodic-review skill (spec 046 T5.6).
 
 PRD F4-AC4, F4-AC6, F5-AC3, F3-AC4, F3-AC5; SDD User Interface & UX ("per-section choices in the existing Deliver
@@ -24,12 +24,12 @@ import re
 from review_cli_contract import REPO, load_script
 from review_skill_helpers import _section, _skill_text
 
-STOPS_HEAD = ("- `section-missing`, `section-ambiguous`, `section-broken`, `section-moved`, `block-in-review-section` "
-              "or `landing-off-limits` with no other problem in `problems` →")
+STOPS_HEAD = ("- `section-missing`, `section-ambiguous`, `section-broken`, `section-moved`, `block-in-review-section`, "
+              "`block-edited` or `landing-off-limits` with no other problem in `problems` →")
 NO_CHOICES = "- An entry with empty `choices` → say that it can only be aborted; nothing is delivered; stop."
 QUESTION = ("- Otherwise ask per listed section for one of its `choices`, or 0 Abort, and end the turn. The answer → "
-            "rerun `preview` with `--section-choice <key>=skip`, `--section-choice <key>=review` or `--confirm-moved "
-            "<key>` per listed section, keep these flags for step 8 and branch on the rerun by this list; `ok` with "
+            "rerun `preview` with `--confirm-moved <key>` for `confirm-moved` and `--section-choice <key>=<choice>` for "
+            "every other choice, per listed section, keep these flags for step 8 and branch on the rerun by this list; `ok` with "
             "empty `problems` → its bullet below, its question included. 0 → stop.")
 PRINT_PLAN = "- Print the plan as `ok` with empty `problems` below does, without its question."
 LANGUAGE = "one line in `<language>` (`review.language` of `config/vault-config.yaml`, Read it)"
@@ -39,8 +39,14 @@ NAMED = ("- the section `<section heading>` (step 5) of its `key`",
          "- why it stops: its heading is not in the target note, is there more than once, Tomo's earlier block in "
          "it is broken, the block was moved under `block_at.heading`, the block sits inside the \"Tomo Review\" "
          "section, or it would land in an off-limits section",
+"- for `block-edited` with `edit_state` `edited`: the user changed Tomo's earlier block since it was delivered, "
+         "and replacing it discards these changes",
+         "- for `block-edited` with `edit_state` `unknown`: Tomo has no record of this block and cannot tell whether the "
+         "user changed it, and replacing it discards any changes",
+         "- for `block-edited` with `block_at`: the block sits under `block_at.heading` and is replaced there",
          "- its `choices`: `skip` leaves the section out, `review` puts its items into the \"Tomo Review\" "
-         "section, `confirm-moved` replaces the block where it sits now")
+         "section, `confirm-moved` replaces the block where it sits now, `keep` leaves the block as it is, `replace` "
+         "puts the new text in its place")
 BESIDE = "- Beside another problem only that problem's line applies."
 
 
@@ -79,7 +85,10 @@ def test_the_flags_and_choices_the_skill_names_are_the_scripts():
 
     source = (REPO / "tomo" / "scripts" / "lib" / "review_instructions_args.py").read_text(encoding="utf-8")
     assert '"--section-choice"' in source and '"--confirm-moved"' in source     # the script's flags (T6.2 split)
-    assert f"--section-choice <key>={rsp.SKIP}" in QUESTION and f"--section-choice <key>={rsp.REVIEW}" in QUESTION
+    parser = load_script("review-instructions.py").build_parser()
+    for choice in set(rsp.CHOICES) - {rsp.CONFIRM_MOVED}:      # "every other choice" is a --section-choice value
+        args = parser.parse_args(["preview", "--stem", "x", "--section-choice", f"s1={choice}"])
+        assert args.choices == {"s1": choice}
     assert "--confirm-moved <key>" in QUESTION
     stops = _section("7. Preview")
     for choice in rsp.CHOICES:
@@ -114,7 +123,7 @@ def test_the_stop_bullet_is_split_into_short_sub_bullets():
     lines = _skill_text().split("\n")
     head = next(n for n, line in enumerate(lines) if line.startswith(STOPS_HEAD.replace("- ", "  - ", 1)))
     assert lines[head].endswith("→"), "the head line holds the problems only"
-    for line in lines[head + 1:head + 9]:
+    for line in lines[head + 1:head + 12]:
         assert len(line) < 330, line[:60]
     assert lines[head + 1].startswith("    - Print the plan")
     assert lines[head + 3].startswith("      - the section `<section heading>`")

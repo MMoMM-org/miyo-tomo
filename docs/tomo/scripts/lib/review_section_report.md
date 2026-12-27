@@ -53,3 +53,8 @@ stop that offers it, so a choice for a section without that stop leaves
 the mode as it was, and comparing the result catches every such case
 without repeating the planner's rules (docs/tomo/scripts/review-instructions.md,
 "WHY Every Section Stop Refuses Until a Choice Answers It").
+
+## WHY `edit_state` Is Reported and "Tomo Review" Has No `lines` (spec 052 T2.5)
+
+`block-edited` covers an edited block and one Tomo has no record of; `edit_state` lets the skill say which. The
+entry `tomo-review` carries no `lines`, because the preview prints the same text as `section_md`.

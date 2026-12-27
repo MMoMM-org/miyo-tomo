@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.10
+# version: 0.4.11
 r"""test_review_instructions.py — lib/review_actions.py (spec 045 T4.1; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3, Edge Cases; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -107,7 +107,8 @@ def approved(text: str | None = None, pass1_text: str | None = None) -> dict:
 def plan(review=None, target=None, target_text=NOTE, template=None, **kw) -> ra.ReviewPlan:
     return ra.build_review_plan(review or approved(), kw.pop("setup", None) or setup(),
                                 target or ra.Target(TARGET, target_text), template,
-                                run_id="r-test", generated=GENERATED, **kw)
+                                run_id="r-test", generated=GENERATED,
+                                **{"edited": lambda marker, lines: False, **kw})
 
 
 def instruction_set(p: ra.ReviewPlan) -> dict:

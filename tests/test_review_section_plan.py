@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.9
+# version: 0.1.10
 """test_review_section_plan.py — lib/review_section_plan.py, plan_section on an existing note (046 T5.1).
 
 PRD F4-AC2, F4-AC3, F4-AC4, F5-AC1, F5-AC2, F5-AC3, F5-AC5; Rules 3, 4, 8, 9; SDD Runtime View /
@@ -66,8 +66,13 @@ def numbered(n: int, **at) -> List[str]:
     return lines
 
 
+def unedited(start_marker, lines):
+    """The block log knows every block of these notes as delivered (spec 052; tests/test_052_review_block_edited.py)."""
+    return False
+
+
 def plan(r: dict, lines: List[str], period=WEEK, items=ITEMS, **kw) -> rsp.SectionPlan:
-    return rsp.plan_section(r, note(lines), period, items, **kw)
+    return rsp.plan_section(r, note(lines), period, items, **{"edited": unedited, **kw})
 
 
 # --- the reference splice: Hashi's documented semantics, written independently ----------------
@@ -172,7 +177,7 @@ def test_guard_every_applied_plan_goes_through_the_splice():
 def applied(r, lines, period=WEEK, **kw):
     """``(plan, note text after Hashi applies it)``; the splice check runs inside ``plan_section``."""
     before = note(lines)
-    p = rsp.plan_section(r, before, period, ITEMS, **kw)
+    p = rsp.plan_section(r, before, period, ITEMS, edited=unedited, **kw)
     assert p.action("I01", "Calendar/W13.md") is not None, p.mode
     return p, hashi_apply(before, p.action("I01", "Calendar/W13.md"))
 
@@ -294,7 +299,7 @@ def test_replace_action_shape_with_and_without_scope():
 def test_rerun_twice_keeps_one_block_and_the_user_text():
     r = row("s1", "A", 3, "Review", "under")
     _, first = applied(r, _two_sections())
-    p = rsp.plan_section(r, first, WEEK, [{"text": "neu"}])
+    p = rsp.plan_section(r, first, WEEK, [{"text": "neu"}], edited=unedited)
     second = hashi_apply(first, p.action("I01", "n.md"))
     assert p.mode == "replace" and second.count(start()) == 1 and second.count(end()) == 1
     assert "user text a" in second and "- neu" in second and "Steuer" not in second
@@ -317,7 +322,7 @@ def test_layout_end_three_levels_deep_lands_in_the_own_body_before_the_first_sub
     with_sub = [{"heading": "G1", "level": 3, "parent": "G", "occurrence": 1, "with_subsections": True}]
     assert plan(row("s1", "G", 2, None, "end"), lines, off_limits=with_sub).mode == "insert"
     # a re-run keeps finding it in the range, not as moved
-    p2 = rsp.plan_section(row("s1", "G", 2, None, "end"), after, WEEK, ITEMS)
+    p2 = rsp.plan_section(row("s1", "G", 2, None, "end"), after, WEEK, ITEMS, edited=unedited)
     assert p2.mode == "replace" and p2.scope == {"heading": "G", "level": 2}
 
 
@@ -325,7 +330,7 @@ def test_layout_before_at_the_top_lands_in_the_preamble():
     lines = ["---", "a: 1", "---", "## First", "text"]
     p, after = applied(row("s1", "First", 2, None, "before"), lines)
     assert after.split("\n")[3] == p.start_marker
-    p2 = rsp.plan_section(row("s1", "First", 2, None, "before"), after, WEEK, ITEMS)
+    p2 = rsp.plan_section(row("s1", "First", 2, None, "before"), after, WEEK, ITEMS, edited=unedited)
     assert p2.mode == "replace" and p2.scope is None
 
 
@@ -588,7 +593,7 @@ def test_item_line_holding_a_marker_is_escaped_and_the_next_run_is_not_broken():
     assert p.lines == ["- copy", "  %% tomo\\:s1 2026-W13 %%", "  and %% /tomo\\:s2 2026-W13 %%"]
     assert p.escaped_lines == 2
     after = hashi_apply(note(_two_sections()), p.action("I01", "n"))
-    assert rsp.plan_section(row("s1", "A", 3, "Review", "end"), after, WEEK, ITEMS).mode == "replace"
+    assert rsp.plan_section(row("s1", "A", 3, "Review", "end"), after, WEEK, ITEMS, edited=unedited).mode == "replace"
 
 
 def test_heading_with_closing_hashes_is_anchored_by_hashis_text():

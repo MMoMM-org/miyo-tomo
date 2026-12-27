@@ -1,5 +1,5 @@
 # review_actions.py — the instruction set a /review delivery writes: where the section lands and what it holds.
-# version: 0.9.3
+# version: 0.10.0
 """Build the delivery plan of an approved review (spec 045; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -44,7 +44,9 @@ chooses from without a refusal (the target note's, or the chosen template's for 
 the list a resume of a delivery begun with ``--place-anchor`` offers again.
 ``build_review_instruction_set`` wraps the actions in the wire envelope. Mapped rows (spec 046
 T5.2): ``ReviewPlan.sections`` (``choices`` answer stops), analysis and routed sub-parts in "Tomo
-Review", blocks spliced into a new note, ``landing-off-limits``, ``review-section-kept``. The new
+Review", blocks spliced into a new note, ``landing-off-limits``, ``review-section-kept``. An earlier "Tomo
+Review" that ``edited`` does not know as unedited is ``ReviewPlan.review_part``, a stop the user
+answers under the key ``tomo-review`` (spec 052 ADR-9). The new
 note's text is composed by ``review_new_note``; imports go one way: this module ->
 ``review_new_note`` -> ``review_section_set`` -> ``review_section_plan`` -> ``review_hashi_text``.
 
@@ -58,6 +60,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from lib import hashi_anchor
+from lib import review_block_edits as rbe
 from lib import review_config as rc
 from lib import review_doc as rd
 from lib import review_hashi_text as rht
@@ -97,6 +100,7 @@ class _Mapped:
     items: Dict[str, list]                     # kept items per configured row key
     choices: Dict[str, str]                    # the user's answers to section stops
     escaped: int                               # the groups' escapes: the base a re-plan starts from
+    edited: rbe.Edited                         # whether a block in the note was edited since Tomo delivered it
 
 
 @dataclass
@@ -118,7 +122,13 @@ class ReviewPlan:
     note_path: Optional[str] = None            # the new note waiting in the inbox
     note_text: Optional[str] = None            # its stamped text
     sections: List[rsp.SectionPlan] = field(default_factory=list)   # per mapped row placed in the note
+    review_part: Optional[rsp.SectionPlan] = None                   # an edited "Tomo Review": its stop or answer
     notices: List[str] = field(default_factory=list)                # spec 046 notices, names only
+
+    @property
+    def parts(self) -> List[rsp.SectionPlan]:
+        """What the delivery reports, records and asks about by key."""
+        return [*self.sections, *([self.review_part] if self.review_part else [])]
 
     def preview(self) -> dict:
         """The SDD preview shape; optional keys only when they carry something."""
@@ -270,8 +280,8 @@ def pick_headings(setup: rc.ReviewSetup, target: Target, template: Optional[rnn.
 
 
 def build_review_plan(review: dict, setup: rc.ReviewSetup, target: Target, template: Optional[rnn.Template] = None,
-                      *, anchor: Optional[str] = None, choices: Optional[Dict[str, str]] = None, run_id: str,
-                      generated: str) -> ReviewPlan:
+                      *, anchor: Optional[str] = None, choices: Optional[Dict[str, str]] = None,
+                      edited: rbe.Edited = rbe.unknown, run_id: str, generated: str) -> ReviewPlan:
     """The plan for ``review`` into ``target``; ``anchor`` overrides the setup's (``--place-anchor``)."""
     anchor = anchor or setup.anchor
     plan = ReviewPlan(INSERT if target.text is not None else NEW_NOTE, target.path, target.moved,
@@ -279,7 +289,7 @@ def build_review_plan(review: dict, setup: rc.ReviewSetup, target: Target, templ
     every, keys = review.get("groups") or {}, {str(r.get("id")) for r in setup.sections}
     groups, plan.escaped_lines, plan.unlanded = landed_groups({**review, "groups": {
         k: v for k, v in every.items() if k not in keys}})
-    mapped = _Mapped({k: v for k, v in every.items() if k in keys}, choices or {}, plan.escaped_lines)
+    mapped = _Mapped({k: v for k, v in every.items() if k in keys}, choices or {}, plan.escaped_lines, edited)
     sections_with_lines = [k for k, v in mapped.items.items() if rsp.block_lines(v)[0]]
     gate = _gate(review, groups or sections_with_lines)
     period = str(review.get("period") or "")
@@ -305,10 +315,20 @@ def _sectioned(plan: ReviewPlan, setup: rc.ReviewSetup, text: Optional[str], per
                                           off_limits=setup.off_limits)
     else:
         plan.sections = rss.plan_existing(setup.sections, text, period, mapped.items, choices=mapped.choices,
-                                          off_limits=setup.off_limits, review_at=review_at)
+                                          off_limits=setup.off_limits, review_at=review_at, edited=mapped.edited)
     parts, escaped = rss.review_parts(setup.sections, plan.sections, mapped.items)
     plan.escaped_lines = mapped.escaped + escaped + rss.landed_escapes(plan.sections, new_note)
     return parts + list(groups)
+
+
+def _keeps_review(plan: ReviewPlan, mapped: _Mapped, period: str, current: Sequence[str], body: str) -> bool:
+    """Whether the earlier "Tomo Review" (``current``) may not be replaced: ``plan.review_part`` stops or is kept."""
+    marker = rht.marker_line(period)
+    state = mapped.edited(marker, current)
+    if state is False:
+        return False
+    plan.review_part = rsp.SectionPlan(rsp.REVIEW_KEY, rsp.REPLACE, marker, "", lines=body.split("\n"))
+    return rsp.stops_edited(plan.review_part, state, mapped.choices.get(rsp.REVIEW_KEY))
 
 
 def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anchor: str, period: str,
@@ -336,9 +356,17 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
             return _refuse(plan, HEADING_COLLISION, headings)
         if _level_or_refuse(plan, rc.BEFORE, level, headings) is None:
             return plan
+        section_md, body = render_section(text, level, period, groups)
+        if _keeps_review(plan, mapped, period, rbe.review_lines(target.text or "", above), body):
+            if plan.review_part.mode == rsp.KEEP:
+                plan.notices.append(rsp.REVIEW_SECTION_KEPT)
+                plan.actions = rss.compose(plan.sections, target.path)
+            else:
+                plan.section_md = section_md
+            return plan
         if rht.bare(text) != rht.bare(setup.heading):
             plan.problems.append(HEADING_RENAMED)
-        plan.section_md, body = render_section(text, level, period, groups)
+        plan.section_md = section_md
         plan.actions = rss.compose(plan.sections, target.path, {
             "action": "replace_section", "target_path": target.path, "anchor": {"type": "heading", "value": text},
             "content": body, "expected_section_sha256": hashi_anchor.section_fingerprint(target.text or "", above)})

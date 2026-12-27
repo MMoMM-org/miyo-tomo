@@ -1,10 +1,10 @@
 # review_section_report.py — what a /review delivery reports and records of its mapped section plans.
-# version: 0.1.0
+# version: 0.2.0
 """The delivery's readings of the mapped section plans besides the actions (spec 046 T5.5, T6.2; PRD F4-AC4,
 F4-AC6, F3-AC4, F3-AC5; SDD ADR-12).
 
 ``report`` — per section with lines its key, mode, the row's configured placement, notices, scope level, a stop
-with its choices, where a moved block sits, ``lines`` on request; ``record`` — ``{key, mode, placement (Hashi's),
+with its choices (an edited block's with ``edit_state``), where a moved block sits, ``lines`` on request; ``record`` — ``{key, mode, placement (Hashi's),
 scope_level}`` per section with lines, enums; ``untaken`` — the keys of the user's choices no plan took;
 ``dropped`` / ``empty`` read the parsed document's ``section_counts``; ``names`` and ``fields`` are the problem and
 notice names and the output fields of all that.
@@ -35,9 +35,11 @@ def report(plans: Sequence[rsp.SectionPlan], *, lines: bool) -> List[dict]:
             entry["scope_level"] = p.scope["level"]
         if p.stop is not None:
             entry["stop"], entry["choices"] = p.stop, list(p.offers)
+        if p.edit_state is not None:
+            entry["edit_state"] = p.edit_state
         if p.block_at is not None:
             entry["block_at"] = dict(p.block_at)
-        if lines:
+        if lines and p.key != rsp.REVIEW_KEY:              # its text is the preview's section_md
             entry["lines"] = list(p.lines)
         out.append(entry)
     return out

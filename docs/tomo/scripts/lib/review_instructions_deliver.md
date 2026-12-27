@@ -48,3 +48,11 @@ the problem (`doc-changed` for the mark, `kado-write-failed` for the
 others) and prints the name as `conflict`. The full rationale is in
 `docs/tomo/scripts/review-instructions.md`, "WHY Every Conflict Stop
 Carries a `conflict`".
+
+## WHY the Blocks Are Remembered Last (spec 052 T2.5)
+
+`rbe.remember` runs once every step has landed, the document mark included. A refused or stopped delivery
+remembers nothing; its resume runs through the same place and remembers once. Should the process die between the
+mark and the log, the next run finds an unknown block and asks one unneeded question. Remembering earlier could
+record a set that never reached the inbox. A log that cannot be written costs the same question and never fails a
+delivery that has already happened.

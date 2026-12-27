@@ -424,3 +424,14 @@ would fail at apply time after the user approved it. Both actions are therefore 
 - Replace: another heading with that heading's exact text, earlier or later, is `user-heading-collision`; before
   T3.5 only an earlier one was caught (`_resolved` took the first exact match), so a later twin reached
   Hashi.
+
+## WHY an Edited "Tomo Review" Is `review_part` (spec 052 ADR-9)
+
+The section is planned here and not by `review_section_plan`, but the question is the same one, and the user
+answers all stops of a note together. So its stop is a `SectionPlan` under the key `tomo-review`, and
+`ReviewPlan.parts` hands it to the report, the record and the choices like a mapped section. It exists only when the
+section is not known to be unedited; otherwise every output is what it was before. It stays out of `sections`, which
+compose the block actions.
+
+`keep` ends as an earlier section with nothing new does: notice `review-section-kept`, no `replace_section`, the
+mapped sections go on. The question comes after the refusals that no choice can answer.

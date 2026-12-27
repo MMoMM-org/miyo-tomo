@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.7
+# version: 0.1.8
 """test_046_t5_2_new_note_sections.py — new notes, analysis rows and the "Tomo Review" interplay (046 T5.2).
 
 PRD F4-AC5, F2-AC12, F2-AC7; SDD Runtime View / Complex Logic "New note", the off-limits landing
@@ -96,7 +96,8 @@ def plan(review=None, target_text=None, template=None, rows=ROWS, choices=None, 
     s = kw.pop("setup", None) or mapped(rows)
     return ra.build_review_plan(review or approved(rows), s, ra.Target(TARGET, target_text),
                                 template if template is not None else rnn.Template(raw=TEMPLATE_TEXT),
-                                choices=choices, run_id="r-test", generated=GENERATED, **kw)
+                                choices=choices, run_id="r-test", generated=GENERATED,
+                                **{"edited": lambda marker, lines: False, **kw})
 
 
 def body(p: ra.ReviewPlan) -> list:

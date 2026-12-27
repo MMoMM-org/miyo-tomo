@@ -3,7 +3,7 @@
 > Rationale for decisions in `tomo/scripts/lib/review_instructions_args.py`.
 > The module holds the argparse pieces of `review-instructions.py`: the
 > `--stem` type and the flags `preview` and `deliver` share —
-> `--place-anchor`, `--section-choice <key>=skip|review` and
+> `--place-anchor`, `--section-choice <key>=skip|review|keep|replace` and
 > `--confirm-moved <key>` (spec 046 ADR-12, T5.5; split out at T6.2).
 
 ## WHY a Module of Its Own (spec 046 T6.2)
@@ -26,3 +26,9 @@ no section key (`review_doc_parse.SECTION_KEY`) and a doubled key are a bad
 invocation, exit 2: they are the skill's mistakes, not the vault's state
 (docs/tomo/scripts/review-instructions.md, "WHY Every Section Stop Refuses
 Until a Choice Answers It").
+
+## WHY `tomo-review` Is a Key of Its Own (spec 052 T2.5)
+
+The "Tomo Review" section has no row in the mapping and so no `s<n>` key, but it stops as `block-edited` like a
+mapped section. Its key takes `keep` and `replace` only: `skip` and `review` answer stops it never has, so they are
+the skill's mistake (exit 2) and not a changed note.

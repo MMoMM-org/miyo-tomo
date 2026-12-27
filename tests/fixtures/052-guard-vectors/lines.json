@@ -2540,6 +2540,1736 @@
     "action": null,
     "cause": "note-unreadable"
    }
+  },
+  {
+   "name": "embed after the link: replacing keeps it",
+   "content": "up:: [[Old]] ![[icon.png]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] ![[icon.png]]",
+     "expected_line": "up:: [[Old]] ![[icon.png]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "embed before the link: replacing keeps it",
+   "content": "up:: ![[icon.png]] [[Old]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: ![[icon.png]] [[New]]",
+     "expected_line": "up:: ![[icon.png]] [[Old]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "embed: removing the link of the same name keeps it",
+   "content": "up:: ![[Gone]] [[A]], [[Gone]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [
+    "Gone"
+   ],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: ![[Gone]] [[A]]",
+     "expected_line": "up:: ![[Gone]] [[A]], [[Gone]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "embed: adding goes before a trailing one",
+   "content": "up:: [[A]] ![[icon.png|20]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]], [[B]] ![[icon.png|20]]",
+     "expected_line": "up:: [[A]] ![[icon.png|20]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "embed of the same name does not count as the link",
+   "content": "up:: ![[B]] [[A]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: ![[B]] [[A]], [[B]]",
+     "expected_line": "up:: ![[B]] [[A]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "embed only",
+   "content": "up:: ![[icon.png]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": null,
+    "cause": "line-without-link"
+   }
+  },
+  {
+   "name": "comment: replacing keeps it",
+   "content": "up:: [[Old]] %% was [[Older]] %%\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] %% was [[Older]] %%",
+     "expected_line": "up:: [[Old]] %% was [[Older]] %%",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "comment before the link: replacing keeps it",
+   "content": "up:: %% [[Old]] %% [[Real]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: %% [[Old]] %% [[New]]",
+     "expected_line": "up:: %% [[Old]] %% [[Real]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "comment: removing cuts the real link only",
+   "content": "up:: %% [[Gone]] %% [[A]], [[Gone]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [
+    "Gone"
+   ],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: %% [[Gone]] %% [[A]]",
+     "expected_line": "up:: %% [[Gone]] %% [[A]], [[Gone]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "comment: adding goes before a trailing one",
+   "content": "up:: [[A]] %% was [[B]] %%\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]], [[B]] %% was [[B]] %%",
+     "expected_line": "up:: [[A]] %% was [[B]] %%",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "comment: adding after a separator before it",
+   "content": "up:: [[A]], %% more %%\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]], [[B]] %% more %%",
+     "expected_line": "up:: [[A]], %% more %%",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "html comment: replacing keeps it",
+   "content": "up:: [[Old]] <!-- was [[Older]] -->\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] <!-- was [[Older]] -->",
+     "expected_line": "up:: [[Old]] <!-- was [[Older]] -->",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "html comment: adding goes before a trailing one",
+   "content": "up:: [[A]] <!-- x -->\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]], [[B]] <!-- x -->",
+     "expected_line": "up:: [[A]] <!-- x -->",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "inline code: replacing keeps it",
+   "content": "up:: [[Old]] `[[Sample]]`\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] `[[Sample]]`",
+     "expected_line": "up:: [[Old]] `[[Sample]]`",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "inline code with two backticks: replacing keeps it",
+   "content": "up:: ``a ` [[Sample]]`` [[Old]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: ``a ` [[Sample]]`` [[New]]",
+     "expected_line": "up:: ``a ` [[Sample]]`` [[Old]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "a comment opener in inline code opens nothing",
+   "content": "up:: `%%` [[Old]] %% x %%\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: `%%` [[New]] %% x %%",
+     "expected_line": "up:: `%%` [[Old]] %% x %%",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "unclosed comment: the rest of the line is plain text",
+   "content": "up:: [[Old]] %% was [[Older]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] %% was [[Older]]",
+     "expected_line": "up:: [[Old]] %% was [[Older]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "unclosed comment: adding goes before it",
+   "content": "up:: [[A]] %% note\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]], [[B]] %% note",
+     "expected_line": "up:: [[A]] %% note",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "unclosed html comment: the rest of the line is plain text",
+   "content": "up:: [[Old]] <!-- was [[Older]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] <!-- was [[Older]]",
+     "expected_line": "up:: [[Old]] <!-- was [[Older]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "lone backtick: the rest of the line is plain text",
+   "content": "up:: [[Old]] ` [[Older]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] ` [[Older]]",
+     "expected_line": "up:: [[Old]] ` [[Older]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "escaped backtick opens nothing",
+   "content": "up:: \\` [[Old]] \\`\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: \\` [[New]] \\`",
+     "expected_line": "up:: \\` [[Old]] \\`",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "escaped brackets are no link",
+   "content": "up:: \\[[Old]] [[Old]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: \\[[Old]] [[New]]",
+     "expected_line": "up:: \\[[Old]] [[Old]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "alias with comment and code characters is one link",
+   "content": "up:: [[Old|100 %% `x <!--]], [[A]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [
+    "Old"
+   ],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]]",
+     "expected_line": "up:: [[Old|100 %% `x <!--]], [[A]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "alias with comment characters: adding goes after it",
+   "content": "up:: [[A|%% a %%]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A|%% a %%]], [[B]]",
+     "expected_line": "up:: [[A|%% a %%]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "link in a comment only",
+   "content": "up:: %% [[Old]] %%\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": null,
+    "cause": "line-without-link"
+   }
+  },
+  {
+   "name": "link in an html comment only",
+   "content": "up:: <!-- [[Old]] -->\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": null,
+    "cause": "line-without-link"
+   }
+  },
+  {
+   "name": "link in inline code only",
+   "content": "up:: `[[Old]]`\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [
+    "Old"
+   ],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": null,
+    "cause": "line-without-link"
+   }
+  },
+  {
+   "name": "link after an unclosed comment only",
+   "content": "up:: %% [[Old]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": null,
+    "cause": "line-without-link"
+   }
+  },
+  {
+   "name": "an unfinished link before a link is plain text",
+   "content": "up:: [[Old]], [[draft, [[Older]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]], [[draft, [[Older]]",
+     "expected_line": "up:: [[Old]], [[draft, [[Older]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "a link inside the note is plain text",
+   "content": "up:: [[Old]] [[#Part]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] [[#Part]]",
+     "expected_line": "up:: [[Old]] [[#Part]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "block id: adding goes before it",
+   "content": "up:: [[A]] ^ref1\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]], [[B]] ^ref1",
+     "expected_line": "up:: [[A]] ^ref1",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "block id after a comment: adding goes before both",
+   "content": "up:: [[A]] %% c %% ^ref1\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]], [[B]] %% c %% ^ref1",
+     "expected_line": "up:: [[A]] %% c %% ^ref1",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "block id form inside an unclosed comment: adding goes before the comment",
+   "content": "up:: [[A]] %% open ^ref1\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]], [[B]] %% open ^ref1",
+     "expected_line": "up:: [[A]] %% open ^ref1",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "trailing prose stays with its link when adding",
+   "content": "up:: [[A]] (main) %% c %% ^ref1\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "B"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]] (main), [[B]] %% c %% ^ref1",
+     "expected_line": "up:: [[A]] (main) %% c %% ^ref1",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "block id: repointing the only link keeps its place",
+   "content": "up:: [[Gone]] ^ref1\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "New"
+   ],
+   "remove": [
+    "Gone"
+   ],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] ^ref1",
+     "expected_line": "up:: [[Gone]] ^ref1",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "block id: replacing keeps it",
+   "content": "up:: [[Old]] ^ref1\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]] ^ref1",
+     "expected_line": "up:: [[Old]] ^ref1",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "two removals of one name cut two links",
+   "content": "up:: [[Gone]], [[A]], [[Gone]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [
+    "Gone",
+    "Gone"
+   ],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[A]]",
+     "expected_line": "up:: [[Gone]], [[A]], [[Gone]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "one allowed: a link that is there does not use up the limit",
+   "content": "up:: [[Alpha]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "Alpha",
+    "New"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": false,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[Alpha]], [[New]]",
+     "expected_line": "up:: [[Alpha]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "one allowed: replacing with the link that is there reports the other",
+   "content": "up:: [[New]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [],
+   "remove": [],
+   "replace_all": [
+    "New",
+    "Second"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": false,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": null,
+    "cause": "single-link-only"
+   }
+  },
+  {
+   "name": "no line, position frontmatter, the property name in the body does not count",
+   "content": "---\ntitle: Child\n---\nup: x\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "New"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "frontmatter",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "edit_frontmatter",
+     "path": "Notes/Child.md",
+     "property": "up",
+     "operation": "set",
+     "value": [
+      "[[New]]"
+     ],
+     "expected_absent": true
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "no line, position frontmatter, a longer property name does not count",
+   "content": "---\nupper: x\n---\ntext\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "New"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "frontmatter",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "edit_frontmatter",
+     "path": "Notes/Child.md",
+     "property": "up",
+     "operation": "set",
+     "value": [
+      "[[New]]"
+     ],
+     "expected_absent": true
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "replacing and adding in one call: nothing drops",
+   "content": "up:: [[Old]], [[Keep]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "Keep",
+    "Second"
+   ],
+   "remove": [],
+   "replace_all": [
+    "New"
+   ],
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[New]], [[Second]], [[Keep]]",
+     "expected_line": "up:: [[Old]], [[Keep]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "no line, connect callout with spaces after the title",
+   "content": "> [!connect] Way  \n> x\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "New"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Notes/Child.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!connect] Way"
+     },
+     "placement": "inside",
+     "content": "up:: [[New]]",
+     "expected_absent_marker": "up::"
+    },
+    "cause": null
+   }
   }
  ]
 }

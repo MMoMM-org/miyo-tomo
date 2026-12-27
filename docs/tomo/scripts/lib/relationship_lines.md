@@ -32,12 +32,36 @@ or appended in place and everything else stays byte for byte. Only trailing whit
   not work like this today: it rebuilds the line from its links, which drops plain text and sets every
   separator to `, `. That is a reported bug, not a rule to follow.
 - `replace_all` puts the new links where the first old one stood, so `see also [[Old]]` stays readable. A
-  link that is both old and wanted is not touched.
+  link that is both old and wanted is not touched. The same holds when `remove` takes every link and `add`
+  brings new ones: that is a repointed parent, and it keeps its place.
 - An emptied line keeps its marker: the field is part of the note's structure.
 
 Links are compared by target: alias, heading and `.md` do not count. (`remove_up_link` compares the whole text
 between the brackets, so its link pattern is another one.) A bare name matches a path that ends in
 it. Two paths must be equal, because two folders can hold notes of the same name.
+
+## WHY Some Links Count as Plain Text
+
+A change must never destroy what the user wrote on the line. When it is not certain that brackets are a link to
+another note, they are plain text and stay. The line is read from the left, and the earliest opener wins:
+
+| On the line | Reason |
+|---|---|
+| `![[…]]` | An embed shows something, it relates nothing |
+| `%% … %%`, `<!-- … -->` | A comment is the user's own remark, often an older parent |
+| Inline code | A sample |
+| `%%`, `<!--` or a backtick that is not closed | Plain to the end of the line. A `%%` comment may close on a later line, and a lone backtick may be a typo; keeping a link too many is repairable, losing text is not |
+| `[[` … `]]` with brackets inside, `[[#Part]]` | Unfinished, or a link inside the note itself |
+
+An opener inside a link's alias (`[[Old|100 %%]]`) opens nothing, because the link began first. An escaped backtick
+or bracket opens nothing either. A line whose only links are plain text is a line without a link. Only the marker
+line is read: a comment that began on an earlier line is not seen.
+
+## WHY an Added Link Goes Before the Tail
+
+Obsidian reads a block id only at the end of a line, and a link inside a comment is no link. A new link therefore
+goes before the block id, comments, embeds and code at the end of the line. Prose after the last link stays with
+that link: `[[A]] (main) %% c %% ^ref` becomes `[[A]] (main), [[B]] %% c %% ^ref`.
 
 ## WHY Some Lines Are Left Out
 
@@ -48,7 +72,7 @@ block, so they never hold note text.
 |---|---|
 | `note-unreadable` | The read failed (`content` is None). An empty text would look like "no line" |
 | `relationship-not-configured` | No complete entry for the marker. A guessed separator or place could damage the line |
-| `line-without-link` | Text without a wikilink: Tomo cannot tell what it means |
+| `line-without-link` | Text without a link that counts (see above): Tomo cannot tell what it means |
 | `line-outside-body` | Hashi's first match stands in the frontmatter or a code block; rewriting it would break YAML or change a sample |
 | `no-certain-place` | No line, and no place ADR-7 calls certain |
 | `property-exists` | No line, position `frontmatter`, but the property is there; `expected_absent` would always be refused |

@@ -1,5 +1,5 @@
 {
- "about": "Shared by Tomo and Hashi (spec 052). find_line: the first marker line without callout prefix, bullet and trailing whitespace (ECMAScript trimEnd), marker included; null when there is none; this is expected_line. build: the one action Tomo writes for a note and marker, or null with the cause. All data is invented.",
+ "about": "Shared by Tomo and Hashi (spec 052). find_line: the first marker line without callout prefix, bullet and trailing whitespace (ECMAScript trimEnd), marker included; null when there is none; this is expected_line. build: the one action Tomo writes for a note and marker, or null with the cause. A note marks a case where Hashi differed when the file was written. All data is invented.",
  "find_line": [
   {
    "name": "plain line",
@@ -566,6 +566,50 @@
      "marker": "up::",
      "line": "up:: [[Alpha]], [[New MOC]]",
      "expected_line": "up:: [[Gone]], [[Lost]], [[Alpha]]",
+     "source_note_title": null
+    },
+    "cause": null
+   }
+  },
+  {
+   "name": "garden: dead link on the marker line, together with a repointed parent",
+   "content": "up:: [[Alpha]], [[Missing]], [[Gone]]\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "New MOC"
+   ],
+   "remove": [
+    "Gone",
+    "Missing"
+   ],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "add_relationship",
+     "target_moc_path": "Notes/Child.md",
+     "marker": "up::",
+     "line": "up:: [[Alpha]], [[New MOC]]",
+     "expected_line": "up:: [[Alpha]], [[Missing]], [[Gone]]",
      "source_note_title": null
     },
     "cause": null
@@ -2002,7 +2046,7 @@
    }
   },
   {
-   "name": "no line, CRLF callout with a title: not found when applied",
+   "name": "crlf: no line, connect callout with a title",
    "content": "> [!connect] Way\r\n> x\r\n",
    "path": "Notes/Child.md",
    "marker": "up::",
@@ -2030,9 +2074,66 @@
     }
    },
    "expected": {
-    "action": null,
-    "cause": "no-certain-place"
-   }
+    "action": {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Notes/Child.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!connect] Way"
+     },
+     "placement": "inside",
+     "content": "up:: [[New MOC]]",
+     "expected_absent_marker": "up::"
+    },
+    "cause": null
+   },
+   "note": "Hashi 0.35.x differs: the callout opener is matched with its trailing \\r, so the anchor is not found. Same cause as the reported CRLF bug (handoff 2026-12-27, no. 2) but not named there. The expected value is the contract."
+  },
+  {
+   "name": "crlf: no line, a titled connect callout before an untitled one: the first one",
+   "content": "> [!connect] Way\r\n> x\r\n\r\n> [!connect]\r\n> y\r\n",
+   "path": "Notes/Child.md",
+   "marker": "up::",
+   "add": [
+    "New MOC"
+   ],
+   "remove": [],
+   "replace_all": null,
+   "config": {
+    "parent": {
+     "marker": "up::",
+     "format": "up:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    },
+    "peer": {
+     "marker": "related::",
+     "format": "related:: {{link}}",
+     "position": "connect_callout",
+     "location_type": "inline",
+     "multi": true,
+     "separator": ", "
+    }
+   },
+   "expected": {
+    "action": {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Notes/Child.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!connect] Way"
+     },
+     "placement": "inside",
+     "content": "up:: [[New MOC]]",
+     "expected_absent_marker": "up::"
+    },
+    "cause": null
+   },
+   "note": "Hashi 0.35.x differs: the callout opener is matched with its trailing \\r, so only the second, untitled callout is found. Same cause as the reported CRLF bug (handoff 2026-12-27, no. 2) but not named there. The expected value is the contract."
   },
   {
    "name": "no line, position top_of_body",

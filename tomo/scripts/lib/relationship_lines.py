@@ -1,5 +1,5 @@
 # relationship_lines.py — finds a relationship marker line as Hashi does and builds the one action for it.
-# version: 0.1.0
+# version: 0.1.1
 """One action per note and marker, carrying the line it was built from (spec 052 T1.3).
 
 Hashi replaces a whole ``up::`` / ``related::`` line, so two actions for one line overwrite each other, and
@@ -34,9 +34,10 @@ CAUSE_NO_CHANGE = "no-change"
 _WS = f"[{re.escape(rht.JS_WS)}]"
 _CALLOUT_PREFIX_RE = re.compile(rf"^>{_WS}*")                    # addRelationship.ts CALLOUT_PREFIX_RE
 _LIST_BULLET_RE = re.compile(rf"^(?:[-*+]|[0-9]+\.){_WS}+")      # addRelationship.ts LIST_BULLET_RE
-# markdownStructure.ts CALLOUT_FIRST_LINE_RE: ECMAScript's `.` matches no line terminator, `\r` included.
+# markdownStructure.ts CALLOUT_FIRST_LINE_RE with ECMAScript's `.`. Matched on a line without its trailing `\r`:
+# Hashi 0.35.x keeps it and misses a titled callout in a CRLF note, a bug the contract does not follow.
 _CALLOUT_OPENER_RE = re.compile(rf"^>{_WS}*(\[!([A-Za-z0-9_]+)\]{_WS}*[^\n\r\u2028\u2029]*)\Z")
-_LINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")         # removeUpLink.ts LINK_RE
+_LINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")         # target and optional alias, apart
 
 _ENTRY_FIELDS = {"marker", "position", "multi", "separator"}
 
@@ -138,9 +139,9 @@ def _edited_value(value: str, gone: Sequence[re.Match], fresh: Sequence[str], re
 
 
 def _connect_callout(lines: Sequence[str], outside: Sequence[bool]) -> Optional[str]:
-    """The anchor value of the first ``[!connect]`` callout Hashi can find, or None."""
+    """The anchor value of the first ``[!connect]`` callout in the note's body, or None."""
     for line, skipped in zip(lines, outside):
-        opener = None if skipped else _CALLOUT_OPENER_RE.match(line)
+        opener = None if skipped else _CALLOUT_OPENER_RE.match(line.removesuffix("\r"))
         if opener and opener[2].lower() == "connect":
             return opener[1].rstrip(rht.JS_WS)
     return None

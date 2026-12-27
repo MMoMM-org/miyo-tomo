@@ -28,12 +28,15 @@ The line used to be rebuilt from its links, which dropped plain text and aliases
 or appended in place and everything else stays byte for byte. Only trailing whitespace goes, as in
 `expected_line`.
 
-- `remove` cuts one link and one separator, the one before it if there is one, as Hashi's `remove_up_link`.
+- `remove` cuts one link and one separator, the one before it if there is one. Hashi's `remove_up_link` does
+  not work like this today: it rebuilds the line from its links, which drops plain text and sets every
+  separator to `, `. That is a reported bug, not a rule to follow.
 - `replace_all` puts the new links where the first old one stood, so `see also [[Old]]` stays readable. A
   link that is both old and wanted is not touched.
 - An emptied line keeps its marker: the field is part of the note's structure.
 
-Links are compared by target: alias, heading and `.md` do not count. A bare name matches a path that ends in
+Links are compared by target: alias, heading and `.md` do not count. (`remove_up_link` compares the whole text
+between the brackets, so its link pattern is another one.) A bare name matches a path that ends in
 it. Two paths must be equal, because two folders can hold notes of the same name.
 
 ## WHY Some Lines Are Left Out
@@ -58,6 +61,9 @@ block, so they never hold note text.
 
 The anchor value is the callout's opening line without `>`. Hashi takes the first callout with that type and
 title, which is the first `[!connect]` callout Tomo saw; Tomo's templates hold two (navigation, then
-categories). Hashi's opener regex cannot match a title followed by `\r`, so a titled callout in a CRLF note is
-not found when the set is applied. The mirror has the same limit, and the change is left out with
-`no-certain-place` rather than sent to fail.
+categories).
+
+One trailing `\r` is removed before the opener is matched, so a CRLF note has the same callouts as its LF twin.
+Hashi 0.35.x matches the opener with its `\r` and does not find a callout with a title there. That is a bug, not
+a rule: following it would leave the change out, or put it into a later callout without a title. Until Hashi is
+fixed, it reports `anchor not found` for such an insert and writes nothing. The affected vectors carry a `note`.

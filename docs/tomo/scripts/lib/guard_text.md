@@ -45,6 +45,13 @@ body: dropping the rest of the note would hide every edit in it.
 Triage's `_compute_checksum` and `body_after_frontmatter` use `strip` and `splitlines`. They
 serve Tomo alone and stay as they are; a hash Hashi has to repeat cannot follow them.
 
+## WHY `after_frontmatter` Is Public (v0.2.1)
+
+`render_io.note_body` fills `{{body}}` with the text of a source that may be deleted afterwards. When it cut
+the frontmatter by its own rule, text was missing in the filed note that the hash counted as filed. The function
+returns the raw text, because the filed note keeps its line ends and trailing spaces; only the canonical body
+normalises them.
+
 ## WHY `body_lines` Is Public (v0.2.0)
 
 `certain_deletions` asks whether a filed note holds the body of its source. That must be the same body whose

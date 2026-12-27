@@ -1,5 +1,5 @@
 # guard_text.py — the canonical texts of a block and a note body, and their SHA-256.
-# version: 0.2.0
+# version: 0.2.1
 """One definition of "unchanged since Tomo read it" for the stale-write guards (spec 052).
 
 Tomo writes these hashes into an instruction set (``expected_block_sha256``, ``expected_body_sha256``)
@@ -28,18 +28,21 @@ def _sha256(lines: Sequence[str]) -> str:
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 
-def _without_frontmatter(lines: List[str]) -> List[str]:
-    """``lines`` after the closing fence; all of them when the first line is no fence or none closes it."""
+def after_frontmatter(content: str) -> str:
+    """``content`` behind the closing fence, line ends untouched; all of it when the first line is no fence
+    or none closes it. One leading U+FEFF is dropped either way."""
+    text = content.removeprefix(_BOM)
+    # Fences are matched before any stripping: `--- ` is text to Obsidian, not a fence.
+    lines = text.replace("\r\n", "\n").split("\n")
     if lines[0] != _FENCE or _FENCE not in lines[1:]:
-        return lines
-    return lines[lines.index(_FENCE, 1) + 1:]
+        return text
+    # The replacement keeps every `\n`, so the line numbers hold for the raw text too.
+    return "\n".join(text.split("\n")[lines.index(_FENCE, 1) + 1:])
 
 
 def body_lines(content: str) -> List[str]:
     """The lines of a note's canonical body; empty when it has no text."""
-    lines = content.removeprefix(_BOM).replace("\r\n", "\n").split("\n")
-    # Fences are matched before stripping: `--- ` is text to Obsidian, not a fence.
-    stripped = [line.rstrip(_TRAILING) for line in _without_frontmatter(lines)]
+    stripped = [line.rstrip(_TRAILING) for line in after_frontmatter(content).split("\n")]
     filled = [index for index, line in enumerate(stripped) if line]
     return stripped[filled[0]:filled[-1] + 1] if filled else []
 

@@ -1,16 +1,17 @@
-# version: 0.2.0
+# version: 0.2.1
 """render_io.py — Kado read helpers shared across the render pipeline.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
 vault readers used by both the orchestrator's render loop and render_resolve
-(read_template). Kept in a leaf module — imports only kado_client — so both
-callers can share them without a cycle. The script-runner render_via_script stays
+(read_template). Kept in a leaf module — imports only kado_client and guard_text —
+so both callers can share them without a cycle. The script-runner render_via_script stays
 in the orchestrator (it resolves token-render.py relative to the scripts dir).
 """
 from __future__ import annotations
 
 import sys
 
+from lib.guard_text import after_frontmatter
 from lib.kado_client import KadoClient, KadoError
 
 def read_source(client: KadoClient, path: str) -> str | None:
@@ -33,15 +34,7 @@ def read_source(client: KadoClient, path: str) -> str | None:
 
 def note_body(content: str | None) -> str:
     """What ``{{body}}`` stands for: the text after the frontmatter, empty for an unread note."""
-    if content is None:
-        return ""
-    # Strip frontmatter (--- ... ---)
-    if content.startswith("---"):
-        end = content.find("---", 3)
-        if end != -1:
-            body = content[end + 3:].strip()
-            return body
-    return content.strip()
+    return "" if content is None else after_frontmatter(content).strip()
 
 
 def read_template(client: KadoClient, template_path: str) -> str | None:

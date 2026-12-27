@@ -9,5 +9,14 @@ the deletion that followed removed the only copy of the text. A reply without `c
 too, as in `source_baselines`.
 
 `certain_deletions` needs the whole text, frontmatter included, because `guard_text` decides itself where
-the body starts. `note_body` keeps the older, looser cut for the `{{body}}` token, so rendered notes do not
-change. Where the two disagree, the note does not hold the canonical body and the stricter text counts.
+the body starts.
+
+## WHY `note_body` Takes the Frontmatter Rule of `guard_text` (v0.2.1)
+
+`note_body` used to end the frontmatter at the first `---` anywhere, even inside a line. A source
+`----\nAlpha\n---\nBeta` was filed as `Beta`. Its body had not changed since the analysis, so the source was
+deleted and `Alpha` was lost. `{{body}}` and the deletion check must agree on where the text starts, so both
+use `guard_text.after_frontmatter`: fences are whole lines, and an unclosed one is text.
+
+The closing `.strip()` stays as it was: it decides the blank lines around `{{body}}` in every template, and
+it removes whitespace only. Line ends inside the text are passed on as read.

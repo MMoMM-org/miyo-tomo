@@ -30,6 +30,12 @@ would still match the unchanged source and delete the only copy. The same holds 
 note was not made: its source was not confirmed, or its template could not be read. Another section
 or a daily entry of that source can still ask for the deletion.
 
+## WHY Text at the Top Keeps the Source (v0.2.0)
+
+Text between two `---` lines at the top counts as frontmatter: it is not in the filed note and no hash covers
+it. A body carried whole proves nothing about it, so the cause outranks that, like a failed read. What counts
+as text is decided in `text_at_top.md`.
+
 ## WHY One Pass Over the Whole List
 
 Four places build deletions, one of them also for the recording. A check in each could be

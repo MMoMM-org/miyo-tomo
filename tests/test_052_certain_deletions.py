@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_certain_deletions.py — lib/certain_deletions.py and the delete builder (052 T2.3).
 
 PRD F4-AC5 to AC7, F5-AC2; SDD "which state counts for a source", ADR-2, ADR-8. The rule under test: a
@@ -80,6 +80,7 @@ def test_carried_verbatim(name, source, filed, expected):
     ("no entry, whole body", {}, OLD, note_with(OLD), (H1, None)),
     ("unread in Pass 1, summary", {R1: None}, OLD, SUMMARY, (None, "unread-before")),
     ("unread in Pass 2", {R1: H1}, None, SUMMARY, (None, "unread-now")),
+    ("text at the top in Pass 2", {R1: H1}, f"---\nDreamt.\n---\n{OLD}", note_with(OLD), (None, "text-at-top")),
     ("empty in Pass 2, never carried", {R1: H1}, "", note_with(""), (H1, None)),
     ("empty in Pass 2 without an entry", {}, "", note_with(""), (None, "not-recorded")),
 ])
@@ -122,6 +123,13 @@ def test_one_failed_read_of_several_keeps_the_source(tmp_path):
     assert states.expected(NOTE) == (None, "unread-now")
 
 
+def test_text_at_the_top_in_one_of_several_reads_keeps_the_source(tmp_path):
+    states = SourceStates([R1], registry_with(tmp_path, {R1: H1}))
+    states.add_read(NOTE, f"---\nDreamt.\n---\n{OLD}", note_with(OLD))
+    states.add_read(NOTE, OLD, note_with(OLD))
+    assert states.expected(NOTE) == (None, "text-at-top")
+
+
 def test_a_note_that_was_not_made_keeps_the_source(tmp_path):
     states = SourceStates([R1], registry_with(tmp_path, {R1: H1}))
     states.add_read(NOTE, OLD, note_with(OLD))
@@ -134,6 +142,15 @@ def test_why_uncertain_agrees_with_lookup(tmp_path):
         registry = registry_with(tmp_path, runs)
         certain = source_baselines.lookup(registry, NOTE, [R1, R2]) is not None
         assert (source_baselines.why_uncertain(registry, NOTE, [R1, R2]) is None) is certain, runs
+
+
+def test_each_deletion_is_decided_by_one_lookup(monkeypatch, tmp_path):
+    asked = []
+    states = SourceStates([R1], registry_with(tmp_path, {R1: H1}))
+    real = states.expected
+    monkeypatch.setattr(states, "expected", lambda path: asked.append(path) or real(path))
+    withhold_uncertain_deletes([{"id": "I01", "action": "move_note"}, delete("I02", NOTE)], states)
+    assert asked == [NOTE]
 
 
 # ── Reading in Pass 2 ────────────────────────────────────────────────────────
@@ -266,6 +283,17 @@ def test_a_source_of_two_groups_waits_for_both_inserts():
     (deletion,) = [a for a in actions if a["action"] == "delete_source"]
     assert deletion["depends_on"] == ids(actions, "insert_under_marker")
     assert len(deletion["depends_on"]) == 2
+
+
+def test_two_deletions_of_a_source_a_group_used_both_wait_for_the_insert():
+    ticked = {"id": "S02", "source_path": "Sleep", "item_key": NOTE, "disposition": "delete_source"}
+    group = {"handler": "log", "target_path": "Efforts/Log.md", "marker": "## Log", "composed_block": "- x",
+             "source_paths": [NOTE], "placement": "inside"}
+    actions = build(daily_updates=daily("2026-12-27"), skipped=[ticked], tag_handler_groups=[group],
+                    approved_tag_handler_group_ids=[render_actions.group_id(group)])
+    (insert,) = ids(actions, "insert_under_marker")
+    waiting = [a["depends_on"] for a in actions if a["action"] == "delete_source"]
+    assert waiting == [ids(actions, "update_log_entry") + [insert]] * 2
 
 
 def test_proposed_mocs_delete_no_source():

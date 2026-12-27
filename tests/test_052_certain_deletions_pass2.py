@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_certain_deletions_pass2.py — certain deletions through the whole of Pass 2 (052 T2.3).
 
 PRD F4-AC5 to AC7, F5-AC2. instruction-render.py runs from a folder that looks like an instance, with a real
@@ -23,6 +23,7 @@ TESTS_DIR = Path(__file__).resolve().parent
 SCRIPTS_DIR = TESTS_DIR.parent / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from lib import source_baselines  # noqa: E402
 from lib.guard_text import body_sha256  # noqa: E402
 from lib.kado_client import KadoConnectionError, KadoNotFoundError  # noqa: E402
 from lib.pass1_baselines import REGISTRY  # noqa: E402
@@ -113,7 +114,7 @@ class Result:
 @pytest.fixture
 def pass2(tmp_path, monkeypatch, capsys):
     def run(confirmed=(), daily_updates=(), skipped=(), *, note=BODY, template=WHOLE, baseline=BODY, notes=None,
-            groups=()):
+            groups=(), remedies=()):
         if baseline is not None:
             (tmp_path / REGISTRY.parent).mkdir(exist_ok=True)
             entry = {RUN: {"body_sha256": body_sha256(baseline), "read_at": "2026-12-27T12:00:03Z"}}
@@ -124,6 +125,7 @@ def pass2(tmp_path, monkeypatch, capsys):
         (tmp_path / "config.yaml").write_text("", encoding="utf-8")
         (tmp_path / "parsed.json").write_text(json.dumps({
             "confirmed_items": list(confirmed), "daily_updates": list(daily_updates), "skipped": list(skipped),
+            "attachment_conflict_remedies": list(remedies),
             "source_run_ids": [RUN], "approved_tag_handler_group_ids": [ir.group_id(g) for g in groups],
         }), encoding="utf-8")
         vault = {NOTE: note, "T/note.md": template, DAILY: "# Daily Log\n", **(notes or {})}
@@ -146,8 +148,9 @@ def assert_reported(result, *lines):
     for shown, (name, words) in zip(result.relay, lines):
         assert shown.startswith(f"- ⚠️ **Not deleted:** [[{name}]] — "), shown
         assert words in shown
-        assert shown in result.md.split("\n")
+        assert result.md.split("\n").count(shown) == 1, shown
         assert not any(word in shown for word in ("hash", "baseline", "registry", "run id", "sha", "not-", "unread-"))
+    assert result.md.count("**Not deleted:**") == len(lines)
     assert result.audit.returncode == 0, result.audit.stdout
     assert BODY.split("\n")[0] not in result.stderr
 
@@ -212,6 +215,41 @@ def test_a_source_with_two_deletions_is_reported_once(pass2):
     assert_reported(result, ("Sleep", "no record"))
 
 
+def test_two_sources_kept_for_one_reason_are_both_reported(pass2):
+    other = {"id": "S03", "source_path": "Walk", "item_key": f"{INBOX}Walk.md", "disposition": "delete_source"}
+    result = pass2([], skipped=[TICKED, other], baseline=None, notes={f"{INBOX}Walk.md": BODY})
+    assert result.deleted == []
+    assert_reported(result, ("Sleep", "no record"), ("Walk", "no record"))
+
+
+@pytest.mark.parametrize("top", ["---\n", "---\nt: x\n--- \n", "---\nt: x\n----\n"])
+def test_text_between_two_rules_at_the_top_keeps_the_source(pass2, top):
+    source = f"{top}Dreamt of rain.\n---\n{BODY}"
+    result = pass2([item()], note=source, baseline=source)
+    assert result.deleted == []
+    assert_reported(result, ("Sleep", "the text between the two --- lines at its top"))
+    assert "Dreamt" not in result.stderr + result.md + json.dumps(result.doc)
+
+
+def test_text_at_the_top_keeps_a_source_pass_2_does_not_read(pass2, tmp_path):
+    source = f"---\nDreamt of rain.\n---\n{BODY}"
+    (tmp_path / REGISTRY.parent).mkdir()
+    source_baselines.record(FakeKado({NOTE: source}), RUN, [NOTE], tmp_path / REGISTRY)
+    result = pass2([], daily(), note=source, baseline=None)
+    assert result.deleted == []
+    assert_reported(result, ("Sleep", "the text between the two --- lines at its top"))
+
+
+def test_a_renamed_attachment_means_the_new_note_does_not_hold_the_source_whole(pass2, tmp_path):
+    picture = f"{INBOX}map.png"
+    renamed = [{"source": picture, "remedy": "rename", "proposed_name": "map 2.png"}]
+    result = pass2([item(attachments=[picture])], note=f"{BODY}![[map.png]]\n", baseline=None, remedies=renamed)
+    (filed,) = [p for p in (tmp_path / "tomo-tmp" / "rendered").glob("*.md") if p.name != "instructions.md"]
+    assert "![[map 2.png]]" in filed.read_text(encoding="utf-8"), "the embed was rewritten"
+    assert result.deleted == []
+    assert_reported(result, ("Sleep", "no record"))
+
+
 def test_a_source_a_tag_handler_used_is_protected_the_same(pass2):
     group = {"handler": "log", "target_path": "Efforts/Log.md", "marker": "## Log", "composed_block": "- x",
              "source_paths": [NOTE], "placement": "inside"}
@@ -240,6 +278,12 @@ def test_a_clash_and_no_record_together_do_not_stop_the_run(pass2):
 def test_a_note_that_could_not_be_made_keeps_the_source_of_a_ticked_delete(pass2):
     result = pass2([item(template="T/gone.md")], daily(), [TICKED])
     assert result.rc == 1, "a note that was not rendered is an error as before"
+    assert result.deleted == []
+    assert "a note you approved from it could not be created" in result.relay[0]
+
+
+def test_a_note_of_an_older_document_without_its_path_keeps_the_source_too(pass2):
+    result = pass2([item(template="T/gone.md", item_key=None)], daily(), [TICKED])
     assert result.deleted == []
     assert "a note you approved from it could not be created" in result.relay[0]
 

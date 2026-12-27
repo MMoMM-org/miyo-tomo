@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_source_baselines.py — lib/source_baselines.py, what a run read of each inbox source (052 T1.5).
 
 PRD F4-AC7; SDD Data Storage Changes, Error Handling, ADR-2. The rule under test: a hash comes back only when
@@ -142,6 +142,35 @@ def test_a_second_record_by_the_same_run_can_only_lose_certainty(registry, first
     assert sb.lookup(registry, NOTE, [R1]) == baseline
     record(registry, {NOTE: second})
     assert sb.lookup(registry, NOTE, [R1]) == baseline, "a third read must not restore it"
+
+
+AT_TOP = f"---\n{SECRET} first\n---\n{OLD}"
+
+
+def test_text_at_the_top_is_stored_as_null_with_its_reason(registry):
+    """The hash of the body does not cover that text, so no hash may come back for it."""
+    assert record(registry, {NOTE: AT_TOP, OTHER: OLD}) == [], "it was read"
+    runs = json.loads(registry.read_text(encoding="utf-8"))["sources"]
+    assert runs[NOTE][R1] == {"body_sha256": None, "read_at": "2026-12-27T12:00:03Z", "why": "text-at-top"}
+    assert set(runs[OTHER][R1]) == {"body_sha256", "read_at"}
+    assert sb.lookup(registry, NOTE, [R1]) is None
+    assert sb.why_uncertain(registry, NOTE, [R1]) == sb.TEXT_AT_TOP
+    assert SECRET not in registry.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("first, second", [(AT_TOP, OLD), (OLD, AT_TOP), (AT_TOP, AT_TOP), (AT_TOP, KadoConnectionError("x"))])
+def test_text_at_the_top_in_either_read_of_a_run_stays_the_reason(registry, first, second):
+    record(registry, {NOTE: first})
+    record(registry, {NOTE: second})
+    assert (sb.lookup(registry, NOTE, [R1]), sb.why_uncertain(registry, NOTE, [R1])) == (None, sb.TEXT_AT_TOP)
+
+
+def test_text_at_the_top_in_one_of_two_runs_leaves_no_baseline(registry):
+    record(registry, {NOTE: AT_TOP}, R1)
+    record(registry, {NOTE: OLD}, R2)
+    assert sb.lookup(registry, NOTE, [R1, R2]) is None
+    assert sb.why_uncertain(registry, NOTE, iter([R1, R2])) == sb.TEXT_AT_TOP
+    assert sb.why_uncertain(registry, NOTE, [R2]) is None
 
 
 def test_a_malformed_entry_of_the_same_run_is_not_replaced_by_a_hash(registry):

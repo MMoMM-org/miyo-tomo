@@ -178,5 +178,10 @@ gone. Its record carries a `cause` token, and the three functions of the cause j
 `{"missing_id": None, "guard": None, "cause": <token>}`. WHY not a sixth guard: a guard explains a missing id,
 and here none is missing.
 
+WHY every advice reads "Check it, then delete it yourself" (v0.8.1): "once its content is filed" was wrong for
+a source whose "Delete source" the user ticked with nothing to file. `not-filed` and `transcript-kept` give no
+advice: there Tomo is not unsure, and deleting is not the next step. `tests/test_052_kept_source_words.py`
+holds one phrase per cause that no other cause has.
+
 `_KEPT_SOURCE_REASONS` holds the words for the user. Each says what happened and, where the user has to
 act, what to do. They never mention hashes, records' file names or run ids.

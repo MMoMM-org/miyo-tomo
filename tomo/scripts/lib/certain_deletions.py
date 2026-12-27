@@ -1,10 +1,10 @@
 # certain_deletions.py — which inbox sources Tomo may ask Hashi to delete.
-# version: 0.1.0
+# version: 0.2.0
 """Decides per source which text its deletion rests on, and takes out the deletions without one (spec 052).
 
 A source may only go while its text is the one whose content was filed. That is the text Pass 2 read when a
 filed note holds it whole, otherwise the text the analysis read (``source_baselines``). Whenever Tomo has
-neither, or a read failed, the source stays and the user is told why.
+neither, a read failed, or the source has text no hash covers (``text_at_top``), it stays and the user is told why.
 
 Every deletion passes ``withhold_uncertain_deletes``, whichever builder made it, so none can skip the check.
 The hash stays in here: ``instructions.json`` has no field for it yet.
@@ -21,6 +21,7 @@ from lib.guard_text import body_lines, body_sha256
 from lib.pass1_baselines import REGISTRY
 from lib.render_emit import _origin_key
 from lib.render_helpers import resolve_source_path
+from lib.text_at_top import has_text_at_top
 
 # With the causes of source_baselines.why_uncertain, the keys of render_helpers._KEPT_SOURCE_REASONS.
 UNREAD_NOW = "unread-now"
@@ -48,6 +49,8 @@ class SourceStates:
         """A note ``filed`` was rendered from ``content``, the text of ``path``; None when it was unreadable."""
         if content is None:
             self._blocked.setdefault(_origin_key(path), UNREAD_NOW)
+        elif has_text_at_top(content):
+            self._blocked.setdefault(_origin_key(path), source_baselines.TEXT_AT_TOP)
         elif carried_verbatim(content, filed):
             self._carried[_origin_key(path)] = body_sha256(content)
 
@@ -85,7 +88,10 @@ def withhold_uncertain_deletes(actions: List[dict], states: SourceStates) -> Tup
     kept: List[dict] = []
     withheld: List[dict] = []
     for action in actions:
-        cause = states.expected(action["source_path"])[1] if action.get("action") == "delete_source" else None
+        if action.get("action") != "delete_source":
+            kept.append(action)
+            continue
+        _expected_hash, cause = states.expected(action["source_path"])
         if cause is None:
             kept.append(action)
         else:

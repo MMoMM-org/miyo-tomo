@@ -65,3 +65,12 @@ current body equals the surviving hash, so text changed since that run's read is
 `lookup` answers only "certain or not", which is all a deletion needs. The user is told why a source stays,
 and "no record", "not readable" and "read with two different texts" are different answers. Both functions
 read the same set of hashes, so they cannot disagree.
+
+## WHY Text at the Top Is Stored as Null With a Reason (v0.3.0)
+
+The hash covers the body only. When the source also has text between two `---` lines at its top
+(`text_at_top.md`), a returned hash would permit a deletion that loses it. Null blocks the deletion in every
+reader, also one that does not know the reason. `"why": "text-at-top"` lies beside it, because "could not be
+read" would be the wrong words for the user. The source is not in the list `record` returns: it was read.
+
+Within a run the reason stays, like null itself, even if a second read finds the text gone.

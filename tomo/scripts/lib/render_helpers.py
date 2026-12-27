@@ -1,4 +1,4 @@
-# version: 0.8.0
+# version: 0.8.1
 """render_helpers.py — pure, cross-module primitives for instruction rendering.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -273,22 +273,27 @@ _USER_FACING_WITHDRAWAL_REASONS: dict[str, str] = {
 
 # Why Tomo keeps a source although nothing its deletion waits for is missing
 # (spec 052): certain_deletions' and source_baselines' cause tokens.
+# A source can stay although nothing was to be filed from it (a ticked "Delete
+# source"), so the advice does not speak of filed content.
+_CHECK_IT = "Check it, then delete it yourself"
 _KEPT_SOURCE_REASONS: dict[str, str] = {
     "not-recorded": (
         "Tomo has no record of the text it analysed, so it cannot tell whether "
-        "you changed the note since. Delete it yourself once its content is filed"
+        f"you changed the note since. {_CHECK_IT}"
     ),
     "unread-before": (
-        "Tomo could not reliably read it before the analysis. "
-        "Delete it yourself once its content is filed"
+        f"Tomo could not reliably read it before the analysis. {_CHECK_IT}"
     ),
     "changed-between": (
-        "it was analysed more than once and changed in between. "
-        "Delete it yourself once its content is filed"
+        f"it was analysed more than once and changed in between. {_CHECK_IT}"
     ),
     "unread-now": (
         "Tomo could not read it while writing the instructions, so the new note "
-        "may lack its text. Compare the two before you delete it"
+        f"may lack its text. {_CHECK_IT}"
+    ),
+    "text-at-top": (
+        "the text between the two --- lines at its top counts as properties, "
+        f"which are not filed, so it would be lost. {_CHECK_IT}"
     ),
     "not-filed": "a note you approved from it could not be created",
     "transcript-kept": "it stays together with its transcript, which is not deleted",

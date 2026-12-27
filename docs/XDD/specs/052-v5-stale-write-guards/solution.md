@@ -1,7 +1,7 @@
 ---
 title: "Applying a set never overwrites what the user changed since"
 status: draft
-version: "1.0"
+version: "1.1"
 ---
 
 # Solution Design Document
@@ -39,7 +39,7 @@ version: "1.0"
 |-------|-------|
 | specId | 052-v5-stale-write-guards |
 | architecture | Optimistic locking per action: the producer states what it read, the consumer compares while writing |
-| adrs | ADR-1 to ADR-8 |
+| adrs | ADR-1 to ADR-9 |
 | nextSteps | Send the Hashi and Kokoro handoffs, decompose |
 
 ---
@@ -64,7 +64,7 @@ version: "1.0"
 ```yaml
 - doc: docs/XDD/specs/052-v5-stale-write-guards/requirements.md
   relevance: CRITICAL
-  why: "43 criteria; this document assigns each to one owner"
+  why: "45 criteria; this document assigns each to one owner"
 - doc: docs/XDD/specs/051-note-amend/solution.md
   relevance: HIGH
   why: "ADR-2 fingerprint, ADR-3 release order: the pattern extended here"
@@ -177,7 +177,7 @@ node scripts/live-walk/walk.mjs run <walk> --hold
 - **Architecture Pattern:** optimistic locking per action. Tomo writes into each action what it read. Hashi compares at the moment of writing, inside Obsidian's write callback.
 - **Integration Approach:** extend what exists. `edit_frontmatter.expected` and `expected_section_sha256` already work this way.
 - **Justification:** the check and the write see the same text, so no edit can slip in between. Each action stands alone, which gives the per-change refusal the owner asked for.
-- **Key Decisions:** ADR-1 to ADR-8.
+- **Key Decisions:** ADR-1 to ADR-9.
 
 ## Building Block View
 
@@ -193,8 +193,13 @@ graph LR
     ren --> bl
     ren --> dep[action_dependencies]
     ren --> gt[guard_text]
+    par[suggestion-parser] --> ren
+    ren --> lo[left_out]
+    lo --> diff[instructions-diff]
     note[note-instructions] --> gt
     rev[review_section_plan] --> gt
+    rev --> rb[review_block_log]
+    rb --> state2[(state/review-blocks.json)]
     bl --> gt
     ren --> set[(instruction set v5)]
     dry[instructions-dryrun] --> set
@@ -206,7 +211,9 @@ graph LR
 | `lib/source_baselines.py` | new | Records and looks up what a run read of each inbox source |
 | `lib/tracker_values.py` | new | Finds a tracker's current value as Hashi does. Pure |
 | `lib/relationship_lines.py` | new | Finds a marker line as Hashi does; builds the one action per note and marker. Pure |
-| `lib/action_dependencies.py` | new | Sets `depends_on` for actions that need a moved or created note. Pure |
+| `lib/action_dependencies.py` | new | Sets `depends_on` for actions that need a moved or created note, and withdraws dependents when an action is withdrawn. Pure |
+| `lib/left_out.py` | new | One record per action that was left out or replaced by another kind: id, kind, note, field, cause |
+| `lib/review_block_log.py` | new | Remembers the hash of every block and "Tomo Review" section that `/review` delivered |
 | Existing producers | modified | Call the libraries; keep their own logic |
 | `instructions-dryrun.py` | modified | Rejects a v5 set without the required expectations |
 
@@ -217,6 +224,7 @@ tomo/
 ├── scripts/
 │   ├── shared-ctx-builder.py          # MODIFY: record baselines (one call)
 │   ├── suggestions-reducer.py         # MODIFY: read trackers' current values, render them
+│   ├── suggestion-parser.py           # MODIFY: emit source_run_ids
 │   ├── instruction-render.py          # MODIFY: pass baselines and carried bodies to the builders
 │   ├── instructions-dryrun.py         # MODIFY: required expectations
 │   ├── note-instructions.py           # MODIFY: body hash at `new`, in meta.json
@@ -226,21 +234,25 @@ tomo/
 │       ├── tracker_values.py          # NEW
 │       ├── relationship_lines.py      # NEW
 │       ├── action_dependencies.py     # NEW
+│       ├── left_out.py                # NEW
+│       ├── review_block_log.py        # NEW
 │       ├── daily_updates_doc.py       # MODIFY: parse the current value
 │       ├── render_up_preservation.py  # MODIFY: through relationship_lines
 │       ├── render_garden_actions.py   # MODIFY: read the note, same builder
 │       ├── render_moc_actions.py      # MODIFY: new_section stays on the action
-│       ├── render_resolve.py          # MODIFY: drop merge and serialise of new sections
+│       ├── render_resolve.py          # MODIFY: retire merge, serialise and rewrite of new sections
+│       ├── render_withhold.py         # MODIFY: withdrawal across all kinds with depends_on
 │       ├── render_inbox_actions.py    # MODIFY: expected_value
 │       ├── render_source_actions.py   # MODIFY: expected_body_sha256 or no deletion
 │       ├── render_md.py               # MODIFY: group bullets of one new section
-│       ├── review_section_plan.py     # MODIFY: expected_block_sha256
+│       ├── review_section_plan.py, review_actions.py  # MODIFY: expected_block_sha256, stop `block-edited`
 │       ├── note_actions.py, note_meta.py        # MODIFY
-│       └── instructions_diff_*.py     # MODIFY where merged bullets were counted
+│       └── instructions_diff_*.py     # MODIFY: reconcile left-out and replaced actions
 ├── schemas/
 │   ├── instructions.schema.json, suggestions-wire.schema.json, suggestions-doc.schema.json  # MODIFY
 │   └── hashi-instructions.schema.json, hashi-suggestions-wire.schema.json                   # REPLACE from release
 └── CHANGELOG.md                       # MODIFY: wire history
+tomo/dot_claude/skills/periodic-review/SKILL.md  # MODIFY: the block-edited question (not eval-gated)
 docs/tomo/scripts/…                    # WHY pages for every new or changed file
 tests/fixtures/052-guard-vectors.json  # NEW: shared with Hashi
 ```
@@ -266,6 +278,10 @@ tests/fixtures/052-guard-vectors.json  # NEW: shared with Hashi
 }
 ```
 
+A source that could not be read is stored with `"body_sha256": null`, which blocks its deletion.
+
+`state/review-blocks.json` has the same form: target path → start marker → list of delivered hashes, newest first, at most 5.
+
 Hashes, paths and times only. Written atomically, like the squelch registry. A path's runs older than 180 days are dropped on write.
 
 #### Internal API Changes
@@ -277,17 +293,27 @@ def body_sha256(content: str) -> str              # canonical body, see Data Mod
 
 # lib/source_baselines.py
 def record(client, run_id: str, paths: Iterable[str], registry: Path) -> list[str]   # paths not read
-def lookup(registry: Path, path: str, run_ids: Iterable[str]) -> str | None          # None: missing or not unanimous
+def lookup(registry: Path, path: str, run_ids: Iterable[str]) -> str | None
+    # Runs without an entry for the path are ignored. None: no entry at all, a null entry, or different hashes.
 
 # lib/tracker_values.py
 def current_value(content: str, field: str, syntax: str, section: str | None) -> str | None  # "" = no value, None = field absent
 
 # lib/relationship_lines.py
 def find_line(content: str, marker: str) -> str | None        # without callout prefix and bullet, right-trimmed
-def build(content, path, marker, links, config, next_id) -> tuple[dict | None, str | None]    # (action, reason left out)
+def build(content, path, marker, *, add=(), remove=(), replace_all=None, config, next_id) -> tuple[dict | None, str | None]
+    # (action, cause when left out). `add` appends, `remove` cuts one link each, `replace_all` sets the links.
 
 # lib/action_dependencies.py
 def annotate(actions: list[dict]) -> None
+def withdraw(actions: list[dict], dropped_ids: set[str]) -> list[dict]     # to a fixpoint; returns what was withdrawn
+
+# lib/left_out.py
+def record(kind: str, note: str, field: str | None, cause: str, action_id: str | None, replaced_by: str | None = None) -> dict
+
+# lib/review_block_log.py
+def remember(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> None
+def edited(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> bool | None    # None: unknown
 ```
 
 #### Application Data Models
@@ -303,18 +329,21 @@ def annotate(actions: list[dict]) -> None
 | `insert_under_marker` | `expected_absent_marker` | string | no | No line in the body starts with this marker |
 | `link_to_moc` | `new_section` | string | no | Not a comparison: the heading to create or extend (ADR-4) |
 | `link_to_moc`, `add_relationship`, `insert_under_marker`, `edit_frontmatter` | `depends_on` | array of ids | no | As on `delete_source` |
+| every action in this table, `replace_section`, `edit_frontmatter` | `dropped` | `true` | no | Written by Hashi only: the user dropped the change |
 
 **Canonical texts**
 
 - **Block:** the lines between the markers, one trailing `\r` removed per line, joined with `\n`. Identical to `expected_section_sha256`.
 - **Body:**
-  1. Turn `\r\n` into `\n`.
-  2. Remove the frontmatter: a first line `---` up to and including the next line `---`. Without a closing line there is no frontmatter.
-  3. Remove trailing whitespace on every line.
-  4. Remove blank lines at the start and the end.
-  5. SHA-256 of the UTF-8 text, lowercase hex.
+  1. Drop one leading U+FEFF. Turn `\r\n` into `\n`. Split on `\n` only.
+  2. Remove the frontmatter: a first line that is exactly `---`, up to and including the next line that is exactly `---`. Without a closing line there is no frontmatter.
+  3. On every line, strip trailing space, tab and `\r` (`[ \t\r]+$`), nothing else.
+  4. Drop empty lines at the start and the end.
+  5. Join with `\n`, encode as UTF-8 without Unicode normalisation, SHA-256, lowercase hex.
 
-**Suggestions wire v4:** `daily_updates[].trackers[].current_value`, optional, `string | null`. `""` means no value, `null` means unknown.
+  The language's own `strip` functions are not used: Python's and JavaScript's differ on U+001C to U+001F, U+0085 and U+FEFF.
+
+**Suggestions wire v4:** `daily_updates[].trackers[].current_value`, optional, `string | null`. `""` means no value, `null` means unknown, and an absent field means the document is from before the update. The Markdown shows ` (no value yet)` for `""`, so that it can be told apart too.
 
 #### Integration Points
 
@@ -325,11 +354,16 @@ def annotate(actions: list[dict]) -> None
 
 1. Order inside an action: locate, then "already at the target" (done), then compare (refuse), then write. For `expected_absent_marker`, "block already present" comes first.
 2. A refusal is a `failed` outcome whose reason names note, kind and field and says that it changed since Tomo read it. No values, no text.
-3. **Changes by the same set.** For every pending expectation, Hashi evaluates before and after each action whether it holds. When it held before and not after, Hashi replaces it with the value found after. Replaced expectations are saved in the set together with the `applied` flags, so a second run knows them.
-4. A dropped or refused action never satisfies a dependency.
+3. **Changes by the same set.** For every pending expectation, Hashi evaluates before and after each action whether it holds. When it held before and not after, Hashi replaces it with the value found after. Replaced expectations are saved in the set together with the `applied` flags, so a second run knows them. The limits:
+   - Only expectations of the **same set**. A second set applied together sees the first one's change as a conflict.
+   - Directly around the handler. What a hook changes counts as an edit.
+   - After a rename, only when before and after differ in link targets alone. An edit that arrives while the "Update links" dialog waits stays a conflict.
+   - Never for `expected_absent_marker`.
+4. A refused action never satisfies a dependency. Neither does an action with `dropped: true`, in this and every later run; it is not attempted again. For the clean-up after a full apply, a set with a dropped action counts as fully handled, but only notes named by applied deletions go.
 5. `new_section`: see ADR-4.
 6. "Apply anyway" stores the text just shown as the new expectation and runs this one action. The normal comparison then catches a change in between (F6-AC4).
 7. `delete_source` reads the file from disk directly before trashing it.
+8. The comparison rule for each text stands under "Canonical texts" and in the shared vectors. The vectors decide.
 
 ### Implementation Examples
 
@@ -346,7 +380,7 @@ A source `Schlaf.md` is processed by run R1. H1 is the hash of the text the anal
 | Tomo or a plugin wrote frontmatter | R1: H1 | H1 | either | H1 | deleted |
 | No entry, or Pass 2 could not read it | – | – | – | none | no deletion in the set, "Not deleted" with the reason |
 
-"Carried verbatim" means: every rendered note of this source contains the body Pass 2 read as one piece. With several notes from one source, one that contains it is enough.
+"Carried verbatim" means: the canonical body of at least one filed note of this source contains the lines of the source's canonical body, as whole lines and in one piece. An empty body is never "carried". Frontmatter and title do not count.
 
 #### Example: a tracker (traced)
 
@@ -357,8 +391,8 @@ Field `Schlaf`, proposal `6`.
 | `Schlaf:: 7` | `7` → `6` | no | – | – | no action |
 | `Schlaf:: 7` | `7` → `6` | yes | `"7"` | `Schlaf:: 7` | 6 |
 | `Schlaf:: 7` | `7` → `6` | yes | `"7"` | `Schlaf:: 8` | refused, 8 stays |
-| no daily note | `6` | yes | `""` | `Schlaf::` | 6 |
-| no daily note | `6` | yes | `""` | `Schlaf:: 0` | refused |
+| no daily note | `6` (no value yet) | yes | `""` | `Schlaf::` | 6 |
+| no daily note | `6` (no value yet) | yes | `""` | `Schlaf:: 0` | refused |
 | `Schlaf:: 6` | not proposed | – | – | – | – |
 
 #### Example: the set's own change (traced)
@@ -404,6 +438,8 @@ sequenceDiagram
     H->>U: report; refused changes open in the Instruction Fixer
 ```
 
+**Which sources.** `shared-ctx-builder.py` reads `routing-plan.json` beside its `--output`: `fresh_sources[].path` and `handled[].path` in the suggest flow, `force_atomic_items[].item_key` in the fan flow. Its call does not change. **Which run.** `suggestion-parser.py` emits `source_run_ids`, the run ids of the suggestions document and of a merged fan document, taken from the wire or the document's frontmatter.
+
 The baseline is recorded before the analysts start. An edit made while they work counts as the user's edit: the safe direction.
 
 **Relationship lines** are read in Pass 2, when Tomo builds the new line from the old one. The user approved a parent, not the old line, so this is the state the change is based on. An edit after that is refused.
@@ -422,11 +458,27 @@ The baseline is recorded before the analysts start. An edit made while they work
 | Hashi: expectation does not hold | This action is refused; dependents are skipped |
 | Hashi: place not found | Failed as today |
 
-All "left out" cases use the existing report lines ("Not deleted: …" and the unappliable relationships), so no runtime prose changes.
+| A tracker change is left out | Its action id stays in the `depends_on` of its source's deletion, which is therefore withdrawn and reported. The list never becomes empty: `[]` means "delete unconditionally" |
+| Any action is withdrawn | `action_dependencies.withdraw` also withdraws what depends on it, until nothing changes, and reports each |
+
+**Coverage check.** `instructions-diff` stops a run when an approved item has no action. Every action that is left out, or replaced by another kind (ADR-7), is recorded through `left_out`, stands in the set's `tomo` block, and is reconciled there. New causes are added to `WITHDRAWAL_GUARDS`. The user sees them in the existing report lines ("Not deleted: …" and the unappliable changes), so no gated prose changes.
 
 ### Complex Logic
 
-**One action per note and marker (F1-AC5).** `relationship_lines.build` receives all approved links for a note and marker. It keeps existing links in order, appends new ones, and drops duplicates. When the configuration allows one parent only (`relationships.parent.multi: false`) and two are approved, it uses the first and reports the other. Plain text on the line stays.
+**One action per note and marker (F1-AC5).** `relationship_lines.build` receives everything approved for a note and marker and returns one action. Untouched links and plain text stay as they are.
+
+| Producer | Operation |
+|---|---|
+| New MOC becomes parent, existing parent moves (rule 4.2) | `up::` `replace_all` with the new MOC; `related::` `add` the old one |
+| New MOC beside the parent (4.5), or no parent yet (4.1, 4.4) | `add` |
+| Garden: file an orphan | `add` |
+| Garden: repoint a broken parent | `remove` the broken link, `add` the new one |
+| Garden: remove a broken parent, together with one of the above | `remove`, in the same action |
+| Garden: dead link on the marker line, together with one of the above | resolved in the same action; elsewhere in the note it stays `resolve_dead_link` |
+
+Two new parents approved for one note: with several parents allowed, both are written. With `relationships.parent.multi: false`, the first is written and the other reported; this counts newly approved links only.
+
+**Deletion after a mixed source.** When a source fed a note and a daily entry, its deletion depends on the moves, the assets **and** the daily actions. Today the daily ones are missing. The audio file of a transcript depends on the transcript's deletion, so both stay or both go.
 
 ## Deployment View
 
@@ -491,7 +543,9 @@ Unknown values read `(current value unknown)`. Without a current value there is 
   - Trade-offs: extra reads per action in Hashi, limited to notes with a pending expectation.
   - User confirmed: yes (2026-12-27)
 - [x] **ADR-4: One `link_to_moc` per note, with `new_section`; `depends_on` on every action that needs a filed note.**
-  - Behaviour: when the MOC has a `##` heading with this text, the entry goes to the end of that section. Otherwise Hashi writes heading, blank line and entry at the action's anchor. Tomo stops merging bullets.
+  - Behaviour: Hashi looks for a heading with this text at any level, ignoring case, and takes the first. When it exists, the entry goes after the last list item of the text directly below it, before any sub-heading or callout; without a list, directly under the heading. Otherwise Hashi writes `## <text>`, a blank line, the entry and a blank line at the action's anchor.
+  - Example: a new section above a footer callout. The first entry creates it before the footer. The second goes after the first entry, not after the footer. The order is the order of the ids.
+  - Tomo retires `_merge_new_section_links`, `_serialize_new_sections` and `_rewrite_existing_section_anchors`.
   - Rationale: one failed move costs one entry. A shared action would be marked done as a whole, and the missing entry never retried.
   - Trade-offs: a new ability in Hashi; Tomo's coverage check and Markdown view change where they counted merged bullets.
   - User confirmed: yes (2026-12-27)
@@ -511,6 +565,11 @@ Unknown values read `(current value unknown)`. Without a current value there is 
 - [x] **ADR-8: The body Pass 2 read counts as the source's state only when a filed note contains it verbatim.** Otherwise the Pass 1 baseline counts.
   - Rationale: a summary made from the older text does not carry a later addition.
   - Trade-offs: a template that changes the body, for example by moving attachments, falls back to the stricter Pass 1 state.
+  - User confirmed: yes (2026-12-27)
+
+- [x] **ADR-9: `/review` notices edited blocks and asks.** It remembers the hash of each block it delivered. When the block in the note matches none of them, the plan stops with `block-edited` and the choices keep and replace.
+  - Rationale: the expectation in the set only covers edits after the run. The question reuses the stop mechanism for moved or broken blocks. The "Tomo Review" section is treated the same way.
+  - Trade-offs: a block delivered before the update, or from another Tomo instance, is unknown and leads to one question.
   - User confirmed: yes (2026-12-27)
 
 ---
@@ -535,17 +594,19 @@ Every PRD criterion has one owner. "Hashi" criteria are proven by its tests; Tom
 | F2-AC1, F2-AC3, F2-AC4 | `suggestions-reducer` | `tracker_values`, `current_value`, suffix; the editor view is Hashi's |
 | F2-AC2 | `render_inbox_actions` | existing accept filter |
 | F2-AC5, F2-AC6, F2-AC7 | Hashi | `expected_value` |
-| F2-AC8 | `render_inbox_actions` | conflicting proposals dropped and reported |
+| F2-AC8 | `render_inbox_actions` | conflicting proposals left out and reported through `left_out`; the source is kept |
 | F3-AC1, F3-AC2 | Hashi | `expected_block_sha256` |
+| F3-AC3, F3-AC4 | `review_section_plan` | ADR-9, `review_block_log` |
 | F4-AC1 to F4-AC4 | Hashi | `expected_body_sha256` on the canonical body |
 | F4-AC5 | `render_source_actions` | ADR-2, ADR-8 |
 | F4-AC6 | `render_source_actions` | same check on all four sites |
 | F4-AC7 | `source_baselines` | no baseline, no deletion |
-| F5-AC1, F5-AC2 | Hashi | per-action outcome; existing `depends_on` |
+| F5-AC1 | Hashi | per-action outcome |
+| F5-AC2 | `render_source_actions` | deletion depends on moves, assets and daily actions; Hashi already honours it |
 | F5-AC3 | Hashi | `depends_on` set by `action_dependencies` |
 | F5-AC4, F5-AC5 | Hashi | `new_section` with one action per note |
 | F5-AC6 | Hashi | ADR-3 |
-| F6-AC1 to F6-AC7 | Hashi | ADR-6 and the consumer contract |
+| F6-AC1 to F6-AC7 | Hashi | ADR-6, `dropped`, the consumer contract |
 | F7-AC1 | `instructions-dryrun` | required fields per kind |
 | F7-AC2 to F7-AC4 | Hashi | schema rule for `"5"`; closed schema in 0.35.0 |
 | F7-AC5 | release notes | both repos; wording pinned by a test in Tomo |
@@ -567,12 +628,13 @@ Every PRD criterion has one owner. "Hashi" criteria are proven by its tests; Tom
 ### Implementation Gotchas
 
 - Fill `depends_on` when the action list is complete and before any pass that withdraws actions. Spec 036 names the ordering bug this avoids.
-- Withdrawing a move must also withdraw what now depends on a missing id, or Hashi withholds it with no reason the user understands.
+- A `depends_on` works only on an action that runs earlier in Hashi's kind order. Moves and new MOCs do. A deletion that depends on another deletion needs the smaller id.
+- `{{body}}` survives rendering unchanged; rewriting an attachment embed does not, and then ADR-8 falls back to the Pass 1 state.
 - Action ids are given at build time and not renumbered. Without merging, more `link_to_moc` ids appear; golden files change.
 - Tomo's own templates hold two `[!connect]` callouts (navigation, then categories). Hashi's callout anchor takes the first, which is the right one; the vectors pin it.
 - `tracker_values` must follow Hashi's priority: a line of its own, then `[field:: x]`, then `(field:: x)`; first match only.
 - Obsidian matches the frontmatter fence as `---`; a CRLF note needs the line-end step first.
-- Tomo's `_compute_checksum` in triage is a different hash (no whitespace rules). Do not reuse it.
+- Tomo's `_compute_checksum` in triage and `body_after_frontmatter` follow other rules (`strip`, `splitlines`). Do not reuse it.
 
 ## Glossary
 

@@ -1,7 +1,7 @@
 ---
 title: "Applying a set never overwrites what the user changed since"
 status: approved
-version: "1.0"
+version: "1.1"
 ---
 
 # Product Requirements Document
@@ -124,6 +124,8 @@ Criteria marked **[H]** are carried out by Hashi and proven by its tests. All ot
 - **Acceptance Criteria:**
   - [ ] F3-AC1 **[H]** Given the block is unchanged, When the set is applied, Then the block is replaced and everything outside it stays
   - [ ] F3-AC2 **[H]** Given the user edited the block, When the set is applied, Then the block stays as it is and the change is refused; the other blocks of the note are still replaced
+  - [ ] F3-AC3 Given the user edited a block Tomo delivered earlier, When `/review` runs again for the same period, Then before the delivery it names the section and asks whether to keep or replace the block; a kept block gets no change in the set (added 2026-12-27, owner)
+  - [ ] F3-AC4 Given Tomo cannot tell whether a block was edited, because it was delivered before the update, When `/review` runs again, Then it says so and asks the same question (added 2026-12-27)
 
 #### Feature 4: Inbox sources are not deleted with new text in them
 
@@ -166,7 +168,7 @@ Criteria marked **[H]** are carried out by Hashi and proven by its tests. All ot
 - **Acceptance Criteria:**
   - [ ] F7-AC1 Given any set Tomo builds after the update, When it contains a relationship, non-checkbox tracker, review block or note deletion, Then it carries the information Hashi needs for the check, and Tomo's own set check rejects a set without it
   - [ ] F7-AC2 **[H]** Given a set in the current format from before the update that contains such a change, When it is applied with the new Hashi, Then the whole set is refused with a message to have Tomo build it again
-  - [ ] F7-AC3 **[H]** Given a set built by the new Tomo, When an older Hashi reads it, Then nothing is applied
+  - [ ] F7-AC3 **[H]** Given a set built by the new Tomo that contains such a change, When an older Hashi reads it, Then nothing is applied
   - [ ] F7-AC4 **[H]** Given a waiting set in an older format (version 3 or 4), When it is applied, Then it behaves as before, without the new checks
   - [ ] F7-AC5 Given the release notes of both plugins, When the user reads them, Then they say: apply waiting sets, update Hashi, then Tomo, and how to rebuild a set that was refused, a delivered review included
 
@@ -220,6 +222,7 @@ Criteria marked **[H]** are carried out by Hashi and proven by its tests. All ot
 **Edge Cases:**
 - The user reverts their edit before applying → Expected: applied, as unchanged.
 - The user entered exactly the proposed value → Expected: counted as done.
+- A tracker proposal is left out while building the set → Expected: the inbox note it came from is kept.
 - The line, block or tracker is gone → Expected: refused or failed as today, nothing written elsewhere.
 - Obsidian rewrote a link in a line because another note was renamed outside the set → Expected: refused; the user sees both versions and decides.
 - A formatting plugin changed a review block → Expected: refused. For a source, trailing spaces and blank lines at the end do not count.

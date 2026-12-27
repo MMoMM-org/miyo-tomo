@@ -1,6 +1,6 @@
 ---
 title: "Phase 1: Pure core: canonical texts, locators, dependencies, state"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 1
 ---
@@ -47,7 +47,7 @@ This phase delivers the libraries every producer uses, tested without a vault.
   4. **Validate:** RED by swapping the priority and by dropping the section; compare against Hashi's function by running it on the vectors in Node.
   5. **Success:** Tomo reads the value Hashi will compare `[ref: PRD/F2-AC1, F2-AC4, F2-AC7]`
 
-- [ ] **T1.3 One action per note and marker** `[activity: backend-api]` `[parallel: true]`
+- [x] **T1.3 One action per note and marker** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** Hashi `src/actions/addRelationship.ts`; `lib/render_up_preservation.py`, `lib/up_parse.py`, `vault-config-relationships.schema.json`. `[ref: SDD/Complex Logic]`
   2. **Test:** `find_line`: callout prefix, bullet, both, first match, none. `build`: every row of the operation table in the SDD; plain text and untouched links stay byte for byte; duplicates drop; two new parents with several allowed and with one allowed; aliased links are recognised by target. Missing line: connect callout → insert with `expected_absent_marker`, frontmatter position → `edit_frontmatter`, anything else → left out with cause. Unreadable line (text without a link) → left out.
@@ -71,6 +71,6 @@ This phase delivers the libraries every producer uses, tested without a vault.
   4. **Validate:** RED by letting a damaged file raise; tests write to a temporary folder only.
   5. **Success:** without a certain baseline there is no deletion `[ref: PRD/F4-AC7, F3-AC4; SDD/ADR-2, ADR-9]`
 
-- [ ] **T1.6 Phase Validation** `[activity: validate]`
+- [x] **T1.6 Phase Validation** `[activity: validate]`
 
   - Run the phase 1 tests and the full suite in parallel parts, ruff, and the vectors in Python and Node. Check each library against the SDD's signatures. Send the vectors folder to Hashi with the reply to its answer.

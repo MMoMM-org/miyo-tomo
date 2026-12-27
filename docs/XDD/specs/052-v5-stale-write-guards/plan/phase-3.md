@@ -29,6 +29,8 @@ phase: 3
 **Findings from phase 1**:
 - T3.2: `relationship_lines.build` takes the whole `relationships` block and returns `relationship-not-configured` without a complete entry. Today's producers fall back to the profile's markers, so the caller must pass those defaults, or such vaults lose the changes.
 - T3.2: `(action, "single-link-only")` has both values set: write the action and report the rest. `(None, "no-change")` counts as done: reconcile it, do not report a failure. A failed read is `content=None`, never `""`.
+- T3.2: the cause `line-unclear` means the line cannot be read with certainty (an unclosed comment, a link to remove that stands only in plain text). Report it like the other causes. Take names to remove from the line as just read: a name that is nowhere on the line counts as done.
+- T3.2: links are compared with case and Unicode form as written; `action_dependencies` uses `path_key`, which treats `Straße` and `Strasse` as one. Decide whether a name in another Unicode form (NFD) must match.
 - T3.2: rule 4.2 with several existing parents: `replace_all` removes them all, so every old parent goes to `related::`, not only the first.
 - T3.2: `resolve_dead_link` without a replacement keeps the display text, `build(remove=...)` drops it. Decide which applies on a marker line.
 - T3.5: set `expected_line` before `annotate` runs, or links already on the line count as new. `annotate` must not run before `_merge_new_section_links` as long as that exists: the merge keeps only the first `depends_on`.

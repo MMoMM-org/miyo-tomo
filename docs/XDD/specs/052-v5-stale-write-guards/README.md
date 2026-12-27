@@ -52,6 +52,7 @@
 | 2026-12-27 | Residual accepted: an edit within the milliseconds of a handler's own write counts as the set's change | Owner decision. Hashi cannot tell the two apart; to be named in the ADR-038 amendment. |
 | 2026-12-27 | `dropped` is allowed on every action kind, not only on refusals | Owner decision on Hashi's proposal. A set can always be finished; a source whose deletion waited on a dropped action stays. |
 | 2026-12-27 | Model escalation: T1.3 opus → opus@max | Trigger: second review FAIL |
+| 2026-12-27 | Phase 1 complete: seven pure libraries plus `guard_state`, shared vectors | Full suite 16,068 tests, 0 failing (baseline 14,507, 0 failing). Reviews found and closed text loss on a relationship line (embeds, links in comments) and an unreadable state file being overwritten. |
 
 ## Context
 

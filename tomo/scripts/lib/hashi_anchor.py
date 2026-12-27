@@ -1,5 +1,5 @@
 # hashi_anchor.py — a filed note's headings, sections and fingerprint as Hashi 0.34.4 reads them.
-# version: 0.3.0
+# version: 0.3.1
 """The Hashi mirror /amend checks a note and a draft through (spec 051).
 
 An /amend proposal names a heading anchor; Hashi resolves it later, so every check before Deliver
@@ -17,10 +17,10 @@ Design notes: docs/tomo/scripts/lib/hashi_anchor.md
 """
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass, field
 from typing import List, Literal, Optional, Sequence, Tuple
 
+from lib import guard_text
 from lib import review_hashi_text as rht
 from lib import review_md
 
@@ -121,8 +121,8 @@ def section_body(text: str, heading: Heading) -> str:
 def section_fingerprint(text: str, heading: Heading) -> str:
     """ADR-2: SHA-256 hex of the section lines, one trailing ``\\r`` dropped per line, joined by ``\\n``."""
     start, end = section_span(text, heading)
-    body = "\n".join(hashi_lines(text)[start:end])
-    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+    # Raw lines, not hashi_lines: block_sha256 drops one `\r` itself, so a second one would go too.
+    return guard_text.block_sha256(rht.split_lines(text)[0][start:end])
 
 
 def marked(text: str, heading: Heading) -> bool:

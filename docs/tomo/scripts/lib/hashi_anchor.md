@@ -50,6 +50,11 @@ split Hashi does — with the last empty element after a final newline dropped a
 trailing `\r` removed per line, joined by `"\n"`. Nothing else is normalised: any change by
 the user since the proposal is meant to refuse (PRD Rule 2).
 
+The `\r` rule, the join and the hash live in `guard_text.block_sha256` (spec 052), which the
+block guards share; `section_fingerprint` only picks the section. It passes the raw lines, not
+`hashi_lines`: both drop one `\r`, so together they would hash `x\r\r` as `x`, where Hashi
+hashes `x\r`.
+
 `str.splitlines()` is never used in the module. It also splits on `\x0b`, `\x0c`,
 `\x1c`–`\x1e`, `\x85`, U+2028 and U+2029, so a note holding one of them would yield a
 different section span and a different hash than Hashi, and every replace on it would fail.

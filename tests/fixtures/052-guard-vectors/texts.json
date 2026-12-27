@@ -62,6 +62,19 @@
       "sha256": "896dfdaceccde1790c65d5cf32aa62d534947892db8caf916ec499f84f3ae398"
     },
     {
+      "name": "only one trailing CR is removed in a section of a note",
+      "lines": [
+        "x\r\r",
+        "y"
+      ],
+      "section_of": {
+        "note": "# T\n\n## A\nx\r\r\ny\n## B\nz\n",
+        "heading": "A"
+      },
+      "canonical": "x\r\ny",
+      "sha256": "b81d54de3d39c210c9579f8b7f4c0cf68d4394a068c150ae6d2556371675b32d"
+    },
+    {
       "name": "a CR inside a line stays",
       "lines": [
         "x\ry"

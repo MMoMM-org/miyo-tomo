@@ -37,3 +37,7 @@ the parser's JSON output, so control characters and half surrogate pairs are ref
 
 `safe_load` turns digits into a number and a date into a date object, and the text of the id would
 be lost. `BaseLoader` keeps every scalar as written.
+
+WHY `OverflowError` is caught beside `ValueError`: PyYAML passes an escape such as `"\UFFFFFFFF"` to
+`chr()` unchecked. Python 3.11 (CI and the container) raises `OverflowError` there, newer versions
+`ValueError`. Uncaught, one damaged escape would stop the parser.

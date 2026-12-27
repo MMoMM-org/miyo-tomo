@@ -1,5 +1,5 @@
 # source_run_ids.py — which Pass 1 runs an approved review document comes from.
-# version: 0.1.0
+# version: 0.1.1
 """Reads the run ids of the documents Pass 2 works from, so that it finds the baselines of their sources
 (spec 052).
 
@@ -58,6 +58,6 @@ def _frontmatter(text: str) -> dict:
     try:
         # BaseLoader keeps every scalar as the text that was written: an id of digits stays an id.
         found = yaml.load("\n".join(lines[1:close]), Loader=yaml.BaseLoader)
-    except (yaml.YAMLError, ValueError, RecursionError):
+    except (yaml.YAMLError, ValueError, OverflowError, RecursionError):
         return {}
     return found if isinstance(found, dict) else {}

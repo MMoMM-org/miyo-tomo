@@ -170,3 +170,13 @@ content is never stripped, so it shows as one space). And a value that
 begins AND ends with a space (and is not all spaces) is padded too, because
 CommonMark strips one space from each end of exactly such a span; a space
 on one edge only is left alone, since nothing strips it.
+
+## A Withheld Deletion Can Name Its Own Cause (spec 052 T2.3, v0.8.0)
+
+`certain_deletions` withholds a deletion because its source is uncertain, not because an action it needs is
+gone. Its record carries a `cause` token, and the three functions of the cause join pass it on as
+`{"missing_id": None, "guard": None, "cause": <token>}`. WHY not a sixth guard: a guard explains a missing id,
+and here none is missing.
+
+`_KEPT_SOURCE_REASONS` holds the words for the user. Each says what happened and, where the user has to
+act, what to do. They never mention hashes, records' file names or run ids.

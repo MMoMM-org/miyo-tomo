@@ -137,7 +137,7 @@ def _run_render(monkeypatch, tmp_path: Path, items: list[dict], out_name: str) -
     )
     monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock())
     monkeypatch.setattr(ir, "read_template", lambda _client, _ref: "# {{title}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda _client, _path: "body\n")
+    monkeypatch.setattr(ir, "read_source", lambda _client, _path: "body\n")
     monkeypatch.setattr(
         ir, "render_via_script",
         lambda _tmpl, _tokens, _cfg: "---\ntags: []\n---\n# Rendered\nbody\n",

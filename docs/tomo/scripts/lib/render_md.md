@@ -1112,3 +1112,10 @@ with its level, or the whole note when the action carries no scope (a
 - The action is not in Tomo's committed schemas until Hashi releases it
   (ADR-5, T6.1); the tests validate it against a test-only candidate built in
   `tests/review_deliver_helpers.py`.
+
+## One "Not deleted" Line per Note and Reason (spec 052 T2.3, v0.39.1)
+
+WHY `withdrawn_delete_notices`: a source can have two deletions, one the user ticked and one from its daily
+entry. Both can be withheld, and the coverage audit needs both records, but the user would read the same line
+twice. The key is the path, not the name, so two notes with one name keep their own lines. The document
+and the relay file both use this function.

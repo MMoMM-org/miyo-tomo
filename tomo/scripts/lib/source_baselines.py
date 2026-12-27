@@ -1,5 +1,5 @@
 # source_baselines.py — which text of an inbox source a run worked from.
-# version: 0.1.1
+# version: 0.2.0
 """Records the body hash of every inbox source before the analysts read it, and looks it up when the
 instruction set is built (spec 052).
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Set
 
 from lib import guard_state
 from lib.guard_text import body_sha256
@@ -24,6 +24,11 @@ from lib.kado_client import KadoError
 _SECTION = "sources"
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 _MAX_AGE = timedelta(days=180)
+
+# why_uncertain's answers
+NOT_RECORDED = "not-recorded"
+UNREAD_BEFORE = "unread-before"
+CHANGED_BETWEEN = "changed-between"
 
 
 def record(client, run_id: str, paths: Iterable[str], registry: Path) -> List[str]:
@@ -52,9 +57,23 @@ def lookup(registry: Path, path: str, run_ids: Iterable[str]) -> Optional[str]:
 
     Runs without an entry for the path are ignored: they did not process it.
     """
-    runs = (guard_state.load(registry, _SECTION) or {}).get(path, {})
-    found = {_hash_of(runs[run_id]) for run_id in run_ids if run_id in runs}
+    found = _recorded(registry, path, run_ids)
     return found.pop() if len(found) == 1 else None
+
+
+def why_uncertain(registry: Path, path: str, run_ids: Iterable[str]) -> Optional[str]:
+    """Why ``lookup`` has no hash, as a token; None when it has one."""
+    found = _recorded(registry, path, run_ids)
+    if not found:
+        return NOT_RECORDED
+    if None in found:
+        return UNREAD_BEFORE
+    return CHANGED_BETWEEN if len(found) > 1 else None
+
+
+def _recorded(registry: Path, path: str, run_ids: Iterable[str]) -> Set[Optional[str]]:
+    runs = (guard_state.load(registry, _SECTION) or {}).get(path, {})
+    return {_hash_of(runs[run_id]) for run_id in run_ids if run_id in runs}
 
 
 def _utc_now() -> datetime:

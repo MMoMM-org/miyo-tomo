@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """render_source_actions.py — tag-handler insert and delete_source action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns the two
@@ -80,12 +80,13 @@ def _build_delete_source_actions(
        delete_source for the origin inbox item. Audio + transcript peer
        pairs ARE included here: one paired delete_source per unique audio
        peer, naming the same move ids as the origin delete.
-       Every delete from sites 1 and 3 carries `depends_on` (spec 036 T1.1):
-       site 1 has no partner action and declares `depends_on: []`; site 3
-       names the ids of every move_note for that origin, then the ids of the
-       move_asset actions for the attachments that origin embeds (spec 039
-       ADR-10, looked up in `move_ids_by_origin` by the origin's path), and the
-       audio-peer delete names the same id list as its origin delete.
+       Every delete from sites 1 and 3 carries `depends_on` (spec 036 T1.1),
+       the ids of everything made from that origin: every move_note, then the
+       move_asset actions for the attachments it embeds (spec 039 ADR-10,
+       looked up in `move_ids_by_origin` by the origin's path), then its daily
+       actions (spec 052). At site 1 the list is usually empty, which means
+       "delete unconditionally". The audio-peer delete names the same ids and
+       then its transcript's delete.
     4. Tag-handler group sources — for every APPROVED group not opted out via
        "Keep source files", one delete_source per `source_path`. The group's
        insert_under_marker (emitted earlier) copies the captures into the
@@ -96,7 +97,11 @@ def _build_delete_source_actions(
        `insert_action_ids_by_group` (the map `_build_insert_under_marker_actions`
        returns) by `group_id(group)`. A group reaches this loop only after
        passing `_tag_handler_group_has_resolvable_target` (the same gate the
-       insert builder applies), so the map always has an entry here.
+       insert builder applies), so the map always has an entry here. A source
+       that already has a delete gets the insert's id added to it instead.
+
+    Whether a source's text is certain is not decided here but for the whole
+    list at once, in `certain_deletions.withhold_uncertain_deletes`.
     """
     out: list[dict] = []
     confirmed_keys: set[str] = set()
@@ -120,7 +125,41 @@ def _build_delete_source_actions(
             if item.get("keep_source"):
                 keep_source_keys.add(key)
 
-    # (1) Explicit user "Delete source" on skipped items
+    # Group move_notes by origin note. `source_inbox_item` is already the
+    # resolved vault-relative path (_build_move_note_actions), so it needs no
+    # second resolution — only the shared normalisation.
+    moves_by_origin: dict[str, list[dict]] = {}
+    for mn in move_notes:
+        if mn.get("action") != "move_note":
+            continue
+        origin = mn.get("source_inbox_item")
+        if not origin:
+            continue
+        moves_by_origin.setdefault(_origin_key(origin), []).append(mn)
+
+    asset_ids_by_key = {
+        _origin_key(owner): ids for owner, ids in (move_ids_by_origin or {}).items()
+    }
+    # WHY: daily_action_ids_by_origin is the map _build_daily_update_actions
+    # returns, bucketing action ids by origin key. Omitting it (None → {})
+    # silently produces depends_on: [] for site-2 deletes — which asserts
+    # "delete unconditionally". That is safe ONLY because build_actions (the
+    # sole production path) always threads the real map. Direct callers
+    # exercising daily-only deletes must supply it; two test callers omit it
+    # and pass only because they do not assert on depends_on.
+    daily_action_ids_by_origin = daily_action_ids_by_origin or {}
+
+    def _made_from(key: str) -> list[str]:
+        """The ids of every action that files content of this origin."""
+        return [
+            *(mn["id"] for mn in moves_by_origin.get(key, [])),
+            *asset_ids_by_key.get(key, []),
+            *daily_action_ids_by_origin.get(key, []),
+        ]
+
+    # (1) Explicit user "Delete source" on skipped items. The user can tick it
+    # on one section and accept another section or a daily entry of the same
+    # source: the tick must not outrun those.
     for sk in skipped:
         if sk.get("disposition") != "delete_source":
             continue
@@ -135,18 +174,10 @@ def _build_delete_source_actions(
             "action": "delete_source",
             "source_path": full,
             "reason": "User marked source for deletion (no atomic note created).",
-            "depends_on": [],
+            "depends_on": _made_from(_origin_key(full)),
         })
 
     # (2) Daily-only origins
-    # WHY: daily_action_ids_by_origin is the map _build_daily_update_actions
-    # returns, bucketing action ids by origin key. Omitting it (None → {})
-    # silently produces depends_on: [] for site-2 deletes — which asserts
-    # "delete unconditionally". That is safe ONLY because build_actions (the
-    # sole production path) always threads the real map. Direct callers
-    # exercising daily-only deletes must supply it; two test callers omit it
-    # and pass only because they do not assert on depends_on.
-    daily_action_ids_by_origin = daily_action_ids_by_origin or {}
     seen: set[str] = set()
     for day in daily_updates:
         for bucket in ("trackers", "log_entries", "log_links"):
@@ -177,7 +208,7 @@ def _build_delete_source_actions(
                     "action": "delete_source",
                     "source_path": full,
                     "reason": "Content fully captured in daily note.",
-                    "depends_on": list(daily_action_ids_by_origin.get(key, [])),
+                    "depends_on": _made_from(key),
                 })
 
     # (3) move_note origins — completion gate: emit one delete per origin note
@@ -197,22 +228,6 @@ def _build_delete_source_actions(
                     if k:
                         daily_keys.add(k)
 
-    # Group move_notes by origin note. `source_inbox_item` is already the
-    # resolved vault-relative path (_build_move_note_actions), so it needs no
-    # second resolution — only the shared normalisation.
-    moves_by_origin: dict[str, list[dict]] = {}
-    for mn in move_notes:
-        if mn.get("action") != "move_note":
-            continue
-        origin = mn.get("source_inbox_item")
-        if not origin:
-            continue
-        bucket_list = moves_by_origin.setdefault(_origin_key(origin), [])
-        bucket_list.append(mn)
-
-    asset_ids_by_key = {
-        _origin_key(owner): ids for owner, ids in (move_ids_by_origin or {}).items()
-    }
     for origin_key, moves in moves_by_origin.items():
         if origin_key in keep_source_keys:
             continue
@@ -230,24 +245,28 @@ def _build_delete_source_actions(
         # afterwards reintroduces the ordering bug spec 036 fixes.
         # Then the move_asset ids of the attachments this origin embeds, in the
         # move builder's emission order (spec 039 ADR-10): the delete must not
-        # outlive the files its notes still point at.
-        move_ids = [mn["id"] for mn in moves]
-        move_ids += asset_ids_by_key.get(origin_key, [])
+        # outlive the files its notes still point at. The daily actions come
+        # last: an entry that is not written exists only in the source.
+        needed = _made_from(origin_key)
+        delete_id = _next_id(counter)
         out.append({
-            "id": _next_id(counter),
+            "id": delete_id,
             "action": "delete_source",
             "source_path": origin_path,
             "reason": reason,
-            "depends_on": move_ids,
+            "depends_on": needed,
         })
         # Paired audio peer delete — one delete per unique audio peer for this
         # origin note. Normally 0 or 1 peer; set deduplicates the multi-atomic
         # case (two atomics from one transcript share the same peer path).
         # keep_source_keys and the gate both apply above, so arriving here
         # means both deletes are appropriate. Empty set → no audio delete (fail-safe).
-        # The audio-peer delete names the SAME move ids as the origin delete —
+        # The audio-peer delete names the SAME ids as the origin delete —
         # they are separate actions hanging off the same move set; naming
         # only one leaves the other unguarded (SDD/Implementation Gotchas).
+        # It also names the origin's delete, so that a recording stays with
+        # the transcript Hashi refuses to delete. Hashi runs deletes in id
+        # order, so the origin's must have the smaller id.
         audio_peers = {mn.get("audio_peer") for mn in moves if mn.get("audio_peer")}
         for ap in sorted(audio_peers):
             out.append({
@@ -255,7 +274,7 @@ def _build_delete_source_actions(
                 "action": "delete_source",
                 "source_path": ap,
                 "reason": "Audio peer of consumed origin.",
-                "depends_on": list(move_ids),
+                "depends_on": [*needed, delete_id],
             })
 
     # (4) Tag-handler group sources — one delete per source_path of each
@@ -263,7 +282,9 @@ def _build_delete_source_actions(
     approved_groups = set(approved_tag_handler_group_ids or [])
     kept_groups = set(keep_source_group_ids or [])
     insert_action_ids_by_group = insert_action_ids_by_group or {}
-    emitted: set[str] = {a["source_path"] for a in out}
+    emitted: dict[str, list[dict]] = {}
+    for deletion in out:
+        emitted.setdefault(deletion["source_path"], []).append(deletion)
     for group in (tag_handler_groups or []):
         gid = group_id(group)
         if gid not in approved_groups or gid in kept_groups:
@@ -291,7 +312,6 @@ def _build_delete_source_actions(
                 target,
             )
             continue
-        depends_on = [insert_id]
         for sp in group.get("source_paths") or []:
             # Group source_paths are vault-relative by contract (they come from
             # triage's `item["path"]`), so this resolves to `sp` untouched. It
@@ -299,15 +319,20 @@ def _build_delete_source_actions(
             # path in this module, and no second spelling to drift.
             full = _ensure_md_extension(resolve_source_path(None, sp, inbox_path))
             if full in emitted:
+                # Deleted already; that delete must wait for this insert too.
+                for deletion in emitted[full]:
+                    if insert_id not in deletion["depends_on"]:
+                        deletion["depends_on"].append(insert_id)
                 continue
-            emitted.add(full)
-            out.append({
+            deletion = {
                 "id": _next_id(counter),
                 "action": "delete_source",
                 "source_path": full,
                 "reason": f"Source consolidated into {target} by {handler} handler.",
-                "depends_on": list(depends_on),
-            })
+                "depends_on": [insert_id],
+            }
+            emitted[full] = [deletion]
+            out.append(deletion)
 
     return out
 

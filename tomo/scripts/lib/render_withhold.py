@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """render_withhold.py — the destination guard and the delete-withdrawal pass.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Post-passes
@@ -434,12 +434,9 @@ def withdraw_unjustified_deletes(
     """Drop every delete whose declared justification did not survive the guards.
 
     Runs ONCE, after every drop site (spec 036 T2.1; wiring into build is
-    T2.3, not this function). A single pass is sufficient because a
-    ``delete_source`` never justifies another action — nothing declares a
-    dependency on a delete, so removing one cannot orphan anything else. If a
-    future action kind ever declares a dependency on a delete, this becomes a
-    fixpoint loop; ``test_no_cascade_needed_single_pass_semantics`` is the
-    tripwire that must change first.
+    T2.3, not this function). Repeats until nothing changes: the delete of an
+    audio file depends on the delete of its transcript (spec 052), so taking
+    out one delete can orphan another.
 
     Only ``delete_source`` actions are governed — every other action, even one
     carrying its own (irrelevant) ``depends_on``, passes through untouched.
@@ -463,6 +460,16 @@ def withdraw_unjustified_deletes(
 
     Pure: no I/O, does not mutate ``actions`` or any action dict in it.
     """
+    withdrawn: list[dict] = []
+    while True:
+        actions, found = _withdraw_once(actions)
+        if not found:
+            return actions, withdrawn
+        withdrawn += found
+
+
+def _withdraw_once(actions: list[dict]) -> tuple[list[dict], list[dict]]:
+    """One round of `withdraw_unjustified_deletes` over what is still in the set."""
     surviving = {a.get("id") for a in actions if a.get("id")}
     kept: list[dict] = []
     withdrawn: list[dict] = []

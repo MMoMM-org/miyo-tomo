@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.70.0
+# version: 0.71.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -52,6 +52,7 @@ from lib.attachment_plan import build_attachment_plan  # noqa: E402
 from lib.basename_census import make_basename_census  # noqa: E402
 from lib.vault_folder_lookup import VaultFolderLookup  # noqa: E402
 from lib.profile_conventions import resolve_conventions  # noqa: E402
+from lib.certain_deletions import SourceStates, withhold_uncertain_deletes  # noqa: E402
 from lib.kado_client import KadoClient, KadoError, observed_call_count  # noqa: E402,F401
 from lib.cost_history import append_entry, build_entry  # noqa: E402
 from lib.render_actions import (  # noqa: E402,F401
@@ -90,7 +91,7 @@ from lib.render_helpers import (  # noqa: E402,F401
     describe_withdrawal_cause,
     resolve_source_path,
 )
-from lib.render_io import read_note_body, read_template  # noqa: E402,F401
+from lib.render_io import note_body, read_source, read_template  # noqa: E402,F401
 from lib.wire_version import wire_schema_version  # noqa: E402
 from lib.render_md import (  # noqa: E402,F401
     SECTION_TITLES,
@@ -104,6 +105,7 @@ from lib.render_md import (  # noqa: E402,F401
     backfill_supporting_items_parents,
     render_instructions_md,
     unchecked_target_notices,
+    withdrawn_delete_notices,
 )
 from lib.render_resolve import (  # noqa: E402,F401
     FOOTER_CALLOUTS,
@@ -504,6 +506,9 @@ def main() -> int:
             census=census,
         )
 
+    # Which text each source's deletion rests on (spec 052).
+    source_states = SourceStates(cfg["source_run_ids"])
+
     for item in confirmed:
         item_id = item.get("id", "?")
         if item.get("action") == "extend_moc":
@@ -543,12 +548,14 @@ def main() -> int:
 
         # 2. Read source note body — addressed by item_key (spec 034 ADR-1),
         #    falling back to the inbox-root reconstruction only when absent.
-        body = ""
+        source_text: str | None = None
+        full_path = ""
         if source_path:
             full_path = resolve_source_path(item_key_value, source_path, inbox_path)
             if not full_path.endswith(".md"):
                 full_path += ".md"
-            body = read_note_body(client, full_path)
+            source_text = read_source(client, full_path)
+        body = note_body(source_text)
 
         # 3. Prepare tokens
         up_value = ""
@@ -633,6 +640,8 @@ def main() -> int:
         used_filenames.add(filename)
         rendered_path = out_dir / filename
         rendered_path.write_text(rendered, encoding="utf-8")
+        if full_path:
+            source_states.add_read(full_path, source_text, rendered)
 
         entry: dict = {
             "id": item_id,
@@ -699,6 +708,12 @@ def main() -> int:
             attachment_plan=attachment_plan,
             extension_reports=extension_reports,
         )
+
+    # ── Keep every source whose text is not certain (spec 052) ───────────
+    # Before the guards below: they report the deletes a withheld move takes
+    # with it, and a delete taken out here must not be counted there again.
+    source_states.add_not_filed(suggestions.get("confirmed_items", []), manifest, inbox_path)
+    actions, uncertain_deletes = withhold_uncertain_deletes(actions, source_states)
 
     # The staging notes the action list claims before any guard runs. Paired
     # with the post-guard set below to tell a withheld move apart from an
@@ -939,11 +954,13 @@ def main() -> int:
         "drop_sources guard keys drifted from render_helpers.WITHDRAWAL_"
         "GUARDS — keep the two lists in sync"
     )
-    delete_withdrawals = build_delete_withdrawal_reports(withdrawn_deletes, drop_sources)
+    delete_withdrawals = build_delete_withdrawal_reports(
+        uncertain_deletes + withdrawn_deletes, drop_sources
+    )
     if delete_withdrawals:
         print(
             f"  [skip] {len(delete_withdrawals)} delete_source action(s) withdrawn — "
-            "declared justification did not survive:",
+            "the source is uncertain or a declared justification did not survive:",
             file=sys.stderr,
         )
         for w in delete_withdrawals:
@@ -1000,7 +1017,7 @@ def main() -> int:
     sync_notice_relay_file(
         out_dir.parent / WITHHELD_DELETES_RELAY,
         args.run_id,
-        [_render_withdrawn_delete_notice(w) for w in delete_withdrawals],
+        withdrawn_delete_notices(delete_withdrawals),
     )
 
     # ── Relay withheld-attachment notices the same way (spec 038 T4.5) ────

@@ -97,6 +97,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from baselines_kit import every_source_has_a_baseline  # noqa: E402
 from lib.render_helpers import (  # noqa: E402
     WITHDRAWAL_GUARDS,
     attribute_withdrawal_causes,
@@ -374,6 +375,7 @@ def _stub_pipeline(monkeypatch, base_dir: Path, fixture_actions: list[dict], cli
     build_actions is replaced outright, matching the pattern in test_
     instruction_render_wire_hygiene.py's `_stub_dangling_audit_pipeline`.
     """
+    every_source_has_a_baseline(monkeypatch)
     base_dir.mkdir(parents=True, exist_ok=True)
     suggestions_file = base_dir / "suggestions.json"
     suggestions_file.write_text(json.dumps(_suggestions_payload()), encoding="utf-8")

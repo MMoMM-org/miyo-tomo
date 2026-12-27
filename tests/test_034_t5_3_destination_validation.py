@@ -61,6 +61,7 @@ from lib.render_actions import (  # noqa: E402
     withdraw_unjustified_deletes,
 )
 # test-side: the plan-less vault this suite relies on; production build_actions requires a plan (spec 039 T4.3)
+from baselines_kit import every_source_has_a_baseline  # noqa: E402
 from attachment_plan_fakes import build_actions_without_vault as build_actions  # noqa: E402
 from lib.render_md import render_instructions_md  # noqa: E402
 
@@ -739,6 +740,7 @@ def _drive_render(monkeypatch, tmp_path) -> Path:
     """Drive instruction-render.main() with a canned clashing action list."""
     from unittest.mock import MagicMock
 
+    every_source_has_a_baseline(monkeypatch)
     ir = _load("instruction_render_t5_3", "instruction-render.py")
     suggestions_file = tmp_path / "suggestions.json"
     suggestions_file.write_text(json.dumps({

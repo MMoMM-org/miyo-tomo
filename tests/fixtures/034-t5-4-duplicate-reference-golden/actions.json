@@ -117,7 +117,8 @@
       "reason": "Audio peer of consumed origin.",
       "depends_on": [
         "I02",
-        "I04"
+        "I04",
+        "I08"
       ],
       "applied": false
     },

@@ -49,6 +49,9 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 from lib.kado_client import KadoError  # noqa: E402
 
+sys.path.insert(0, str(TESTS_DIR))
+from baselines_kit import every_source_has_a_baseline  # noqa: E402
+
 from .conftest import (  # noqa: E402
     PRIVAT_TEST_ROOT,
     _load_module,
@@ -337,8 +340,11 @@ def _run_instruction_render(
 
     `KadoClient` is replaced in the instruction-render module namespace — the
     one place `main()` constructs it — and `sys.argv` supplies the arguments
-    the production launcher supplies. Nothing else is patched.
+    the production launcher supplies. Beyond that only the Pass 1 baselines
+    are given (spec 052): without them every delete would be withheld for the
+    missing record, not for the reasons this file proves.
     """
+    every_source_has_a_baseline(monkeypatch)
     groups_dir = tmp_path / "tag-handler-groups"
     groups_dir.mkdir()
     for index, group in enumerate(groups):

@@ -26,3 +26,6 @@ audio-peer delete. The last two are the ones a dropped move must take with it.
 
 Regenerate only for a deliberate, reviewed behaviour change — then the diff of
 `actions.json` is the review.
+
+Changed by hand since: spec 052 T2.3 added the id of the transcript's delete (`I15`) to
+the `depends_on` of the audio-peer delete.

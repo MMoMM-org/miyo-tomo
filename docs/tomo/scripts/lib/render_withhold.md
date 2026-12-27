@@ -14,3 +14,8 @@ The decisions baked into this code are explained in `docs/tomo/scripts/lib/rende
 - The Pass-2 Destination Guard (spec 034 T5.3)
 - A Withheld Move Takes Its MOC Bullets With It (spec 034 T5.5)
 - The Path-Keyed Delete Withdrawal Retires (spec 036 T2.3, ADR-4)
+
+## `withdraw_unjustified_deletes` Repeats Until Nothing Changes (spec 052 T2.3, v0.2.0)
+
+WHY: one round was enough while no action depended on a deletion. The deletion of a recording now names the
+deletion of its transcript, so taking out one can leave the other without its reason.

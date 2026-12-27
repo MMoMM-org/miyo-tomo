@@ -311,7 +311,7 @@ def test_end_to_end_written_file_agrees_with_the_emitted_move_asset(
     monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock())
     _vault_holding_only_the_inbox_copy(monkeypatch)
     monkeypatch.setattr(ir, "read_template", lambda _client, _ref: "# {{title}}\n{{body}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda *_a, **_kw: "")
+    monkeypatch.setattr(ir, "read_source", lambda *_a, **_kw: "")
     monkeypatch.setattr(
         ir, "render_via_script",
         lambda *_a, **_kw: "# Kai\n\nSee the map: ![[Scans/karte.png]]\n",
@@ -404,7 +404,7 @@ def test_two_confirmed_items_embedding_one_renamed_attachment_are_both_rewritten
     monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock())
     _vault_holding_only_the_inbox_copy(monkeypatch)
     monkeypatch.setattr(ir, "read_template", lambda _c, _r: "# {{title}}\n{{body}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda *_a, **_kw: "")
+    monkeypatch.setattr(ir, "read_source", lambda *_a, **_kw: "")
     monkeypatch.setattr(
         ir, "render_via_script",
         lambda *_a, **_kw: "Both notes embed it: ![[Scans/karte.png]]\n",

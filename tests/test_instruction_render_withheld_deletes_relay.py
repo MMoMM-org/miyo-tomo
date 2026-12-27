@@ -75,6 +75,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from baselines_kit import every_source_has_a_baseline  # noqa: E402
+
 _ir_spec = importlib.util.spec_from_file_location(
     "instruction_render_withheld_relay", SCRIPTS_DIR / "instruction-render.py"
 )
@@ -134,6 +136,7 @@ def _stub_pipeline(
     `base_dir / "withheld-deletes.md"` — one directory above, matching the
     real pipeline's `tomo-tmp/rendered` -> `tomo-tmp/withheld-deletes.md`.
     """
+    every_source_has_a_baseline(monkeypatch)
     base_dir.mkdir(parents=True, exist_ok=True)
     suggestions_file = base_dir / "suggestions.json"
     suggestions_file.write_text(

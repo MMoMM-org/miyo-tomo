@@ -92,7 +92,7 @@ The first version of this module used one `DOTALL`/`MULTILINE` regex and this
 section asserted that nested or mismatched-length fences were "not reachable
 from a Tomo-rendered template body". That was false, and the T3.3
 code-quality review measured it. The body is not template output: it is
-`read_note_body(client, full_path)` at `instruction-render.py:483` — verbatim,
+`note_body(read_source(…))` in `instruction-render.py`'s render loop — verbatim,
 unmodified user vault content. A PKM note *about* markdown or code syntax
 routinely opens a 4-backtick fence containing a bare 3-backtick line, and the
 regex closed on the first run of 3+ backticks whatever the opening length. The

@@ -54,6 +54,7 @@ assert _ir_spec.loader is not None
 sys.modules["instruction_render"] = _ir
 _ir_spec.loader.exec_module(_ir)
 
+from baselines_kit import every_source_has_a_baseline  # noqa: E402
 from lib.render_actions import assert_no_dangling_dependencies  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -500,6 +501,7 @@ def _stub_dangling_audit_pipeline(monkeypatch, base_dir: Path, fixture_actions: 
     (move_note/create_moc destinations, link_to_moc, daily-note, add_relationship)
     and passes delete_source/move_note actions through untouched.
     """
+    every_source_has_a_baseline(monkeypatch)
     base_dir.mkdir(parents=True, exist_ok=True)
     suggestions_file = base_dir / "suggestions.json"
     suggestions_file.write_text(json.dumps(_dangling_audit_suggestions()), encoding="utf-8")

@@ -44,3 +44,8 @@ body: dropping the rest of the note would hide every edit in it.
 
 Triage's `_compute_checksum` and `body_after_frontmatter` use `strip` and `splitlines`. They
 serve Tomo alone and stay as they are; a hash Hashi has to repeat cannot follow them.
+
+## WHY `body_lines` Is Public (v0.2.0)
+
+`certain_deletions` asks whether a filed note holds the body of its source. That must be the same body whose
+hash Hashi compares, so it uses these lines instead of cutting the text again.

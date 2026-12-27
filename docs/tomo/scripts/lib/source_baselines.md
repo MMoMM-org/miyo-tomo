@@ -59,3 +59,9 @@ A dropped entry no longer takes part in `lookup`. Without any other entry there 
 no deletion. If the dropped entry was null or held another hash, the hash of a remaining run can
 count where the result was `None` before. What holds in every case: Hashi deletes only when the
 current body equals the surviving hash, so text changed since that run's read is not deleted.
+
+## WHY `why_uncertain` Beside `lookup` (T2.3, v0.2.0)
+
+`lookup` answers only "certain or not", which is all a deletion needs. The user is told why a source stays,
+and "no record", "not readable" and "read with two different texts" are different answers. Both functions
+read the same set of hashes, so they cannot disagree.

@@ -1,4 +1,4 @@
-# version: 0.7.1
+# version: 0.8.0
 """render_helpers.py — pure, cross-module primitives for instruction rendering.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -195,6 +195,9 @@ def attribute_withdrawal_causes(
     Returns one "cause" dict per missing id, `{"missing_id": ..., "guard":
     ...}`:
 
+    - a record of `certain_deletions.withhold_uncertain_deletes`, which names
+      its own `cause`: nothing it depends on is missing, the source itself is
+      uncertain. One cause with that token (a key of `_KEPT_SOURCE_REASONS`).
     - `depends_on_declared is False` -> a single cause `{"missing_id": None,
       "guard": None}`. The delete never named a justification, so there is
       nothing to join on — distinct wording from an unresolved join below,
@@ -209,6 +212,8 @@ def attribute_withdrawal_causes(
       without reporting what it removed — a withdrawal must never go
       silently unexplained.
     """
+    if withdrawal.get("cause"):
+        return [{"missing_id": None, "guard": None, "cause": withdrawal["cause"]}]
     if not withdrawal.get("depends_on_declared", True):
         return [{"missing_id": None, "guard": None}]
     id_to_guard: dict[str, str] = {}
@@ -240,6 +245,8 @@ def describe_withdrawal_cause(cause: dict) -> str:
     for the full rationale. Reads only the id and guard name this module
     already carries — never note content (Constitution L2).
     """
+    if cause.get("cause"):
+        return f"source kept: {cause['cause']}"
     guard = cause.get("guard")
     if guard is None:
         return "no dependency was ever declared (depends_on missing)"
@@ -264,6 +271,30 @@ _USER_FACING_WITHDRAWAL_REASONS: dict[str, str] = {
 }
 
 
+# Why Tomo keeps a source although nothing its deletion waits for is missing
+# (spec 052): certain_deletions' and source_baselines' cause tokens.
+_KEPT_SOURCE_REASONS: dict[str, str] = {
+    "not-recorded": (
+        "Tomo has no record of the text it analysed, so it cannot tell whether "
+        "you changed the note since. Delete it yourself once its content is filed"
+    ),
+    "unread-before": (
+        "Tomo could not reliably read it before the analysis. "
+        "Delete it yourself once its content is filed"
+    ),
+    "changed-between": (
+        "it was analysed more than once and changed in between. "
+        "Delete it yourself once its content is filed"
+    ),
+    "unread-now": (
+        "Tomo could not read it while writing the instructions, so the new note "
+        "may lack its text. Compare the two before you delete it"
+    ),
+    "not-filed": "a note you approved from it could not be created",
+    "transcript-kept": "it stays together with its transcript, which is not deleted",
+}
+
+
 def describe_withdrawal_cause_for_user(cause: dict) -> str:
     """Render one `attribute_withdrawal_causes` entry in plain language, for
     the rendered instructions document (spec 035 T-delete-reaches-user; ADR-11
@@ -276,6 +307,10 @@ def describe_withdrawal_cause_for_user(cause: dict) -> str:
     only the guard name this module already carries — never note content
     (Constitution L2).
     """
+    if cause.get("cause"):
+        return _KEPT_SOURCE_REASONS.get(
+            cause["cause"], "Tomo is not certain that its content is safe"
+        )
     guard = cause.get("guard")
     if guard is None:
         return "no reason was ever recorded for this delete"
@@ -289,7 +324,8 @@ def describe_withdrawal_cause_for_user(cause: dict) -> str:
 def build_delete_withdrawal_reports(
     withdrawn_deletes: list[dict], drop_sources: dict[str, list[str]]
 ) -> list[dict]:
-    """Shape `withdraw_unjustified_deletes`' output for the three report
+    """Shape the records of `withdraw_unjustified_deletes` and
+    `certain_deletions.withhold_uncertain_deletes` for the three report
     surfaces — stderr, the `tomo` block, markdown (spec 036 T4.3).
 
     One record per withdrawal: id, action kind, source_path, the builder's

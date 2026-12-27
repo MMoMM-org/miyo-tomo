@@ -1,4 +1,4 @@
-# version: 0.39.0
+# version: 0.39.1
 """render_md.py — deterministic markdown rendering for the instruction set.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -934,6 +934,16 @@ def _render_withdrawn_delete_notice(withdrawal: dict) -> str:
     )
 
 
+def withdrawn_delete_notices(withdrawals: list[dict]) -> list[str]:
+    """One notice per note and reason: a source can have two deletes, one the
+    user ticked and one from its daily entry (spec 052)."""
+    notices = {
+        (w.get("source_path"), _withdrawal_detail(w)): _render_withdrawn_delete_notice(w)
+        for w in withdrawals
+    }
+    return list(notices.values())
+
+
 def _render_skipped_asset_notice(entry: dict) -> str:
     """One withheld attachment, as a single owner-facing sentence: what was
     withheld, which attachment, and what the owner can do about it.
@@ -1165,8 +1175,7 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
                                   attachment_reports)
             )
             body_parts.append("")
-        for w in withdrawn_here:
-            body_parts.append(_render_withdrawn_delete_notice(w))
+        body_parts.extend(withdrawn_delete_notices(withdrawn_here))
         if withdrawn_here:
             body_parts.append("")
 

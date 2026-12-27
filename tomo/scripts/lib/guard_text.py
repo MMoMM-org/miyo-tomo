@@ -1,5 +1,5 @@
 # guard_text.py — the canonical texts of a block and a note body, and their SHA-256.
-# version: 0.1.0
+# version: 0.2.0
 """One definition of "unchanged since Tomo read it" for the stale-write guards (spec 052).
 
 Tomo writes these hashes into an instruction set (``expected_block_sha256``, ``expected_body_sha256``)
@@ -35,7 +35,8 @@ def _without_frontmatter(lines: List[str]) -> List[str]:
     return lines[lines.index(_FENCE, 1) + 1:]
 
 
-def _body_lines(content: str) -> List[str]:
+def body_lines(content: str) -> List[str]:
+    """The lines of a note's canonical body; empty when it has no text."""
     lines = content.removeprefix(_BOM).replace("\r\n", "\n").split("\n")
     # Fences are matched before stripping: `--- ` is text to Obsidian, not a fence.
     stripped = [line.rstrip(_TRAILING) for line in _without_frontmatter(lines)]
@@ -51,4 +52,4 @@ def block_sha256(lines: Sequence[str]) -> str:
 
 def body_sha256(content: str) -> str:
     """Hash of a note's canonical body: without frontmatter, trailing spaces and blank lines at the ends."""
-    return _sha256(_body_lines(content))
+    return _sha256(body_lines(content))

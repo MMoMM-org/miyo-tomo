@@ -31,3 +31,6 @@ move and all three of their deletes, and this list would change.
 
 Regenerate only for a deliberate, reviewed behaviour change — then the diff of
 `actions.json` is the review.
+
+Changed by hand since: spec 052 T2.3 added the id of the transcript's delete (`I08`) to
+the `depends_on` of the audio-peer delete.

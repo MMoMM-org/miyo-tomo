@@ -1314,3 +1314,15 @@ WHY an absent field is an empty list: a parsed file from before v0.46.0 of the p
 run id means no baseline, so its sources are kept, not deleted on a guess.
 
 `--run-id` is the id of the Pass 2 run and never belongs in this list.
+
+## Sources Whose Text Is Not Certain Stay (spec 052 T2.3, v0.71.0)
+
+The render loop tells `SourceStates` for each new note which source text it was made from, and
+`withhold_uncertain_deletes` runs on the finished action list. The rules are in
+`lib/certain_deletions.md`.
+
+WHY it runs before `validate_destinations`: that guard reports the deletions a withheld move takes with it,
+and a deletion must appear in one report only, or the coverage audit subtracts it twice.
+
+WHY `add_not_filed` gets the approved items as parsed: the filter for missing sources has already shortened
+`confirmed`, and those items are the ones whose content is not filed.

@@ -1,8 +1,8 @@
-# version: 0.1.0
+# version: 0.2.0
 """render_io.py — Kado read helpers shared across the render pipeline.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
-two vault readers used by both the orchestrator's render loop and render_resolve
+vault readers used by both the orchestrator's render loop and render_resolve
 (read_template). Kept in a leaf module — imports only kado_client — so both
 callers can share them without a cycle. The script-runner render_via_script stays
 in the orchestrator (it resolves token-render.py relative to the scripts dir).
@@ -13,15 +13,28 @@ import sys
 
 from lib.kado_client import KadoClient, KadoError
 
-def read_note_body(client: KadoClient, path: str) -> str:
-    """Read a note via Kado and extract body (content after frontmatter)."""
+def read_source(client: KadoClient, path: str) -> str | None:
+    """The whole text of an inbox note, or None when Kado did not give one.
+
+    None is not an empty note: the source of a failed read must not be deleted (spec 052).
+    """
     try:
-        result = client.read_note(path)
-        content = result.get("content", "")
+        note = client.read_note(path)
     except KadoError as exc:
         print(f"  [warn] Could not read source {path}: {exc}", file=sys.stderr)
-        return ""
+        return None
+    # The client answers an empty Kado reply with {}.
+    content = note.get("content") if isinstance(note, dict) else None
+    if not isinstance(content, str):
+        print(f"  [warn] Could not read source {path}: no content in the reply", file=sys.stderr)
+        return None
+    return content
 
+
+def note_body(content: str | None) -> str:
+    """What ``{{body}}`` stands for: the text after the frontmatter, empty for an unread note."""
+    if content is None:
+        return ""
     # Strip frontmatter (--- ... ---)
     if content.startswith("---"):
         end = content.find("---", 3)

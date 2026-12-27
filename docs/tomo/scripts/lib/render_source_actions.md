@@ -13,3 +13,21 @@ The decisions baked into this code are explained in `docs/tomo/scripts/lib/rende
 
 - WHY the Origin's Delete Waits for Its Attachment Moves (spec 039 T5.2, ADR-10, #186)
 - The Delete Bookkeeping Joins on the Note, Not the Filename (spec 034 T5.0b)
+
+## What a Deletion Waits For (spec 052 T2.3, v0.2.0)
+
+WHY the daily actions are in `depends_on` of a source that also became a note: an entry that is not written
+exists only in the source. Until now only the moves and attachments were named.
+
+WHY a ticked "Delete source" can name actions: the user can tick it on one section and accept another section
+or a daily entry of the same source. Without them the list stays `[]`, which means "delete unconditionally".
+
+WHY the recording names its transcript's deletion as well as everything that one waits for: Hashi may refuse
+the transcript because its text changed, and the recording must then stay too. The other ids stay in the
+list so that a withdrawal is attributed to the guard that caused it. Hashi deletes in the order of the ids,
+so the transcript's comes first.
+
+WHY a source of two tag-handler groups waits for both inserts: it gets one deletion, and that used to name
+only the first group's insert.
+
+Whether the text of a source is certain is decided for all deletions in `certain_deletions.md`.

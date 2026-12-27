@@ -53,6 +53,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from baselines_kit import every_source_has_a_baseline
 from tomo_doc_class_helpers import without_tomo_doc_class
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -187,6 +188,7 @@ def run_untouched(scripts_dir: Path, tmp_path: Path, monkeypatch) -> dict:
     body_file = tmp_path / "upstream-body.md"
     body_file.write_text("# upstream\n", encoding="utf-8")
 
+    every_source_has_a_baseline(monkeypatch)
     monkeypatch.delenv("TOMO_VERSION", raising=False)
     monkeypatch.setattr(ir, "datetime", _Frozen)
     monkeypatch.setattr(doc_frontmatter, "_utc_now", lambda: FROZEN_NOW)
@@ -194,7 +196,7 @@ def run_untouched(scripts_dir: Path, tmp_path: Path, monkeypatch) -> dict:
     monkeypatch.setattr(ir, "load_tracker_fields", lambda _p: {})
     monkeypatch.setattr(ir, "KadoClient", Kado)
     monkeypatch.setattr(ir, "read_template", lambda _c, _r: "# {{title}}\n{{body}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda *_a, **_kw: "")
+    monkeypatch.setattr(ir, "read_source", lambda *_a, **_kw: "")
     monkeypatch.setattr(ir, "render_via_script",
                         lambda *_a, **_kw: "Map: ![[karte.png]] ![[plan.png]] ![[foto.png]]\n")
     out_dir = tmp_path / "rendered"

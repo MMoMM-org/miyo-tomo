@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# version: 0.1.0
+"""test_052_certain_deletions_pass2.py — certain deletions through the whole of Pass 2 (052 T2.3).
+
+PRD F4-AC5 to AC7, F5-AC2. instruction-render.py runs from a folder that looks like an instance, with a real
+registry and the real token renderer; only Kado is a fake. The written set then goes through the real
+instructions-diff.py, because a run that deletes less on purpose must still end with exit 0.
+
+All data is synthetic; every file goes to tmp_path.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from jsonschema import validate
+
+TESTS_DIR = Path(__file__).resolve().parent
+SCRIPTS_DIR = TESTS_DIR.parent / "tomo" / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+from lib.guard_text import body_sha256  # noqa: E402
+from lib.kado_client import KadoConnectionError, KadoNotFoundError  # noqa: E402
+from lib.pass1_baselines import REGISTRY  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("instruction_render_t052_t23", SCRIPTS_DIR / "instruction-render.py")
+ir = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = ir
+_spec.loader.exec_module(ir)
+
+INBOX = "100 Inbox/"
+NOTE, AUDIO = f"{INBOX}Sleep.md", f"{INBOX}Sleep.m4a"
+DAILY = "Calendar/301 Daily/2026-12-27.md"
+RUN = "2026-12-27-120000-ab12"
+BODY = "Slept well.\n\nWoke at six.\n"
+WHOLE, SUMMARY = "# {{title}}\n\n{{body}}\n", "# {{title}}\n\nA short night.\n"
+CFG = {
+    "concepts.inbox": INBOX, "concepts.asset": "Atlas/290 Assets/", "daily_log.heading": "Daily Log",
+    "concepts.calendar.granularities.daily.path": "Calendar/301 Daily/", "daily_log.heading_level": 2,
+    "profile": "miyo", "callouts.editable": ["NOTE"],
+}
+
+
+class FakeKado:
+    """The calls Pass 2 makes, with KadoClient's return shapes and exceptions."""
+
+    def __init__(self, notes):
+        self.notes = notes
+
+    def read_note(self, path):
+        value = self.notes.get(path, KadoNotFoundError(f"Path not found: {path}"))
+        if isinstance(value, Exception):
+            raise value
+        return {"content": value, "created": 1, "modified": 2, "size": len(value)}
+
+    def note_exists(self, path):
+        return path in self.notes
+
+    def list_dir(self, folder, depth=1):
+        raise KadoNotFoundError(f"Path not found: {folder}")
+
+    def search_by_name(self, name):
+        return []
+
+    def resolve_stem_to_path(self, stem):
+        return None
+
+    def _call_tool(self, tool, args):
+        return {"items": []}
+
+
+def item(id_="S01", title="Sleep log", template="T/note.md", **extra):
+    return {
+        "id": id_, "action": None, "title": title, "template": template, "source_path": "Sleep", "item_key": NOTE,
+        "tags": [], "parent_moc": None, "parent_mocs": [], "candidate_mocs": [], "destination": "Atlas/202 Notes/",
+        "summary": None, "attachments": [], "audio_peer": None, "keep_source": False, **extra,
+    }
+
+
+def daily(accepted=True):
+    entry = {"accepted": accepted, "content": "Slept", "source_stem": "Sleep", "source_item_key": NOTE}
+    return [{"date": "2026-12-27", "log_entries": [entry]}]
+
+
+TICKED = {"id": "S02", "source_path": "Sleep", "item_key": NOTE, "disposition": "delete_source"}
+
+
+class Result:
+    def __init__(self, tmp_path, rc, capsys):
+        out = tmp_path / "tomo-tmp" / "rendered"
+        self.rc = rc
+        self.stderr = capsys.readouterr().err
+        self.doc = json.loads((out / "instructions.json").read_text(encoding="utf-8"))
+        self.md = (out / "instructions.md").read_text(encoding="utf-8")
+        relay = tmp_path / "tomo-tmp" / "withheld-deletes.md"
+        self.relay = relay.read_text(encoding="utf-8").split("\n")[:-1] if relay.exists() else []
+        self.audit = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "instructions-diff.py"),
+             "--suggestions", str(tmp_path / "parsed.json"), "--instructions", str(out / "instructions.json"),
+             "--groups-dir", str(tmp_path / "groups")],
+            capture_output=True, text=True, cwd=tmp_path,
+        )
+
+    @property
+    def deleted(self):
+        return [a["source_path"] for a in self.doc["actions"] if a["action"] == "delete_source"]
+
+
+@pytest.fixture
+def pass2(tmp_path, monkeypatch, capsys):
+    def run(confirmed=(), daily_updates=(), skipped=(), *, note=BODY, template=WHOLE, baseline=BODY, notes=None,
+            groups=()):
+        if baseline is not None:
+            (tmp_path / REGISTRY.parent).mkdir(exist_ok=True)
+            entry = {RUN: {"body_sha256": body_sha256(baseline), "read_at": "2026-12-27T12:00:03Z"}}
+            (tmp_path / REGISTRY).write_text(json.dumps({"version": 1, "sources": {NOTE: entry}}), encoding="utf-8")
+        (tmp_path / "groups").mkdir(exist_ok=True)
+        for index, group in enumerate(groups):
+            (tmp_path / "groups" / f"{index}.json").write_text(json.dumps(group), encoding="utf-8")
+        (tmp_path / "config.yaml").write_text("", encoding="utf-8")
+        (tmp_path / "parsed.json").write_text(json.dumps({
+            "confirmed_items": list(confirmed), "daily_updates": list(daily_updates), "skipped": list(skipped),
+            "source_run_ids": [RUN], "approved_tag_handler_group_ids": [ir.group_id(g) for g in groups],
+        }), encoding="utf-8")
+        vault = {NOTE: note, "T/note.md": template, DAILY: "# Daily Log\n", **(notes or {})}
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(ir, "load_config", lambda _path: dict(CFG))
+        monkeypatch.setattr(ir, "KadoClient", lambda: FakeKado({k: v for k, v in vault.items() if v is not None}))
+        monkeypatch.setattr(sys, "argv", [
+            "instruction-render.py", "--suggestions", "parsed.json", "--output-dir", "tomo-tmp/rendered",
+            "--config", "config.yaml", "--upstream-type", "suggestions", "--run-id", "2026-12-28-090000-ef56",
+            "--tag-handler-groups-dir", "groups", "--shared-ctx", "none.json",
+        ])
+        return Result(tmp_path, ir.main(), capsys)
+    return run
+
+
+def assert_reported(result, *lines):
+    """The same line in the relay and in the document, and an audit that lets the run go on."""
+    assert result.rc == 0
+    assert len(result.relay) == len(lines), result.relay
+    for shown, (name, words) in zip(result.relay, lines):
+        assert shown.startswith(f"- ⚠️ **Not deleted:** [[{name}]] — "), shown
+        assert words in shown
+        assert shown in result.md.split("\n")
+        assert not any(word in shown for word in ("hash", "baseline", "registry", "run id", "sha", "not-", "unread-"))
+    assert result.audit.returncode == 0, result.audit.stdout
+    assert BODY.split("\n")[0] not in result.stderr
+
+
+# ── The source stays or goes ─────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("template", [WHOLE, SUMMARY])
+def test_an_unchanged_source_goes(pass2, template):
+    result = pass2([item()], template=template)
+    assert result.deleted == [NOTE]
+    assert_reported(result)
+
+
+def test_the_written_set_has_no_new_field(pass2):
+    result = pass2([item(audio_peer="Sleep.m4a")], daily())
+    schema = json.loads((SCRIPTS_DIR.parent / "schemas" / "instructions.schema.json").read_text(encoding="utf-8"))
+    validate(result.doc, schema)
+    deletions = [a for a in result.doc["actions"] if a["action"] == "delete_source"]
+    assert [set(a) for a in deletions] == [{"id", "action", "source_path", "reason", "depends_on", "applied"}] * 2
+    for text in (json.dumps(result.doc), result.md):
+        assert "sha256" not in text.replace("sha256:", "") and body_sha256(BODY) not in text
+
+
+def test_a_source_without_a_record_stays(pass2):
+    result = pass2([item()], template=SUMMARY, baseline=None)
+    assert result.deleted == []
+    assert_reported(result, ("Sleep", "Tomo has no record of the text it analysed"))
+
+
+def test_a_source_without_a_record_goes_when_the_new_note_holds_it_whole(pass2):
+    result = pass2([item()], baseline=None)
+    assert result.deleted == [NOTE]
+    assert_reported(result)
+
+
+def test_a_failed_read_keeps_the_source_although_the_run_goes_on(pass2):
+    result = pass2([item()], note=KadoConnectionError("down"))
+    assert [a["action"] for a in result.doc["actions"]] == ["move_note"]
+    assert_reported(result, ("Sleep", "could not read it while writing the instructions"))
+
+
+def test_the_recording_stays_with_its_transcript(pass2):
+    result = pass2([item(audio_peer="Sleep.m4a")], template=SUMMARY, baseline=None)
+    assert result.deleted == []
+    assert_reported(result, ("Sleep", "no record"), ("Sleep.m4a", "together with its transcript"))
+
+
+def test_a_ticked_delete_is_protected_the_same(pass2):
+    assert pass2([], skipped=[TICKED]).deleted == [NOTE]
+
+
+def test_a_ticked_delete_without_a_record_stays(pass2):
+    result = pass2([], skipped=[TICKED], baseline=None)
+    assert result.deleted == []
+    assert_reported(result, ("Sleep", "no record"))
+
+
+def test_a_source_with_two_deletions_is_reported_once(pass2):
+    result = pass2([], daily(), [TICKED], baseline=None)
+    assert len(result.doc["tomo"]["delete_withdrawals"]) == 2
+    assert_reported(result, ("Sleep", "no record"))
+
+
+def test_a_source_a_tag_handler_used_is_protected_the_same(pass2):
+    group = {"handler": "log", "target_path": "Efforts/Log.md", "marker": "## Log", "composed_block": "- x",
+             "source_paths": [NOTE], "placement": "inside"}
+    assert pass2(groups=[group]).deleted == [NOTE]
+    result = pass2(groups=[{**group, "source_paths": [f"{INBOX}Other.md"]}])
+    assert result.deleted == []
+    assert_reported(result, ("Other", "no record"))
+
+
+# ── A part of the content was not filed ──────────────────────────────────────
+
+
+def test_a_missing_daily_note_keeps_the_source_of_note_and_entry(pass2):
+    result = pass2([item()], daily(), notes={DAILY: None})
+    assert result.deleted == []
+    assert_reported(result, ("Sleep", "its daily note does not exist"))
+
+
+def test_a_clash_and_no_record_together_do_not_stop_the_run(pass2):
+    twins = [item(), item("S03", audio_peer="Sleep.m4a")]
+    result = pass2(twins, template=SUMMARY, baseline=None)
+    assert result.deleted == []
+    assert_reported(result, ("Sleep", "no record"), ("Sleep.m4a", "together with its transcript"))
+
+
+def test_a_note_that_could_not_be_made_keeps_the_source_of_a_ticked_delete(pass2):
+    result = pass2([item(template="T/gone.md")], daily(), [TICKED])
+    assert result.rc == 1, "a note that was not rendered is an error as before"
+    assert result.deleted == []
+    assert "a note you approved from it could not be created" in result.relay[0]
+
+
+def test_an_unconfirmed_source_keeps_its_daily_entry_from_deleting_it(pass2):
+    result = pass2([item()], daily(), notes={NOTE: None})
+    assert result.deleted == []
+    assert "a note you approved from it could not be created" in result.relay[0]

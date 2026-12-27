@@ -245,6 +245,7 @@ def _voice_confirmed_item() -> dict:
 #   before the wire.
 #   depends_on — spec 036 T1.1: every delete_source now names the move_note
 #   ids it must not outlive (empty list for a delete with no partner action).
+#   Since spec 052 T2.3 the audio peer's delete also names its transcript's.
 _POST_031_ADDED_FIELDS = {"source_note_stem", "depends_on"}
 
 
@@ -256,6 +257,10 @@ def _assert_identical_but_for_later_fields(new_actions, old_actions):
         f"action count changed: {len(old_actions)} -> {len(new_actions)}"
     )
     new_move_note_ids = [a["id"] for a in new_actions if a["action"] == "move_note"]
+    transcript_delete_ids = [
+        a["id"] for a in new_actions
+        if a["action"] == "delete_source" and a["source_path"].endswith(".md")
+    ]
     for new, old in zip(new_actions, old_actions):
         added = set(new) - set(old)
         assert added <= _POST_031_ADDED_FIELDS, (
@@ -275,9 +280,11 @@ def _assert_identical_but_for_later_fields(new_actions, old_actions):
             ), new
         if new.get("action") == "delete_source":
             assert "depends_on" in new, f"{new.get('id')}: delete_source missing depends_on"
-            assert new["depends_on"] == new_move_note_ids, (
-                f"{new.get('id')}: depends_on should name every move_note id "
-                f"{new_move_note_ids!r}, got {new['depends_on']!r}"
+            is_note = new["source_path"].endswith(".md")
+            expected = new_move_note_ids + ([] if is_note else transcript_delete_ids)
+            assert new["depends_on"] == expected, (
+                f"{new.get('id')}: depends_on should be {expected!r}, "
+                f"got {new['depends_on']!r}"
             )
 
 

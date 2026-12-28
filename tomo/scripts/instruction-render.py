@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.73.0
+# version: 0.73.1
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -129,6 +129,7 @@ from lib.render_resolve import (  # noqa: E402,F401
     resolve_target_moc_paths,
     unresolvable_link_reports,
 )
+from lib.tracker_proposals import load_tracker_fields  # noqa: E402
 from lib.supporting_items import (  # noqa: E402
     parse_supporting_items as _parse_supporting_items,
     union_supporting_items as _union_supporting_items,  # noqa: F401 — re-exported for tests
@@ -150,39 +151,6 @@ CONFIG_DEFAULTS = {
     # hasn't run /explore-vault yet. Config wins when present.
     "callouts.editable": ["connect", "blocks", "anchor"],
 }
-
-
-def load_tracker_fields(shared_ctx_path) -> dict[str, dict]:
-    """Read {field_name: {syntax, section}} from shared-ctx.json.
-
-    shared-ctx's `tracker_fields` is the vault config's `trackers:` already
-    flattened by shared-ctx-builder, so this reads the derived artifact rather
-    than duplicating that flattening (which also computes keywords and
-    descriptions nothing here needs).
-
-    Fail-open: a missing, unreadable, or shapeless file yields {}, which the
-    emitter treats as "no configuration" and falls back to exactly the values
-    it emitted before this existed. Pass 2 must not become unrunnable because
-    a derived cache is absent.
-    """
-    path = Path(shared_ctx_path) if shared_ctx_path else None
-    if not path or not path.exists():
-        return {}
-    try:
-        ctx = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
-        return {}
-    if not isinstance(ctx, dict):
-        return {}
-    out: dict[str, dict] = {}
-    for f in (ctx.get("daily_notes") or {}).get("tracker_fields", []) or []:
-        if not isinstance(f, dict):
-            continue
-        name = (f.get("name") or "").strip()
-        if not name:
-            continue
-        out[name] = {"syntax": f.get("syntax"), "section": f.get("section")}
-    return out
 
 
 def _get_dotted(data: dict, dotted: str):

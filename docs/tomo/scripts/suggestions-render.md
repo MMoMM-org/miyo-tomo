@@ -158,3 +158,9 @@ dual-version window: the 2026-09-09 "one strict wire, no compatibility window"
 decision. A run published as v3 before the update is therefore re-read from
 its markdown; an edit made only on that v3 wire (in the consumer's editor) is
 not read — the CON-2 risk, accepted as in spec 038.
+
+## `current_value` Stays off the Wire (spec 052)
+
+WHY `build_wire_payload` calls `without_current_values`: the parser now reads a tracker's current value
+from our own Markdown, and Hashi's schema refuses a field it does not name. The call goes when a Hashi
+release that knows the field is out.

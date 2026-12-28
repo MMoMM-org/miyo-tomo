@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.71.2
+# version: 1.72.0
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -52,6 +52,13 @@ from lib.topic_clusters import (  # noqa: E402, F401
     clean_display_topic,
     normalise_topic,
     strip_moc_marker,
+)
+from lib.tracker_proposals import (  # noqa: E402 — I38 existence + spec 052 T4.1 current values
+    already_there_lines,
+    annotate_daily_notes,
+    current_suffix,
+    load_tracker_fields,
+    proposal_text,
 )
 from lib.link_members import LINK_MEMBER_MARKER  # noqa: E402 — spec 042 T2.2 link member suffix
 from lib.slugify import slugify  # noqa: E402 — F-43 T3.1 MOC proposal filename
@@ -1012,6 +1019,7 @@ def render_daily_notes_updates_block(
     daily_notes_updates: list[dict],
     daily_only_keys: set[str] | None = None,
     source_links: dict[str, str] | None = None,
+    already_there: list[dict] | None = None,
 ) -> str:
     """Render the ## Daily Notes Updates section from daily_notes_updates[].
 
@@ -1020,8 +1028,10 @@ def render_daily_notes_updates_block(
     offers only one of them (and, on a partial overlap, offers it for the
     wrong note). `source_links` maps item_key -> wikilink target so each
     rendered source and delete offer names the note it actually means.
+    `already_there` holds the tracker proposals the daily note already fulfils
+    (spec 052): told, never offered, and no reason to offer the source's deletion.
     """
-    if not daily_notes_updates:
+    if not daily_notes_updates and not already_there:
         return ""
     daily_only_keys = daily_only_keys or set()
     lines: list[str] = ["## Daily Notes Updates", ""]
@@ -1048,6 +1058,8 @@ def render_daily_notes_updates_block(
         basename = key.rsplit("/", 1)[-1]
         return basename[:-3] if basename.endswith(".md") else basename
 
+    lines.extend(already_there_lines(already_there or [], _entry_link))
+
     for entry in daily_notes_updates:
         stem = entry["daily_note_stem"]
         if entry.get("exists", True):
@@ -1068,8 +1080,7 @@ def render_daily_notes_updates_block(
         if trackers:
             lines.append("**Possible Trackers:**")
             for t in trackers:
-                value_str = "true" if t["value"] is True else ("false" if t["value"] is False else str(t["value"]))
-                lines.append(f"- **{t['field']}** → `{value_str}`")
+                lines.append(f"- **{t['field']}** → `{proposal_text(t['value'])}`{current_suffix(t)}")
                 lines.append(f"  - Reason: {t['reason']}")
                 lines.append(f"  - Source: [[{_entry_link(t)}]] ({t['source_section']})")
                 lines.append("  - [ ] Accept")
@@ -1985,53 +1996,8 @@ def render_attachments_preamble(sections: list[dict], asset_folder: str) -> str:
 
 # ── Main ─────────────────────────────────────────────────────────────────────
 
-# ── I38 Pass-1: flag daily-note groups whose target note doesn't exist ────────
-# Symmetric with instruction-render.filter_missing_daily_notes (#58, Pass-2).
-
-def annotate_daily_note_existence(
-    daily_groups: dict[str, dict],
-    daily_path_by_stem: dict[str, str],
-    client,
-) -> int:
-    """Set entry["exists"]=False for daily-note groups whose note is absent.
-
-    One deduplicated Kado read per unique daily-note path. Fail-open: a None
-    client (offline/test) or any error other than a definitive not-found keeps
-    exists=True — never raise a false "missing" alarm. Returns the count of
-    groups flagged missing.
-    """
-    if client is None:
-        return 0
-    missing = 0
-    cache: dict[str, bool] = {}
-    for stem, entry in daily_groups.items():
-        path = daily_path_by_stem.get(stem)
-        if not path:
-            continue
-        # The analyst emits an extensionless daily_note_path (e.g.
-        # "Calendar/301 Daily/2026-04-29"). Kado's kado-read note op is .md-only
-        # and returns VALIDATION_ERROR (not NOT_FOUND) without the extension —
-        # which the fail-open branch below would swallow, leaving exists=True and
-        # the warning silently absent. Normalise to .md (mirrors
-        # instruction-render._resolve_daily_path) so a missing note reads as a
-        # clean not-found.
-        read_path = path if path.endswith(".md") else f"{path}.md"
-        if read_path not in cache:
-            ok = True  # fail-open default
-            try:
-                # Cheap existence probe (1-char partial read) — body unused.
-                ok = client.note_exists(read_path)
-            except Exception:  # noqa: BLE001 — transient/other error: keep exists=True
-                ok = True
-            cache[read_path] = ok
-        if not cache[read_path]:
-            entry["exists"] = False
-            missing += 1
-    return missing
-
-
 # ── spec 024 T4.2: tag-handler group guards (FR-11 target, FR-12 marker) ──────
-# Mirrors annotate_daily_note_existence: one Kado read per unique target_path,
+# Mirrors tracker_proposals.annotate_daily_notes: one Kado read per unique target_path,
 # fail-open. The guard is the gate — a non-"ok" group renders WITHOUT an Approve
 # box, so suggestion-parser never extracts its id and Pass-2 emits no instruction.
 
@@ -2119,7 +2085,7 @@ def annotate_tag_handler_group_guards(
         if key not in cache:
             # Kado note read is .md-only; an extensionless path returns
             # VALIDATION_ERROR (not NOT_FOUND) which the fail-open branch would
-            # swallow. Normalise to .md first (mirrors annotate_daily_note_existence).
+            # swallow. Normalise to .md first (mirrors annotate_daily_notes).
             read_path = target_path if target_path.endswith(".md") else f"{target_path}.md"
             guard = "ok"  # fail-open default
             try:
@@ -2237,7 +2203,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--profile")
     p.add_argument("--output")
     p.add_argument("--shared-ctx", default="tomo-tmp/shared-ctx.json",
-                   help="Path to shared-ctx.json (for field→section lookup)")
+                   help="Path to shared-ctx.json (asset folder and tracker syntax/section)")
     p.add_argument("--resolved-attachments", default="tomo-tmp/resolved-attachments.json",
                    help="Path to resolved-attachments.json (inbox-triage's per-item "
                         "attachment/unresolved-embed resolution, keyed by source path)")
@@ -2257,8 +2223,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
                         "force_atomic=true; skip daily_notes_updates, proposed_mocs, and "
                         "needs_attention; emit doc_variant='fan-resolve' for the renderer.")
     p.add_argument("--no-kado", action="store_true",
-                   help="Skip the live Kado daily-note existence check (I38). "
-                        "Offline/test mode: all daily notes are assumed to exist.")
+                   help="Skip the live Kado read of the daily notes (I38, spec 052). "
+                        "Offline/test mode: all daily notes are assumed to exist, "
+                        "and current tracker values are shown as unknown.")
     p.add_argument(
         "--tag-handler-groups-dir",
         default="tomo-tmp/tag-handler-groups",
@@ -2640,6 +2607,8 @@ def main() -> int:
                         # render_daily_notes_updates_block's rendering of it — a
                         # reorder, a dedup, or a suppression skip here would
                         # silently mis-pair an entry with the wrong source_item_key.
+                        # annotate_daily_notes may take a tracker out afterwards: it
+                        # does so in this list, before the block is rendered from it.
                         daily_groups[daily_stem] = {
                             "daily_note_stem": daily_stem,
                             "exists": True,
@@ -2831,9 +2800,10 @@ def main() -> int:
     # I38: flag groups whose daily note doesn't exist so Pass 1 surfaces it
     # (not just the #58 Pass-2 backstop). `kado_client` is opened above, before
     # the render loop, because the T5.2 destination-clash check needs it there.
-    # Fail-open — no Kado config / unreachable → all exists=True (prior behavior).
-    missing_daily = annotate_daily_note_existence(
-        daily_groups, daily_path_by_stem, kado_client
+    # The same read gives each tracker's current value (spec 052 ADR-5).
+    # Fail-open — no Kado config / unreachable → all exists=True, values unknown.
+    missing_daily, already_there = annotate_daily_notes(
+        daily_groups, daily_path_by_stem, kado_client, load_tracker_fields(args.shared_ctx)
     )
 
     daily_notes_updates = sorted(daily_groups.values(), key=lambda d: d["daily_note_stem"])
@@ -2842,6 +2812,7 @@ def main() -> int:
         daily_notes_updates_sorted,
         daily_only_keys=daily_only_keys,
         source_links=source_links,
+        already_there=already_there,
     )
 
     # spec 024 T3.3: load tag-handler group-results (additive — missing dir = [])

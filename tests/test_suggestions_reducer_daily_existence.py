@@ -8,7 +8,7 @@ PR #58 added the Pass-2 backstop (instruction-render.filter_missing_daily_notes)
 this test covers the symmetric Pass-1 surfacing in suggestions-reducer:
 
   1. render_daily_notes_updates_block: exists=False → ⚠️ heading; exists=True → plain.
-  2. annotate_daily_note_existence: KadoNotFoundError → exists=False;
+  2. annotate_daily_notes: KadoNotFoundError → exists=False;
      transient error → exists=True (fail-open); client=None → unchanged.
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ sys.modules["suggestions_reducer"] = _reducer_mod
 _reducer_spec.loader.exec_module(_reducer_mod)
 
 render_daily_notes_updates_block = _reducer_mod.render_daily_notes_updates_block
-annotate_daily_note_existence = _reducer_mod.annotate_daily_note_existence
+annotate_daily_notes = _reducer_mod.annotate_daily_notes
 KadoNotFoundError = _reducer_mod.KadoNotFoundError
 
 
@@ -109,7 +109,7 @@ def _groups() -> tuple[dict, dict]:
 def test_not_found_flags_missing() -> None:
     groups, paths = _groups()
     client = _FakeKado(KadoNotFoundError("no such note"))
-    missing = annotate_daily_note_existence(groups, paths, client)
+    missing, _ = annotate_daily_notes(groups, paths, client)
     assert missing == 1
     assert groups["2026-04-29"]["exists"] is False
     assert client.reads == ["Calendar/2026-04-29.md"]
@@ -117,14 +117,14 @@ def test_not_found_flags_missing() -> None:
 
 def test_existing_note_stays_true() -> None:
     groups, paths = _groups()
-    missing = annotate_daily_note_existence(groups, paths, _FakeKado(None))
+    missing, _ = annotate_daily_notes(groups, paths, _FakeKado(None))
     assert missing == 0
     assert groups["2026-04-29"]["exists"] is True
 
 
 def test_transient_error_is_fail_open() -> None:
     groups, paths = _groups()
-    missing = annotate_daily_note_existence(
+    missing, _ = annotate_daily_notes(
         groups, paths, _FakeKado(RuntimeError("connection reset"))
     )
     assert missing == 0
@@ -133,7 +133,7 @@ def test_transient_error_is_fail_open() -> None:
 
 def test_none_client_leaves_groups_unchanged() -> None:
     groups, paths = _groups()
-    missing = annotate_daily_note_existence(groups, paths, None)
+    missing, _ = annotate_daily_notes(groups, paths, None)
     assert missing == 0
     assert groups["2026-04-29"]["exists"] is True
 
@@ -146,7 +146,7 @@ def test_extensionless_path_is_normalised_to_md() -> None:
     groups = {"2026-04-29": _entry("2026-04-29", exists=True)}
     paths = {"2026-04-29": "Calendar/301 Daily/2026-04-29"}  # no .md
     client = _FakeKado(KadoNotFoundError("missing"))
-    missing = annotate_daily_note_existence(groups, paths, client)
+    missing, _ = annotate_daily_notes(groups, paths, client)
     assert missing == 1
     assert groups["2026-04-29"]["exists"] is False
     # The read must have been issued against the .md-normalised path.
@@ -157,7 +157,7 @@ def test_path_with_md_is_not_double_suffixed() -> None:
     groups = {"2026-04-29": _entry("2026-04-29", exists=True)}
     paths = {"2026-04-29": "Calendar/301 Daily/2026-04-29.md"}
     client = _FakeKado(KadoNotFoundError("missing"))
-    annotate_daily_note_existence(groups, paths, client)
+    annotate_daily_notes(groups, paths, client)
     assert client.reads == ["Calendar/301 Daily/2026-04-29.md"]
 
 
@@ -168,6 +168,6 @@ def test_dedup_one_read_per_path() -> None:
     }
     paths = {"2026-04-29": "Calendar/2026-04-29.md", "dup": "Calendar/2026-04-29.md"}
     client = _FakeKado(KadoNotFoundError("missing"))
-    missing = annotate_daily_note_existence(groups, paths, client)
+    missing, _ = annotate_daily_notes(groups, paths, client)
     assert missing == 2  # both groups flagged
     assert client.reads == ["Calendar/2026-04-29.md"]  # but only one Kado read

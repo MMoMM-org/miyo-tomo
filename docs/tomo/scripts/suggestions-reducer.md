@@ -79,10 +79,14 @@ which create their targets). PR #58 added the Pass-2 backstop
 skip in `instructions.md` — *after* the user already accepted the entry. The
 daily-log decision is made in the Pass-1 SUGGESTIONS doc (the
 `### [[<date>]]` Daily-Notes-Updates block), so the existence warning belongs
-there too. `annotate_daily_note_existence` does one deduplicated Kado read per
+there too. `annotate_daily_notes` (`lib/tracker_proposals.py`) does one deduplicated Kado read per
 unique daily-note path and flags `exists=False`; the heading then renders the
 `⚠️ daily note doesn't exist` warning. Symmetric with #58, not a replacement —
 #58 stays as the Pass-2 drop.
+
+WHY it is a full read since spec 052: the same call gives each tracker's current
+value, which the proposal shows. The reading, the comparison and the suffix live
+in `lib/tracker_proposals.py`; see `docs/tomo/scripts/lib/tracker_proposals.md`.
 
 WHY fail-open: a None client (offline / `--no-kado` / no Kado config) or any
 error other than a definitive `KadoNotFoundError` keeps `exists=True`. A false
@@ -533,7 +537,7 @@ WHY `load_asset_folder` fails open to `DEFAULT_ASSET_FOLDER` (imported from
 `lib.render_actions`, never restated as a literal) on a missing/unreadable/malformed
 `shared-ctx.json` or an absent/blank key: this mirrored the fail-open shape of
 `load_field_sections` (removed with #162; the same shape now lives in
-`instruction-render.load_tracker_fields`), and a missing default here would mean the
+`lib/tracker_proposals.load_tracker_fields`), and a missing default here would mean the
 preamble either crashes the run or renders an empty backtick pair — both worse than
 falling back to the same default `_asset_dest_join` (`render_actions.py`) uses when
 it actually resolves the destination at instruction-render time. The two functions
@@ -637,7 +641,7 @@ vault on demand.
 
 What replaces it: nothing here. The field→section map was never the reducer's
 to apply — the values are consumed at Pass 2, so the lookup now lives in
-`instruction-render.load_tracker_fields`, reading the same `shared-ctx.json`
+`lib/tracker_proposals.load_tracker_fields`, reading the same `shared-ctx.json`
 key. See `docs/tomo/scripts/instruction-render.md`.
 
 `--shared-ctx` stays on this script: `load_asset_folder` still uses it.

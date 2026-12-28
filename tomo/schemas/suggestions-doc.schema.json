@@ -150,6 +150,10 @@
               "properties": {
                 "field": {"type": "string"},
                 "value": {},
+                "current_value": {
+                  "type": ["string", "null"],
+                  "description": "What the daily note holds now (spec 052 ADR-5): \"\" is no value, null is unknown. Absent on documents produced before spec 052. Internal: suggestions-render.py keeps it off the suggestions wire."
+                },
                 "reason": {"type": "string"},
                 "source_stem": {"type": "string"},
                 "source_item_key": {"type": "string", "description": "The source note's identity: its vault-relative path, verbatim (spec 034 ADR-1). Absent on documents produced before spec 034."},

@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """daily_updates_doc.py — read the Daily Notes Updates section of a suggestions document.
 
 Turns the owner's ticked tracker, log and log-link lines into daily-update
@@ -14,6 +14,7 @@ from lib.suggestion_md import (
     _extract_wikilink,
     _wikilink_display,
 )
+from lib.tracker_proposals import split_current
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -56,7 +57,7 @@ def parse_daily_updates(text: str) -> list[dict]:
     """Parse the ## Daily Notes Updates section.
 
     Returns a list of daily update entries:
-    [{date, trackers: [{field, value, reason, source_stem, accepted}],
+    [{date, trackers: [{field, value, reason, source_stem, accepted, current_value?}],
       log_entries: [{time, content, reason, source_stem, accepted}]}]
 
     F9 (spec 035) fix: log_links entries were previously never recovered —
@@ -176,9 +177,10 @@ def parse_daily_updates(text: str) -> list[dict]:
             pending_item["time"], pending_item["position"] = _parse_time_position(raw_pos)
             continue
 
-        # Tracker line: - **Sport** → `true`
+        # Tracker line: - **Sport** → `true` (no value yet)
         if block_type == "trackers":
-            tm = RE_DAILY_TRACKER_LINE.match(stripped)
+            proposal, current = split_current(stripped)
+            tm = RE_DAILY_TRACKER_LINE.match(proposal)
             if tm:
                 _flush_pending()
                 pending_item = {
@@ -187,6 +189,7 @@ def parse_daily_updates(text: str) -> list[dict]:
                     "reason": "",
                     "source_stem": "",
                     "accepted": False,
+                    **current,
                 }
                 continue
 

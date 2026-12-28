@@ -15,3 +15,10 @@ bind keys to the per-item sections, not to daily entries.
 
 The rationale for the identity recovery stays in `docs/tomo/scripts/suggestion-parser.md`:
 "Daily-Entry Identity, Part 1" and "Part 2".
+
+## The Current Value Is Cut Off First (spec 052)
+
+WHY: a tracker line may end in what the daily note held, such as ``(currently `7`)``.
+`tracker_proposals.split_current` takes that suffix off before `RE_DAILY_TRACKER_LINE` reads the
+proposed value, so the value parses as it did before. An entry without a suffix gets no
+`current_value` key.

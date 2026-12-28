@@ -300,6 +300,9 @@ and argued, not incidental.
 
 ## Tracker syntax and section are read from config here, not round-tripped (#162, v0.45.0)
 
+(`load_tracker_fields` lives in `lib/tracker_proposals.py` since spec 052: Pass 1 reads the
+current value where Pass 2 will write.)
+
 WHY `load_tracker_fields` reads `shared-ctx.json` at Pass 2 instead of the
 values travelling with each tracker from Pass 1: they cannot travel. The
 suggestions-reducer collects a tracker as

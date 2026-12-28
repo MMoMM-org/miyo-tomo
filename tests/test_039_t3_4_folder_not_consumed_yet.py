@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """test_039_t3_4_folder_not_consumed_yet.py — spec 039 T3.4, retargeted in T4.3.
 
 Phase 3 put an editable folder on both surfaces (Pass 1 renders a
@@ -27,6 +27,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -108,6 +109,12 @@ def _wire_remedies(proposed_dir: str | None) -> list[dict]:
     }]
 
 
+class _FrozenDatetime(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 10, 12, 9, 0, 0, tzinfo=tz or timezone.utc)
+
+
 def _run_pass_2(monkeypatch, tmp_path: Path, remedies: list[dict]) -> dict[str, bytes]:
     suggestions = {
         "confirmed_items": [_item("S01", "Karte", "karte.md", [SOURCE])],
@@ -126,8 +133,10 @@ def _run_pass_2(monkeypatch, tmp_path: Path, remedies: list[dict]) -> dict[str, 
     monkeypatch.setattr(ir, "read_source", lambda *_a, **_kw: "")
     monkeypatch.setattr(ir, "render_via_script",
                         lambda *_a, **_kw: "See ![[Scans/karte.png]]\n")
-    # `updated_at` comes from the tomo-block builder's own clock: frozen, or
-    # two runs compared byte for byte differ across a second boundary.
+    # `generated` comes from `main()`'s clock and `updated_at` from the
+    # tomo-block builder's: both frozen, or two runs compared byte for byte
+    # differ across a second boundary.
+    monkeypatch.setattr(ir, "datetime", _FrozenDatetime)
     monkeypatch.setattr(doc_frontmatter, "_utc_now", lambda: "2026-10-12T09:00:00Z")
     out = tmp_path / "out"
     monkeypatch.setattr(sys, "argv", ["instruction-render.py", "--suggestions", str(sf),

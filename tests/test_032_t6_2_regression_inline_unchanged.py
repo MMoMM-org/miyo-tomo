@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 1.0.1
+# version: 1.0.2
 """test_032_t6_2_regression_inline_unchanged.py — Phase 6 T6.2 (spec 032).
 
 CON-7: "This is a routing addition, not a rewrite." For an all-inline fixture
@@ -69,6 +69,8 @@ import subprocess
 import sys
 import tempfile
 
+import pytest
+
 _HERE = pathlib.Path(__file__).resolve().parent
 _ROOT = _HERE.parent
 _SCRIPTS_DIR = _ROOT / "tomo" / "scripts"
@@ -77,6 +79,7 @@ _RENDER_PATH = _SCRIPTS_DIR / "garden-audit-render.py"
 
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from lib import doc_frontmatter  # noqa: E402
 from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 _PRE_032_SHA = "781aaf2"  # last commit before this branch's first code change (995e35a)
@@ -323,6 +326,12 @@ class TestInstructionSetByteIdenticalCon7:
 # ---------------------------------------------------------------------------
 
 class TestReportByteIdenticalCon7:
+    @pytest.fixture(autouse=True)
+    def _same_clock_for_both_renders(self, monkeypatch):
+        # Old and new renderer each stamp `tomo.updated_at` from the builder's
+        # clock: frozen, or the two reports differ across a second boundary.
+        monkeypatch.setattr(doc_frontmatter, "_utc_now", lambda: "2026-09-02T12:00:00Z")
+
     def test_full_report_byte_identical_old_vs_new_except_the_declared_exceptions(self):
         # NOT a full byte-identity assertion — and that is itself a finding,
         # not an oversight. Originally ONE declared exception (spec 032 T5.3):

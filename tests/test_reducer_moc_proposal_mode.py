@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.7.1
+# version: 0.7.2
 """test_reducer_moc_proposal_mode.py — T3.1: suggestions-reducer --moc-proposal-mode
 
 Nine tests cover the `--moc-proposal-mode` branch and `render_moc_proposal_doc`
@@ -32,6 +32,8 @@ SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 SCRIPT_PATH = SCRIPTS_DIR / "suggestions-reducer.py"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
+
+from lib import doc_frontmatter  # noqa: E402
 
 # Load suggestions-reducer.py as a module (hyphen in filename → importlib).
 _spec = importlib.util.spec_from_file_location("suggestions_reducer", SCRIPT_PATH)
@@ -335,7 +337,7 @@ def test_per_child_existing_up_annotation() -> None:
     )
 
 
-def test_template_why_narrative() -> None:
+def test_template_why_narrative(monkeypatch) -> None:
     """Why-section uses template fields; covers parent-present and parent-null branches."""
     # ── Branch 1: parent present ──────────────────────────────────────────────
     report_with_parent = _empty_report()
@@ -403,12 +405,14 @@ def test_template_why_narrative() -> None:
     assert "This MOC would fill the gap" in body2
 
     # Deterministic: calling render_moc_proposal_doc twice with same input
-    # produces same body (modulo datetime in frontmatter)
-    path3, body3 = render_moc_proposal_doc(report_no_parent, _Cfg())
-    # Strip first-line (frontmatter created timestamp may differ by seconds)
-    body2_lines = [line for line in body2.splitlines() if "created:" not in line]
-    body3_lines = [line for line in body3.splitlines() if "created:" not in line]
-    assert body2_lines == body3_lines, "render_moc_proposal_doc is not deterministic"
+    # produces same body. The frontmatter's `updated_at` comes from the
+    # builder's own clock, so both calls get the same fixed one.
+    monkeypatch.setattr(doc_frontmatter, "_utc_now", lambda: "2026-10-12T09:00:00Z")
+    _, body_first = render_moc_proposal_doc(report_no_parent, _Cfg())
+    _, body_second = render_moc_proposal_doc(report_no_parent, _Cfg())
+    assert body_first.splitlines() == body_second.splitlines(), (
+        "render_moc_proposal_doc is not deterministic"
+    )
 
 
 # ── CLI error-path tests (W3) ────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 # tracker_proposals.py — a tracker proposal beside the value the daily note holds now.
-# version: 0.1.0
+# version: 0.1.1
 """What the suggestions document says about the value a tracker proposal would replace (spec 052, ADR-5).
 
 The user replaces a tracker value only on purpose if the proposal shows it. The reducer calls this
@@ -91,8 +91,9 @@ def annotate_daily_notes(
             missing += 1
         kept: list[dict] = []
         for tracker in group["trackers"]:
-            configured = (tracker_fields or {}).get(tracker["field"])
-            current, found = _current(exists, content, tracker["field"], configured)
+            field = tracker["field"]
+            configured = (tracker_fields or {}).get(field) if isinstance(field, str) else None
+            current, found = _current(exists, content, field, configured)
             tracker["current_value"] = current
             if found and _same(tracker["value"], current, _syntax(configured)):
                 already_there.append({"daily_note_stem": group["daily_note_stem"], "tracker": tracker})
@@ -142,8 +143,11 @@ def _current(
     syntax = _syntax(configured)
     if content is None or syntax is None:
         return None, False
+    section = configured.get("section") or None
+    if syntax == "callout_body" and not isinstance(section, (str, type(None))):
+        return None, False  # YAML reads an unquoted `section: 2026` as a number
     try:
-        value = tracker_values.current_value(content, field, syntax, configured.get("section") or None)
+        value = tracker_values.current_value(content, field, syntax, section)
     except ValueError:  # a syntax the wire does not know
         return None, False
     if value is None:

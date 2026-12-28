@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_tracker_proposals.py — a tracker proposal shows the value it would replace (052 T4.1).
 
 PRD F2-AC1, F2-AC3, F2-AC4, F2-AC7; SDD User Interface & UX, ADR-5. The library alone and the
@@ -16,11 +16,13 @@ from pathlib import Path
 import pytest
 
 TESTS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS_DIR))
 sys.path.insert(0, str(TESTS_DIR.parent / "tomo" / "scripts"))
 
 from lib import tracker_proposals as tp  # noqa: E402
 from lib.daily_updates_doc import parse_daily_updates  # noqa: E402
 from lib.kado_client import KadoNotFoundError, KadoToolError  # noqa: E402
+from test_052_tracker_proposals_e2e import Run, tracker as proposal  # noqa: E402
 
 DAY = "2026-04-15"
 PATH = f"Journal/{DAY}.md"
@@ -242,3 +244,27 @@ def test_shapeless_configuration_is_empty(tmp_path, ctx):
     path = tmp_path / "shared-ctx.json"
     path.write_text(json.dumps(ctx), encoding="utf-8")
     assert tp.load_tracker_fields(path) == {}
+
+
+CALLOUT_NOTE = "## Mood\n> Mood:: calm\n"
+
+
+@pytest.mark.parametrize("field, entry, suffix", [
+    ("Mood", {"name": "Mood", "syntax": "callout_body", "section": 2026}, " (current value unknown)"),
+    ("Mood", {"name": "Mood", "syntax": "callout_body", "section": ["Mood"]}, " (current value unknown)"),
+    ("Mood", {"name": "Mood", "syntax": 5, "section": "Mood"}, " (current value unknown)"),
+    ("Mood", {"name": "Mood", "syntax": ["callout_body"], "section": "Mood"}, " (current value unknown)"),
+    ("Mood", "Mood", " (current value unknown)"),
+    ("Mood", {"name": 2026, "syntax": "callout_body", "section": "Mood"}, " (current value unknown)"),
+    (2026, {"name": "2026", "syntax": "callout_body", "section": "Mood"}, " (current value unknown)"),
+    (["Mood"], {"name": "Mood", "syntax": "callout_body", "section": "Mood"}, " (current value unknown)"),
+    # A section that is missing or empty: the one named like the field.
+    ("Mood", {"name": "Mood", "syntax": "callout_body"}, " (currently `calm`)"),
+    ("Mood", {"name": "Mood", "syntax": "callout_body", "section": ""}, " (currently `calm`)"),
+    # An inline field is found without its section.
+    ("Mood", {"name": "Mood", "syntax": "inline_field", "section": 2026}, " (currently `calm`)"),
+])
+def test_an_unusable_configuration_does_not_stop_the_reducer(
+        tmp_path, monkeypatch, capsys, field, entry, suffix):
+    r = Run(tmp_path, monkeypatch, capsys, {"a": [proposal(field, "tired")]}, CALLOUT_NOTE, fields=[entry])
+    assert f"- **{field}** → `tired`{suffix}\n" in r.md

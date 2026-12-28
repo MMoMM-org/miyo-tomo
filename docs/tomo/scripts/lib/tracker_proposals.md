@@ -31,6 +31,8 @@ tell the user that nothing is lost.
 - A field that is not in the tracker configuration, or has a syntax the wire does not know, is unknown:
   Tomo does not know where Hashi would look. A configured field without a syntax gets `inline_field`, as in
   Pass 2.
+- A configuration value the lookup needs but cannot use, such as the number YAML makes of an unquoted
+  `section: 2026` for a callout field, is unknown too, because one bad entry must not stop Pass 1.
 - A value with a character that ends a line for the document's parser (`\r`, U+2028 and the like) is
   unknown. It would cut the proposal in two.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_tracker_proposals_e2e.py — reducer and renderer show the current tracker value (052 T4.1).
 
 Runs suggestions-reducer.py and suggestions-render.py through main() with their real argument
@@ -76,7 +76,7 @@ def log(content):
 
 
 class Run:
-    def __init__(self, tmp, monkeypatch, capsys, items, note, *, extra=(), error=None):
+    def __init__(self, tmp, monkeypatch, capsys, items, note, *, extra=(), error=None, fields=None):
         FakeKado.notes = {} if note is None else {f"{DAILY}.md": note}
         FakeKado.calls, FakeKado.error = [], error
         monkeypatch.setattr(reducer, "KadoClient", FakeKado)
@@ -89,7 +89,8 @@ class Run:
                 {"kind": "update_daily", "date": DAY, "daily_note_path": DAILY, "updates": updates},
             ]}), encoding="utf-8")
         (tmp / "state.jsonl").write_text("".join(json.dumps(s) + "\n" for s in state), encoding="utf-8")
-        fields = [{"name": n, "syntax": "inline_field", "section": "Habit"} for n in ("Sleep", "Mood", "Steps")]
+        if fields is None:
+            fields = [{"name": n, "syntax": "inline_field", "section": "Habit"} for n in ("Sleep", "Mood", "Steps")]
         (tmp / "ctx.json").write_text(json.dumps({"daily_notes": {"tracker_fields": fields}}), encoding="utf-8")
         monkeypatch.setattr(sys, "argv", [
             "suggestions-reducer.py", "--state", str(tmp / "state.jsonl"), "--items-dir", str(tmp / "items"),

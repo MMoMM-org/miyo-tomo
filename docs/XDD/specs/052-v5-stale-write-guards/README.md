@@ -58,6 +58,7 @@
 | 2026-12-27 | Phase 2 complete | Full suite 16,617 tests, 0 failing on Python 3.14 and 3.11 (the CI's version). Reviews also closed: a new MOC that is not created left its members with a link to another note; approved review items lost beside a kept 'Tomo Review'; text above a dash line cut from a filed note. Found and left out: a source's own properties are not filed (#322). |
 | 2026-12-27 | `/review` offers `confirm-moved` only where the block can be replaced (8b418f3d) | Exception to spec 046's decision of 2026-11-16, approved by the owner at the end of phase 2; recorded in the spec 046 SDD |
 | 2026-12-28 | T4.1 is built before phase 3, without the wire field `current_value` | Owner's choice while phase 3 waits for Hashi's release; the field follows with that release |
+| 2026-12-28 | Hashi's schema text answered: `.md` ignores case, `create_moc` falls under the link-target rule, the other three points confirmed | A refused `insert_under_marker` with `expected_absent_marker` offers only "Drop", not "Apply anyway" (owner): a second marker line is what F1-AC3 prevents. Hashi's confirmation is outstanding. |
 
 ## Context
 

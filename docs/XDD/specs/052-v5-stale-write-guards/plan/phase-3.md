@@ -29,6 +29,9 @@ phase: 3
 **Findings from phase 2**:
 - Every producer: report a change it leaves out through the list `left_out_changes` (`left_out.record` or `left_out.from_action`), never in another way. Cause `merged` needs `merged_into`; `no-change` is reconciled and not shown. New causes need words in `left_out_notices._REASONS`.
 - T3.2: record `no-change`, then the check for members of a new MOC can be exact. The check takes the markers from the profile named in the set; tell it when they come from the vault configuration.
+- T3.3 (from T4.1): the parsed suggestions carry `current_value` per tracker (`""` = no value, null = unknown, absent = older document); configuration and comparison live in `lib/tracker_proposals.py`.
+- T3.3 (from T4.1, an older fault): the value goes on the wire as text, so an accepted checkbox "false" arrives as `"false"`; Hashi takes `Boolean(value)` and ticks the box. Send a boolean for checkbox trackers (the schema allows it).
+- T3.3 (from T4.1): a `section` that is not a string (`section: 2026` in YAML) is copied into `update_tracker` and breaks the schema.
 - T3.3: `instruction-render.py` creates the Kado client only when there are confirmed items. A document with daily updates only has none, so Pass 2 could not read a tracker there.
 - T3.5: once `annotate` runs, `insert_links` and `withdraw_linking_inserts` can go. `render_member_lines` stays: the paired `related::` line does not name the MOC.
 - Pin when the first producer exists: `_settle_merges` drops `replaced_by` (else a lost change counts as made), the field check in `_require_survivor`, the left-out `link_to_moc` and `peer_marker` in `instructions_diff_extensions`, both fallbacks in `left_out.change_of`. Take the `expected_absent_marker` pop out of the test fixture when the schema has the field.

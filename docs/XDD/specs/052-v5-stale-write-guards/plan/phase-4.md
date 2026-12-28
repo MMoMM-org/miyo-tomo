@@ -28,6 +28,11 @@ phase: 4
 - T4.1: a checkbox reads as `"true"` or `""`. The comparison "equal to the proposal" must treat a proposed boolean false as `""` and true as `"true"`.
 - T4.1: resolve the alias `task_checkbox` before the call; an unknown syntax raises.
 
+**State of T4.1 (2026-12-28)**: built and reviewed (cd9577ca, b16ddd8c), except the wire field, so the box stays open.
+- Open: `current_value` on the suggestions wire, once Hashi has released it. Remove `without_current_values` in `suggestions-render.py`, extend the wire schema, turn round `test_the_wire_has_no_current_value`. Until then Hashi's editor shows neither the current value nor the block "Already in the daily note (nothing to do)".
+- The docs picture fixture holds no tracker line, so nothing was regenerated.
+- T4.2: `PRIVACY.md` needs the full read of daily notes and the values shown in the document.
+
 ---
 
 ## Tasks

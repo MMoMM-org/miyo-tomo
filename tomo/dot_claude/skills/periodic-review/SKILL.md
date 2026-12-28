@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, Agent
 argument-hint: "a period (2026-W13, W13, 2026-03, 2026-Q1), month, quarter, setup, an @-picked periodic note, or nothing"
 ---
 # Periodic Review
-# version: 0.5.1
+# version: 0.5.2
 
 Review one finished week, month or quarter with the user: Pass 1 writes a review document to the inbox, Pass 2 turns the edited document into an instruction set. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/review/confirmed-<kind>.json` yourself; the review agents of step 5 write their own files (the digests, `carryover.json`, `proposals.json`), and every other change goes through the scripts below.
 
@@ -56,7 +56,7 @@ Handle every entry of `open_reviews` before the new request, in the order listed
 - `delivered` → say in one line that its instruction set waits for Hashi, or for the user to apply it by hand; no second set is delivered.
 - `move-refused` → say in one line that the target note existed when Hashi applied the move, so the inbox copy is still there; the user decides in Obsidian.
 - `target-missing` → say in one line that the target note is gone since delivery; the user decides in Obsidian.
-- `applied` → say in one line that the review was applied. When `notices` holds `applied-not-recorded`, add that the line will show once more next time.
+- `applied` → say in one line that the review is finished in Hashi, every change applied or dropped. When `notices` holds `applied-not-recorded`, add that the line will show once more next time.
 
 Continue with the next entry, then with the new request, after each one ends without an Abort; an Abort at any question of an entry ends the whole run: no further entry, not the new request. When the request names the same `period` as an open review, that open review is the request: stop after it.
 

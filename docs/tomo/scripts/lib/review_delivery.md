@@ -64,17 +64,17 @@ the names and their detail come from one reading of the plan.
 Owner decision 2026-11-12 (spec 045 T6.1 finding: the PRD said F6-AC3 "a
 rerun replaces the section" while the SDD said every set at the path is
 `set-exists`, and the e2e walk had to delete the applied set by hand to get
-the rerun through). `second_set(set_exists, any_applied)` (first named `set_applied`, when it was fed
-`all_applied`) now reads: a
+the rerun through). `second_set(set_exists, overwritable)` (first named `set_applied`, then
+`any_applied`) now reads: a
 complete delivery (`doc_mark` recorded) or a withdrawn one is always a second
 set; a set this delivery did not write (`wrote_set()` false) is a second set
-*unless every action in it is applied* — then it is the finished set of an
+*unless every action in it is finished* (applied, or dropped since spec 052) — then it is the finished set of an
 earlier run of the same period, the vault already holds its effect, and the
 rerun's `deliver` writes the new set over it
 (docs/tomo/scripts/review-instructions.md, "WHY a Fully Applied Set Is
 Written Over"). A set with no action applied stays `set-exists`: Hashi may
-still be working on it. Since spec 046 T5.5 (ADR-12) the caller passes
-`review_state.any_applied` as the flag, so a partly applied set — one
+still be working on it. Since spec 046 T5.5 (ADR-12) the caller also
+lets a set with any action applied through (`review_state.may_be_overwritten` holds both rules), so a partly applied set — one
 section failed at Hashi — is written over as well instead of leaving the
 review stuck (docs/tomo/scripts/review-instructions.md, "WHY a Partly
 Applied Set Is Written Over"). The predicate is `review_state`'s — an

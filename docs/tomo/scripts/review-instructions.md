@@ -66,7 +66,8 @@ delete and Hashi leaves the applied set where it is. Refusing `set-exists`
 there sent the user to delete two files by hand before the rerun could land
 — the e2e walk of T6.1 had to script that deletion, which is how the gap
 was found. Once *every* action in the set carries `applied: true`
-(`review_state.all_applied`; Hashi writes the flag atomically and
+or `dropped: true`
+(`review_state.all_finished`; Hashi writes the flag atomically and
 monotonically, ADR-6) the set is history: the vault holds its effect and
 nothing of it waits. So `deliver` writes the new set JSON and MD over it.
 The set JSON write is guarded by the `modified` the probe read
@@ -88,17 +89,16 @@ path is `name-taken`" is right for a user's note and wrong here.
 `meta.json` keeps `set_replaced: true` from the first write on, because a
 resume must also overwrite the old MD after the new set JSON landed
 (`set_json` done, `set_md` not) — the probe then reads the new, unapplied
-set and could not tell a rerun from a fresh delivery. On that resume the
-set JSON step compares the set at the path, its `applied` flags stripped,
-with the rebuilt payload: Tomo's own landed set is recorded done, never
-rewritten (a rewrite would clear a flag Hashi may have set meanwhile).
+set and could not tell a rerun from a fresh delivery. On a resume the set
+JSON step first looks whether the set at the path is Tomo's own; see "WHY a
+Landed Set Is Recognised Before Any Write" below.
 
 A set with no action applied stays `set-exists`: the listing shows the
 stem as `delivered`, the skill says the set waits for Hashi. A set with
 *some* actions applied — a multi-action set of spec 046 where Hashi failed
 one section — is written over too since spec 046 T5.5; see "WHY a Partly
 Applied Set Is Written Over (spec 046 ADR-12)" below. A withdrawn set (`meta.withdrawn`) stays `set-exists` as before; it
-is never fully applied (its `actions` list is empty, and `all_applied`
+is never finished (its `actions` list is empty, and `all_finished`
 needs at least one action). After the rerun's delivery the new set waits
 unapplied, so the stem reads `delivered`, then `applied` once Hashi applied
 it; between `replace --confirm` and the delivery a fresh record over the
@@ -501,8 +501,8 @@ set holds some actions `applied: true` and some not, and
 `review_state` reads the stem `open` (step 6a). Under the spec 045 rule
 that set would be `set-exists` for every later delivery and `drop` would
 refuse it `already-applied` — the review stuck. So the set at the path is
-written over once *any* action in it is applied (`review_state.any_applied`
-instead of `all_applied` in `load_run`), through the same `_overwrite_step`
+written over once *any* action in it is applied (`review_state.may_be_overwritten`
+in `build_run`), through the same `_overwrite_step`
 and the same `modified` guard as a fully applied set: the vault holds the
 applied sections' effect, and a re-run plans from the note as it is now
 (their blocks become `replace`). A set with no action applied still waits
@@ -510,7 +510,24 @@ for Hashi (`set-exists`). `drop` keeps refusing a set with any applied
 action (`already-applied`): withdrawing it would leave the applied sections
 in the note while the set claims nothing was done, and a partly applied set
 is not stuck without `drop` — a new delivery replaces it. Preview's
-`set_applied` keeps meaning "every action applied".
+`set_finished` (first named `set_applied`) means "every action applied or dropped".
+
+### WHY a Landed Set Is Recognised Before Any Write (spec 052 T3.4)
+
+A delivery killed after the set JSON landed and before the step was recorded
+leaves a set Hashi can work on. It may then hold `applied`, `dropped` and
+replaced expectations when the resume meets it. Writing over it would lose
+the flags and the user's decisions. `write_steps` therefore asks
+`_landed_already` before it chooses a way to write: the set at the path
+equals the payload apart from what Hashi writes
+(`review_state.without_hashi_marks`) → the step is recorded done.
+
+The question stood in `_overwrite_step` before, which runs only when an
+action is applied or a rerun replaces a set. With no action applied the step
+went to `StagedDelivery.deliver_step`, whose plain text comparison took the
+marked set for a foreign file and refused `name-taken`: nothing was lost,
+but the review could not be finished. `deliver_step` is unchanged, because
+`/note` and `/amend` use it too.
 
 ### WHY a Resume Over an Earlier Set at the Path Is `name-taken`
 

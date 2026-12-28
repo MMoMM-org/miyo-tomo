@@ -6,7 +6,7 @@ uploaded v3 set"; docs/tomo/scripts/review-instructions.md "WHY a Partly Applied
 
 On `review-instructions.py` against the guarded fake (tests/review_deliver_helpers). Mechanisms a mutation falsifies:
 
-- `load_run` reading `review_state.any_applied` (not `all_applied`) for the overwrite: with `all_applied` the
+- `build_run` reading `review_state.may_be_overwritten` (not `all_finished`) for the overwrite: with `all_finished` the
   partly applied set is `set-exists` and `test_a_partly_applied_set_reads_open_and_is_deliverable` fails;
 - the overwrite going through `_overwrite_step` with the `modified` the probe read (the guard assertion);
 - `drop` keeping `already-applied` on a partly applied set
@@ -61,7 +61,7 @@ def test_a_partly_applied_set_reads_open_and_is_deliverable(doc_mod, ins, instan
     old_modified = fake.modified[SET_JSON]
     _, out, _ = cli("preview", "--stem", STEM)
     assert out["status"] == "ok" and out["problems"] == [], out
-    assert out["set_exists"] is True and out["set_applied"] is False, "set_applied keeps meaning every action"
+    assert out["set_exists"] is True and out["set_finished"] is False, "set_finished means every action"
     _, out, err = cli("deliver", "--stem", STEM)
     assert out["status"] == "delivered" and err == "", out
     assert writes(fake) == [("write_file", SET_JSON), ("write_note", SET_MD), ("write_note", fake_doc(fake))]

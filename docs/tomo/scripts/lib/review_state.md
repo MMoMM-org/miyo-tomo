@@ -129,9 +129,10 @@ applied" as `applied`: the listing would report the rerun as finished once,
 record `applied_reported`, and never offer the approved document again —
 the rerun would be lost. So a record that is present but never began a
 delivery, over a set whose every action is applied, reads `open`: the set
-is the finished one of an earlier run, not this review's. `all_applied`
-is the predicate (`review_delivery.second_set` uses the same one, so the
-listing and the refusal cannot disagree); an empty `actions` list never
+is the finished one of an earlier run, not this review's. `all_finished`
+(first named `all_applied`; a dropped action counts since spec 052) is the
+predicate; `may_be_overwritten`, which `review_delivery.second_set` takes,
+is true for every such set, so the listing and the refusal cannot disagree; an empty `actions` list never
 counts, that is `drop`'s signature and handled first. The rule needs the
 meta to be present: with no stage at all (meta None) an approved document
 beside an applied set is a finished review whose `tomo-tmp` was cleaned,
@@ -157,6 +158,40 @@ listing's `applied_reported` filter part of the classifier instead was
 rejected: `status` answers `applied` for a reported stem by design (see
 "WHY `applied` Is Offered Once, and the Listing Applies It").
 
+## WHY a Dropped Change Counts as Finished (spec 052 T3.4)
+
+WHY: Hashi marks an action `dropped: true` when the user drops the change
+after a refusal, and never attempts it again (spec 052, solution.md
+"Consumer contract (Hashi)", §4). A set whose actions are all applied or
+dropped therefore has nothing left to do. With `applied` alone counted it
+read `open` or `delivered`, `/review` offered it again, and a new delivery
+undid the user's decision. `_finished` (applied or dropped, exactly `true`)
+is the one test; the set reads `applied` also when every change was dropped.
+A seventh state was rejected: its offer would be the same single line, and
+the skill's line says "applied or dropped".
+
+A set with dropped and waiting actions and none applied still waits: it
+reads `delivered` (or what the probes say) and stays `set-exists`, because
+the user may still apply the rest. The probes look at waiting actions only;
+a dropped move whose target exists is a decision, not a refusal.
+`drop` keeps asking `any_applied`: withdrawing a set nothing of which
+reached the vault loses nothing.
+
+## WHY the Comparison Ignores `HASHI_WRITES` and Nothing Else (spec 052 T3.4)
+
+WHY: `without_hashi_marks` answers "is the set at the path the one this
+delivery writes?" after Hashi may have worked on it. Hashi writes `applied`,
+`dropped`, and a new value into one of the five compared fields, after the
+set's own change or on "Apply anyway" (same contract, §3 and §6). Only these
+seven keys are ignored. `expected`, `expected_absent` and
+`expected_absent_marker` are never replaced, so a difference there means
+another set; ignoring every `expected*` key would hide it.
+
+The price is that two runs with the same actions and other hashes compare
+equal in their actions. The envelope tells them apart: `generated` is the
+time of the run's Pass 1 and stays in the comparison
+(`test_an_earlier_runs_equal_set_is_still_written_over`).
+
 ## WHY a Partly Applied Set Reads `open` (spec 046 T5.4, ADR-12)
 
 WHY: a mapped delivery into an existing note is a set of several actions
@@ -169,15 +204,15 @@ delivered"), and the next `/review` of the period met `set-exists` and
 `drop` met `already-applied`: the review was stuck (SDD research finding,
 README Decisions Log 2026-11-14). ADR-12 says a set with any applied
 action can be overwritten by a new delivery, so the listing must offer
-one. `partly_applied` (step 6a: some actions applied, not all — `any_applied`
-and not `all_applied`) therefore reads `open`, the state whose offers lead
+one. `partly_applied` (step 6a: some actions applied, some not finished — `any_applied`
+and not `all_finished`) therefore reads `open`, the state whose offers lead
 there: Continue runs step 6 (parse) and step 7 (preview), which re-plans
 from the note as it is — the landed sections become `replace`, the failed
 one is planned again or stops for the user's choice — and step 8 delivers
 the new set over the old one (`_overwrite_step` with the `modified` guard,
 wired by T5.5); Start over and Abort keep their meaning.
 
-Step 6a sits after step 6 (every action applied → `applied`) and before
+Step 6a sits after step 6 (every action finished → `applied`) and before
 the probes of steps 7 and 8: no partly applied set needs a probe, and
 `stem_state` returns `open` without a Kado call. A partly applied set can
 only be a multi-action set into an existing note (a new note's set is one

@@ -8,13 +8,13 @@ Pinned here, on `review-instructions.py` against the guarded fake: a set at the 
 did not write is `set-exists` while no action in it is applied, and nothing is written (a partly applied set is
 written over since spec 046 T5.5, tests/test_046_t5_5_partly_applied.py);
 once every action carries `applied: true` the set is the finished one of an earlier run, `preview` says so
-(`set_applied`) and `deliver` writes the new set JSON over it under the `modified` the probe read, and the new MD
+(`set_finished`) and `deliver` writes the new set JSON over it under the `modified` the probe read, and the new MD
 over the old one, with the usual steps recorded; a delivery that fails after the set JSON landed resumes over
 the old MD without `name-taken`, and never rewrites the set it wrote itself — also when Hashi applied it in
 between. The emptied set of a drop (`actions: []`) never counts as applied. The classifier's side of the same
 decision is in tests/test_review_state.py (a fresh record over a fully applied set reads `open`).
 
-Mechanisms a mutation falsifies: `review_state.any_applied` answering True for an empty or unapplied set, or
+Mechanisms a mutation falsifies: `review_state.may_be_overwritten` answering True for an empty or unapplied set, or
 False for a fully applied one, flips `test_deliver_refuses_a_set_that_is_not_fully_applied` or
 `test_deliver_writes_the_new_set_over_a_fully_applied_one`; the overwrite path going through the loop's
 `deliver_step` fails the latter with `name-taken`; a resume that forgets `set_replaced` fails
@@ -68,7 +68,7 @@ def test_deliver_refuses_a_set_that_is_not_fully_applied(doc_mod, ins, instance,
     before = dict(fake.files)
     _, out, _ = cli("preview", "--stem", STEM)
     assert out["status"] == "ok" and out["problems"] == ["set-exists"], out
-    assert out["set_exists"] is True and out["set_applied"] is False
+    assert out["set_exists"] is True and out["set_finished"] is False
     _, out, err = cli("deliver", "--stem", STEM)
     assert out["status"] == "refused" and out["problems"] == ["set-exists"] and err == ""
     assert writes(fake) == [] and fake.files == before
@@ -80,7 +80,7 @@ def test_deliver_writes_the_new_set_over_a_fully_applied_one(doc_mod, ins, insta
     old_modified = fake.modified[SET_JSON]
     _, out, _ = cli("preview", "--stem", STEM)
     assert out["status"] == "ok" and out["problems"] == [] and out["mode"] == "replace", out
-    assert out["set_exists"] is True and out["set_applied"] is True
+    assert out["set_exists"] is True and out["set_finished"] is True
     _, out, err = cli("deliver", "--stem", STEM)
     assert out["status"] == "delivered" and err == "" and out["paths"] == {"set_json": SET_JSON, "set_md": SET_MD}, out
     assert writes(fake) == [("write_file", SET_JSON), ("write_note", SET_MD), ("write_note", DOC)]

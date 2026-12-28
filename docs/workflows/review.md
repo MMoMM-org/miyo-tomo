@@ -108,7 +108,7 @@ When the preview cannot place a mapped section, it names it and asks what to do 
 
 ## Open reviews
 
-A review stays open until its instruction set is applied. The next `/review` lists every open review first, before your new request:
+A review stays open until every change in its instruction set is applied or dropped in Hashi. The next `/review` lists every open review first, before your new request:
 
 | State | What you can do |
 |---|---|
@@ -116,7 +116,7 @@ A review stays open until its instruction set is applied. The next `/review` lis
 | Delivery failed part-way | `Resume` the delivery, or `Drop` it |
 | Delivered | Nothing to do: the instruction set waits for Hashi, or for you to apply it by hand |
 | Target note gone, or the move was refused because the note already existed | You decide in Obsidian |
-| Applied | Tomo says the review was applied |
+| Finished | Tomo says every change was applied or dropped in Hashi |
 
 `Discard` marks the document `discarded` and leaves the file in the inbox for you to delete. Tomo no longer offers it.
 

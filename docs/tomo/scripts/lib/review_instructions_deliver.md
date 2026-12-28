@@ -27,6 +27,13 @@ that no longer matches its record, the plan's own problems), so the function
 that builds and writes the payloads stays a straight line. The order is the
 original's: stored-payload resume first, then the refusals, then the write.
 
+## WHY `_landed_already` Is Asked in `write_steps`
+
+Two ways lead to a set write (`_overwrite_step`, `StagedDelivery.deliver_step`),
+and the delivery's own landed set must survive both. One question before the
+choice covers them. The rule is in `docs/tomo/scripts/review-instructions.md`,
+"WHY a Landed Set Is Recognised Before Any Write".
+
 ## WHY `_overwrite_step` Reads the MD's `modified`
 
 Kado refuses an overwrite of an existing file without `expectedModified`

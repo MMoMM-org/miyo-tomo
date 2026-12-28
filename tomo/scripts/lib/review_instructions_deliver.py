@@ -1,12 +1,13 @@
 # review_instructions_deliver.py — the write side of review-instructions deliver: steps, resume, document mark.
-# version: 0.3.0
+# version: 0.4.0
 """Delivery of one ``Run`` (split out of ``review-instructions.py`` at spec 046 T6.4, constitution L2 file size).
 
 ``deliver_run`` decides between the resume with stored payloads, a refusal and a fresh delivery, then
 ``write_steps`` uploads the undone steps in order through ``lib/staged_delivery`` and marks the document last.
-A set written over an earlier run's applied set goes through ``_overwrite_step``. A step Kado refused with a
-conflict stops with the conflict's name (``review_kado_conflict.conflict_name``) on ``DeliveryStop.reason``, printed
-as ``conflict``. Once every step landed, the uploaded blocks are remembered (``review_block_edits``). The Kado client is the run's (``run.vault.client``); nothing here constructs one.
+The set this delivery landed itself, but could not record, is recognised first (``_landed_already``): whatever Hashi
+wrote into it since, it is never written again. A set written over an earlier run's set goes through ``_overwrite_step``.
+A step Kado refused with a conflict stops with the conflict's name (``review_kado_conflict.conflict_name``) on
+``DeliveryStop.reason``, printed as ``conflict``. Once every step landed, the uploaded blocks are remembered (``review_block_edits``). The Kado client is the run's (``run.vault.client``); nothing here constructs one.
 
 Design notes: docs/tomo/scripts/lib/review_instructions_deliver.md
 """
@@ -63,14 +64,15 @@ def _mark_document(run: Run, delivery: StagedDelivery) -> None:
     delivery.record(rdl.DOC_MARK)
 
 
-def _overwrite_step(run: Run, delivery: StagedDelivery, step: str, payload: str, set_doc: dict) -> None:
-    """A set step written over the finished set of an earlier run: the set JSON under the ``modified`` the probe
-    read, the MD under its own ``modified`` read just before it (none when absent); the set this delivery landed
-    itself (the same actions, ``applied`` aside) is never rewritten. Recorded like an uploaded step."""
+def _landed_already(run: Run, set_doc: dict) -> bool:
+    """Whether the set at the path is the one this delivery writes, what Hashi wrote into it since aside."""
+    return run.held is not None and rs.without_hashi_marks(run.held.data) == rs.without_hashi_marks(set_doc)
+
+
+def _overwrite_step(run: Run, delivery: StagedDelivery, step: str, payload: str) -> None:
+    """A set step written over the set of an earlier run: the set JSON under the ``modified`` the probe read, the
+    MD under its own ``modified`` read just before it (none when absent). Recorded like an uploaded step."""
     path = delivery.targets[step]
-    if step == rdl.SET_JSON and run.held is not None and rs.without_applied(run.held.data) == rs.without_applied(set_doc):
-        delivery.record(step)
-        return
     delivery.mark_in_flight(step)
     try:
         if step == rdl.SET_JSON:
@@ -115,8 +117,10 @@ def write_steps(run: Run, paths: Dict[str, str], payloads: Dict[str, str], set_d
         for step in (rdl.NOTE, rdl.SET_JSON, rdl.SET_MD):
             if step not in paths or step in run.meta.steps_done:
                 continue
-            if replaces_set and step != rdl.NOTE:
-                _overwrite_step(run, delivery, step, payloads[step], set_doc)
+            if step == rdl.SET_JSON and _landed_already(run, set_doc):
+                delivery.record(step)
+            elif replaces_set and step != rdl.NOTE:
+                _overwrite_step(run, delivery, step, payloads[step])
             else:
                 _deliver_step(delivery, step, payloads[step])
         _mark_document(run, delivery)
@@ -143,7 +147,8 @@ def _resume_stored(run: Run, paths: Dict[str, str], payloads: Dict[str, str]) ->
     approval = _approval_problem(run)
     if approval is not None:
         return {"status": "refused", "stem": run.stem, "problems": [approval], "notices": []}
-    replaces_set = run.meta.data.get(SET_REPLACED) is True or (run.held is not None and rs.any_applied(run.held.data))
+    replaces_set = (run.meta.data.get(SET_REPLACED) is True
+                    or (run.held is not None and rs.may_be_overwritten(run.held.data)))
     run.problems, run.notices = [], []
     return write_steps(run, paths, payloads, json.loads(payloads[rdl.SET_JSON]), replaces_set, resumed=True)
 

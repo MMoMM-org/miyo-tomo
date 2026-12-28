@@ -8,7 +8,7 @@ A resume over an earlier set waiting at the set's path refuses `name-taken` with
 tells the user to apply that set in Hashi, or to delete it and its readable file in Obsidian, then to Resume. On
 `review-instructions.py` against the guarded fake (tests/review_deliver_helpers). Mechanisms a mutation falsifies:
 
-- `replaces_set` reading `any_applied` and the set steps going through `_overwrite_step`: without it the resume
+- `replaces_set` reading `may_be_overwritten` and the set steps going through `_overwrite_step`: without it the resume
   after Hashi applied the earlier set refuses `name-taken` again (`test_an_applied_earlier_set_lets_resume_deliver`);
 - `staged_delivery` writing a step in flight when nothing sits at its path
   (`test_a_deleted_earlier_set_lets_resume_deliver`);

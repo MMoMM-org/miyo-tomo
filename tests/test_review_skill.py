@@ -86,7 +86,7 @@ from review_skill_helpers import (
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.5.1")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.2"), (SKILL, "0.5.2")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -222,7 +222,8 @@ OPEN_REVIEW_STATES = {
                      "so the inbox copy is still there; the user decides in Obsidian."),
     "target-missing": ("- `target-missing` → say in one line that the target note is gone since delivery; the user "
                        "decides in Obsidian."),
-    "applied": ("- `applied` → say in one line that the review was applied. When `notices` holds "
+    "applied": ("- `applied` → say in one line that the review is finished in Hashi, every change applied or "
+                "dropped. When `notices` holds "
                 "`applied-not-recorded`, add that the line will show once more next time."),
 }
 

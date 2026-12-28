@@ -117,14 +117,16 @@ never from files the model inspects:
 - `open` with `read_staged` → `1 Resume the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort` (see "Why an
   Open Review With an Interrupted Read Offers Resume").
 - `delivered` → one line: the set waits for Hashi or for the user to apply it by hand; no second set is delivered
-  (F6-AC2, the script would refuse it as `set-exists` anyway). A set Hashi applied in full is no longer `delivered`:
+  (F6-AC2, the script would refuse it as `set-exists` anyway). A set finished in Hashi is no longer `delivered`:
   the stem reads `applied`, and a rerun of the period (Start over) writes its new set over it — the skill has no line
   for that, because `deliver` answers `delivered` as for any first set (owner decision 2026-11-12, T6.1 fix round;
   docs/tomo/scripts/review-instructions.md, "WHY a Fully Applied Set Is Written Over").
 - `move-refused` / `target-missing` → one line each: the target existed when Hashi applied the move, so the inbox
   copy is still there; or the target is gone since delivery (F6-AC4). Nothing to deliver; the user decides in
   Obsidian.
-- `applied` → one line, listed once (`start` records `applied_reported`); `notices: [applied-not-recorded]` means the
+- `applied` → one line: the review is finished in Hashi, every change applied or dropped. The state covers dropped
+  changes since spec 052, so "was applied" would be false for them; the line names both, because the state does not
+  say which. Listed once (`start` records `applied_reported`); `notices: [applied-not-recorded]` means the
   line will show once more next time.
 
 `skipped_review_docs` (`frontmatter-unreadable`, `period-missing`, `stem-unsafe`) are named in one line each, never
@@ -909,11 +911,11 @@ section: another heading or Abort, offered once — see "Why the Heading Pick Is
 for the stem waits for Hashi and is not applied yet; nothing is delivered, F6-AC2). The skill's `set-exists` line says
 "not applied yet" on purpose (0.1.6, T6.1 fix round), because the line must not claim that *any* set at the path
 blocks the delivery. `lib/review_delivery.second_set` answers `set-exists` in two cases: a set this record did not
-write sits at the path and any action in it waits (`set_applied` false), or this record's own delivery is already
-complete (`doc_mark` done) or withdrawn — the `set_applied` flag is not consulted then. A fully applied set is written
+write sits at the path, an action in it waits and none is applied, or this record's own delivery is already
+complete (`doc_mark` done) or withdrawn — the `set_finished` flag is not consulted then. A finished set is written
 over only by a *fresh* record: Start over (`replace --confirm`) resets `meta.json`, so the rerun's `deliver` meets the
-set with `set_applied` true and no `doc_mark`. A completed delivery whose set Hashi applied later never reaches the
-preview: `start` lists it as `applied` (step 1, line "the review was applied"), no branch of that entry goes to step
+set with `set_finished` true and no `doc_mark`. A completed delivery whose set Hashi applied later never reaches the
+preview: `start` lists it as `applied` (step 1, line "finished in Hashi"), no branch of that entry goes to step
 6 or 7, and once `applied_reported` is set it is not listed at all. No record with `doc_mark` done reaches
 `preview`/`deliver` through the listing any more: until the Phase 6 pre-live-walk fix, a completed delivery whose set
 the user deleted from the inbox by hand (Hashi marks actions `applied` and never deletes a set) was listed

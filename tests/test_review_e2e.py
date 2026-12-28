@@ -196,7 +196,7 @@ def test_rerun_replaces_the_section_instead_of_adding_a_second(ready: Walk, rena
     # the applied set of the first run still sits in the inbox: the rerun writes its set over it (owner decision)
     old_modified = walk.vault.modified[SET_JSON]
     out = walk.preview(WEEK_STEM)
-    assert out["mode"] == "replace" and out["problems"] == [] and out["set_applied"] is True, out
+    assert out["mode"] == "replace" and out["problems"] == [] and out["set_finished"] is True, out
     assert out["notices"] == (["heading-renamed"] if renamed else [])
     assert out["place"] == {"anchor": "Rückblick" if renamed else "Tomo Review", "placement": "replace", "level": 2}
     out = walk.deliver(WEEK_STEM)

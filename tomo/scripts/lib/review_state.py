@@ -1,5 +1,5 @@
 # review_state.py — the open-review states of /review and the listing a session start prints.
-# version: 0.7.4
+# version: 0.8.0
 """The one owner of ``/review``'s open-review states (spec 045, SDD Complex Logic; ADR-2, ADR-6).
 
 ``STATES`` is the canonical list; ``review_state`` is the only function that
@@ -18,13 +18,16 @@ set JSON — ``review-instructions.py drop`` reads through it too, before it
 rewrites the set — and returns the parsed object with the file's
 ``modified`` (``SetRead``); ``md_modified`` is the readable set's
 ``modified`` for a guarded overwrite (None when absent, any other Kado
-failure raised to the writer); ``any_applied`` says whether Hashi marked any of
-its actions ``applied``, ``all_applied`` whether it marked every one (at
-least one action; the predicate ``review_delivery.ReviewMeta.second_set``
-takes, so a rerun may write over the finished set of an earlier run),
-``partly_applied`` whether it marked some but not all (spec 046 ADR-12);
-``without_applied`` is the set with the ``applied`` flags stripped, for
-comparing a landed set with a rebuilt one; ``is_emptied_set`` whether it is
+failure raised to the writer). An action is finished when it carries ``applied:
+true`` or ``dropped: true`` (the user dropped the change in Hashi, spec 052).
+``any_applied`` says whether Hashi applied any action (what ``drop`` refuses on),
+``all_finished`` whether every one is finished (at least one action),
+``partly_applied`` whether some are applied and some not finished (spec 046
+ADR-12), ``may_be_overwritten`` whether a rerun may write over the set of an
+earlier run (any applied, or all finished; what
+``review_delivery.ReviewMeta.second_set`` takes); ``without_hashi_marks`` is the
+set without everything Hashi writes into it (``HASHI_WRITES``), for comparing a
+landed set with a rebuilt one; ``is_emptied_set`` whether it is
 the set ``drop`` writes (an empty ``actions`` list), the one predicate
 ``review-instructions.py`` uses to refuse ``set-withdrawn``.
 
@@ -33,15 +36,15 @@ listed; 2/3 an emptied set → not listed when no delivery began (meta absent, n
 flight), ``failed-delivery`` under a begun delivery that meta does not call withdrawn (a drop that
 wrote the set but failed before the meta mark; the next ``/review`` offers it again); 3a a present
 record that never began a delivery and does not carry ``applied_reported``, over a set whose every
-action is applied → ``open`` (the finished set of an earlier run of the period, beside a rerun's
+action is finished → ``open`` (the finished set of an earlier run of the period, beside a rerun's
 fresh record; the minimal record ``start`` writes for a reported applied review is not one); 3b an
 approved document without a set whose record carries ``doc_mark`` → not listed (a complete delivery
-whose set the user deleted after applying); 3 a begun delivery (``review_delivery.ReviewMeta.started()``)
+whose set the user deleted when it was finished); 3 a begun delivery (``review_delivery.ReviewMeta.started()``)
 without ``doc_mark``, or an approved document without a set → ``failed-delivery``; 4 no set →
-``open``; 5 a set that is not a readable instruction set → ``delivered``; 6 every action ``applied``
-→ ``applied``; 6a some actions applied, not all (a partly applied set: one section failed at Hashi) →
-``open``, so a new delivery can write over it; 7 an unapplied ``move_note`` whose source and destination
-both exist → ``move-refused``; 8 an unapplied section action (``SECTION_ACTIONS``) whose target is gone →
+``open``; 5 a set that is not a readable instruction set → ``delivered``; 6 every action finished
+→ ``applied``, also when all are dropped; 6a some actions applied, some not finished (one section failed at Hashi) →
+``open``, so a new delivery can write over it; 7 a waiting ``move_note`` whose source and destination
+both exist → ``move-refused``; 8 a waiting section action (``SECTION_ACTIONS``) whose target is gone →
 ``target-missing``; 9
 otherwise ``delivered`` (an unreadable set among them). ``open_reviews``
 drops an ``applied`` review whose meta carries ``applied_reported`` (the
@@ -99,6 +102,8 @@ MOVE_NOTE = "move_note"
 SECTION_ACTIONS = ("insert_under_marker", "replace_section", "replace_between_markers")
 _UNSAFE_MARKS = ("/", "\\", "..")
 _NOT_A_FOLDER = ("", ".")
+HASHI_WRITES = frozenset({"applied", "dropped", "expected_line", "expected_value", "expected_block_sha256",
+                          "expected_body_sha256", "expected_section_sha256"})   # what Hashi changes in a landed set
 PROPOSALS_FILE = "proposals.json"   # review-doc.py's PROPOSALS_FILE; that script is not importable from lib
 
 
@@ -137,28 +142,39 @@ def _applied(action: dict) -> bool:
     return action.get("applied") is True
 
 
+def _finished(action: dict) -> bool:
+    """Whether Hashi will not touch the action again: applied, or dropped by the user."""
+    return _applied(action) or action.get("dropped") is True
+
+
 def any_applied(set_json: Optional[dict]) -> bool:
     """Whether any action of a readable set carries ``applied: true``; an unreadable set is never applied."""
     return any(_applied(a) for a in _actions(set_json) or [])
 
 
-def all_applied(set_json: Optional[dict]) -> bool:
-    """Whether a readable set holds at least one action and every one carries ``applied: true``."""
+def all_finished(set_json: Optional[dict]) -> bool:
+    """Whether a readable set holds at least one action and every one is applied or dropped."""
     actions = _actions(set_json)
-    return bool(actions) and all(_applied(a) for a in actions)
+    return bool(actions) and all(_finished(a) for a in actions)
 
 
 def partly_applied(set_json: Optional[dict]) -> bool:
-    """Whether a readable set carries ``applied: true`` on some actions but not on all."""
-    return any_applied(set_json) and not all_applied(set_json)
+    """Whether a readable set holds an applied action and one that is not finished."""
+    return any_applied(set_json) and not all_finished(set_json)
 
 
-def without_applied(set_json: Optional[dict]) -> Optional[dict]:
-    """``set_json`` with the ``applied`` key dropped from every action; None for an unreadable set."""
+def may_be_overwritten(set_json: Optional[dict]) -> bool:
+    """Whether a rerun may write over this set of an earlier run: an action is applied, or none waits."""
+    return any_applied(set_json) or all_finished(set_json)
+
+
+def without_hashi_marks(set_json: Optional[dict]) -> Optional[dict]:
+    """``set_json`` without the ``HASHI_WRITES`` keys of its actions; None for an unreadable set. The envelope
+    stays: ``generated`` tells this run's set from an earlier one with the same actions."""
     actions = _actions(set_json)
     if actions is None:
         return None
-    return {**set_json, "actions": [{k: v for k, v in a.items() if k != "applied"} for a in actions]}
+    return {**set_json, "actions": [{k: v for k, v in a.items() if k not in HASHI_WRITES} for a in actions]}
 
 
 def is_emptied_set(set_json: Optional[dict]) -> bool:
@@ -167,8 +183,8 @@ def is_emptied_set(set_json: Optional[dict]) -> bool:
 
 
 def _is_finished_set_of_an_earlier_run(meta: Optional[dict], record: rdl.ReviewMeta, set_json: Optional[dict]) -> bool:
-    """Step 3a: a present record that never began and never reported, beside a fully applied set."""
-    return isinstance(meta, dict) and not record.started() and not applied_reported(meta) and all_applied(set_json)
+    """Step 3a: a present record that never began and never reported, beside a finished set."""
+    return isinstance(meta, dict) and not record.started() and not applied_reported(meta) and all_finished(set_json)
 
 
 def _is_delivery_without_its_last_step(record: rdl.ReviewMeta, approved_without_set: bool) -> bool:
@@ -177,7 +193,7 @@ def _is_delivery_without_its_last_step(record: rdl.ReviewMeta, approved_without_
 
 
 def _is_delivery_complete_and_set_deleted(record: rdl.ReviewMeta, approved_without_set: bool) -> bool:
-    """Step 3b: ``doc_mark`` recorded, the document approved, and the set deleted after applying."""
+    """Step 3b: ``doc_mark`` recorded, the document approved, and the finished set deleted."""
     return approved_without_set and rdl.DOC_MARK in record.steps_done
 
 
@@ -199,7 +215,7 @@ def review_state(doc: dict, meta: Optional[dict], set_json: Optional[dict] = Non
     if actions == []:
         return FAILED_DELIVERY if record.started() else None
     # step 3a: a present record that never began and never reported the set, beside a set every action of which is
-    # applied: the finished set of an earlier run of the period (a rerun after replace --confirm writes over
+    # applied or dropped: the finished set of an earlier run of the period (a rerun after replace --confirm writes over
     # it), not this review's. The minimal record start writes for a reported applied review falls through.
     if _is_finished_set_of_an_earlier_run(meta, record, set_json):
         return OPEN
@@ -217,12 +233,12 @@ def review_state(doc: dict, meta: Optional[dict], set_json: Optional[dict] = Non
     if actions is None:
         return DELIVERED
     # step 6
-    if all(_applied(a) for a in actions):
+    if all_finished(set_json):
         return APPLIED
     # step 6a: a partly applied set (spec 046 ADR-12) — a new delivery writes over it, so it is never stuck
     if partly_applied(set_json):
         return OPEN
-    waiting = [a for a in actions if not _applied(a)]
+    waiting = [a for a in actions if not _finished(a)]
     # step 7: what a refused move leaves behind — the copy still in the inbox beside the target
     if any(a.get("action") == MOVE_NOTE for a in waiting) and target_exists is True and inbox_copy_exists is True:
         return MOVE_REFUSED
@@ -299,7 +315,7 @@ def stem_state(vault: Vault, doc: dict, meta: Optional[dict], stem: str, inbox: 
     state = review_state(doc, meta, set_json)
     if state != DELIVERED:
         return state
-    action = next((a for a in _actions(set_json) or [] if not _applied(a)), None)
+    action = next((a for a in _actions(set_json) or [] if not _finished(a)), None)
     target_exists = inbox_copy_exists = None
     if action is not None and action.get("action") == MOVE_NOTE:
         inbox_copy_exists = _present(vault, action.get("source"))

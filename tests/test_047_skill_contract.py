@@ -73,7 +73,7 @@ def test_allowed_tools_add_agent():
 
 def test_each_skill_file_carries_its_version():
     versions = {p.name: re.findall(r"^# version: .*$", _text(p), re.MULTILINE) for p in SKILL_FILES}
-    assert versions == {"SKILL.md": ["# version: 0.5.1"], "setup.md": ["# version: 0.1.0"],
+    assert versions == {"SKILL.md": ["# version: 0.5.2"], "setup.md": ["# version: 0.1.0"],
                         "pass2.md": ["# version: 0.4.0"]}
 
 

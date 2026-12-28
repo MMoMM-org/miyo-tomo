@@ -5,7 +5,7 @@
 
 Split out of test_review_deliver.py (its fixtures and helpers are imported) to keep that file from growing.
 Pinned here, on `review-instructions.py` against the guarded fake: a set at the stem's path that this delivery
-did not write is `set-exists` while no action in it is applied, and nothing is written (a partly applied set is
+did not write is `set-exists` while no action in it is applied and one still waits, and nothing is written (a partly applied set is
 written over since spec 046 T5.5, tests/test_046_t5_5_partly_applied.py);
 once every action carries `applied: true` the set is the finished one of an earlier run, `preview` says so
 (`set_finished`) and `deliver` writes the new set JSON over it under the `modified` the probe read, and the new MD

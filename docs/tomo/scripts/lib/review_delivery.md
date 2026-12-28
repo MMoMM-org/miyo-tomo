@@ -72,7 +72,7 @@ set; a set this delivery did not write (`wrote_set()` false) is a second set
 earlier run of the same period, the vault already holds its effect, and the
 rerun's `deliver` writes the new set over it
 (docs/tomo/scripts/review-instructions.md, "WHY a Fully Applied Set Is
-Written Over"). A set with no action applied stays `set-exists`: Hashi may
+Written Over"). A set with no action applied and one still waiting stays `set-exists`: Hashi may
 still be working on it. Since spec 046 T5.5 (ADR-12) the caller also
 lets a set with any action applied through (`review_state.may_be_overwritten` holds both rules), so a partly applied set — one
 section failed at Hashi — is written over as well instead of leaving the

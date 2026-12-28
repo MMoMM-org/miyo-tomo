@@ -93,7 +93,7 @@ set and could not tell a rerun from a fresh delivery. On a resume the set
 JSON step first looks whether the set at the path is Tomo's own; see "WHY a
 Landed Set Is Recognised Before Any Write" below.
 
-A set with no action applied stays `set-exists`: the listing shows the
+A set with no action applied and one still waiting stays `set-exists`: the listing shows the
 stem as `delivered`, the skill says the set waits for Hashi. A set with
 *some* actions applied — a multi-action set of spec 046 where Hashi failed
 one section — is written over too since spec 046 T5.5; see "WHY a Partly
@@ -505,8 +505,8 @@ written over once *any* action in it is applied (`review_state.may_be_overwritte
 in `build_run`), through the same `_overwrite_step`
 and the same `modified` guard as a fully applied set: the vault holds the
 applied sections' effect, and a re-run plans from the note as it is now
-(their blocks become `replace`). A set with no action applied still waits
-for Hashi (`set-exists`). `drop` keeps refusing a set with any applied
+(their blocks become `replace`). A set with no action applied and one
+still waiting stays with Hashi (`set-exists`). `drop` keeps refusing a set with any applied
 action (`already-applied`): withdrawing it would leave the applied sections
 in the note while the set claims nothing was done, and a partly applied set
 is not stuck without `drop` — a new delivery replaces it. Preview's
@@ -899,8 +899,8 @@ first in-flight mark so a resume uploads exactly what the first attempt built
 (see "WHY a Resume Uploads the Stored Payloads"); a stage without it writes
 the rebuilt payloads and refuses `replan-differs` or `anchor-needed` where the
 record and the rebuilt plan differ; a set at the stem's path that this
-delivery did not write is `set-exists` while no action in it is applied, and
-is written over once any is (`set_replaced`); `drop` withdraws a begun
+delivery did not write is `set-exists` while no action in it is applied and one still waits, and
+is written over once any is applied or none waits (`set_replaced`); `drop` withdraws a begun
 delivery with an empty-`actions` set and an MD naming the files the delivery
 left, refuses when Hashi marked any action applied, and marks `meta.json`
 withdrawn last; `status` goes through `lib/review_state.stem_state`. The

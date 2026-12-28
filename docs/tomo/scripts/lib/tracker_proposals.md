@@ -64,6 +64,14 @@ Hashi's schema refuses unknown fields. `without_current_values` takes the field 
 until a Hashi release that knows it is out (owner decision 2026-12-28). The parser's own output, which only
 Pass 2 reads, keeps it.
 
+## WHY a Checkbox Goes Out as a Boolean
+
+The suggestions document and its wire carry every value as text. Hashi ticks a box for every truthy value, so
+an accepted `"false"` ticked the box it should have cleared. `wire_value` turns `true` and `false` into JSON
+booleans for a checkbox, with the same words the comparison above uses. The other syntaxes write the value into
+the note, so `false` stays text there. Tomo does not guess at another text (`no`, `0`): it goes out unchanged,
+and Hashi ticks the box for it.
+
 ## WHY `load_tracker_fields` Lives Here
 
 Pass 1 must look for the value where Pass 2 will write it, so both read the same configuration through

@@ -1052,7 +1052,7 @@ the schema is defined so Hashi can build the handler ahead of demand.
 | `daily_note_path` | string | Full vault-relative path. Create the daily note first if missing. |
 | `date` | `YYYY-MM-DD` | Redundant with the filename; use for display/sanity checks. |
 | `field` | string | Tracker field name (e.g. `Sport`, `WaterIntake`). |
-| `value` | string \| number \| boolean | The value to set. String form is canonical for display; coerce as needed for your storage. |
+| `value` | string \| number \| boolean | The value to set. For `checkbox`, Tomo sends `true` or `false` as a JSON boolean. For the other syntaxes the value is text, `"false"` included. String form is canonical for display; coerce as needed for your storage. |
 | `syntax` | `inline_field` \| `callout_body` \| `checkbox` | How to write it. See below. |
 | `section` | string \| null | Hint for which section the tracker belongs under. |
 | `source_stem` | string \| null | Inbox item the tracker was inferred from — informational. |

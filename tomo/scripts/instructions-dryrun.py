@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.1
+# version: 0.4.2
 """instructions-dryrun.py — Validate an instructions.json is Tomo-Hashi-ready.
 
 Reads an instructions.json file and prints a one-line summary of each action
@@ -22,6 +22,10 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from lib.tracker_proposals import proposal_text  # noqa: E402
 
 REQUIRED_FIELDS_BY_KIND = {
     "move_note": {"id", "action", "source", "destination", "title"},
@@ -126,7 +130,7 @@ def describe(action: dict) -> str:
                 f"marker={action.get('marker')!r} line={action.get('line')!r}")
     if kind == "update_tracker":
         return (f"{aid} update_tracker: {action.get('daily_note_path')} "
-                f"{action.get('field')}={action.get('value')} ({action.get('syntax')})")
+                f"{action.get('field')}={proposal_text(action.get('value'))} ({action.get('syntax')})")
     if kind == "update_log_entry":
         pos = action.get('position')
         time = f"@{action['time']} " if action.get('time') else ""

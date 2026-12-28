@@ -1124,3 +1124,8 @@ and the relay file both use this function.
 
 WHY a block of its own under "Skipped": the lines come from `left_out_notices`, the same ones the shell report
 prints. The records of missing up-link children are not repeated there; their block names them already.
+
+## A Tracker Value Reads as in the Suggestions (spec 052, v0.40.1)
+
+WHY `proposal_text`: a checkbox tracker carries a JSON boolean, and Python would print it as `True`. The user
+approved `true`, so the document shows that word.

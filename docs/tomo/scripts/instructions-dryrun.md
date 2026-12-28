@@ -52,3 +52,6 @@ transcript, and the readable instructions file already shows the change to the
 user. Paths, heading text, marker lines and link stems are structure and are
 printed. A non-heading anchor prints as `#<type>:<value>` so it is never passed
 off as a heading.
+
+WHY a tracker value is printed through `proposal_text`: a checkbox tracker carries a JSON boolean, and the
+summary shows `true` or `false` as the set does, not Python's `True`.

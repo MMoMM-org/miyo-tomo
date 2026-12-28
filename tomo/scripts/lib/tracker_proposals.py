@@ -1,5 +1,5 @@
 # tracker_proposals.py — a tracker proposal beside the value the daily note holds now.
-# version: 0.1.1
+# version: 0.2.0
 """What the suggestions document says about the value a tracker proposal would replace (spec 052, ADR-5).
 
 The user replaces a tracker value only on purpose if the proposal shows it. The reducer calls this
@@ -26,6 +26,7 @@ from lib.review_hashi_text import JS_WS
 # As shared-ctx-builder resolves it; a shared-ctx.json from before that still holds the alias.
 _SYNTAX_ALIASES = {"task_checkbox": "checkbox"}
 _DEFAULT_SYNTAX = "inline_field"
+_BOX_STATES = {"true": True, "false": False}
 
 _NO_VALUE = " (no value yet)"
 _UNKNOWN = " (current value unknown)"
@@ -160,9 +161,21 @@ def _current(
 
 def _same(proposed, current: str, syntax: Optional[str]) -> bool:
     text = proposal_text(proposed).strip(JS_WS)
-    if syntax == "checkbox":
-        text = {"true": tracker_values.TICKED, "false": tracker_values.NO_VALUE}.get(text.lower(), text)
+    ticked = _BOX_STATES.get(text.lower()) if syntax == "checkbox" else None
+    if ticked is not None:
+        text = tracker_values.TICKED if ticked else tracker_values.NO_VALUE
     return text == current
+
+
+def wire_value(value, syntax):
+    """An approved value as `update_tracker` carries it: a boolean for a checkbox.
+
+    Hashi ticks the box for every truthy value, and the text "false" is one. Any other text stays as
+    it is, and so does every value of a syntax that writes the value into the note.
+    """
+    if isinstance(value, str) and _syntax({"syntax": syntax}) == "checkbox":
+        return _BOX_STATES.get(value.strip(JS_WS).lower(), value)
+    return value
 
 
 # ── The document ─────────────────────────────────────────────────────────────

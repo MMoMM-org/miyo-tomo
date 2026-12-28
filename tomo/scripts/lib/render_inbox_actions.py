@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.1.1
 """render_inbox_actions.py — move_note, move_asset and daily-update action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns the
@@ -18,6 +18,7 @@ from lib.render_helpers import (
     resolve_sibling_path,
     resolve_source_path,
 )
+from lib.tracker_proposals import wire_value
 from lib.vault_paths import _dest_join
 
 
@@ -184,6 +185,7 @@ def _build_daily_update_actions(
             if not tr.get("accepted"):
                 continue
             configured = tracker_fields.get(tr.get("field", "")) or {}
+            syntax = configured.get("syntax") or tr.get("syntax") or "inline_field"
             action_id = _next_id(counter)
             out.append({
                 "id": action_id,
@@ -191,10 +193,8 @@ def _build_daily_update_actions(
                 "daily_note_path": note_path,
                 "date": date,
                 "field": tr.get("field", ""),
-                "value": tr.get("value", ""),
-                "syntax": (
-                    configured.get("syntax") or tr.get("syntax") or "inline_field"
-                ),
+                "value": wire_value(tr.get("value", ""), syntax),
+                "syntax": syntax,
                 "section": configured.get("section") or tr.get("section") or None,
                 "source_stem": _stem(tr.get("source_stem")) or None,
                 "reason": tr.get("reason") or None,

@@ -358,8 +358,8 @@ def edited(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> b
 | `add_relationship` | `expected_line` | string | yes | The marker line without callout prefix, bullet and trailing whitespace; marker included |
 | `update_tracker` | `expected_value` | string | when `syntax` is not `checkbox` | The trimmed value; `""` for none |
 | `replace_between_markers` | `expected_block_sha256` | 64 hex | yes | The lines between the markers |
-| `delete_source` | `expected_body_sha256` | 64 hex | when `source_path` ends in `.md` | The canonical body |
-| `insert_under_marker` | `expected_absent_marker` | string | no | No line in the body starts with this marker |
+| `delete_source` | `expected_body_sha256` | 64 hex | when `source_path` ends in `.md`, in any case (`.MD`) | The canonical body |
+| `insert_under_marker` | `expected_absent_marker` | string | no | `find_line` finds no line for this marker, anywhere in the note: callout prefix and bullet stripped, frontmatter and code included |
 | `link_to_moc` | `new_section` | string | no | Not a comparison: the heading to create or extend (ADR-4) |
 | `link_to_moc`, `add_relationship`, `insert_under_marker`, `edit_frontmatter` | `depends_on` | array of ids | no | As on `delete_source` |
 | every action kind | `dropped` | `true` | no | Written by Hashi only: the user dropped the change. Never together with `applied: true` |
@@ -390,7 +390,7 @@ def edited(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> b
 3. **Changes by the same set.** For every pending expectation, Hashi evaluates before and after each action whether it holds. When it held before and not after, Hashi replaces it with the value found after. Replaced expectations are saved in the set together with the `applied` flags, so a second run knows them. The limits:
    - Only expectations of the **same set**. A second set applied together sees the first one's change as a conflict.
    - Directly around the handler. What a hook changes counts as an edit.
-   - After a rename, only when before and after differ in link targets alone. An edit that arrives while the "Update links" dialog waits stays a conflict.
+   - After a rename (`move_note`, `move_asset`, `create_moc`), only when before and after differ in link targets alone. An edit that arrives while the "Update links" dialog waits stays a conflict.
    - Never for `expected_absent_marker`.
    - Hashi re-reads only the notes an action can change; for `move_note`, `move_asset` and `create_moc` every note with a pending expectation.
    - "Link targets alone": the texts are equal once the whole inside of every `[[…]]`, `![[…]]` and `](…)` is replaced by a placeholder, alias included.

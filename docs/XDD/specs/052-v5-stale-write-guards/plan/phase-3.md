@@ -35,6 +35,8 @@ phase: 3
 - T3.3: `instruction-render.py` creates the Kado client only when there are confirmed items. A document with daily updates only has none, so Pass 2 could not read a tracker there.
 - T3.5: once `annotate` runs, `insert_links` and `withdraw_linking_inserts` can go. `render_member_lines` stays: the paired `related::` line does not name the MOC.
 - Pin when the first producer exists: `_settle_merges` drops `replaced_by` (else a lost change counts as made), the field check in `_require_survivor`, the left-out `link_to_moc` and `peer_marker` in `instructions_diff_extensions`, both fallbacks in `left_out.change_of`. Take the `expected_absent_marker` pop out of the test fixture when the schema has the field.
+- T3.4 (from Hashi's schema text, 2026-12-28): Hashi overwrites `expected_*` in the set and writes `dropped`. `review_state.without_applied` strips `applied` only, so a landed set that Hashi has worked on no longer counts as the same set. A resumed `/review` delivery then writes over it and loses the `applied` flags and the dropped decisions. Compare without everything Hashi writes. Test: the set landed but its step is not recorded, Hashi applies it, resume.
+- T3.4 (same source): `review_state` knows `applied` only. A set whose actions are all applied or dropped stays `open`, so `/review` offers it again and a new delivery undoes the drop. Count `dropped` as handled; decide what a set with only dropped actions is called.
 - The "Not deleted" line for a place taken in the vault says "claimed by another approved item". Correct it to "the place of the new note is taken or claimed twice"; the old words are pinned in `evals/_lib/stubs.sh`, two graders and one fixture, so it needs a full eval run.
 
 **Findings from phase 1**:

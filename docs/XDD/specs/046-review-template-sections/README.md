@@ -96,6 +96,7 @@
 | 2026-11-18 | Joint run complete (rounds 1, 2, 3a, 3b passed). Hashi 0.33.0 released (PR #181 → `1c11045`, tag `5a3ea2f`); `src/schema/instructions.schema.json` at tag `0.33.0` is byte-identical to the vendored copy (sha256 `51b80e49…c23c91`). README and `docs/instructions-json.md` now name 0.33.0 as the minimum Hashi for v4 | Release-tag re-check from T6.1 done; Hashi #180 (`cachedRead` splice) stays open on Hashi's side |
 | 2026-11-19 | Quarter read size out of 046 into #270 (redesign: chunked data, agents tiered by model, brainstorm first); `section-ambiguous` stays strict ("found exactly once", also when the anchor is the first copy of its text); `end` landing wording „am Ende des eigenen Texts von „X“" / "at the end of the own text of" | Owner. Measured: 717 KB, ~390k tokens for a quarter. Hashi resolves anchors by first match, but strict stays safe should that ever change |
 | 2026-11-19 | Implementation complete | PR #271 (squash into main); wire v4, needs Tomo Hashi 0.33.0+; close-out.md: 49 criteria traced (518 passed in one invocation), 8 gap tests; quarter read redesign → #270 |
+| 2026-12-27 | Exception to the decision of 2026-11-16: after a missing heading, `confirm-moved` is offered only where the intact block can be replaced (spec 052, 8b418f3d) | Elsewhere the answer was refused as `choice-invalid` and the same question came back. Approved by the owner |
 
 ## Context
 

@@ -957,7 +957,8 @@ OUTPUT: SectionPlan
 | Stop | Offers |
 |---|---|
 | `section-missing`, no earlier marker of the section and period | skip, review |
-| `section-missing`, an intact earlier pair | skip, confirm-moved |
+| `section-missing`, an intact earlier pair that can be replaced where it sits | skip, confirm-moved |
+| `section-missing`, an intact earlier pair that cannot (top of the note, under a doubled heading, around a heading, inside "Tomo Review", in an off-limits section) | skip (since spec 052, 2026-12-27) |
 | `section-missing`, beside a broken earlier block (start only, end only, duplicated) | skip |
 | `section-ambiguous` (step 5), no earlier marker | skip, review |
 | `section-ambiguous` (step 5), any earlier marker | skip |

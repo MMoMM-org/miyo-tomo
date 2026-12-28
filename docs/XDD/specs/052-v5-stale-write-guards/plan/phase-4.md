@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: What the user sees: current values and documentation"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 4
 ---

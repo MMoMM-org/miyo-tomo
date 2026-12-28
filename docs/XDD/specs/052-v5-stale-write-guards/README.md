@@ -56,6 +56,8 @@
 | 2026-12-27 | A source filed whole is deleted even without a Pass 1 record | Clarifies ADR-8 against stricter sentences in the design's tables and F4-AC7: the filed note holds exactly that text, so keeping the source protects nothing. A failed read in Pass 2 still keeps it. |
 | 2026-12-27 | Model escalation: T2.5 opus → opus@max | Trigger: second review FAIL |
 | 2026-12-27 | Phase 2 complete | Full suite 16,617 tests, 0 failing on Python 3.14 and 3.11 (the CI's version). Reviews also closed: a new MOC that is not created left its members with a link to another note; approved review items lost beside a kept 'Tomo Review'; text above a dash line cut from a filed note. Found and left out: a source's own properties are not filed (#322). |
+| 2026-12-27 | `/review` offers `confirm-moved` only where the block can be replaced (8b418f3d) | Exception to spec 046's decision of 2026-11-16, approved by the owner at the end of phase 2; recorded in the spec 046 SDD |
+| 2026-12-28 | T4.1 is built before phase 3, without the wire field `current_value` | Owner's choice while phase 3 waits for Hashi's release; the field follows with that release |
 
 ## Context
 

@@ -68,7 +68,8 @@ lost behind "RESULT: OK".
 
 How many lines a member owes depends on its text. Since a line that is already right is recorded as `no-change`, one
 thing is certain: every new MOC in the set stands in a line of each member, or a record says why not. A gap stops the
-run. A record of a change merged into a line explains nothing, because that line names the MOC itself.
+run. A record of a change merged into a line explains nothing, because that line names the MOC itself. The check of
+extended MOCs uses the same rule (`_explains_gap`, v0.3.3).
 
 Links are compared as `relationship_lines.build` compares them (v0.3.1). `build` keeps a link that is there in the
 user's spelling (`[[Rest|r]]`, `[[Maps/Rest]]`), and a search for `[[Rest]]` stopped correct runs. The MOC must also

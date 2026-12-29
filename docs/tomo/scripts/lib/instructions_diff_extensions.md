@@ -30,3 +30,17 @@ becomes the parent, `related::` when the parent stays. `relationship_lines.build
 user's spelling, so the search for `[[Nights]]` did not find `[[Nights|n]]` or `[[Maps/Nights]]` and stopped a correct
 run. Beside other MOCs it then used up the record that explained the gap of one of them. The other line does not
 answer: the note can have had the MOC there before, and the loss of its parent line would pass.
+
+## WHICH Record Excuses a Missing MOC (v0.3.2)
+
+A record names the note and the line, not the MOC. Any record of the note used to excuse a MOC that was lost from its
+line, as soon as another MOC changed the same note. Now it must be about the line the MOC was approved for, and the
+change must not be merged into that line, because then the MOC stands in it. `_explains_gap` in
+`lib/instructions_diff_left_out.py` holds this rule for new and extended MOCs. A change merged into an insert
+(`replaced_by`) still counts: the insert is no relationship line, so only the record says where the MOC went.
+
+A member in `no_relationship` owes no line but has a record too, always about the parent line. It is used up with the
+member, or it would excuse a new MOC that was lost.
+
+What remains: when another MOC of the same line has a reason of its own (`part-left-out`, `single-link-only`,
+`no-change`), its record still excuses this one.

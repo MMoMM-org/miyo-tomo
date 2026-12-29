@@ -1,4 +1,4 @@
-# version: 0.3.2
+# version: 0.3.3
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -181,6 +181,11 @@ def _stands_in(lines: list[dict], title: str, marker: str) -> bool:
     return any(rl.names_one_of(title, rl.links_on(line.get("line") or "", marker)) for line in lines)
 
 
+def _explains_gap(entry: dict) -> bool:
+    """Whether the record can say why a line lacks a MOC. A change merged into a line stands in that line."""
+    return entry.get("cause") != left_out.MERGED or bool(entry.get("replaced_by"))
+
+
 def settle_member_relationships(
     parsed: dict, instrs: dict, records: LeftOutRecords, markers: Conventions,
 ) -> list[str]:
@@ -207,9 +212,7 @@ def settle_member_relationships(
                    and member in _parse_supporting_items(item.get("supporting_items"))
                    and not _stands_in(lines, item["title"], markers.peer_marker
                                       if item["override_preserve_existing_up"] else markers.parent_marker)]
-        # A change merged into a line stands in that line; its record explains no gap.
-        reasons = [e for e in taken if e.get("cause") != left_out.MERGED or e.get("replaced_by")]
-        if len(unnamed) > len(reasons):
+        if len(unnamed) > len([entry for entry in taken if _explains_gap(entry)]):
             missing.append(f"add_relationship {member} for {', '.join(f'[[{t}]]' for t in unnamed)} [MISSING]")
     return missing
 

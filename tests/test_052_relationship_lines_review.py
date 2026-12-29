@@ -32,6 +32,7 @@ from lib.render_member_lines import MemberLines  # noqa: E402
 RUNS = new_moc("Runs", beside=True, id_="S08")
 SPELLINGS = ["[[Rest|r]]", "[[Maps/Rest]]", "[[Rest#x]]", "[[Rest.md]]"]
 NIGHTS = [link.replace("Rest", "Nights") for link in SPELLINGS]
+DAYS = {"Atlas/200 Maps/Days.md": "# Days\n"}
 
 
 def on_walk(result):
@@ -125,13 +126,65 @@ def test_an_extended_moc_that_is_really_missing_is_reported(run, tmp_path, besid
 @pytest.mark.parametrize("beside,other", [(False, "related::"), (True, "up::")])
 def test_an_extended_moc_on_the_other_line_is_missing_too(run, tmp_path, beside, other):  # noqa: F811
     doc = run([new_moc(), extension(beside)], "up:: [[Old]]\nrelated::\n").doc
-    del doc["tomo"]["left_out"]         # what Rest and Nights change together; it would answer for the gap
-    assert audit(tmp_path, doc)[0] == 0
     for action in doc["actions"]:
         if action["action"] == "add_relationship":
             action["line"] = f"{action['marker']} [[Rest]]" + (", [[Nights]]" if action["marker"] == other else "")
     rc, out = audit(tmp_path, doc)
     assert rc == 1 and "rel=[DIFF]" in out
+
+
+# ── A record excuses it only when it says why it is not on that line ─────────
+
+
+@pytest.mark.parametrize("beside,marker", [(True, "related::"), (False, "up::")])
+def test_the_record_of_a_shared_line_is_no_excuse(run, tmp_path, beside, marker):  # noqa: F811
+    result = run([new_moc("Runs", beside=beside, id_="S08"), extension(beside)], "up:: [[Old]]\nrelated:: [[Kept]]\n")
+    changed = on_walk(result)[marker]
+    assert ("add_relationship", marker, left_out.MERGED) in causes(result) and changed["line"].endswith(", [[Nights]]")
+    changed["line"] = changed["line"].removesuffix(", [[Nights]]")
+    rc, out = audit(tmp_path, result.doc)
+    assert rc == 1 and "rel=[DIFF]" in out
+
+
+def test_the_record_of_the_other_line_is_no_excuse(run, tmp_path):  # noqa: F811
+    result = run([extension()], "up:: [[Old]]\nrelated:: [[Old]]\n")
+    assert causes(result) == [("add_relationship", "related::", rl.CAUSE_NO_CHANGE)]
+    on_walk(result)["up::"]["line"] = "up:: [[Other]]"
+    rc, out = audit(tmp_path, result.doc)
+    assert rc == 1 and "rel=[DIFF]" in out
+
+
+@pytest.mark.parametrize("beside,marker", [(True, "related::"), (False, "up::")])
+def test_the_record_of_an_extended_parent_is_no_excuse_for_a_new_moc(run, tmp_path, beside, marker):  # noqa: F811
+    """Nights is the parent already: it owes nothing and has a record all the same."""
+    result = run([new_moc(beside=beside), extension()], "up:: [[Nights]]\nrelated:: [[Kept]]\n")
+    assert causes(result) == [("add_relationship", "up::", rl.CAUSE_NO_CHANGE)]
+    changed = on_walk(result)[marker]
+    changed["line"] = changed["line"].removesuffix(", [[Rest]]")
+    rc, out = audit(tmp_path, result.doc)
+    assert rc == 1 and "add_relationship Walk for [[Rest]] [MISSING]" in out
+
+
+def test_an_extended_parent_uses_up_only_its_own_record(run):  # noqa: F811
+    days = {**extension(True), "id": "S06", "target_moc": "Days"}
+    assert causes(run([extension(True), days], "up:: [[Nights]]\n", **DAYS)) == [
+        ("add_relationship", "up::", rl.CAUSE_NO_CHANGE), ("add_relationship", "related::", rl.CAUSE_NO_CERTAIN_PLACE)]
+
+
+def test_a_change_shared_by_two_in_an_insert_is_excused(run, configured):  # noqa: F811
+    """The insert is no relationship line, so for the second one only the record says where it went."""
+    configured()
+    days = {**extension(), "id": "S06", "target_moc": "Days"}
+    result = run([days, extension()], CONNECT, **DAYS)
+    assert on_walk(result)["up::"]["content"] == "up:: [[Days]], [[Nights]]"
+    assert [c for _k, _f, c in causes(result)] == ["line-missing", left_out.MERGED]
+
+
+def test_its_own_reason_behind_the_record_of_a_shared_line_counts(run, configured):  # noqa: F811
+    configured(peer=entry("related::", multi=False))
+    result = run([new_moc(beside=True), RUNS, extension(True)], "up:: [[Old]]\nrelated:: [[Runs|r]]\n")
+    assert [c["line"] for c in changes(result)] == ["related:: [[Runs|r]], [[Rest]]"]
+    assert [c for _k, _f, c in causes(result)] == [left_out.MERGED, rl.CAUSE_SINGLE_LINK_ONLY]
 
 
 # ── And for a new MOC that is not created ────────────────────────────────────

@@ -1,4 +1,4 @@
-# version: 0.3.3
+# version: 0.3.4
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -182,8 +182,11 @@ def _stands_in(lines: list[dict], title: str, marker: str) -> bool:
 
 
 def _explains_gap(entry: dict) -> bool:
-    """Whether the record can say why a line lacks a MOC. A change merged into a line stands in that line."""
-    return entry.get("cause") != left_out.MERGED or bool(entry.get("replaced_by"))
+    """Whether the record can say why a line lacks a MOC.
+
+    A change merged into a line stands in that line. When a part of a line is left out, the rest is in the set.
+    """
+    return entry.get("cause") not in (left_out.MERGED, left_out.PART_LEFT_OUT) or bool(entry.get("replaced_by"))
 
 
 def settle_member_relationships(

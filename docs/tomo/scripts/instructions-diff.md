@@ -377,8 +377,8 @@ For each member of each extension it checks:
 - **One `add_relationship`:** at least one on the member that names the MOC, in
   whatever spelling, on the line it was approved for. A member listed in
   `no_relationship` owes none. A record in `tomo.left_out` about that line can
-  explain the gap, unless the change was merged into the line. Any other gap is
-  a hard fail.
+  explain the gap, unless the change was merged into the line or the record is
+  about another part of it. Any other gap is a hard fail.
 - **Link lines:** exactly one `link_to_moc` from the member to the MOC when it
   is not in `already_linked`, and none when it is. A missing line or an extra
   line is a hard fail (F3-AC3, F3-AC4).

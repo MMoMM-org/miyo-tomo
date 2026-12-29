@@ -187,6 +187,26 @@ def test_its_own_reason_behind_the_record_of_a_shared_line_counts(run, configure
     assert [c for _k, _f, c in causes(result)] == [left_out.MERGED, rl.CAUSE_SINGLE_LINK_ONLY]
 
 
+@pytest.mark.parametrize("second,told", [
+    (extension(), "rel=[DIFF]"), (new_moc("Runs", id_="S08"), "add_relationship Walk for [[Runs]] [MISSING]"),
+])
+def test_a_part_that_was_left_out_is_no_excuse_for_the_rest_of_the_line(run, tmp_path, second, told):  # noqa: F811
+    """Rest is not created, so the line was built again without it."""
+    result = run([new_moc(), second], "up:: [[Old]]\nrelated::\n", **REST_TAKEN)
+    assert causes(result) == [("add_relationship", "up::", left_out.PART_LEFT_OUT)]
+    on_walk(result)["up::"]["line"] = "up:: [[Other]]"
+    rc, out = audit(tmp_path, result.doc)
+    assert rc == 1 and told in out
+
+
+def test_beside_a_part_that_was_left_out_a_mocs_own_reason_counts(run, configured):  # noqa: F811
+    configured(parent=entry("up::", multi=False))
+    days = {**extension(), "id": "S06", "target_moc": "Days"}
+    result = run([new_moc(), days, extension()], "up::\n", **REST_TAKEN, **DAYS)
+    assert on_walk(result)["up::"]["line"] == "up:: [[Days]]"
+    assert [c for _k, _f, c in causes(result)] == [rl.CAUSE_SINGLE_LINK_ONLY, left_out.PART_LEFT_OUT]
+
+
 # ── And for a new MOC that is not created ────────────────────────────────────
 
 

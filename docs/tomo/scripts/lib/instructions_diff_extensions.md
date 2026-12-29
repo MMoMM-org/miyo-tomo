@@ -42,5 +42,5 @@ change must not be merged into that line, because then the MOC stands in it. `_e
 A member in `no_relationship` owes no line but has a record too, always about the parent line. It is used up with the
 member, or it would excuse a new MOC that was lost.
 
-What remains: when another MOC of the same line has a reason of its own (`part-left-out`, `single-link-only`,
-`no-change`), its record still excuses this one.
+Known limit: because a record does not name its MOC, another one's `single-link-only` or `no-change` on the same line
+still excuses this one, and a new MOC is also excused by a record of the other line.

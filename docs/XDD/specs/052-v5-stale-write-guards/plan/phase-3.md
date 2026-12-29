@@ -55,7 +55,7 @@ phase: 3
 - T3.2: rule 4.2 with several existing parents: `replace_all` removes them all, so every old parent goes to `related::`, not only the first.
 - T3.2: `resolve_dead_link` without a replacement keeps the display text, `build(remove=...)` drops it. Decided 2026-12-29: do what the audit document tells the user for that choice. If it does not say, the link goes and no text stays, because plain text in a parent line means nothing.
 - T3.4: a `/review` delivery resumed from stored payloads replaces a block without asking again. The hash must be the one of the lines read at the first attempt, stored in the payload and never computed again at resume. Test exactly this: stop at `set_json`, the user edits the block, resume.
-- T3.4: `docs/instructions-json.md` and the schema's text on `depends_on` do not name the daily actions and the transcript's deletion yet.
+- T3.4: `docs/instructions-json.md` and the schema's text on `depends_on` do not name the daily actions and the transcript's deletion yet. Decided 2026-12-29: only the document changes, because both schemas hold Hashi's released text.
 - T3.5: set `expected_line` before `annotate` runs, or links already on the line count as new. `annotate` must not run before `_merge_new_section_links` as long as that exists: the merge keeps only the first `depends_on`.
 - T3.5: two moves with one file name and no deciding parent: the entry depends on both. Check against the spec 034 tests.
 

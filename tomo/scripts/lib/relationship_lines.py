@@ -1,5 +1,5 @@
 # relationship_lines.py — finds a relationship marker line as Hashi does and builds the one action for it.
-# version: 0.2.0
+# version: 0.2.1
 """One action per note and marker, carrying the line it was built from (spec 052 T1.3).
 
 Hashi replaces a whole ``up::`` / ``related::`` line, so two actions for one line overwrite each other, and
@@ -123,6 +123,12 @@ def same_target(link: str, name: str) -> bool:
     return _target(link) == _target(name)
 
 
+def is_dead(link: str, target: str) -> bool:
+    """Whether ``link`` is the dead link ``target`` itself, as in Hashi's ``resolveDeadLink.ts``: only the display text
+    does not count. A link to a heading or block of that note is another link."""
+    return unicodedata.normalize("NFC", link.partition("|")[0]) == unicodedata.normalize("NFC", target)
+
+
 def _meant(links: Sequence[str], name: str) -> List[str]:
     """What a removal of ``name`` means among ``links``: the same target; only without one the same name."""
     exact = [link for link in links if _target(link) == _target(name)]
@@ -190,7 +196,7 @@ def _resolved(value: str, links: Sequence[re.Match], resolve: Mapping[str, str])
     """``value`` with every link to a key of ``resolve`` pointing to its value, or as plain text when that is empty.
     The display text stays, as in Hashi's ``resolveDeadLink.ts``."""
     for link in reversed(links):
-        found = next((new for name, new in resolve.items() if _target(name) == _target(link["inner"])), None)
+        found = next((new for name, new in resolve.items() if is_dead(link["inner"], name)), None)
         if found is None:
             continue
         name, bar, shown = link["inner"].partition("|")
@@ -248,7 +254,7 @@ def build(content: Optional[str], path: str, marker: str, *, add: Iterable[str] 
 
     ``content`` is the note as read, None when the read failed. Links are inner texts without brackets
     (``Name`` or ``Folder/Name|Name``). ``remove`` cuts one link each, ``replace_all`` sets the links,
-    ``add`` appends. ``resolve`` maps a dead link's target to the note it is to point to, or to "" for its text alone;
+    ``add`` appends. ``resolve`` maps a dead link (``is_dead``) to the note it is to point to, or to "" for its text alone;
     such a link keeps its place and is no newly approved one. ``config`` is vault-config's ``relationships`` block.
     ``next_id`` is called only when an action is returned. No action: the cause says why. An action together with ``single-link-only``: only the
     first new link was written, the others were left out.
@@ -275,7 +281,7 @@ def build(content: Optional[str], path: str, marker: str, *, add: Iterable[str] 
     value = _resolved(before, found, resolve or {})
     if value != before:
         plain = _plain(tokens)
-        kept = [t["inner"] for t in found if not any(_target(t["inner"]) == _target(name) for name in resolve or {})]
+        kept = [t["inner"] for t in found if not any(is_dead(t["inner"], name) for name in resolve or {})]
         tokens = list(_TOKEN_RE.finditer(value))
         found = [token for token in tokens if _is_link(token)]
         if _plain(tokens) != plain or any(link not in [t["inner"] for t in found] for link in kept):

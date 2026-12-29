@@ -48,6 +48,9 @@ A dead link that the user unlinks keeps its text, one that is replaced keeps its
 a newly approved parent, so `multi: false` does not count it. If the text that remains would hide what follows it on
 the line (`%%`), the change is `line-unclear`.
 
+`is_dead` compares more strictly than the rest of the module: only the display text is left out, as in Hashi's
+`resolveDeadLink.ts`. A link to a heading or block of the dead note is another link and stays (v0.2.1).
+
 ## WHY Some Links Count as Plain Text
 
 A change must never destroy what the user wrote on the line. Only a certain link to another note is touched;

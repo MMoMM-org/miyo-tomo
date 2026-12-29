@@ -210,3 +210,26 @@ def test_the_parent_stays_when_its_peer_line_is_taken_out(run, producer):  # noq
     result = run([new_moc()], "up:: [[Old]]\nrelated::\n")
     assert changes(result) == []
     assert ("add_relationship", "up::", left_out.DEPENDENCY_LEFT_OUT) in causes(result)
+
+
+# ── A heading or block link is not the dead link ─────────────────────────────
+
+
+@pytest.mark.parametrize("dead", [UNLINK, REPLACE])
+@pytest.mark.parametrize("link", ["[[Lost#Sec]]", "[[Lost#^b1]]", "[[Lost#Sec|s]]"])
+def test_a_link_into_a_dead_note_stays_as_hashi_leaves_it(run, dead, link):  # noqa: F811
+    result = run([dead, FILE], f"up:: {link}\n")
+    assert [c["action"] for c in changes(result)] == ["resolve_dead_link", "add_relationship"]
+    assert changes(result)[1]["line"] == f"up:: {link}, [[Nights]]" and causes(result) == []
+
+
+@pytest.mark.parametrize("dead,after", [(UNLINK, "Lost"), (REPLACE, "[[Found]]")])
+def test_beside_it_the_dead_link_itself_is_resolved(run, dead, after):  # noqa: F811
+    result = run([dead, FILE], "up:: [[Lost]], [[Lost#Sec]]\n")
+    assert changes(result) == [line("up::", "up:: [[Lost]], [[Lost#Sec]]", f"up:: {after}, [[Lost#Sec]], [[Nights]]")]
+
+
+def test_a_dead_link_reported_with_its_heading_is_that_link(run):  # noqa: F811
+    result = run([{**UNLINK, "target": "Lost#Sec"}, FILE], "up:: [[Lost#Sec]], [[Lost]]\n")
+    assert changes(result) == [
+        line("up::", "up:: [[Lost#Sec]], [[Lost]]", "up:: Lost#Sec, [[Lost]], [[Nights]]")]

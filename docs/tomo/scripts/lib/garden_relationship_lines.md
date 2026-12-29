@@ -28,6 +28,11 @@ dead link that is also the broken parent goes completely, because that is what t
 
 Only a link to exactly this target counts. `[[Maps/Lost]]` is another note than the dead `Lost`.
 
+`[[Lost#Part]]` does not count either (v0.1.1). The audit takes its dead targets from Obsidian, which can count it under `Lost`. But the report offers to
+unlink every `[[Lost]]`, and Hashi's handler leaves the longer link alone everywhere else in the note. Resolving it on
+the line only would write `Lost#Part` as text or drop the heading of a replaced link, which nobody approved. It stays
+and is reported again by the next audit.
+
 ## WHY `resolve_dead_link` Sometimes Stays Beside the Line
 
 It covers the whole note. When the link stands elsewhere too, the action stays. Hashi runs it first, changes the

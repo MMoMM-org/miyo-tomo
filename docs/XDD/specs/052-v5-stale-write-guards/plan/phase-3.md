@@ -91,7 +91,7 @@ This phase puts the expectations on the wire, for every producer in one step.
   4. **Validate:** RED by reading the current value again when the document already has one: the user's later entry would become the expected value.
   5. **Success:** an entry made after the proposal is never the expected value `[ref: PRD/F2-AC2, F2-AC5 to F2-AC8]`
 
-- [ ] **T3.4 Block and source hashes on the wire** `[activity: backend-api]` `[parallel: true]`
+- [x] **T3.4 Block and source hashes on the wire** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/review_section_plan.py`, `lib/render_source_actions.py`, `note-instructions.py`, `lib/note_actions.py`, `lib/note_meta.py`. `[ref: SDD/Application Data Models]`
   2. **Test:** `/review`: hash of the lines it read, CRLF included; `/inbox`: the hash of `SourceStates.expected(path)` (T2.3, `certain_deletions`) becomes `expected_body_sha256`; `/note`: hash taken at `new`, kept in `meta.json`, used on a resumed delivery; an older kept draft without the hash → no deletion, reported.

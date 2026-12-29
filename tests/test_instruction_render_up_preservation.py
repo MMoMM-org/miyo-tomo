@@ -175,10 +175,10 @@ def test_rule_42_valid_up_default() -> None:
     )
     assert len(actions) == 2, f"Expected 2 actions, got {actions!r}"
     markers = _action_markers(actions)
-    assert markers[0][0] == "up::", f"First marker must be up::; got {markers[0][0]!r}"
-    assert "Shell & Terminal (MOC)" in markers[0][1]
-    assert markers[1][0] == "related::", f"Second marker must be related::; got {markers[1][0]!r}"
-    assert "2600 - Applied Sciences" in markers[1][1]
+    assert markers[0][0] == "related::", f"First marker must be related::; got {markers[0][0]!r}"
+    assert "2600 - Applied Sciences" in markers[0][1]
+    assert markers[1][0] == "up::", f"Second marker must be up::; got {markers[1][0]!r}"
+    assert "Shell & Terminal (MOC)" in markers[1][1]
 
 
 # ── Rule 4.3 ───────────────────────────────────────────────────────────────────
@@ -199,8 +199,8 @@ def test_rule_43_retired_unresolved_up_kept_as_related() -> None:
         "tmux-setup", "Shell & Terminal (MOC)", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert _action_markers(actions) == [
-        ("up::", "up:: [[Shell & Terminal (MOC)]]"),
         ("related::", "related:: [[Old MOC No Longer Exists]]"),
+        ("up::", "up:: [[Shell & Terminal (MOC)]]"),
     ]
 
 
@@ -279,16 +279,16 @@ def test_rule_46_per_child_individual_target() -> None:
     actions_b = child_actions("child-b", new_moc, False, kado, counter)
     actions_c = child_actions("child-c", new_moc, False, kado, counter)
 
-    # child-a: 2 actions (up:: new + related:: MOC-A)
+    # child-a: 2 actions (related:: MOC-A + up:: new)
     assert len(actions_a) == 2, f"child-a: expected 2 actions; got {actions_a!r}"
-    assert actions_a[0]["marker"] == "up::"
-    assert "MOC-A" in actions_a[1]["line"], f"child-a: expected MOC-A in related::; got {actions_a[1]['line']!r}"
+    assert actions_a[1]["marker"] == "up::"
+    assert "MOC-A" in actions_a[0]["line"], f"child-a: expected MOC-A in related::; got {actions_a[0]['line']!r}"
 
-    # child-b: 2 actions (up:: new + related:: MOC-B) — DIFFERENT target, not MOC-A
+    # child-b: 2 actions (related:: MOC-B + up:: new) — DIFFERENT target, not MOC-A
     assert len(actions_b) == 2, f"child-b: expected 2 actions; got {actions_b!r}"
-    assert actions_b[0]["marker"] == "up::"
-    assert "MOC-B" in actions_b[1]["line"], f"child-b: expected MOC-B in related::; got {actions_b[1]['line']!r}"
-    assert "MOC-A" not in actions_b[1]["line"], "child-b: must not reference MOC-A from child-a"
+    assert actions_b[1]["marker"] == "up::"
+    assert "MOC-B" in actions_b[0]["line"], f"child-b: expected MOC-B in related::; got {actions_b[0]['line']!r}"
+    assert "MOC-A" not in actions_b[0]["line"], "child-b: must not reference MOC-A from child-a"
 
     # child-c: 1 action (up:: new only)
     assert len(actions_c) == 1, f"child-c: expected 1 action; got {actions_c!r}"
@@ -596,8 +596,8 @@ def test_dangling_up_target_with_a_similarly_named_note_is_kept() -> None:
         "child", "New MOC", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert _action_markers(actions) == [
-        ("up::", "up:: [[New MOC]]"),
         ("related::", "related:: [[Map]]"),
+        ("up::", "up:: [[New MOC]]"),
     ]
 
 
@@ -612,8 +612,8 @@ def test_up_target_outside_the_key_scope_is_kept() -> None:
         "child", "New MOC", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert _action_markers(actions) == [
-        ("up::", "up:: [[New MOC]]"),
         ("related::", "related:: [[Private Parent]]"),
+        ("up::", "up:: [[New MOC]]"),
     ]
 
 
@@ -628,8 +628,8 @@ def test_path_qualified_up_target_is_kept_verbatim() -> None:
         "child", "New MOC", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert _action_markers(actions) == [
-        ("up::", "up:: [[New MOC]]"),
         ("related::", "related:: [[atlas/maps/tools moc]]"),
+        ("up::", "up:: [[New MOC]]"),
     ]
 
 

@@ -1,5 +1,5 @@
 # render_member_lines.py — the relationship lines of the notes that new and extended MOCs list.
-# version: 0.2.0
+# version: 0.3.0
 """Collects what every MOC of a run asks of its members, and builds one action per note and marker (spec 052).
 
 A new or extended MOC becomes the parent of each member, and the old parents move to the peer line (rule 4.2), or it
@@ -7,7 +7,8 @@ goes beside the parent (4.5). Several MOCs can list one note, so nothing can be 
 guard then leaves a new MOC out, its lines have to go: the note would lose its parent to whatever has the MOC's name.
 ``withdraw`` builds the lines of such a note again from what the other MOCs ask, from the same text.
 
-An old parent is never dropped: if it finds no place on the peer line, the parent line stays as it is.
+An old parent is never dropped: if it finds no place on the peer line, the parent line stays as it is. The action for
+the parent line depends on the one that writes the old parent to the peer line, so the same holds while Hashi applies.
 
 Reads notes through ``NoteTexts``; no clock, no file I/O. What is noted here stays out of the actions, so nothing has
 to be stripped before the wire.
@@ -81,12 +82,13 @@ class MemberLines:
         ask = _Ask(moc, beside, path_key(place) if place else None)
         stand_ins = []
         if not (parents and rl.names_one_of(moc, parents[:1])):
-            if not beside:
-                ask.parent_id = _next_id(counter)
-                stand_ins.append(self._stand_in(ask.parent_id, note, self._rel.parent_marker))
+            # The peer line first: the parent line can depend on it, and Hashi runs the smaller id first.
             if beside or parents:
                 ask.peer_id = _next_id(counter)
                 stand_ins.append(self._stand_in(ask.peer_id, note, self._rel.peer_marker))
+            if not beside:
+                ask.parent_id = _next_id(counter)
+                stand_ins.append(self._stand_in(ask.parent_id, note, self._rel.parent_marker))
         self._asks.setdefault(note, []).append(ask)
         return stand_ins
 
@@ -135,6 +137,9 @@ class MemberLines:
             lines.records += [left_out.record(LINE, note, peer_marker, peer_cause, ask.peer_id) for ask in joining]
             parent, moves, joining = None, [], []
             peer, peer_cause, peers = self._build_peers(note, asks, moves)
+        if parent and peer and not all(rl.names_one_of(link, rl.links_on(text, peer_marker)) for link in moves):
+            # A line with a displaced parent exists, so `parent` is an add_relationship. No peer kind runs later.
+            parent["depends_on"] = [peer["id"]]
         lines.records += account(note, parent_marker, parent, cause, [
             (ask.parent_id, rl.names_one_of(ask.moc, after)) for ask in joining])
         lines.records += account(note, peer_marker, peer, peer_cause, [
@@ -179,7 +184,9 @@ class MemberLines:
             now = self._build(note, staying) if untouched else _Lines()
             gone = {self._moc_ids.get(ask.place) for ask in asks if ask not in staying}
             for marker, action in now.actions.items():
-                needed = [i for i in present.get(marker, {}).get("depends_on") or [] if i not in gone]
+                # What these lines need of each other was decided anew; `ids` are those of the lines before.
+                needed = [*action.get("depends_on", []), *(
+                    i for i in present.get(marker, {}).get("depends_on") or [] if i not in gone and i not in ids)]
                 action.update({"applied": False, **({"depends_on": needed} if needed else {})})
 
             replaced = {id(r) for r in before.records}

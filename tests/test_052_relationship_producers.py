@@ -80,8 +80,8 @@ def run(pass2):  # noqa: F811
 
 
 def changes(result):
-    """What the set writes into Walk, without ids."""
-    return [{k: v for k, v in a.items() if k not in ("id", "applied")} for a in result.doc["actions"]
+    """What the set writes into Walk, without ids and what an action waits for."""
+    return [{k: v for k, v in a.items() if k not in ("id", "applied", "depends_on")} for a in result.doc["actions"]
             if WALK in (a.get("target_moc_path"), a.get("target_path"), a.get("path"))]
 
 
@@ -116,8 +116,8 @@ def test_the_new_parent_takes_the_place_of_all_old_ones(run, name):
     item, moc = PRODUCERS[name]
     result = run([item], "> up:: see [[Old|o]], [[Maps/Older]]\n> related:: [[Kept]] ^r\n")
     assert changes(result) == [
-        line("up::", "up:: see [[Old|o]], [[Maps/Older]]", f"up:: see [[{moc}]]"),
-        line("related::", "related:: [[Kept]] ^r", "related:: [[Kept]], [[Old|o]], [[Maps/Older]] ^r")]
+        line("related::", "related:: [[Kept]] ^r", "related:: [[Kept]], [[Old|o]], [[Maps/Older]] ^r"),
+        line("up::", "up:: see [[Old|o]], [[Maps/Older]]", f"up:: see [[{moc}]]")]
 
 
 @pytest.mark.parametrize("item,moc", [(new_moc(beside=True), "Rest"), (extension(True), "Nights")])
@@ -208,7 +208,7 @@ def test_an_old_parent_that_is_a_peer_already_needs_no_second_action(run):
 def test_two_mocs_for_one_note_make_one_line(run, second):
     other = second.get("title") or "Nights"
     assert changes(run([new_moc(), second], "up:: [[Old]]\nrelated::\n")) == [
-        line("up::", "up:: [[Old]]", f"up:: [[Rest]], [[{other}]]"), line("related::", "related::", "related:: [[Old]]")]
+        line("related::", "related::", "related:: [[Old]]"), line("up::", "up:: [[Old]]", f"up:: [[Rest]], [[{other}]]")]
 
 
 @pytest.mark.parametrize("second", [new_moc("Runs", id_="S08"), extension()])

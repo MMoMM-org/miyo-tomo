@@ -138,8 +138,8 @@ def test_emit_up_preservation_rule_42_custom_markers():
     )
     lines = [(a["marker"], a["line"]) for a in actions]
     assert lines == [
-        ("parent::", "parent:: [[New Topic (MOC)]]"),
         ("peer::", "peer:: [[OldParent]]"),
+        ("parent::", "parent:: [[New Topic (MOC)]]"),
     ]
 
 
@@ -177,8 +177,8 @@ def test_build_actions_miyo_add_relationship_byte_identical():
         kado_client=kado,
     )
     assert _add_rel_lines(actions) == [
-        ("up::", "up:: [[New Topic (MOC)]]"),
         ("related::", "related:: [[OldParent]]"),
+        ("up::", "up:: [[New Topic (MOC)]]"),
     ]
 
 
@@ -193,8 +193,8 @@ def test_build_actions_threads_custom_markers():
         kado_client=kado, parent_marker="parent::", peer_marker="peer::",
     )
     assert _add_rel_lines(actions) == [
-        ("parent::", "parent:: [[New Topic (MOC)]]"),
         ("peer::", "peer:: [[OldParent]]"),
+        ("parent::", "parent:: [[New Topic (MOC)]]"),
     ]
 
 

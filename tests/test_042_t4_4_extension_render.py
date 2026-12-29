@@ -240,8 +240,8 @@ def test_three_member_extension_emits_up_for_all_and_lines_for_unlinked():
     rels = [(a["target_moc_path"], a["line"]) for a in _of(actions, "add_relationship")]
     assert rels == [
         ("Atlas/202 Notes/Fresh Note.md", "up:: [[Health MOC]]"),
-        ("Atlas/202 Notes/Other Up.md", "up:: [[Health MOC]]"),
         ("Atlas/202 Notes/Other Up.md", "related:: [[Fitness MOC]]"),
+        ("Atlas/202 Notes/Other Up.md", "up:: [[Health MOC]]"),
         ("Atlas/202 Notes/Sleep Debt.md", "up:: [[Health MOC]]"),
     ]
     links = _of(actions, "link_to_moc")

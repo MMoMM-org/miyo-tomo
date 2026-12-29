@@ -19,6 +19,20 @@ No parent the user wrote is dropped (owner decision, spec 042 T5.3d). When an ol
 line, because the line is missing or takes only one link, writing the parent line would lose it. Then neither is
 written, and the user is told both reasons. Other MOCs that go beside the parent are still written.
 
+## WHY the Parent Line Depends on the Peer Line (v0.3.0)
+
+The two actions are applied one by one. If the user edits the `related::` line in between, Hashi refuses that action,
+and the replaced `up::` line would lose the old parent. So the `up::` action names the other one in `depends_on`. If
+the user drops the `related::` change, the parent stays too.
+
+Hashi refuses a set in which a dependency runs later. It runs by kind, then by id. An old parent is only displaced
+from a line that is there, so the `up::` action is always an `add_relationship`. The other one is an
+`add_relationship` too, for which the peer line gets the smaller id, or an insert or a property, which run earlier.
+The reverse, `related::` as `add_relationship` and `up::` as an earlier kind, cannot occur with a displaced parent.
+
+There is no dependency when the peer line names every old parent already: then its action adds only other links.
+`withdraw` decides it anew, because the line built again can have another id or be gone.
+
 ## WHY a MOC That Is the First Parent Already Asks for Nothing
 
 That is today's guard against a note that links to its own parent twice. If another MOC replaces the parents of the
@@ -47,7 +61,7 @@ same text with the remaining MOCs gives exactly the line a run without the missi
 in the set is not the one that was built, a later step changed it. Nothing certain can be said about it, so the lines
 of this note go as a whole and the user is told.
 
-A new line keeps the `depends_on` of the old one, without the MOC that is gone.
+A new line keeps the `depends_on` of the old one, without the MOC that is gone and the note's other old line.
 
 ## WHY the Record of a Part Has No Id
 

@@ -105,8 +105,8 @@ def test_override_unticked_keeps_any_existing_up_as_related(reason):
     """Rule 4.2 for every target: new MOC up::, old target related::."""
     target, existing = _TARGETS[reason]
     assert _emit(_child(target, existing), override=False) == [
-        ("up::", f"up:: [[{NEW_MOC}]]"),
         ("related::", f"related:: [[{target}]]"),
+        ("up::", f"up:: [[{NEW_MOC}]]"),
     ]
 
 
@@ -135,8 +135,8 @@ def test_extension_member_with_unresolved_up_keeps_it_as_related():
     kado._existing.add("child")
     rels = _of(_build(kado, [_extension(["child"])]), "add_relationship")
     assert [(a["marker"], a["line"]) for a in rels] == [
-        ("up::", f"up:: [[{MOC}]]"),
         ("related::", "related:: [[Gone MOC]]"),
+        ("up::", f"up:: [[{MOC}]]"),
     ]
     assert not any(op == "dangling" for op, _p in kado.graph_calls)
 

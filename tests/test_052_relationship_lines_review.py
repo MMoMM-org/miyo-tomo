@@ -124,3 +124,89 @@ def test_a_multi_of_another_type_allows_one_link_unless_it_clearly_says_yes(valu
 def test_a_separator_that_is_no_text_is_the_usual_one(run, configured, separator):  # noqa: F811
     configured(parent=entry("up::", separator=separator))
     assert changes(run([FILE], "up:: [[Old]]\n"))[0]["line"] == "up:: [[Old]], [[Nights]]"
+
+
+# ── The parent line waits for the line that takes the old parent ─────────────
+
+
+def assert_waits(result, tmp_path, kind="add_relationship", peer="related::"):
+    """`up::` depends on the peer action, which runs before it."""
+    found = on_walk(result)
+    assert found[peer]["action"] == kind and found["up::"]["depends_on"] == [found[peer]["id"]]
+    assert "depends_on" not in found[peer]
+    checked = dryrun(tmp_path, result.doc)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    return found
+
+
+@pytest.mark.parametrize("items", [
+    [new_moc()], [extension()], [new_moc(), extension()], [RUNS, new_moc()], [new_moc(), RUNS],
+])
+def test_a_displaced_parent_is_on_the_peer_line_first(run, tmp_path, items):  # noqa: F811
+    found = assert_waits(run(items, "up:: [[Old]]\nrelated::\n"), tmp_path)
+    assert int(found["related::"]["id"][1:]) < int(found["up::"]["id"][1:])
+
+
+def test_the_dry_run_refuses_the_ids_the_other_way_round(run, tmp_path):  # noqa: F811
+    doc = run([new_moc()], "up:: [[Old]]\nrelated::\n").doc
+    parent, peer = (next(a for a in doc["actions"] if a.get("marker") == m) for m in ("up::", "related::"))
+    parent["id"], peer["id"] = peer["id"], parent["id"]
+    parent["depends_on"] = [peer["id"]]
+    assert dryrun(tmp_path, doc).returncode == 1
+
+
+@pytest.mark.parametrize("position,kind,peer", [
+    ("connect_callout", "insert_under_marker", "related::"), ("frontmatter", "edit_frontmatter", "related"),
+])
+def test_a_peer_line_that_is_not_there_yet_comes_first_too(run, configured, tmp_path, position, kind, peer):  # noqa: F811
+    configured(peer=entry("related::", position=position))
+    assert_waits(run([new_moc()], "up:: [[Old]]\n" + CONNECT), tmp_path, kind, peer)
+
+
+@pytest.mark.parametrize("items,text", [
+    ([new_moc()], "up::\nrelated::\n"),
+    ([new_moc()], "up:: [[Old]]\nrelated:: [[Old]]\n"),
+    ([new_moc(), RUNS], "up::\nrelated::\n"),
+    ([new_moc(), RUNS], "up:: [[Old]]\nrelated:: [[Old|o]]\n"),       # the peer line changes, but not for Old
+    ([FILE, REPOINT, REMOVE], "up:: [[Gone]], [[Old]]\nrelated::\n"),
+])
+def test_without_a_displaced_parent_nothing_waits(run, items, text):  # noqa: F811
+    found = on_walk(run(items, text))
+    assert "up::" in found and not any("depends_on" in a for a in found.values())
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize("beside", [True, False])
+def test_the_dependency_follows_when_a_moc_is_withheld(run, tmp_path, first, beside):  # noqa: F811
+    """The missing MOC's ids are gone; the lines built again without it name each other."""
+    items = [new_moc(beside=beside), new_moc("Runs", id_="S08")]
+    result = run(items if first else items[::-1], "up:: [[Old]]\nrelated::\n", **REST_TAKEN)
+    found = assert_waits(result, tmp_path)
+    assert (found["up::"]["line"], found["related::"]["line"]) == ("up:: [[Runs]]", "related:: [[Old]]")
+
+
+def test_nothing_waits_any_more_when_no_parent_is_displaced_after_all(run):  # noqa: F811
+    result = run([new_moc(), RUNS], "up:: [[Old]]\nrelated::\n", **REST_TAKEN)
+    found = on_walk(result)
+    assert list(found) == ["related::"] and found["related::"]["line"] == "related:: [[Runs]]"
+
+
+def test_what_a_line_needs_besides_stays_when_it_is_built_again(run, producer, tmp_path):  # noqa: F811
+    """`annotate` stands in for T3.5, which runs it in the renderer."""
+    producer(lambda actions, _records: action_dependencies.annotate(actions))
+    result = run([new_moc(), new_moc("Runs", id_="S08")], "up:: [[Old]]\nrelated::\n", **REST_TAKEN)
+    created = next(a["id"] for a in result.doc["actions"] if a["action"] == "create_moc")
+    found = on_walk(result)
+    assert found["up::"]["depends_on"] == [found["related::"]["id"], created]
+    assert "depends_on" not in found["related::"] and dryrun(tmp_path, result.doc).returncode == 0
+
+
+def test_the_parent_stays_when_its_peer_line_is_taken_out(run, producer):  # noqa: F811
+    def change(actions, records):
+        gone = next(a for a in actions if a.get("marker") == "related::")
+        actions.remove(gone)
+        records.append(left_out.from_action(gone, rl.CAUSE_LINE_UNCLEAR))
+    producer(change)
+    result = run([new_moc()], "up:: [[Old]]\nrelated::\n")
+    assert changes(result) == []
+    assert ("add_relationship", "up::", left_out.DEPENDENCY_LEFT_OUT) in causes(result)

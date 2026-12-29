@@ -1348,3 +1348,10 @@ changed later. `MemberLines.withdraw` and `withdraw_linking_inserts` run after t
 `lib/render_member_lines.md` and `lib/render_dependents.md`.
 
 WHY the guards' reports go into `withheld-deletes.md` as well: see `lib/left_out_notices.md`.
+
+## A Kado Client for Trackers Alone (spec 052 T3.3, v0.74.0)
+
+WHY a document without confirmed items can get a client: a tracker value the document does not know has to be read
+from the daily note. The client is made only when there is such a value. WHY a failed connection is a warning
+there and fatal with confirmed items: the daily updates can still be written, and only the trackers of unknown
+value are left out. With the client, days without a daily note are skipped and told as in every other run.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.73.1
+# version: 0.74.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -129,6 +129,7 @@ from lib.render_resolve import (  # noqa: E402,F401
     resolve_target_moc_paths,
     unresolvable_link_reports,
 )
+from lib.tracker_expectations import needs_reading  # noqa: E402
 from lib.tracker_proposals import load_tracker_fields  # noqa: E402
 from lib.supporting_items import (  # noqa: E402
     parse_supporting_items as _parse_supporting_items,
@@ -406,12 +407,16 @@ def main() -> int:
         return 0
 
     client: KadoClient | None = None
-    if confirmed:
+    if confirmed or needs_reading(daily_updates, cfg["daily_notes.tracker_fields"]):
         try:
             client = KadoClient()
         except KadoError as exc:
-            print(f"FATAL: Cannot connect to Kado: {exc}", file=sys.stderr)
-            return 2
+            if confirmed:
+                print(f"FATAL: Cannot connect to Kado: {exc}", file=sys.stderr)
+                return 2
+            # Daily updates alone do not need the vault: a tracker value that
+            # stays unknown is left out and named (spec 052).
+            print(f"  [warn] Cannot connect to Kado: {exc}", file=sys.stderr)
 
     # #116: drop confirmed items whose source note is gone BEFORE anything
     # consumes the list — otherwise the renderer fabricates an empty stub and

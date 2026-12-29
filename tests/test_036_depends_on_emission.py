@@ -123,9 +123,9 @@ DAILY_CFG = {
 }
 
 
-def _tracker_entry(source_item_key: str, source_stem: str, accepted: bool = True) -> dict:
+def _tracker_entry(source_item_key: str, source_stem: str, accepted: bool = True, field: str = "Sleep") -> dict:
     return {
-        "field": "Sleep", "value": "23:00", "accepted": accepted,
+        "field": field, "value": "23:00", "current_value": "", "accepted": accepted,
         "source_item_key": source_item_key, "source_stem": source_stem,
     }
 
@@ -332,7 +332,7 @@ def test_two_origins_with_same_display_stem_in_different_folders_do_not_cross_co
         "2026-04-08",
         trackers=[
             _tracker_entry(key_a, stem),
-            _tracker_entry(key_b, stem),
+            _tracker_entry(key_b, stem, field="Steps"),  # one field would be one change (spec 052)
         ],
     )]
 

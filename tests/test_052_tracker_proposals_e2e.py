@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.2.0
 """test_052_tracker_proposals_e2e.py — reducer and renderer show the current tracker value (052 T4.1).
 
 Runs suggestions-reducer.py and suggestions-render.py through main() with their real argument
-lists: the document, the accept box, the sources, the deletion offer, and the wire, which does not
-carry `current_value` until Hashi reads it.
+lists: the document, the accept box, the sources, the deletion offer, and the wire.
 
 All data is synthetic.
 """
@@ -141,13 +140,17 @@ def test_an_unreadable_note_is_named_unknown(run, kw):
     assert "daily note doesn't exist" not in r.md
 
 
-def test_the_wire_has_no_current_value(run):
-    r = run({"a": [tracker("Sleep", 6), tracker("Mood", "ok"), log("walked")]}, f"Sleep:: {SECRET}\n")
-    assert f"(currently `{SECRET}`)" in r.md
-    assert "current_value" not in r.wire_text and SECRET not in r.wire_text
-    assert [t["value"] for t in r.wire["daily_updates"][0]["trackers"]] == ["6", "ok"]
+@pytest.mark.parametrize("kw, current", [
+    ({}, [SECRET, ""]),
+    ({"error": KadoToolError("kado-read returned an error", code="FORBIDDEN")}, [None, None]),
+])
+def test_the_wire_has_the_current_value(run, kw, current):
+    jsonschema = pytest.importorskip("jsonschema")
+    r = run({"a": [tracker("Sleep", 6), tracker("Mood", "ok"), log("walked")]}, f"Sleep:: {SECRET}\n", **kw)
+    assert [(t["value"], t["current_value"]) for t in r.wire["daily_updates"][0]["trackers"]] == list(
+        zip(["6", "ok"], current))
     for name in ("suggestions-wire.schema.json", "hashi-suggestions-wire.schema.json"):
-        assert "current_value" in (SCHEMAS / name).read_text(encoding="utf-8")  # known, not sent yet
+        jsonschema.validate(r.wire, json.loads((SCHEMAS / name).read_text(encoding="utf-8")))
 
 
 def test_no_value_in_the_output(run):

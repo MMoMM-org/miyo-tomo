@@ -24,7 +24,8 @@ the note as the user approved it. The record exists for the coverage check.
 ## WHY a Fallback
 
 A new cause without words would otherwise fail the run or print a token. The fallback is true but does not
-help much, so a test asks for words for every cause of `relationship_lines`. T3.3 adds those of the trackers.
+help much, so a test asks for words for every cause of `relationship_lines`. Those of the trackers are pinned in
+`tests/test_052_tracker_expectations.py`.
 
 ## WHY a Line for a Source That Was Not Confirmed
 

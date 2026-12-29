@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_merged_and_replaced.py — a change made by another action counts only when that action makes it (052 T2.4).
 
 PRD F1-AC5, F2-AC8; SDD "Coverage check", ADR-7. An insert covers the line whose marker it checks for, and one action
 covers one change. What waits for a merged change waits for the action that makes it. The sets come from the real
-renderer; `producer` stands in for the builders that merge and replace in phase 3.
+renderer; `producer` stands in for a builder that replaces.
 
 All data is synthetic; every file goes to tmp_path.
 """
@@ -60,15 +60,7 @@ def test_one_insert_stands_for_one_garden_fix(pass2, producer, tmp_path):  # noq
 # ── A merged change ──────────────────────────────────────────────────────────
 
 
-def merges(actions, records):
-    """A producer that joins two trackers and leaves `depends_on` alone."""
-    first, second = [a for a in actions if a["action"] == "update_tracker"]
-    actions.remove(second)
-    records.append(left_out.from_action(second, left_out.MERGED, merged_into=first["id"]))
-
-
-def test_what_waits_for_a_merged_change_waits_for_the_one_that_makes_it(pass2, producer):  # noqa: F811
-    producer(merges)
+def test_what_waits_for_a_merged_change_waits_for_the_one_that_makes_it(pass2):  # noqa: F811
     result = pass2([], trackers(("Sleep", "6"), ("Sleep", "6")))
     assert kinds(result) == ["update_tracker", "delete_source"]
     tracker, deletion = result.doc["actions"]
@@ -76,8 +68,7 @@ def test_what_waits_for_a_merged_change_waits_for_the_one_that_makes_it(pass2, p
     assert result.relay == [] and result.audit.returncode == 0, result.audit.stdout
 
 
-def test_a_merged_change_goes_with_the_action_that_was_to_make_it(pass2, producer):  # noqa: F811
-    producer(merges)
+def test_a_merged_change_goes_with_the_action_that_was_to_make_it(pass2):  # noqa: F811
     result = pass2([item()], trackers(("Sleep", "6"), ("Sleep", "6"), date="2026-12-26"))
     assert kinds(result) == ["move_note"]
     assert result.audit.returncode == 0, result.audit.stdout

@@ -1,5 +1,5 @@
 # left_out.py — the record of an action Tomo left out of a set or replaced by another kind.
-# version: 0.3.0
+# version: 0.4.0
 """One shape for "this approved change is not in the set, and here is why" (spec 052).
 
 ``instructions-diff`` stops a run when an approved item has no action. A deliberate gap must
@@ -45,6 +45,7 @@ _CAUSE_RE = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 def record(
     kind: str, note: str, field: str | None, cause: str,
     action_id: str | None, replaced_by: str | None = None, merged_into: str | None = None,
+    source: str | None = None,
 ) -> dict:
     """Return the record of one action of ``kind`` on ``note`` that is not in the set.
 
@@ -53,7 +54,8 @@ def record(
     text. ``replaced_by`` is the kind of the action that took its place; the key is absent without one.
     ``merged_into`` is the id of the action that makes a ``MERGED`` change, and required for that cause only:
     what depends on the merged action is moved to it (``render_dependents``), so a producer changes no
-    ``depends_on`` itself.
+    ``depends_on`` itself. ``source`` is the name of the inbox note the change came from, for changes that note and
+    field do not tell apart; the key is absent without one.
     """
     if not isinstance(cause, str) or not _CAUSE_RE.fullmatch(cause):
         raise ValueError(f"left_out.record: cause for {kind} is not a token (a-z, 0-9, '-', '_')")
@@ -64,6 +66,8 @@ def record(
         entry["replaced_by"] = replaced_by
     if merged_into is not None:
         entry["merged_into"] = merged_into
+    if source:
+        entry["source"] = source
     return entry
 
 
@@ -78,10 +82,11 @@ def change_of(action: dict) -> tuple[str, str | None]:
 
 def from_action(
     action: dict, cause: str, replaced_by: str | None = None, merged_into: str | None = None,
+    source: str | None = None,
 ) -> dict:
     """The record of an action that was built and is not going into the set."""
     note, field = change_of(action)
-    return record(action["action"], note, field, cause, action.get("id"), replaced_by, merged_into)
+    return record(action["action"], note, field, cause, action.get("id"), replaced_by, merged_into, source)
 
 
 def concerns_user(entry: dict) -> bool:

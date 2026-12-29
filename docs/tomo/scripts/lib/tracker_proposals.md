@@ -31,8 +31,9 @@ tell the user that nothing is lost.
 - A field that is not in the tracker configuration, or has a syntax the wire does not know, is unknown:
   Tomo does not know where Hashi would look. A configured field without a syntax gets `inline_field`, as in
   Pass 2.
-- A configuration value the lookup needs but cannot use, such as the number YAML makes of an unquoted
-  `section: 2026` for a callout field, is unknown too, because one bad entry must not stop Pass 1.
+- A configuration value the lookup needs but cannot use, such as a list, or the boolean YAML makes of an unquoted
+  `section: Yes`, is unknown too, because one bad entry must not stop Pass 1. A number, as from `section: 2026`,
+  is the heading of that text: `load_tracker_fields` turns it into one for both passes (v0.3.0).
 - A value with a character that ends a line for the document's parser (`\r`, U+2028 and the like) is
   unknown. It would cut the proposal in two.
 
@@ -58,11 +59,11 @@ proposed value is read, so that value parses as it did, also when the user remov
 A value with backticks gets a fence longer than any run inside it, as Markdown does it. The parser can
 then tell where the value begins, whatever text it holds.
 
-## WHY the Wire Does Not Have It Yet
+## WHY the Wire Has It Too
 
-Hashi's schema refuses unknown fields. `without_current_values` takes the field out of the parsed days
-until a Hashi release that knows it is out (owner decision 2026-12-28). The parser's own output, which only
-Pass 2 reads, keeps it.
+Hashi's editor shows `7 → 6`, and a document edited there is built from the wire alone. The field is read-only for
+Hashi and comes back as it was sent, so Pass 2 expects the value the user saw. Until Hashi 0.36.0 knew the field,
+it was taken out before the wire was written (v0.3.0).
 
 ## WHY a Checkbox Goes Out as a Boolean
 
@@ -77,3 +78,9 @@ and Hashi ticks the box for it.
 Pass 1 must look for the value where Pass 2 will write it, so both read the same configuration through
 the same function. It moved from `instruction-render.py`; why it reads `shared-ctx.json` is told in
 `docs/tomo/scripts/instruction-render.md` (#162).
+
+## WHY `tracker_place` and `read_daily_note` Are Shared
+
+Pass 2 must write, and read a value it does not know, at one and the same place. `tracker_place` says which one,
+with the configuration before the entry's own fields (#162) and the alias resolved. `read_daily_note` keeps the
+rule that only a definitive not-found means "no daily note".

@@ -14,4 +14,5 @@ The decisions baked into this code are explained in `docs/tomo/scripts/lib/rende
 - `_build_move_asset_actions` Returns `(actions, skipped)`
 - The Move Builder Is a Projection of the Attachment Plan (spec 039 T4.3)
 - `_resolve_daily_path`'s Fallback Does Not Trust the Config Value (standalone fix, 2026-09-17)
+- `settle_trackers` and what it leaves out (spec 052 T3.3): `docs/tomo/scripts/lib/tracker_expectations.md`
 - WHY a Checkbox Goes Out as a Boolean: `docs/tomo/scripts/lib/tracker_proposals.md`

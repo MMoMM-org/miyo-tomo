@@ -1,5 +1,5 @@
 # left_out_notices.py — the sentence the user reads for a change that is not in the set.
-# version: 0.2.0
+# version: 0.3.0
 """Turns the records of ``left_out`` into lines for the instruction document and the shell report (spec 052),
 and the reports of the guards into lines for the shell report: the document has a section of its own for each.
 
@@ -34,6 +34,9 @@ _REASONS = {
     "property-exists": "the note already has this property",
     "relationship-not-configured": "your vault configuration does not say how this line is written",
     "single-link-only": "the line takes only one new link, and another one was chosen",
+    "tracker-has-value": "the daily note has a value there that the suggestions did not show",
+    "tracker-not-configured": "your vault configuration does not say how this tracker is written",
+    "tracker-two-values": "another approved entry sets it to a different value",
 }
 _NO_WORDS = "Tomo could not make this change safely"
 
@@ -49,7 +52,8 @@ def _subject(entry: dict) -> str:
         return f"the text for {note}"
     if entry["cause"] == left_out.PART_LEFT_OUT:
         return f"a part of `{field}` in {note}"
-    return f"`{field}` in {note}" if field else note
+    origin = f" (from [[{entry['source']}]])" if entry.get("source") else ""
+    return (f"`{field}` in {note}" if field else note) + origin
 
 
 def left_out_notices(records: list[dict]) -> list[str]:

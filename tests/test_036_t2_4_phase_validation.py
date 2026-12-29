@@ -137,7 +137,7 @@ def _log_entry(source_item_key: str, source_stem: str) -> dict:
 
 def _tracker_entry(source_item_key: str, source_stem: str) -> dict:
     return {
-        "field": "Sleep", "value": "23:00", "accepted": True,
+        "field": "Sleep", "value": "23:00", "current_value": "", "accepted": True,
         "source_item_key": source_item_key, "source_stem": source_stem,
     }
 

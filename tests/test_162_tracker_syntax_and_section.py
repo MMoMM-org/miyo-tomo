@@ -71,7 +71,7 @@ def _daily(trackers: list[dict]) -> list[dict]:
 
 
 def _tracker(field: str, **extra) -> dict:
-    return {"field": field, "value": "23:00", "accepted": True, **extra}
+    return {"field": field, "value": "23:00", "current_value": "", "accepted": True, **extra}
 
 
 def _build(daily_updates, tracker_fields=None) -> list[dict]:

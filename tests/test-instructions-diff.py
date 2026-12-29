@@ -276,7 +276,7 @@ def test_daily_only_delete_inference_reconciles():
         "date": "2026-03-26",
         "daily_note_path": "Calendar/301 Daily/2026-03-26.md",
         "trackers": [{
-            "field": "Sport", "value": "true", "syntax": "inline_field",
+            "field": "Sport", "value": "true", "current_value": "", "syntax": "inline_field",
             "source_stem": "Sport", "accepted": True,
         }],
         "log_entries": [],

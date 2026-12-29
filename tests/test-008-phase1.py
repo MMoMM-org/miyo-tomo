@@ -121,6 +121,7 @@ DAILY_UPDATES = [
             {
                 "field": "Sport",
                 "value": "true",
+                "current_value": "",
                 "syntax": "inline_field",
                 "section": "Tracker",
                 "source_stem": "Sport",

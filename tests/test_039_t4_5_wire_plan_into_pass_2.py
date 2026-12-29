@@ -269,7 +269,7 @@ GARDEN_ITEMS = [
 DAILY_UPDATES = [{
     "date": "2026-10-11",
     "daily_note_path": "Calendar/301 Daily/2026-10-11.md",
-    "trackers": [{"field": "Sleep", "value": "23:00", "accepted": True}],
+    "trackers": [{"field": "Sleep", "value": "23:00", "current_value": "", "accepted": True}],
 }]
 
 
@@ -337,6 +337,10 @@ def test_garden_audit_and_daily_only_runs_are_byte_identical_to_before(
         # #275 added the miyo-tomo-doc class to the instruction set's frontmatter
         # after this baseline was recorded: stripped exactly once, or it fails.
         actual[run]["instructions.md"] = without_tomo_doc_class(actual[run]["instructions.md"])
+    # Spec 052 T3.3: a tracker carries the value it replaces. Taken out exactly once.
+    expectation = '      "expected_value": "",\n'
+    assert actual["daily-only"]["instructions.json"].count(expectation) == 1
+    actual["daily-only"]["instructions.json"] = actual["daily-only"]["instructions.json"].replace(expectation, "")
     for run in ("garden-audit", "daily-only"):
         for key in ("rc", "instructions.json", "instructions.md",
                     "manifest.json", "kado_log"):

@@ -159,8 +159,9 @@ decision. A run published as v3 before the update is therefore re-read from
 its markdown; an edit made only on that v3 wire (in the consumer's editor) is
 not read — the CON-2 risk, accepted as in spec 038.
 
-## `current_value` Stays off the Wire (spec 052)
+## `current_value` on the Wire (spec 052 T3.3, v0.27.0)
 
-WHY `build_wire_payload` calls `without_current_values`: the parser now reads a tracker's current value
-from our own Markdown, and Hashi's schema refuses a field it does not name. The call goes when a Hashi
-release that knows the field is out.
+WHY it needs no code here: `daily_updates` is what the parser reads from our own Markdown, and the parser reads a
+tracker's current value. Until Hashi 0.36.0 was released the field was taken out, because Hashi's schema refuses a
+field it does not name. The emit digest covers it like every other field, so an untouched wire still counts as
+unchanged.

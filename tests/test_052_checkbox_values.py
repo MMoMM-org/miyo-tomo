@@ -116,7 +116,9 @@ def test_a_left_out_checkbox_is_matched(pass2, producer, configured, tmp_path): 
 def test_the_value_of_the_action(field, accepted, sent):
     cfg = {"concepts.calendar.granularities.daily.path": "Calendar/", "daily_log.heading": "Log",
            "daily_log.heading_level": 2, "daily_notes.tracker_fields": {f["name"]: f for f in FIELDS}}
-    actions, _ = _build_daily_update_actions(trackers((field, accepted)), cfg, [0], "Inbox/")
+    days = trackers((field, accepted))
+    days[0]["trackers"][0]["current_value"] = ""
+    actions, _ = _build_daily_update_actions(days, cfg, [0], "Inbox/")
     assert_same_json(values({"actions": actions}), {field: sent})
 
 

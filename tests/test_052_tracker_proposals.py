@@ -250,7 +250,9 @@ CALLOUT_NOTE = "## Mood\n> Mood:: calm\n"
 
 
 @pytest.mark.parametrize("field, entry, suffix", [
-    ("Mood", {"name": "Mood", "syntax": "callout_body", "section": 2026}, " (current value unknown)"),
+    # A number is the heading of that text, which this note does not have.
+    ("Mood", {"name": "Mood", "syntax": "callout_body", "section": 2026}, " (no value yet)"),
+    ("Mood", {"name": "Mood", "syntax": "callout_body", "section": True}, " (current value unknown)"),
     ("Mood", {"name": "Mood", "syntax": "callout_body", "section": ["Mood"]}, " (current value unknown)"),
     ("Mood", {"name": "Mood", "syntax": 5, "section": "Mood"}, " (current value unknown)"),
     ("Mood", {"name": "Mood", "syntax": ["callout_body"], "section": "Mood"}, " (current value unknown)"),

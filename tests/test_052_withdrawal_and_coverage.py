@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_withdrawal_and_coverage.py — a deliberate gap passes, an accidental one stops the run (052 T2.4).
 
 PRD F1-AC4, F2-AC8, F5-AC2, F5-AC3; SDD "Coverage check". Every set is written by the real renderer
-(`instruction-render.py`, only Kado is a fake) and checked by the real `instructions-diff.py`. No builder
-leaves a change out yet, so `producer` stands in for it: it takes the built action out and appends a record to
+(`instruction-render.py`, only Kado is a fake) and checked by the real `instructions-diff.py`. Where no builder
+leaves the change out, `producer` stands in for it: it takes the built action out and appends a record to
 `left_out_changes`, the list the builders are given for this.
 
 All data is synthetic; every file goes to tmp_path.
@@ -23,7 +23,7 @@ from baselines_kit import every_source_has_a_baseline
 import test_052_certain_deletions_pass2 as kit
 from test_052_certain_deletions_pass2 import AUDIO, INBOX, NOTE, SCRIPTS_DIR, TICKED, daily, ir, item, pass2  # noqa: F401
 
-from lib import action_dependencies, left_out, relationship_lines  # noqa: E402
+from lib import action_dependencies, left_out, relationship_lines, tracker_expectations  # noqa: E402
 from lib.left_out_notices import _NO_WORDS, _REASONS, left_out_notices  # noqa: E402
 from lib.render_dependents import withdraw_dependents  # noqa: E402
 
@@ -150,9 +150,7 @@ def test_a_left_out_tracker_keeps_its_source_and_the_run_goes_on(pass2, producer
     assert_only_the_record_lets_it_pass(tmp_path, result)
 
 
-def test_two_values_for_one_tracker_are_both_left_out(pass2, producer, tmp_path):  # noqa: F811
-    change = leaves_out("update_tracker", "two-values")
-    producer(lambda actions, records: (change(actions, records), change(actions, records)))
+def test_two_values_for_one_tracker_are_both_left_out(pass2, tmp_path):  # noqa: F811
     result = pass2([], trackers(("Sleep", "6"), ("Sleep", "7")))
     assert kinds(result) == []
     assert len(result.doc["tomo"]["left_out"]) == 2
@@ -181,12 +179,7 @@ def test_a_day_without_a_note_takes_only_its_own_trackers_out(pass2):  # noqa: F
     assert result.audit.returncode == 0, result.audit.stdout
 
 
-def test_equal_trackers_can_become_one_action(pass2, producer, tmp_path):  # noqa: F811
-    def merge(actions, records):
-        first, second = [a for a in actions if a["action"] == "update_tracker"]
-        actions.remove(second)
-        records.append(left_out.from_action(second, left_out.MERGED, merged_into=first["id"]))
-    producer(merge)
+def test_equal_trackers_can_become_one_action(pass2, tmp_path):  # noqa: F811
     result = pass2([], trackers(("Sleep", "6"), ("Sleep", "6")))
     assert kinds(result) == ["update_tracker", "delete_source"]
     assert result.relay == [] and "Changes left out" not in result.md
@@ -437,8 +430,9 @@ def test_a_clash_does_not_use_up_the_deletion_of_a_namesake(pass2, monkeypatch):
 # ── Words ────────────────────────────────────────────────────────────────────
 
 
-def test_every_relationship_cause_has_its_own_words():
-    causes = {v for k, v in vars(relationship_lines).items() if k.startswith("CAUSE_")} - {left_out.NO_CHANGE}
+def test_every_cause_has_its_own_words():
+    causes = {v for module in (relationship_lines, tracker_expectations) for k, v in vars(module).items()
+              if k.startswith("CAUSE_")} - {left_out.NO_CHANGE}
     assert causes | {left_out.DEPENDENCY_LEFT_OUT, left_out.PART_LEFT_OUT, "child-missing", "non-markdown-asset"} == set(_REASONS)
     assert len(set(_REASONS.values())) == len(_REASONS)
 

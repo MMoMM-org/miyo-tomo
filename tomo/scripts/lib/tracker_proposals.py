@@ -1,11 +1,11 @@
 # tracker_proposals.py — a tracker proposal beside the value the daily note holds now.
-# version: 0.2.0
+# version: 0.3.0
 """What the suggestions document says about the value a tracker proposal would replace (spec 052, ADR-5).
 
 The user replaces a tracker value only on purpose if the proposal shows it. The reducer calls this
 module to read each daily note once, to put ``current_value`` on every tracker proposal and to take
 out the proposals the note already fulfils; the document writer and its parser share the suffix that
-carries the value in Markdown. Where a value stands is ``tracker_values``' business.
+carries the value in Markdown. Pass 2 shares the configuration and the read. Where a value stands is ``tracker_values``' business.
 
 ``current_value``: ``""`` is no value, None is unknown, an absent key is a document from before
 this existed. Kado only through the client handed in; no note text in any message.
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple, Optional
 
@@ -64,8 +65,27 @@ def load_tracker_fields(shared_ctx_path) -> dict[str, dict]:
     for f in fields if isinstance(fields, list) else []:
         name = f.get("name") if isinstance(f, dict) else None
         if isinstance(name, str) and name.strip():
-            out[name.strip()] = {"syntax": f.get("syntax"), "section": f.get("section")}
+            out[name.strip()] = {"syntax": f.get("syntax"), "section": _section_text(f.get("section"))}
     return out
+
+
+def _section_text(section):
+    """The heading a number in the configuration stands for: YAML reads an unquoted `section: 2026` as one."""
+    if isinstance(section, (int, float)) and not isinstance(section, bool):
+        return str(section)
+    return section
+
+
+def tracker_place(tracker_fields: Mapping[str, dict], entry: dict) -> tuple[object, object]:
+    """(syntax, section) Pass 2 writes an approved entry with: the configuration first, then the entry's own.
+
+    Neither is checked: a value the configuration holds and the wire does not know comes back as it is.
+    """
+    configured = tracker_fields.get(entry.get("field", "")) or {}
+    syntax = configured.get("syntax") or entry.get("syntax") or _DEFAULT_SYNTAX
+    if isinstance(syntax, str):
+        syntax = _SYNTAX_ALIASES.get(syntax, syntax)
+    return syntax, configured.get("section") or entry.get("section") or None
 
 
 # ── Reading the daily notes ──────────────────────────────────────────────────
@@ -86,7 +106,7 @@ def annotate_daily_notes(
     already_there: list[dict] = []
     cache: dict[str, tuple[bool, Optional[str]]] = {}
     for stem, group in list(daily_groups.items()):
-        exists, content = _read(client, daily_path_by_stem.get(stem), cache)
+        exists, content = read_daily_note(client, daily_path_by_stem.get(stem), cache)
         if not exists:
             group["exists"] = False
             missing += 1
@@ -108,8 +128,8 @@ def annotate_daily_notes(
     return DailyNotes(missing, already_there)
 
 
-def _read(client, path: Optional[str], cache: dict) -> tuple[bool, Optional[str]]:
-    """(exists, content); content None when it could not be read."""
+def read_daily_note(client, path: Optional[str], cache: dict) -> tuple[bool, Optional[str]]:
+    """(exists, content); content None when it could not be read. Each path is read once per `cache`."""
     if client is None or not path:
         return True, None
     # The analyst emits an extensionless daily_note_path. Kado's note read is .md-only and
@@ -146,7 +166,7 @@ def _current(
         return None, False
     section = configured.get("section") or None
     if syntax == "callout_body" and not isinstance(section, (str, type(None))):
-        return None, False  # YAML reads an unquoted `section: 2026` as a number
+        return None, False  # a list, or the boolean YAML makes of an unquoted `section: Yes`
     try:
         value = tracker_values.current_value(content, field, syntax, section)
     except ValueError:  # a syntax the wire does not know
@@ -219,16 +239,6 @@ def split_current(line: str) -> tuple[str, dict]:
             padded = value.startswith(" ") and value.endswith(" ")
             return line[:start], {"current_value": value[1:-1] if padded else value}
     return line, {}
-
-
-def without_current_values(daily_updates: list[dict]) -> list[dict]:
-    """The parsed days for the suggestions wire: Hashi refuses a field its schema does not name."""
-    return [
-        {**day, "trackers": [
-            {k: v for k, v in tracker.items() if k != "current_value"} for tracker in day["trackers"]
-        ]}
-        for day in daily_updates
-    ]
 
 
 def already_there_lines(already_there: list[dict], link) -> list[str]:

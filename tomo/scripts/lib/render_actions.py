@@ -1,4 +1,4 @@
-# version: 0.36.0
+# version: 0.37.0
 """render_actions.py — instruction-set action builders (public facade).
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -10,7 +10,7 @@ lives in a sibling module (#216) and every name is re-exported from here, so
 `from lib.render_actions import X` keeps working for every caller. The
 skip builder stays here: it resolves an item by item_key in one line.
 Pure assembly plus a few Kado reads (passed the client as an argument) for
-up:: preservation — no rendering, no post-build resolution (that lives in
+up:: preservation and trackers — no rendering, no post-build resolution (that lives in
 render_resolve).
 """
 from __future__ import annotations
@@ -338,7 +338,7 @@ def build_actions(
     `extension_reports`, when given, receives one record per extend_moc item.
 
     `left_out_changes`, when given, receives a `left_out.record` for every
-    approved change that gets no action. No builder leaves one out yet.
+    approved change that gets no action.
 
     `member_lines`, when given, learns which relationship line belongs to
     which new MOC, for the case that a guard leaves the MOC out.
@@ -378,7 +378,7 @@ def build_actions(
     out.extend(move_assets)
     out.extend(_build_link_to_moc_actions(confirmed, counter))
     daily_actions, daily_action_ids_by_origin = _build_daily_update_actions(
-        daily_updates, cfg, counter, inbox_path
+        daily_updates, cfg, counter, inbox_path, kado_client, left_out_changes,
     )
     out.extend(daily_actions)
     insert_actions, insert_action_ids_by_group = _build_insert_under_marker_actions(

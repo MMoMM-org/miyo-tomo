@@ -45,6 +45,8 @@ phase: 3
 
 - T3.3 (moved here from T4.1): switch on `current_value` on the suggestions wire (`without_current_values` in `suggestions-render.py`). A document edited in Hashi must keep it up to Pass 2.
 - T3.6 (from T3.1): nothing in the runtime calls `instructions-dryrun.py`; F7-AC1 wants Tomo's own check to reject a set without the fields. Decide where the delivery paths run it, without changing a gated file. The dry-run is no full schema check: unknown fields, ids like `X1`, null paths and missing `type`, `generated` or `profile` still pass, although Hashi refuses the whole set. Decide whether the gate must catch them.
+- T3.6 (from T3.3): a tracker `value` that is null or a list in a wire edited by hand reaches the set, and Hashi refuses the whole set. Leave the change out unless the value is text, a number or a boolean.
+- T3.6 (from T3.3): a merged tracker on a day without a daily note gives a second, vaguer "Not changed" line. Give the merged record the cause of the change it was merged into (`daily-note-missing`), in `render_dependents`.
 - T3.2 (from T3.1): `scripts/gen-garden-audit-hashi-example.py` builds garden actions without a vault and needs example lines.
 
 **Findings from phase 1**:
@@ -81,7 +83,7 @@ This phase puts the expectations on the wire, for every producer in one step.
   4. **Validate:** RED by building from an empty text on a failed read; no literal `up::` is left in the garden builder.
   5. **Success:** every relationship change carries the line it was built from `[ref: PRD/F1-AC1 to F1-AC5]`
 
-- [ ] **T3.3 Tracker expectations** `[activity: backend-api]` `[parallel: true]`
+- [x] **T3.3 Tracker expectations** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/render_inbox_actions.py`, `lib/render_resolve.py` (daily note probe). `[ref: SDD/Implementation Examples; a tracker]`
   2. **Test:** every row of the tracker table in the SDD; a document without the current value: Pass 2 reads, blank → goes on, filled → left out and named; two different approved values for one field and day → neither, both named, the sources stay; two equal ones → one action that both sources depend on; checkbox → no field.

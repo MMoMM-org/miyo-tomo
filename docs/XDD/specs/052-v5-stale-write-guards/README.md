@@ -61,6 +61,8 @@
 | 2026-12-28 | Hashi's schema text answered: `.md` ignores case, `create_moc` falls under the link-target rule, the other three points confirmed | A refused `insert_under_marker` with `expected_absent_marker` offers only "Drop", not "Apply anyway" (owner): a second marker line is what F1-AC3 prevents. Hashi's confirmation is outstanding. |
 | 2026-12-28 | Hashi accepts all three answers, "only Drop" included | Reply `_inbox/from-hashi/2026-12-28_hashi-to-tomo_spec-052-schema-answers-accepted.md`; schema at Hashi commit 8762d4c. |
 | 2026-12-29 | Two more rules from Hashi's handler work: no empty markers, no `inside` with `new_section` | Contract points 5 and 9 in solution.md; Tomo's side goes into T3.2 and T3.5. The schema does not forbid the second pair: that would refuse the whole set for one entry, and the pair is harmless when the heading exists. |
+| 2026-12-29 | Hashi 0.36.0 released; phase 3 starts | Handoff `_inbox/from-hashi/2026-12-29_hashi-to-tomo_spec-052-released-0-36-0.md`. Both schema files equal the text Tomo confirmed (c1eca6a). |
+| 2026-12-29 | Model escalation: T3.1 opus → opus@max | Trigger: second review FAIL (two guards of the set check without a test that can fail) |
 
 ## Context
 

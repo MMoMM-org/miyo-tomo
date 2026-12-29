@@ -35,11 +35,18 @@ or appended in place and everything else stays byte for byte. Only trailing whit
   brings new ones: that is a repointed parent, and it keeps its place.
 - An emptied line keeps its marker: the field is part of the note's structure.
 
-Links are compared by target: alias, heading and `.md` do not count. (`remove_up_link` leaves out only the alias,
+Links are compared by target: alias, heading and `.md` do not count. Names are compared in NFC, because macOS and
+Obsidian can write one name in two forms; case counts as written, and the line keeps the form it has. (`remove_up_link` leaves out only the alias,
 so its link pattern is another one.) A bare name matches a path that ends in it. Two paths must be equal, because
 two folders can hold notes of the same name. For the same reason a removal means the same target first: from
 `[[Garden]], [[Old/Garden]]` the removal of `Old/Garden` takes the second link. Only when the line has no such
 target does it mean a link of the same name, and only if that is one note.
+
+## WHY `resolve` Is Not `remove` Plus `add` (v0.2.0)
+
+A dead link that the user unlinks keeps its text, one that is replaced keeps its display text and its place. Neither is
+a newly approved parent, so `multi: false` does not count it. If the text that remains would hide what follows it on
+the line (`%%`), the change is `line-unclear`.
 
 ## WHY Some Links Count as Plain Text
 
@@ -89,7 +96,7 @@ block, so they never hold note text.
 | Cause | Reason |
 |---|---|
 | `note-unreadable` | The read failed (`content` is None). An empty text would look like "no line" |
-| `relationship-not-configured` | No complete entry for the marker. A guessed separator or place could damage the line |
+| `relationship-not-configured` | No complete entry for the marker, or a blank marker, which would match the first line of the note. A guessed separator or place could damage the line |
 | `line-without-link` | Text without a link that counts (see above): Tomo cannot tell what it means |
 | `line-unclear` | This change cannot be made exactly on this line (see above). The user has to look at it |
 | `line-outside-body` | Hashi's first match stands in the frontmatter or a code block; rewriting it would break YAML or change a sample |

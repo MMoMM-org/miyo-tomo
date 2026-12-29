@@ -1,5 +1,5 @@
 # relationship_lines.py — finds a relationship marker line as Hashi does and builds the one action for it.
-# version: 0.1.4
+# version: 0.2.0
 """One action per note and marker, carrying the line it was built from (spec 052 T1.3).
 
 Hashi replaces a whole ``up::`` / ``related::`` line, so two actions for one line overwrite each other, and
@@ -17,6 +17,7 @@ Design notes: docs/tomo/scripts/lib/relationship_lines.md
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Callable, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from lib import review_hashi_text as rht
@@ -81,8 +82,8 @@ def _plain(tokens: Iterable[re.Match]) -> List[str]:
 
 
 def _target(link: str) -> str:
-    """What a link's inner text points to: no alias, heading or ``.md``; a folder stays."""
-    return link.split("|")[0].split("#")[0].strip(rht.JS_WS).removesuffix(".md")
+    """What a link's inner text points to, in NFC, for comparing only: no alias, heading or ``.md``; a folder stays."""
+    return unicodedata.normalize("NFC", link.split("|")[0].split("#")[0].strip(rht.JS_WS).removesuffix(".md"))
 
 
 def _same(one: str, other: str) -> bool:
@@ -95,6 +96,31 @@ def _same(one: str, other: str) -> bool:
 
 def _has(links: Iterable[str], link: str) -> bool:
     return any(_same(link, other) for other in links)
+
+
+def line_index(content: str, marker: str) -> Optional[int]:
+    """The index of the line ``find_line`` returns."""
+    located = _locate(content.split("\n"), marker)
+    return located[0] if located else None
+
+
+def links_on(content: str, marker: str) -> List[str]:
+    """The inner texts of the links to other notes on the marker line; empty without a line in the note's body."""
+    lines = content.split("\n")
+    located = _locate(lines, marker)
+    if located is None or non_body_mask(lines)[located[0]]:
+        return []
+    return [token["inner"] for token in _TOKEN_RE.finditer(located[1][len(marker):]) if _is_link(token)]
+
+
+def names_one_of(link: str, others: Iterable[str]) -> bool:
+    """Whether ``link`` and one of ``others`` name the same note, as ``build`` compares them."""
+    return _has(others, link)
+
+
+def same_target(link: str, name: str) -> bool:
+    """Whether the link points to exactly ``name``: a bare name is not a path that ends in it."""
+    return _target(link) == _target(name)
 
 
 def _meant(links: Sequence[str], name: str) -> List[str]:
@@ -160,6 +186,19 @@ def _to_cut(free: Sequence[re.Match], wanted: Sequence[str], remove: Iterable[st
     return [link for link in free if link in gone or (replacing and not _has(wanted, link["inner"]))]
 
 
+def _resolved(value: str, links: Sequence[re.Match], resolve: Mapping[str, str]) -> str:
+    """``value`` with every link to a key of ``resolve`` pointing to its value, or as plain text when that is empty.
+    The display text stays, as in Hashi's ``resolveDeadLink.ts``."""
+    for link in reversed(links):
+        found = next((new for name, new in resolve.items() if _target(name) == _target(link["inner"])), None)
+        if found is None:
+            continue
+        name, bar, shown = link["inner"].partition("|")
+        text = f"[[{found}{bar}{shown}]]" if found else (shown if bar else name)
+        value = value[:link.start()] + text + value[link.end():]
+    return value
+
+
 def _edited_value(value: str, gone: Sequence[re.Match], fresh: Sequence[str], in_place: bool,
                   separator: str) -> str:
     """``value`` without ``gone`` and with ``fresh``, where the first link of ``gone`` stood if ``in_place``,
@@ -203,20 +242,21 @@ def _missing_line_action(lines: Sequence[str], outside: Sequence[bool], path: st
 
 
 def build(content: Optional[str], path: str, marker: str, *, add: Iterable[str] = (), remove: Iterable[str] = (),
-          replace_all: Optional[Iterable[str]] = None, config: Mapping[str, Mapping],
-          next_id: Callable[[], str]) -> Tuple[Optional[dict], Optional[str]]:
+          replace_all: Optional[Iterable[str]] = None, resolve: Optional[Mapping[str, str]] = None,
+          config: Mapping[str, Mapping], next_id: Callable[[], str]) -> Tuple[Optional[dict], Optional[str]]:
     """The one action for everything approved on ``marker`` in the note at ``path``, and the cause.
 
     ``content`` is the note as read, None when the read failed. Links are inner texts without brackets
     (``Name`` or ``Folder/Name|Name``). ``remove`` cuts one link each, ``replace_all`` sets the links,
-    ``add`` appends. ``config`` is vault-config's ``relationships`` block. ``next_id`` is called only when an
-    action is returned. No action: the cause says why. An action together with ``single-link-only``: only the
+    ``add`` appends. ``resolve`` maps a dead link's target to the note it is to point to, or to "" for its text alone;
+    such a link keeps its place and is no newly approved one. ``config`` is vault-config's ``relationships`` block.
+    ``next_id`` is called only when an action is returned. No action: the cause says why. An action together with ``single-link-only``: only the
     first new link was written, the others were left out.
     """
     if content is None:
         return None, CAUSE_NOTE_UNREADABLE
     entry = next((e for e in config.values() if _ENTRY_FIELDS <= e.keys() and e["marker"] == marker), None)
-    if entry is None:
+    if entry is None or not marker.strip(rht.JS_WS):
         return None, CAUSE_NOT_CONFIGURED
 
     lines = content.split("\n")
@@ -230,6 +270,16 @@ def build(content: Optional[str], path: str, marker: str, *, add: Iterable[str] 
     found = [token for token in tokens if _is_link(token)]
     if value and not found:
         return None, CAUSE_LINE_WITHOUT_LINK
+
+    before = value
+    value = _resolved(before, found, resolve or {})
+    if value != before:
+        plain = _plain(tokens)
+        kept = [t["inner"] for t in found if not any(_target(t["inner"]) == _target(name) for name in resolve or {})]
+        tokens = list(_TOKEN_RE.finditer(value))
+        found = [token for token in tokens if _is_link(token)]
+        if _plain(tokens) != plain or any(link not in [t["inner"] for t in found] for link in kept):
+            return None, CAUSE_LINE_UNCLEAR             # the text of the former link hides what follows it
 
     replacing = replace_all is not None
     asked = _distinct([*(replace_all or ()), *add])
@@ -245,7 +295,7 @@ def build(content: Optional[str], path: str, marker: str, *, add: Iterable[str] 
     cause = None
     if not entry["multi"] and (len(wanted) < len(asked) or len(fresh) > 1):
         fresh, cause = fresh[:1], CAUSE_SINGLE_LINK_ONLY
-    if not gone and not fresh:
+    if not gone and not fresh and value == before:
         return None, cause or CAUSE_NO_CHANGE
 
     in_place = replacing or len(gone) == len(found)

@@ -363,8 +363,29 @@ would leave the model looking at a check that passed and no reason to look at th
 WHY: Only the user knows whether a set from before the update was applied with the older Hashi, and the two answers need
 opposite actions: delete the set and deliver again, or drop the draft. Without the first way the draft would be lost,
 because Resume meets the same set every time. The note stays where it is: it tells `deliver` that the set was not
-applied. For `set-gone` no second delivery is offered, since it would stop the same way. Both lines stand at the end of
-step 7, because the mutation patches of the eval case hold the lines above.
+applied. For `set-gone` no second delivery is offered, since it would stop the same way.
+
+Drop first names what is left in the inbox, as the other drop paths do (0.2.14). It does not go by `steps_done` as they do:
+after `set-gone` the note and the set are known to be gone, so only the readable file can be left; after `set-outdated` the
+set is there even when its step was never recorded, and the note may have been filed by the older Hashi.
+
+## Why a Set That Is Already Applied Gets a Report of Its Own (0.2.14, spec 052 T3.4)
+
+WHY: A delivery can fail after its set landed, and the user can apply the set before the next `/note`. The resume then ends
+with exit 0, and the exit 0 report listed files that were gone and asked the user to apply a set with nothing left in it.
+`already_applied` tells the two apart. "Applied or dropped" is what `/review` says of a finished review: a dropped change is
+finished too. The branch lists no files, because the user has nothing left to do with them.
+
+Whether the source was marked is still said, but only where it is known. The entry of a resumed draft does not tell whether
+it has a source; `source_mark` in `steps_done` does. "May have been moved or deleted", because usually the applied set
+deleted the source itself.
+
+## Why Step 10 Answers for a Set From an Earlier Delivery (0.2.14)
+
+WHY: The three answers belong to step 7, but the eval case's mutation patch `header-after-delivery` holds that step from the
+`deliver` call to the heading of step 8, line numbers included. A line added there makes the patch apply only with fuzz, and
+`tests/test_eval_conductor_cases.py` refuses that. So step 7 points to step 10, and the pointer replaces the blank line under
+the heading to keep the line numbers.
 
 ## Why Delivery Is One Script (ADR-2)
 

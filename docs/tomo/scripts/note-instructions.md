@@ -413,6 +413,20 @@ it is an exception the skill reacts to, and the outputs of every other run stay 
 `deliver` reports it with `delivered` only. On a stop the set in the inbox may be an older one that deletes the source,
 or already did, and the sentence would be false. The same holds for a set that was applied and is gone.
 
+## WHY `already_applied` Stands in Place of the Paths (spec 052 T3.4)
+
+A draft whose set was applied before the resume ends with `delivered`, because every step is done. The output then named
+the note, the set and the readable file as if they waited in the inbox, and the skill asked the user to apply the set.
+When nothing in the set is left to apply, `already_applied: true` replaces the three paths, so no path to a missing file
+can be passed on. Like `source_stays` the key is absent otherwise.
+
+Two states give it. A filed set (`lib/note_resume.md`) is gone, and so is the note at `note_path`. A set that is still in
+the inbox counts when every action of it is applied or dropped (`landed_set.worked_through`, on the text the delivery
+step compared, so without a further Kado call). Its files may still be there; they are left out all the same, because
+the user has nothing left to do with them.
+
+A set with an open action is reported as before: applying it is what is left to do.
+
 ## WHY `set-outdated` and `set-gone` Are Stops of Their Own (spec 052 T3.4)
 
 A draft from before the update can have a set in the inbox whose deletion carries no hash. Hashi refuses that set as a

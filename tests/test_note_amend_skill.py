@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.10
+# version: 0.1.11
 """test_note_amend_skill.py — spec 051 T4.2: the /amend command, its note-amend skill and the /tomo-help entry.
 
 The dialogue criteria of /amend are model behaviour; this file proves that each one has an imperative in the
@@ -60,7 +60,7 @@ def _assert_once(path: Path, sentence: str) -> None:
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.10")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.11")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -180,6 +180,8 @@ SENTENCES = (
     'From here on, take the stem from the `stem` of the last `deliver` answer.',
     '`delivered`: name `instructions_json`, `instructions_md`, the `target` and the heading (`anchor`), then say: "Next: review and apply the instruction set in Hashi.',
     'The note stays unchanged until you apply it."',
+    '`delivered` with `already_applied` true: instead of the report above, say that the change to the `target` under the heading (`anchor`) was already applied or dropped in Hashi and that the draft is finished.',
+    'List no files and do not ask the user to apply anything.',
     '`changed` with `frozen` false: say that the note changed since the draft and nothing was written, then ask `1 Draft again · 2 Abort`.',
     'Draft again: run `drop`, rerun step 3 with the same note, heading, kind and placement, then step 3b from the current section.',
     '`refused` with `check`: answer it as a refused `stage` in step 3b.',
@@ -291,7 +293,7 @@ def test_the_approval_is_the_only_dialog():
 
 # ── Every answer of the CLI has a branch ────────────────────────────────────
 
-ANSWERS = ("ok", "refused", "delivered", "changed", "exists", "failed", "stale", "landed", "frozen",
+ANSWERS = ("ok", "refused", "delivered", "already_applied", "changed", "exists", "failed", "stale", "landed", "frozen",
            "in-inbox", "anchor-templater", "replace-unavailable", "unreadable", "anchor-missing", "anchor-duplicate",
            "marked-section", "blank", "already-present", "heading-level", "open-fence", "templater", "kado_config")
 

@@ -318,6 +318,10 @@ WHY: After `delivered` the skill names both inbox files (the instruction set and
 the heading and that the next step is to review and apply the set in Hashi (F4-AC7). Nothing has changed in the note
 yet; without that line a user would look at the note and think the amend failed.
 
+With `already_applied` true (0.1.11, spec 052 T3.4) both would be wrong: the set was applied or dropped in Hashi before the
+draft was resumed, so there is nothing to review and the note may have changed already. The reply then says only that, and
+that the draft is finished. It lists no files, because the user has nothing left to do with them.
+
 ## Why the Description Triggers on Plain Words and Names Its Boundaries
 
 WHY: The user should not need a command (F1-AC2): the description fires on plain words about adding to or changing a

@@ -20,6 +20,15 @@ Two runs with the same actions and other hashes compare equal in their actions. 
 `generated` is the time of the run's Pass 1, or of the draft, and stays in the comparison
 (`test_an_earlier_runs_equal_set_is_still_written_over`).
 
+## WHY `worked_on` and `worked_through`
+
+One finished action proves that the user has started on the set, so a delivery may skip the check that would trip over
+its own change (`worked_on`). Only a set whose every action is finished leaves nothing to apply (`worked_through`).
+
+Hashi withholds an action for good when the one it depends on was dropped, and writes no mark into it. Such a set counts
+as open here. `/note` and `/amend` cannot get there: Hashi offers Drop only for a change it refused, `/note`'s move has no
+expectation it could be refused for, and an amend set has one action.
+
 ## WHY a Missing Expectation Is a Difference
 
 Hashi replaces values, it never adds or removes the field. A set from before the update lacks the fields v5 now

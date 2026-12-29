@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_set_gone_or_outdated.py — resuming a draft whose set is from before the update, or gone (052 T3.4).
 
 The scripts run through `main(argv)` against tests/note_fake_vault. A mutation falsifies:
@@ -8,7 +8,8 @@ The scripts run through `main(argv)` against tests/note_fake_vault. A mutation f
 - a recorded set that is gone never written again: `test_a_deleted_*`;
 - "gone" taken for "applied": `test_a_deleted_set_still_meets_the_destination_check`, `test_a_set_gone_with_its_note_*`
   and `test_an_edited_note_*`;
-- a readable file for a set that is gone after it was applied: `test_a_set_applied_and_cleaned_up_*`;
+- a readable file for a set that is gone after it was applied, or a report without `already_applied`:
+  `test_a_set_applied_and_cleaned_up_*`;
 - a Kado error taken for an answer: `test_a_kado_error_*`.
 
 All data is synthetic; every file goes to tmp_path.
@@ -154,6 +155,7 @@ def test_a_set_applied_and_cleaned_up_gets_no_readable_file(inst, capsys, vault)
     del vault.files[js]
     rc, _, out, _, err = note._deliver(capsys, stem)
     assert rc == 0 and out["status"] == "delivered" and "source_stays" not in out, err
+    assert out["already_applied"] is True and not {"note_path", "instructions_json", "instructions_md"} & set(out)
     assert vault.writes == [] and md not in vault.files and not note_meta.stage_dir(inst, stem).exists()
 
 
@@ -251,18 +253,40 @@ def test_a_kado_error_at_the_amendment_set_is_no_changed_note(amendment, capsys)
 
 # ── the skill ────────────────────────────────────────────────────────────────
 
+STEP_10 = "## 10. A set from an earlier delivery"
+TO_STEP_10 = ("When the `deliver` output carries `already_applied: true`, or its `status` is `set-outdated` or `set-gone`, "
+              "answer it as step 10 says instead of the list below.")
+
+
+def test_step_7_sends_the_outputs_of_an_earlier_set_to_step_10():
+    """In place of the blank line under the heading: the eval case's patches hold the line numbers below it."""
+    text = SKILL.read_text(encoding="utf-8")
+    assert text.count(TO_STEP_10) == 1
+    assert f"\n## 7. Deliver\n{TO_STEP_10}\n```bash\npython3 scripts/note-instructions.py deliver" in text
+
 
 @pytest.mark.parametrize("sentence", [
+    "Only for the `deliver` outputs step 7 sends here.",
+    "On exit 0 with `already_applied` true, say that every change in the instruction set was already applied or dropped in "
+    "Hashi and that the draft is finished.",
+    "List no files and do not ask the user to apply anything.",
+    "When `source_marked` is true, say in one line that the source was marked.",
+    "When it is false and `steps_done` holds `source_mark`, say in one line that the source was not marked and may have "
+    "been moved or deleted.",
     "On exit 1 with `status` `set-outdated`, say that the instruction set at `instructions_json` was built before the "
     "update, that nothing was written and that the draft stays.",
-    "Not applied in Hashi yet: the user deletes `instructions_json` and, when it is there, `instructions_md` in "
-    "Obsidian, leaves the note where it is, and the draft is delivered again.",
-    "Already applied with the older Hashi: the draft is dropped.",
-    "Deliver again: once the user says the set is deleted, rerun `deliver` and answer it as this step.",
+    "Then say both ways on. Not applied in Hashi yet: the user deletes `instructions_json` and, when it is there, "
+    "`instructions_md` in Obsidian, leaves the note where it is, and the draft is delivered again.",
+    "Already applied with the older Hashi: the draft is dropped. Ask `1 Deliver again · 2 Drop · 3 Keep`.",
+    "Deliver again: once the user says the set is deleted, rerun `deliver` and answer it as step 7 says.",
+    "Drop: name `instructions_json` and, when they are there, `instructions_md` and `note_path` so the user can delete them "
+    "in Obsidian, then run `drop`. Keep: leave the draft for a later `/note`.",
     "On exit 1 with `status` `set-gone`, say that neither the instruction set nor the note is where the delivery left it, "
-    "that Tomo cannot tell whether the set was applied and that nothing was written;",
+    "that Tomo cannot tell whether the set was applied and that nothing was written; then ask `1 Drop · 2 Keep`.",
+    "Drop: name `instructions_md` so the user can delete it in Obsidian when it is there, then run `drop`. Keep: leave the "
+    "draft for a later `/note`.",
 ])
 def test_the_skill_says_what_to_do(sentence):
     text = SKILL.read_text(encoding="utf-8")
     assert text.count(sentence) == 1
-    assert text.index("## 7. Deliver") < text.index(sentence) < text.index("## 8. Process offer")
+    assert sentence in text.split(f"\n{STEP_10}\n", 1)[1].split("\n## ", 1)[0]

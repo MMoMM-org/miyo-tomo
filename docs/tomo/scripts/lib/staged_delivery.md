@@ -104,6 +104,13 @@ a set the user deleted by hand that rule reported a delivery with no set in the 
 apart, the callers can: `/note` by where its note is (`note_resume.md`), `/amend` by the unchanged target. They pass
 `rewrite`, and `steps_done` stays as recorded, so a run that dies in between is judged anew.
 
+## WHY `deliver_step` Returns the Text It Found (spec 052 T3.4)
+
+Once a set counts as landed whatever Hashi wrote into it, the caller has to know what that was: a set with nothing left
+to apply must not be announced as waiting. The step has just read the file for its comparison. A second read would take a
+resumed `/amend` over its five Kado calls and could see another state than the one compared. The loop judges nothing: it
+returns the text as found, None for a target that was absent, and the caller asks `landed_set.worked_through`.
+
 ## WHY the stderr Line Carries the Caller's Script Name
 
 The failed-step line (`<script>: delivery failed at <step> (<ErrorClass>)`)

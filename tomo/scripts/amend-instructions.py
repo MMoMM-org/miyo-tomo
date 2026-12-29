@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.5.0
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -55,6 +55,8 @@ Subcommands:
         refused or changed; the stage is kept.
         Output: {status: delivered, instructions_json, instructions_md,
                  target, anchor}
+             or {status: delivered, already_applied: true, target, anchor}:
+                the action of the set in the inbox is applied or dropped
              or {status: changed, frozen, stem}
              or {status: refused, problems: [unreadable], frozen, stem}
              or {status: refused, check, target, anchor, kind, placement,
@@ -102,7 +104,7 @@ from lib.amend_meta import (  # noqa: E402
     stage_dir, step_targets, utc_now, write_meta, write_payloads,
 )
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
-from lib.landed_set import worked_on  # noqa: E402
+from lib.landed_set import worked_on, worked_through  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
 from lib.note_meta import KADO_CONFIG, mark_step_failed, staged_matches, staged_sha256  # noqa: E402
 from lib.note_paths import vault_note  # noqa: E402
@@ -274,8 +276,8 @@ def _applied_already(client, meta: AmendMeta, stored: dict | None) -> bool:
             and worked_on(client.read_file_bytes(path).decode("utf-8", errors="replace"), stored["instructions_json"]))
 
 
-def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
-    """Re-read, check, restem, then deliver json and md; None when delivered, else the answer."""
+def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict:
+    """Re-read, check, restem, then deliver json and md; return the answer."""
     stored = read_payloads(stage) if meta.frozen() else None
     if stored is None and not staged_matches(meta, read_draft(stage)):
         return _check_output(meta, {"ok": False, "findings": [dict(DRAFT_CHANGED)]})
@@ -296,9 +298,10 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
         stored = _built_payloads(stage, meta, draft, read.content)
     delivery = StagedDelivery(client, AMEND_STEPS, step_targets(meta), meta,
                               lambda: write_meta(stage, meta), script=SCRIPT)
-    for step in AMEND_STEPS:
-        delivery.deliver_step(step, stored[step], rewrite=unchanged)  # unchanged: a set that is gone was not applied
-    return None
+    # unchanged: a set that is gone was not applied
+    set_found, _ = [delivery.deliver_step(step, stored[step], rewrite=unchanged) for step in AMEND_STEPS]
+    files = {"already_applied": True} if worked_through(set_found, stored["instructions_json"]) else step_targets(meta)
+    return {"status": "delivered", **files, "target": meta.target, "anchor": meta.anchor}
 
 
 def cmd_deliver(args: argparse.Namespace) -> int:
@@ -315,17 +318,14 @@ def cmd_deliver(args: argparse.Namespace) -> int:
         out["stem"] = meta.stem
         _emit(out)
         return stop.code
-    if answer is not None:
+    if answer["status"] != "delivered":
         _emit({**answer, "frozen": meta.frozen(), "stem": meta.stem})
         return 0
     try:
         remove_stage(Path.cwd(), meta.stem)
     except OSError as exc:
         print(f"{SCRIPT}: delivered; stage not removed ({type(exc).__name__})", file=sys.stderr)
-    targets = step_targets(meta)
-    _emit({"status": "delivered", "instructions_json": targets["instructions_json"],
-           "instructions_md": targets["instructions_md"], "target": meta.target,
-           "anchor": meta.anchor})
+    _emit(answer)
     return 0
 
 

@@ -1,5 +1,5 @@
 # staged_delivery.py — the staged, resumable deliver loop shared by /note and /review.
-# version: 0.4.0
+# version: 0.5.0
 """Write a set of vault files one step at a time, resumable without duplicates.
 
 ``note-instructions.py deliver`` and the /review delivery write their files in
@@ -22,7 +22,8 @@ keeps the draft. A KadoError records the step as failed, prints
 ``<script>: delivery failed at <step> (<ErrorClass>)`` and raises
 ``DeliveryStop("failed", step, 1)``. A ``.md`` target goes through
 ``write_note``/``read_note``; any other path through ``write_file``/
-``read_file_bytes``.
+``read_file_bytes``. The return value is the text that was already at the target,
+None when there was none: a set found there tells the caller what Hashi did to it.
 
 ``record`` and ``fail`` serve steps the caller performs itself (a frontmatter
 merge, for instance): they mark the step and persist the same way.
@@ -73,13 +74,15 @@ def _without_final_newline(text: str) -> str:
     return text[:-1] if text.endswith("\n") else text
 
 
-def _same_text(client, path: str, payload: str) -> bool:
+def _same_text(client, path: str, payload: str) -> Optional[str]:
+    """The text at ``path`` when it counts as ``payload`` landed, else None."""
     if path.endswith(".md"):
         landed = client.read_note(path).get("content") or ""
     else:
         landed = client.read_file_bytes(path).decode("utf-8", errors="replace")
-    return (_without_final_newline(landed) == _without_final_newline(payload)
+    same = (_without_final_newline(landed) == _without_final_newline(payload)
             or (path.endswith(".json") and same_set(landed, payload) is not None))
+    return landed if same else None
 
 
 def _upload(client, path: str, payload: str) -> None:
@@ -128,15 +131,19 @@ class StagedDelivery:
               file=sys.stderr)
         return DeliveryStop("failed", step, 1)
 
-    def deliver_step(self, step: str, payload: str, *, rewrite: bool = False) -> None:
-        """Identical target, or the same set after Hashi's changes: done. Other text: name taken. Absent: write unless already done, or always with ``rewrite``."""
+    def deliver_step(self, step: str, payload: str, *, rewrite: bool = False) -> Optional[str]:
+        """Identical target, or the same set after Hashi's changes: done. Other text: name taken. Absent: write unless already done, or always with ``rewrite``.
+
+        Returns the text found at the target, None when it was absent."""
         self._check(step)
         if step not in self.targets:
             raise ValueError("delivery step has no target")
         path = self.targets[step]
+        landed = None
         try:
             if self.client.path_exists(path):
-                if not _same_text(self.client, path, payload):
+                landed = _same_text(self.client, path, payload)
+                if landed is None:
                     raise DeliveryStop("exists", step, 3, path)
             elif rewrite or step not in self.meta.steps_done:
                 self.mark_in_flight(step)
@@ -144,3 +151,4 @@ class StagedDelivery:
         except KadoError as exc:
             raise self.fail(step, exc) from exc
         self.record(step)
+        return landed

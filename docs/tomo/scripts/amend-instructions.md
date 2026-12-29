@@ -180,6 +180,11 @@ not there would announce a delivery that did not happen. If the amendment was ap
 A Kado error at the set exits 1 like one at the read. Read as "not worked on" it answered `changed`, and the skill then
 offers nothing but Drop.
 
+The set has one action. Once that is applied or dropped nothing is left to apply, so `delivered` carries
+`already_applied: true` instead of the two paths and the skill does not ask for it. This does not depend on whether the
+note changed, because a dropped change leaves the note as it was. The answer comes from the text `deliver_step` compared
+and costs no Kado call.
+
 Sets from before the update need no treatment here: `/amend` never deletes, and `insert_under_marker` and
 `replace_section` got no new required field.
 
@@ -238,11 +243,12 @@ Every subcommand prints one JSON object with `status`:
   refused, check: {ok: false, findings: [{check, status, detail, fix}]},
   target, anchor, kind, placement}` with no view.
 - `deliver`: `{status: delivered, instructions_json, instructions_md, target,
-  anchor}`; `{status: changed, frozen, stem}`; `{status: refused, problems:
-  [unreadable], frozen, stem}`; `{status: refused, check, target, anchor,
-  kind, placement, frozen, stem}` (a draft finding on the full note);
-  `{status: failed, step, stem}` (exit 1); `{status: exists, step,
-  exists_path, frozen, stem}` (exit 3).
+  anchor}`; `{status: delivered, already_applied: true, target, anchor}` (the
+  set's action is applied or dropped); `{status: changed, frozen, stem}`;
+  `{status: refused, problems: [unreadable], frozen, stem}`; `{status:
+  refused, check, target, anchor, kind, placement, frozen, stem}` (a draft
+  finding on the full note); `{status: failed, step, stem}` (exit 1);
+  `{status: exists, step, exists_path, frozen, stem}` (exit 3).
 - `drop`: `{status: ok, removed, steps_done, landed: [inbox path]}`.
 
 `problems` of `new` holds one or more of `in-inbox`, `anchor-templater` and

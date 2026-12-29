@@ -39,8 +39,8 @@ WHY the document's `schema_version` is passed into `problems()`: in v5
 `expected_section_sha256` is required on `replace_section` (ADR-2, ADR-4), and in
 v3 and v4 it does not exist. The rule is an exact compare with the string `"5"`,
 the same as the schema's `if schema_version const "5"`. Any other value (`"3"`,
-`"4"`, missing, an integer) takes the "not 5" branch. The dry-run never validated
-the version itself and still does not: that is the schemas' job.
+`"4"`, missing, an integer) takes the "not 5" branch. Since 0.6.0 the dry-run also
+refuses a version other than `"3"`, `"4"` and `"5"`.
 
 WHY the description shows `guard sha256:<12>` and not the whole hash: 12 hex
 characters are enough to tell two fingerprints apart by eye in a one-line
@@ -84,3 +84,33 @@ WHY a failure starts with `/actions/<n>`: Hashi names the same position, and an 
 WHY the new expectations are never printed: `expected_line` and `expected_value` are the user's text and values. Two
 older outputs stay as they were: `edit_frontmatter` shows its `expected` value, `replace_section` the first
 characters of its hash.
+
+## Version 0.6.0: a broken set is a finding, never a traceback (spec 052 T3.1)
+
+WHY every wrong shape gets a `[FAIL]` line and exit 1: the dry-run will stand before delivery. A traceback names no
+cause, and its last line can quote the set. So a document that is not an object, `actions` that is not a list, an
+entry that is not an object and a kind that is not a string are findings like a missing field. After a wrong version
+or a broken entry the other actions are still checked, so one run shows everything.
+
+WHY `actions` may not be missing or null: the schema requires a list. Before, both counted as an empty set and passed.
+
+WHY some values are checked now, against the rule of 0.4.0 that formats stay with the schemas: a guard field that is
+present but null, cut off or in capitals protects nothing, and Hashi refuses the whole set for it. This covers the
+expectations of `V5_REQUIRED_FIELDS`, `id`, `depends_on` and `schema_version`. Paths, dates and the other fields stay
+with the schemas. The value is checked wherever the field stands, also in a v3 or v4 set and on a checkbox tracker,
+because the schemas define it there too.
+
+WHY an empty `expected_line` or `expected_value` passes: it says that the place was empty when Tomo read it.
+
+WHY the hash is compared with `fullmatch`: Python's `$` also matches before a final newline, JavaScript's does not, so
+the `jsonschema` check in the tests accepts a hash with a newline that Hashi refuses.
+
+WHY `link_to_moc` counts as an anchored kind: its schema requires the same two inner keys, and an anchor that is a
+string crashed the summary.
+
+WHY a non-text id shows as `?`, a non-text kind as "not a string", an unknown version as `?`: they can hold anything,
+the note's text included.
+
+WHY ids are compared as digits and not through `int()`: `int()` raises on a number of several thousand digits. For the
+same reason the parser's plain `ValueError` and its `RecursionError` end in exit 2. Output escapes a lone surrogate,
+which is valid JSON but cannot be printed.

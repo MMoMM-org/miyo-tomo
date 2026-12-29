@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.2
+# version: 0.2.3
 """test-instructions-dryrun.py — Unit tests for instructions-dryrun.
 
 Covers spec 032 T4.4: registering `edit_frontmatter` in the dry-run validator;
@@ -76,7 +76,7 @@ _DEFAULT_VERSION = object()
 def _run(actions: list[dict], tmp_path: Path, version=_DEFAULT_VERSION) -> tuple[int, str, str]:
     """Write an instructions.json fixture and invoke main(); capture output.
 
-    ``version`` sets ``schema_version``: left out, the legacy fixture value 2; None, no key at all.
+    ``version`` sets ``schema_version``: left out, "3", the oldest version Hashi runs; None, no key at all.
     """
     doc = {
         "generated": "2026-09-02T00:00:00Z",
@@ -85,7 +85,7 @@ def _run(actions: list[dict], tmp_path: Path, version=_DEFAULT_VERSION) -> tuple
         "actions": actions,
     }
     if version is _DEFAULT_VERSION:
-        doc["schema_version"] = 2
+        doc["schema_version"] = "3"
     elif version is not None:
         doc["schema_version"] = version
     fixture = tmp_path / "instructions.json"
@@ -402,10 +402,13 @@ def test_problems_takes_the_doc_version():
 
 @pytest.mark.parametrize("version", [None, 5, "6"])
 def test_fingerprint_rule_is_exact_string_five(version, tmp_path):
+    """Any other version is refused for itself, not for the missing fingerprint."""
     action = _modify_action("replace_section")
     del action["expected_section_sha256"]
     code, out, err = _run([action], tmp_path, version)
-    assert code == 0, err
+    assert code == 1
+    assert "/schema_version" in err
+    assert "expected_section_sha256" not in err
 
 
 def test_no_content_is_ever_printed(tmp_path):

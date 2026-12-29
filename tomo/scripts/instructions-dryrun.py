@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.6.0
 """instructions-dryrun.py — Validate an instructions.json is Tomo-Hashi-ready.
 
 Reads an instructions.json file and prints a one-line summary of each action
@@ -11,15 +11,17 @@ garden audit) for the fields Hashi needs. A schema_version "5" set also needs wh
 Tomo read before each change (V5_REQUIRED_FIELDS). In every version it reports what
 Hashi would refuse or fail: a depends_on that names an action running later,
 dropped together with applied, an empty marker, a new_section placed inside.
-Field formats are left to the schemas. Note text (content, edit_note_text
+A set of any shape is reported, never a traceback: a document, an actions list or an
+action of the wrong type, an unknown schema_version, an id, a depends_on or an
+expectation the schemas refuse. Other field formats are left to the schemas. Note text (content, edit_note_text
 match/replace) and the expectations of V5_REQUIRED_FIELDS are never printed, except
 the first characters of a section's hash. A failure names the action's position, id
 and kind and the fields.
 
 Exit codes:
   0 — every action parsed and has all required fields
-  1 — one or more actions missing required fields, invalid or of an unknown type
-  2 — file not found / JSON parse error
+  1 — the set has the wrong shape or version, or an action is invalid or lacks a field
+  2 — file not found, not readable or not JSON
 """
 from __future__ import annotations
 
@@ -54,9 +56,10 @@ REQUIRED_FIELDS_BY_KIND = {
     "resolve_dead_link": {"id", "action", "path", "target", "replace"},
 }
 
-ANCHORED_KINDS = ("insert_under_marker", "replace_section")
+ANCHORED_KINDS = ("link_to_moc", "insert_under_marker", "replace_section")
 INSERT_PLACEMENTS = ("inside", "before", "after")
 EDIT_OCCURRENCES = ("first", "all")
+KNOWN_VERSIONS = ("3", "4", "5")
 GUARDED_VERSION = "5"
 
 
@@ -77,6 +80,8 @@ V5_REQUIRED_FIELDS = (
     V5Field("replace_between_markers", "expected_block_sha256"),
     V5Field("delete_source", "expected_body_sha256", only_when=("source_path", r"\.[mM][dD]$")),
 )
+
+SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 # The order Hashi runs the kinds in (its src/schema/kindOrder.ts), whatever the ids say.
 KIND_ORDER = (
@@ -132,13 +137,20 @@ def _runs_later(one: dict, other: dict) -> bool:
     kinds = [KIND_ORDER.index(a["action"]) for a in (one, other)]
     if kinds[0] != kinds[1]:
         return kinds[0] > kinds[1]
-    numbers = [re.match(r"I?([0-9]+)", a["id"]) for a in (one, other)]
+    numbers = [re.match(r"I?0*([0-9]+)", a["id"]) for a in (one, other)]
     if all(numbers):
-        return int(numbers[0].group(1)) > int(numbers[1].group(1))
+        # By length, then by text: int() raises on a number of several thousand digits.
+        first, second = ((len(n.group(1)), n.group(1)) for n in numbers)
+        return first > second
     return one["id"] > other["id"]
 
 
-def later_dependencies(actions: list[dict]) -> list[list[str]]:
+def _has_place(action) -> bool:
+    """Whether Hashi can order ``action``: an object with a text id and a known kind."""
+    return isinstance(action, dict) and isinstance(action.get("id"), str) and action.get("action") in KIND_ORDER
+
+
+def later_dependencies(actions: list) -> list[list[str]]:
     """Per action, the ids in its ``depends_on`` that name an action Hashi runs later.
 
     Hashi refuses such a set. An id that names no action of the set is no error there: the action
@@ -146,15 +158,32 @@ def later_dependencies(actions: list[dict]) -> list[list[str]]:
     """
     placed: dict[str, dict] = {}
     for action in actions:
-        if isinstance(action.get("id"), str) and action.get("action") in KIND_ORDER:
+        if _has_place(action):
             placed.setdefault(action["id"], action)
     found = []
     for action in actions:
-        declared = action.get("depends_on")
-        known = isinstance(action.get("id"), str) and action.get("action") in KIND_ORDER
+        known = _has_place(action)
+        declared = action.get("depends_on") if known else None
         found.append([i for i in declared if isinstance(i, str) and i in placed and _runs_later(placed[i], action)]
                      if known and isinstance(declared, list) else [])
     return found
+
+
+def _refused_values(action: dict) -> set[str]:
+    """The id, depends_on and expectation fields whose value both schemas refuse, in every version."""
+    refused = {"id"} if "id" in action and not isinstance(action["id"], str) else set()
+    if "depends_on" in action:
+        declared = action["depends_on"]
+        if not isinstance(declared, list) or not all(isinstance(i, str) for i in declared):
+            refused.add("depends_on")
+    for rule in V5_REQUIRED_FIELDS:
+        if rule.kind != action.get("action") or rule.field not in action:
+            continue
+        value = action[rule.field]
+        # An empty line or value is an expectation too: the place was empty.
+        if not isinstance(value, str) or (rule.field.endswith("_sha256") and not SHA256_HEX.fullmatch(value)):
+            refused.add(rule.field)
+    return refused
 
 
 def problems(action: dict, schema_version) -> tuple[set[str], set[str]]:
@@ -164,7 +193,7 @@ def problems(action: dict, schema_version) -> tuple[set[str], set[str]]:
     """
     kind = action.get("action")
     missing = REQUIRED_FIELDS_BY_KIND[kind] - set(action)
-    invalid: set[str] = set()
+    invalid = _refused_values(action)
     if kind == "edit_frontmatter":
         missing |= _edit_frontmatter_missing(action)
     if kind in ANCHORED_KINDS:
@@ -265,11 +294,35 @@ def describe(action: dict) -> str:
     return f"{aid} UNKNOWN ACTION: {kind}"
 
 
+def _failure(position: int, action, schema_version, later: list[str]) -> Optional[str]:
+    """What is wrong with the action at ``position``, or None."""
+    where = f"/actions/{position}"
+    if not isinstance(action, dict):
+        return f"{where} not an object"
+    ident = action.get("id") if isinstance(action.get("id"), str) else "?"
+    kind = action.get("action")
+    if not isinstance(kind, str):
+        return f"{where} {ident} unknown kind: not a string"
+    if kind not in REQUIRED_FIELDS_BY_KIND:
+        return f"{where} {ident} unknown kind: {kind!r}"
+    missing, invalid = problems(action, schema_version)
+    invalid |= {f"depends_on ({named} runs later)" for named in later}
+    if not missing and not invalid:
+        return None
+    parts = ([f"missing: {sorted(missing)}"] if missing else []) + ([f"invalid: {sorted(invalid)}"] if invalid else [])
+    return f"{where} {ident} ({kind}) {' '.join(parts)}"
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description="Dry-run an instructions.json.")
     p.add_argument("path", help="Path to instructions.json")
     p.add_argument("--quiet", action="store_true", help="Only report failures.")
     args = p.parse_args()
+
+    for stream in (sys.stdout, sys.stderr):
+        # A lone surrogate is valid JSON, but printing it raises.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
 
     path = Path(args.path)
     if not path.exists():
@@ -280,30 +333,37 @@ def main() -> int:
     except json.JSONDecodeError as exc:
         print(f"error: invalid JSON: {exc}", file=sys.stderr)
         return 2
+    except (ValueError, RecursionError):
+        # Not UTF-8, nested too deeply, or a number too long for int().
+        print("error: invalid JSON: cannot be decoded", file=sys.stderr)
+        return 2
+    except OSError:
+        print(f"error: cannot read file: {path}", file=sys.stderr)
+        return 2
 
-    actions = doc.get("actions") or []
+    actions = doc.get("actions") if isinstance(doc, dict) else None
+    if not isinstance(actions, list):
+        print(f"  [FAIL] {'/actions not a list' if isinstance(doc, dict) else 'not an object'}", file=sys.stderr)
+        print("instructions-dryrun: 1 failures", file=sys.stderr)
+        return 1
     schema_version = doc.get("schema_version")
+    known_version = schema_version in KNOWN_VERSIONS
     if not args.quiet:
         print(f"instructions-dryrun: {path}")
-        print(f"  schema_version: {doc.get('schema_version')}")
+        print(f"  schema_version: {schema_version if known_version else '?'}")
         print(f"  generated:      {doc.get('generated')}")
         print(f"  profile:        {doc.get('profile')}")
         print(f"  action_count:   {doc.get('action_count')} (actual: {len(actions)})")
         print()
 
     failures = 0
+    if not known_version:
+        print('  [FAIL] /schema_version not one of "3", "4", "5"', file=sys.stderr)
+        failures += 1
     for position, (action, later) in enumerate(zip(actions, later_dependencies(actions))):
-        kind = action.get("action")
-        if kind not in REQUIRED_FIELDS_BY_KIND:
-            print(f"  [FAIL] /actions/{position} {action.get('id', '?')} unknown kind: {kind!r}", file=sys.stderr)
-            failures += 1
-            continue
-        missing, invalid = problems(action, schema_version)
-        invalid |= {f"depends_on ({named} runs later)" for named in later}
-        if missing or invalid:
-            parts = ([f"missing: {sorted(missing)}"] if missing else []) + \
-                    ([f"invalid: {sorted(invalid)}"] if invalid else [])
-            print(f"  [FAIL] /actions/{position} {action.get('id', '?')} ({kind}) {' '.join(parts)}", file=sys.stderr)
+        failure = _failure(position, action, schema_version, later)
+        if failure:
+            print(f"  [FAIL] {failure}", file=sys.stderr)
             failures += 1
             continue
         if not args.quiet:

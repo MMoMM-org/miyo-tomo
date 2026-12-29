@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.1.5
 """test_spec022_schema_additions.py — Schema addition tests for spec 022 Phase 2.
 
 Three additive optional fields:
@@ -349,7 +349,7 @@ class TestT23InstructionsLinkToMocNewSection:
             )
 
     def test_link_to_moc_without_new_section_validates(self, instructions_schema):
-        """link_to_moc WITHOUT new_section is the only valid wire shape (#68)."""
+        """link_to_moc WITHOUT new_section is valid: only an entry for a new heading carries it (spec 052 ADR-4)."""
         validate(instance=_make_instructions_link_to_moc(), schema=instructions_schema)
 
     def test_link_to_moc_extra_field_rejected(self, instructions_schema):

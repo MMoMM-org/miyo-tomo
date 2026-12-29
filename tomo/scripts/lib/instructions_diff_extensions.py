@@ -1,4 +1,4 @@
-# version: 0.3.2
+# version: 0.3.3
 """instructions_diff_extensions.py — per-member check of extend_moc items.
 
 Extracted from instructions-diff.py (#216). An extend_moc item has no file
@@ -7,7 +7,7 @@ checked instead against the renderer's tomo.extensions record (spec 042 T4.4).
 """
 from __future__ import annotations
 
-from lib.instructions_diff_keys import _bullet_titles, _moc_stem, _stem
+from lib.instructions_diff_keys import _bullet_titles, _moc_stem
 from lib.instructions_diff_left_out import LeftOutRecords, _explains_gap, _stands_in, markers_of, same_name
 
 
@@ -66,7 +66,7 @@ def _reconcile_extensions(
             if not owes_link:
                 expected["counts"]["link_to_moc"] -= 1
             on_member = [a for a in actions if a["action"] == "add_relationship"
-                         and _stem(a.get("target_moc_path")) == member]
+                         and same_name(member)(a.get("target_moc_path") or "")]
             has_rel = _stands_in(on_member, moc, approved_line)
             n_links = sum(
                 1 for a in actions

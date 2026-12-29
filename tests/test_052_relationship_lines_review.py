@@ -26,8 +26,10 @@ from test_052_withdrawal_and_coverage import MOC, VaultKado, audit, producer, va
 
 from lib import action_dependencies, left_out  # noqa: E402
 from lib import relationship_lines as rl  # noqa: E402
+from lib.kado_client import KadoClient  # noqa: E402
 from lib.relationship_producers import relationships_of  # noqa: E402
 from lib.render_member_lines import MemberLines  # noqa: E402
+from lib.vault_paths import path_key  # noqa: E402
 
 RUNS = new_moc("Runs", beside=True, id_="S08")
 SPELLINGS = ["[[Rest|r]]", "[[Maps/Rest]]", "[[Rest#x]]", "[[Rest.md]]"]
@@ -205,6 +207,43 @@ def test_beside_a_part_that_was_left_out_a_mocs_own_reason_counts(run, configure
     result = run([new_moc(), days, extension()], "up::\n", **REST_TAKEN, **DAYS)
     assert on_walk(result)["up::"]["line"] == "up:: [[Days]]"
     assert [c for _k, _f, c in causes(result)] == [rl.CAUSE_SINGLE_LINK_ONLY, left_out.PART_LEFT_OUT]
+
+
+# ── A member's name in another case or Unicode form is the same note ─────────
+
+NAMES = [("Walk", "walk"), ("U\u0308bung", "\u00dcbung")]           # as the file is called, as the MOC lists it
+
+
+@pytest.fixture
+def any_spelling(monkeypatch):
+    """Kado finds a name in any case, here in any Unicode form too; which hit counts is the real client's choice."""
+    monkeypatch.setattr(VaultKado, "resolve_stem_to_path", KadoClient.resolve_stem_to_path)
+    monkeypatch.setattr(VaultKado, "search_by_name", lambda self, name, limit=None: [
+        {"path": p} for p in self.notes if path_key(name) in path_key(p.rsplit("/", 1)[-1])])
+
+
+@pytest.mark.parametrize("file,member", NAMES)
+@pytest.mark.parametrize("merged", [False, True])
+def test_a_member_spelled_unlike_its_file_is_found(run, any_spelling, file, member, merged):  # noqa: F811
+    path, nights = f"Atlas/202 Notes/{file}.md", {**extension(), "supporting_items": [member]}
+    result = run([new_moc(members=(file,)), nights] if merged else [nights], "", **{path: "up::\n"})
+    assert [a["line"] for a in result.doc["actions"] if a["action"] == "add_relationship"] == [
+        "up:: [[Rest]], [[Nights]]" if merged else "up:: [[Nights]]"]
+
+
+@pytest.mark.parametrize("file,member", NAMES)
+@pytest.mark.parametrize("second", [extension(), new_moc("Runs", id_="S08")])
+def test_two_mocs_that_spell_a_member_differently_each_have_a_record(run, any_spelling, file, member, second):  # noqa: F811
+    items = [new_moc(members=(file,)), {**second, "supporting_items": [member]}]
+    result = run(items, "", **{f"Atlas/202 Notes/{file}.md": "# No line\n"})
+    assert causes(result) == [("add_relationship", "up::", rl.CAUSE_NO_CERTAIN_PLACE)] * 2
+
+
+def test_a_moc_that_spells_a_member_differently_is_still_missed(run, any_spelling, tmp_path):  # noqa: F811
+    result = run([new_moc(), new_moc("Runs", members=("walk",), id_="S08")], "up::\n")
+    on_walk(result)["up::"]["line"] = "up:: [[Rest]]"
+    rc, out = audit(tmp_path, result.doc)
+    assert rc == 1 and "for [[Runs]] [MISSING]" in out
 
 
 # ── And for a new MOC that is not created ────────────────────────────────────

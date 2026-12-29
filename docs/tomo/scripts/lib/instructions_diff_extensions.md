@@ -31,6 +31,10 @@ user's spelling, so the search for `[[Nights]]` did not find `[[Nights|n]]` or `
 run. Beside other MOCs it then used up the record that explained the gap of one of them. The other line does not
 answer: the note can have had the MOC there before, and the loss of its parent line would pass.
 
+The member's note is found by `same_name`, as its records are (v0.3.3). Kado finds `Walk.md` for a member `walk`, so an
+exact comparison missed its line and stopped a correct run. The entries in the MOC (`link=`) are compared exactly: the
+renderer writes them with the member's name as listed.
+
 ## WHICH Record Excuses a Missing MOC (v0.3.2)
 
 A record names the note and the line, not the MOC. Any record of the note used to excuse a MOC that was lost from its

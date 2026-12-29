@@ -72,6 +72,9 @@ run. A record of a change merged into a line explains nothing, because that line
 `part-left-out` (v0.3.4): it is about a MOC that is not created, and the rest of the line is in the set. The check of
 extended MOCs uses the same rule (`_explains_gap`, v0.3.3).
 
+The MOCs of a member are counted per note, not per spelling (v0.3.5). Records are taken per note, so when one MOC
+listed `Walk` and another `walk`, only one of their two records was expected and a correct run stopped.
+
 Links are compared as `relationship_lines.build` compares them (v0.3.1). `build` keeps a link that is there in the
 user's spelling (`[[Rest|r]]`, `[[Maps/Rest]]`), and a search for `[[Rest]]` stopped correct runs. The MOC must also
 stand in the line it was approved for: a new parent that is only on the `related::` line is missing.

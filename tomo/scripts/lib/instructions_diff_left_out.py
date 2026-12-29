@@ -1,4 +1,4 @@
-# version: 0.3.4
+# version: 0.3.5
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -200,19 +200,22 @@ def settle_member_relationships(
     """
     actions = instrs.get("actions") or []
     created = {a.get("title") for a in actions if a.get("action") == "create_moc"}
-    mocs_of: Counter = Counter()
+    # Per note, because the records are taken per note: two MOCs can spell its name differently.
+    names_of: dict[str, list[str]] = {}
     for item in parsed.get("confirmed_items") or []:
         if item.get("action") == "extend_moc" or "override_preserve_existing_up" in item:
-            mocs_of.update(set(_parse_supporting_items(item.get("supporting_items"))))
+            for name in dict.fromkeys(_parse_supporting_items(item.get("supporting_items"))):
+                names_of.setdefault(path_key(_stem(name)), []).append(name)
     missing = []
-    for member, mocs in mocs_of.items():
+    for names in names_of.values():
+        member, is_member = names[0], same_name(names[0])
         taken = [entry for marker in (markers.parent_marker, markers.peer_marker)
-                 for entry in records.take_up_to(mocs, "add_relationship", member, marker)]
+                 for entry in records.take_up_to(len(names), "add_relationship", member, marker)]
         lines = [a for a in actions
-                 if a.get("action") == "add_relationship" and same_name(member)(a.get("target_moc_path") or "")]
+                 if a.get("action") == "add_relationship" and is_member(a.get("target_moc_path") or "")]
         unnamed = [item["title"] for item in parsed.get("confirmed_items") or []
                    if "override_preserve_existing_up" in item and item.get("title") in created
-                   and member in _parse_supporting_items(item.get("supporting_items"))
+                   and any(is_member(name) for name in _parse_supporting_items(item.get("supporting_items")))
                    and not _stands_in(lines, item["title"], markers.peer_marker
                                       if item["override_preserve_existing_up"] else markers.parent_marker)]
         if len(unnamed) > len([entry for entry in taken if _explains_gap(entry)]):

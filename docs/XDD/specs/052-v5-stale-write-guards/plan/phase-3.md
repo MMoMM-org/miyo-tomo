@@ -44,7 +44,7 @@ phase: 3
 - The "Not deleted" line for a place taken in the vault says "claimed by another approved item". Correct it to "the place of the new note is taken or claimed twice"; the old words are pinned in `evals/_lib/stubs.sh`, two graders and one fixture, so it needs a full eval run.
 
 - T3.3 (moved here from T4.1): switch on `current_value` on the suggestions wire (`without_current_values` in `suggestions-render.py`). A document edited in Hashi must keep it up to Pass 2.
-- T3.6 (from T3.1): nothing in the runtime calls `instructions-dryrun.py`; F7-AC1 wants Tomo's own check to reject a set without the fields. Decide where the delivery paths run it, without changing a gated file.
+- T3.6 (from T3.1): nothing in the runtime calls `instructions-dryrun.py`; F7-AC1 wants Tomo's own check to reject a set without the fields. Decide where the delivery paths run it, without changing a gated file. The dry-run is no full schema check: unknown fields, ids like `X1`, null paths and missing `type`, `generated` or `profile` still pass, although Hashi refuses the whole set. Decide whether the gate must catch them.
 - T3.2 (from T3.1): `scripts/gen-garden-audit-hashi-example.py` builds garden actions without a vault and needs example lines.
 
 **Findings from phase 1**:
@@ -65,7 +65,7 @@ phase: 3
 
 This phase puts the expectations on the wire, for every producer in one step.
 
-- [ ] **T3.1 Schemas and the set check** `[activity: backend-api]`
+- [x] **T3.1 Schemas and the set check** `[activity: backend-api]`
 
   1. **Prime:** Hashi's released `instructions.schema.json` and `suggestions-wire.schema.json`; Tomo's producer schemas, `lib/wire_gate.py`, shapes, parity and identity tests, `instructions-dryrun.py`. `[ref: SDD/Application Data Models]`
   2. **Test:** mirrors equal the release byte for byte; each required field missing in a `"5"` set fails both the schema and the dry-run; checkbox trackers and non-note deletions pass without; `"3"` and `"4"` sets pass without any; the dry-run prints no expectation.

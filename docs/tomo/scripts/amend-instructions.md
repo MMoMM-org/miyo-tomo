@@ -115,9 +115,9 @@ is what the user asked for. The leftover stage shows up in `drafts`; a
 `deliver` of it finds both files with identical text, counts them as done,
 writes nothing and removes the stage. If the removal failed partway and took
 `meta.json` with it, `drafts` lists the stem under `stale`, and only `drop`
-cleans it up. Once Hashi has applied the set, the note no longer matches the
-fingerprint from `new`, so a re-deliver answers `changed` with `frozen: true`
-and only `drop` is left.
+cleans it up. Once Hashi has applied the set and cleaned it up, the note no longer
+matches the fingerprint from `new`, so a re-deliver answers `changed` with
+`frozen: true` and only `drop` is left.
 
 On the full text it then runs the draft checks once more. `stage` saw only the
 neighbourhood, so a block already present elsewhere in the note is caught
@@ -169,8 +169,19 @@ exit 2 marks a skill bug, not a user choice.
 
 A delivery can die after the set landed. If the user applies it before the resume, the note differs from `new`
 because of the draft's own change. Answering `changed` left a draft that could only be dropped, although it was
-delivered. When the set at the path is this draft's and Hashi applied or dropped its action, or its recorded upload
-is gone, the comparison is skipped and the readable file is written. A set that still waits is compared as before.
+delivered. When the set at the path is this draft's and Hashi applied or dropped its action, the comparison is skipped
+and the readable file is written. A set that still waits is compared as before.
+
+A set that is gone proves nothing: Hashi may have cleaned it up, or the user deleted it. The note decides. Unchanged, it
+does not hold the amendment, so the set was not applied and `deliver` writes it again, although its step is recorded.
+Changed, the edit may be the amendment or the user's own, and the answer is `changed`: a readable file for a set that is
+not there would announce a delivery that did not happen. If the amendment was applied, dropping the draft loses nothing.
+
+A Kado error at the set exits 1 like one at the read. Read as "not worked on" it answered `changed`, and the skill then
+offers nothing but Drop.
+
+Sets from before the update need no treatment here: `/amend` never deletes, and `insert_under_marker` and
+`replace_section` got no new required field.
 
 ## WHY exists and --restem
 

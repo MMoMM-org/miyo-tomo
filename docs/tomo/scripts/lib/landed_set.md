@@ -24,4 +24,5 @@ Two runs with the same actions and other hashes compare equal in their actions. 
 
 Hashi replaces values, it never adds or removes the field. A set from before the update lacks the fields v5 now
 requires, and Hashi refuses it as a whole. Recording it as delivered would report success for a set nobody can apply.
-So only the value is ignored, not whether the field is there, and such a set stops the delivery by name.
+So only the value is ignored, not whether the field is there. `/review` then stops with `name-taken`; `/note` tells its
+own older set apart and stops with `set-outdated` (`note_resume.md`).

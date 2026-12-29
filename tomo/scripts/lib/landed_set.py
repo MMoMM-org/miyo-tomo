@@ -1,5 +1,5 @@
 # landed_set.py — whether an instruction set in the inbox is the one a delivery wrote, whatever Hashi did to it since.
-# version: 0.1.0
+# version: 0.2.0
 """Tells a delivery's own set from another one after Hashi worked on it (spec 052).
 
 A delivery can die between writing its set and recording that. Hashi may apply the set before the delivery is
@@ -59,3 +59,8 @@ def same_set(landed: str, built: str) -> Optional[dict]:
         return None
     compared = without_hashi_marks(landed_doc)
     return landed_doc if compared is not None and compared == without_hashi_marks(built_doc) else None
+
+
+def worked_on(landed: str, built: str) -> bool:
+    """Whether ``landed`` is the set in ``built`` and the user has applied or dropped an action of it."""
+    return any(is_finished(action) for action in actions_of(same_set(landed, built)) or [])

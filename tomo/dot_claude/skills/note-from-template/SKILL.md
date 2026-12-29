@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion, Skill
 argument-hint: "what the note is about, optionally naming an inbox note; or --process <template>"
 ---
 # Note From Template
-# version: 0.2.12
+# version: 0.2.13
 
 Fill one vault template into a new note with the user, then deliver the note and its instruction set to the inbox. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `draft.md`, `tomo-tmp/note/note-include.json` and `tomo-tmp/note/process-guidance.md` yourself; every other change goes through the scripts below.
 
@@ -156,6 +156,8 @@ python3 scripts/note-instructions.py deliver --stem <stem>
 - On exit 1 with `status` `withdrawn`, say nothing was written in this run and why the action was withdrawn, then offer Drop / Abort only (no Rename, no Keep). On either answer: when `steps_done` is non-empty, first name its files by kind (`note` → `note_path`, `instructions_json`, `instructions_md`) so the user can delete them in Obsidian; when `steps_done` is empty and `frozen` is true, say the note may already be in the inbox as `note_path`. Then run `drop`.
 - On exit 1 with `status` `failed`, report the failed `step`; the draft stays for the next `/note`. When `step` is empty, the filled-note check or the frontmatter stamp failed instead: fix `draft.md`, rerun `stage` and return to the step 6 question (`1 Deliver · 2 Change something · 3 Abort`, the new header and `note.md` as the preview).
 - Exit 2: show the error and stop; the draft stays.
+- On exit 1 with `status` `set-outdated`, say that the instruction set at `instructions_json` was built before the update, that nothing was written and that the draft stays. Then say both ways on. Not applied in Hashi yet: the user deletes `instructions_json` and, when it is there, `instructions_md` in Obsidian, leaves the note where it is, and the draft is delivered again. Already applied with the older Hashi: the draft is dropped. Ask `1 Deliver again · 2 Drop · 3 Keep`. Deliver again: once the user says the set is deleted, rerun `deliver` and answer it as this step. Drop: run `drop`. Keep: leave the draft for a later `/note`.
+- On exit 1 with `status` `set-gone`, say that neither the instruction set nor the note is where the delivery left it, that Tomo cannot tell whether the set was applied and that nothing was written; then ask `1 Drop · 2 Keep`. Drop: run `drop`. Keep: leave the draft for a later `/note`.
 
 ## 8. Process offer
 

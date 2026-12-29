@@ -94,9 +94,15 @@ that was delivered. `deliver_step` therefore also accepts the same set apart fro
 
 The comparison alone does not finish such a draft. Once the set is applied, `/note` finds its own note at the
 destination and `/amend` finds its own change in the target, and both checks stopped the delivery.
-`hashi_worked_on` lets the two callers skip exactly that check. It needs a finished action in the set at the path, or
-a recorded upload whose file is gone; a set that still waits meets the checks as before. When Kado cannot say, the
-answer is False and the check runs.
+The two callers skip exactly that check when the set at the path has a finished action (`landed_set.worked_on`); a set
+that still waits meets the checks as before.
+
+## WHY `rewrite` Exists (spec 052 T3.4)
+
+A recorded step whose target is absent is not written again, because the file may have been applied and cleaned up. For
+a set the user deleted by hand that rule reported a delivery with no set in the inbox. The loop cannot tell the two
+apart, the callers can: `/note` by where its note is (`note_resume.md`), `/amend` by the unchanged target. They pass
+`rewrite`, and `steps_done` stays as recorded, so a run that dies in between is judged anew.
 
 ## WHY the stderr Line Carries the Caller's Script Name
 

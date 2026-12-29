@@ -335,7 +335,7 @@ because a refused update changes nothing in `meta.json`.
 
 ## Why Exit 1 Branches on status, Then on step
 
-WHY: `deliver` exits 1 for three different stops, and only the `status` field tells them apart. A guard that withdrew
+WHY: `deliver` exits 1 for several different stops, and only the `status` field tells them apart. A guard that withdrew
 an action reports exit 1, `status` `withdrawn` and an empty step: the same exit code and step as a failed filled-note
 check. Without the `status` branch the model would read the empty step as "fix the draft" and loop on a refusal no
 draft edit can cure. Withdrawn writes nothing in this run, so the skill says so and why the action was withdrawn,
@@ -357,6 +357,14 @@ either the filled-note check failed or the frontmatter stamp failed (malformed d
 both because `stage` reports `check.ok` true for a draft whose frontmatter cannot take the stamp; naming only the check
 would leave the model looking at a check that passed and no reason to look at the frontmatter. Either way the fix is in
 `draft.md`, then `stage` reruns and the step 6 question is asked again.
+
+## Why `set-outdated` and `set-gone` Ask the User (0.2.13, spec 052 T3.4)
+
+WHY: Only the user knows whether a set from before the update was applied with the older Hashi, and the two answers need
+opposite actions: delete the set and deliver again, or drop the draft. Without the first way the draft would be lost,
+because Resume meets the same set every time. The note stays where it is: it tells `deliver` that the set was not
+applied. For `set-gone` no second delivery is offered, since it would stop the same way. Both lines stand at the end of
+step 7, because the mutation patches of the eval case hold the lines above.
 
 ## Why Delivery Is One Script (ADR-2)
 

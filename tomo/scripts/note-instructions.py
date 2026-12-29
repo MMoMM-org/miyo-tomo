@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.5.0
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -33,7 +33,7 @@ Subcommands:
         source_stays: true, only when the source was to be deleted but stays,
         because Tomo has no hash that covers its whole text (a draft from
         before the hash existed, or text between two --- lines at its top).
-        deliver reports the same.
+        deliver reports the same with status delivered.
         Exit: 0 (findings are output); 2 bad invocation or unknown stem
   deliver --stem <stem>
         Resolves draft.md as stage does and refuses on a failing filled-note
@@ -44,14 +44,21 @@ Subcommands:
         flat in the inbox and merges the source mark. A step already landed
         with identical text counts as done, and so does the set after Hashi
         worked on it (lib/landed_set); then the destination is not checked
-        again. meta.json records every step, and
+        again. A recorded set that is gone (lib/note_resume): the note still
+        in the inbox, it is written again; the note at its destination, it
+        was applied and nothing more is written for it; neither, the run
+        stops with set-gone. meta.json records every step, and
         names a step as failed_step before uploading it.
         A source gone before the mark counts as delivered, source_marked false.
         Removes both views at its start and the stage directory on success.
         No Kado URL or token: failed at step kado_config, recorded as
         failed_step, nothing written. Kado down: failed at step note.
         A failing check or stamp: failed with step "", nothing recorded.
-        Output: {status: delivered|exists|failed|withdrawn,
+        set-outdated (step instructions_json): the set in the inbox was built
+        before the update, with a deletion Hashi now refuses. Nothing is
+        written on set-outdated and set-gone, and the draft stays.
+        Output: {status: delivered|exists|failed|withdrawn|set-outdated|
+                         set-gone,
                  step: kado_config|note|instructions_json|instructions_md|
                        source_mark|"",
                  note_path, instructions_json, instructions_md, source_marked,
@@ -60,7 +67,8 @@ Subcommands:
         frozen: true when stage would refuse a title or destination change
         (lib/note_meta.is_frozen on meta.json as the run ended).
         On a taken name the first stdout line is EXISTS:<vault path>.
-        Exit: 0 delivered; 1 Kado, check or guard failure; 2 bad invocation,
+        Exit: 0 delivered; 1 Kado, check or guard failure, set-outdated or
+              set-gone; 2 bad invocation,
               unknown stem or meta.json write failure (no JSON on stdout);
               3 name taken (nothing more written)
   drop  --stem <stem>
@@ -99,10 +107,10 @@ from lib.note_actions import build_note_actions, build_note_instruction_set  # n
 from lib.note_io import ConfigError, atomic_write_text, load_vault_config  # noqa: E402
 from lib.note_meta import (  # noqa: E402
     KADO_CONFIG, STEPS, MetaError, apply_stage_update, draw_stem, is_frozen,
-    is_keep_source_frozen, mark_step_failed, new_meta, read_meta, remove_stage, source_hash, stage_dir,
+    mark_step_failed, new_meta, read_meta, remove_stage, source_hash, stage_dir,
     staged_matches, staged_sha256, write_meta,
 )
-from lib import amend_meta  # noqa: E402
+from lib import amend_meta, note_resume  # noqa: E402
 from lib.note_meta import NOTE_FILE, VIEW_FILE, stage_root  # noqa: E402
 from lib.note_paths import (  # noqa: E402
     has_template_syntax, has_unsafe_char, is_inside, vault_folder, vault_note,
@@ -115,7 +123,7 @@ from lib.render_withhold import (  # noqa: E402
     make_folder_listing, validate_destinations, withdraw_unjustified_deletes,
 )
 from lib.staged_delivery import (  # noqa: E402
-    DeliveryStop, StagedDelivery, hashi_worked_on, stable_block,
+    DeliveryStop, StagedDelivery, stable_block,
 )
 from lib.template_syntax import (  # noqa: E402
     filled_note_check, resolve_tokens, source_link_value,
@@ -401,7 +409,13 @@ def cmd_stage(args: argparse.Namespace) -> int:
 # ── deliver ──────────────────────────────────────────────────────────────
 
 INBOX_STEPS = STEPS[:3]
+SET_STEPS = STEPS[1:3]
 SOURCE_MARK = STEPS[3]
+RESUME_STOPS = {
+    note_resume.OUTDATED: ("set-outdated", "the instruction set in the inbox was built before the update; "
+                                           "nothing written"),
+    note_resume.UNKNOWN: ("set-gone", "the delivered instruction set and its note are gone; nothing written"),
+}
 
 
 class UnguardedMarkError(Exception):
@@ -418,7 +432,7 @@ def _targets(meta) -> dict:
 
 
 def _deliver_output(meta, status: str, step: str = "", exists_path: str = "",
-                    source_marked: bool = False) -> dict:
+                    source_marked: bool = False, source_stays: bool = False) -> dict:
     targets = _targets(meta)
     return {"status": status, "step": step, "note_path": targets["note"],
             "instructions_json": targets["instructions_json"],
@@ -426,7 +440,7 @@ def _deliver_output(meta, status: str, step: str = "", exists_path: str = "",
             "source_marked": source_marked,
             "steps_done": list(meta.steps_done),
             "frozen": is_frozen(meta),
-            "exists_path": exists_path, **_source_stays(meta)}
+            "exists_path": exists_path, **(_source_stays(meta) if source_stays else {})}
 
 
 def _checked_note(stage: Path, meta) -> str:
@@ -454,16 +468,25 @@ def _set_text(meta, actions: list[dict]) -> str:
     return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
 
 
-def _applied_already(meta, client, actions: list[dict]) -> bool:
-    """Whether Hashi worked on this draft's set before the delivery ended: the note is then at its destination."""
-    return is_keep_source_frozen(meta) and hashi_worked_on(
-        client, _set_path(meta, ".json"), _set_text(meta, actions), "instructions_json" in meta.steps_done)
+def _resume_state(client, delivery: StagedDelivery, meta) -> str:
+    """What became of a set an earlier run delivered (lib/note_resume); stop when it cannot be completed."""
+    try:
+        state = note_resume.set_state(client, meta, _set_path(meta, ".json"),
+                                      _set_text(meta, build_note_actions(meta)))
+    except KadoError as exc:
+        raise delivery.fail(note_resume.SET_STEP, exc) from exc
+    if state in RESUME_STOPS:
+        status, why = RESUME_STOPS[state]
+        print(f"note-instructions: {why}", file=sys.stderr)
+        raise DeliveryStop(status, note_resume.SET_STEP, 1)
+    return state
 
 
-def _guarded_actions(meta, client) -> list[dict]:
-    """Run the destination and delete guards; refuse a clash or any cut action."""
+def _guarded_actions(meta, client, state: str) -> list[dict]:
+    """Run the destination and delete guards; refuse a clash or any cut action. Once Hashi worked on the set, the
+    note at the destination is this draft's own."""
     actions = build_note_actions(meta)
-    if _applied_already(meta, client, actions):
+    if state == note_resume.WORKED_ON:
         return actions
     kept, clashes = validate_destinations(actions, make_folder_listing(client))
     kept, _ = withdraw_unjustified_deletes(kept)
@@ -529,7 +552,15 @@ def _mark_source(client, delivery: StagedDelivery, meta) -> bool:
     return marked
 
 
-def _deliver(stage: Path, meta) -> bool:
+def _deliver_files(client, delivery: StagedDelivery, meta, note_text: str, state: str) -> None:
+    """Write the note, the set and its readable file, each unless it landed before."""
+    payloads = _payloads(meta, note_text, _guarded_actions(meta, client, state))
+    for step in INBOX_STEPS:
+        delivery.deliver_step(step, payloads[step], rewrite=state == note_resume.DELETED and step in SET_STEPS)
+
+
+def _deliver(stage: Path, meta) -> dict:
+    """Deliver or stop; return what the output says of the source."""
     note_text = _checked_note(stage, meta)
     try:
         client = KadoClient()
@@ -538,11 +569,15 @@ def _deliver(stage: Path, meta) -> bool:
         mark_step_failed(meta, KADO_CONFIG)
         write_meta(stage, meta)
         raise DeliveryStop("failed", KADO_CONFIG, 1) from exc
-    payloads = _payloads(meta, note_text, _guarded_actions(meta, client))
     delivery = _staged_delivery(client, stage, meta)
-    for step in INBOX_STEPS:
-        delivery.deliver_step(step, payloads[step])
-    return _mark_source(client, delivery, meta)
+    state = _resume_state(client, delivery, meta)
+    filed = state == note_resume.FILED
+    if filed:
+        delivery.record(SET_STEPS[1])
+    else:
+        _deliver_files(client, delivery, meta, note_text, state)
+    # A filed set may have been the older one, which deleted the source.
+    return {"source_marked": _mark_source(client, delivery, meta), "source_stays": not filed}
 
 
 def cmd_deliver(args: argparse.Namespace) -> int:
@@ -552,14 +587,14 @@ def cmd_deliver(args: argparse.Namespace) -> int:
     if not meta.title:
         raise UsageError("no title staged: run stage --title first")
     try:
-        marked = _deliver(stage, meta)
+        source = _deliver(stage, meta)
     except DeliveryStop as stop:
         if stop.exists_path:
             print(f"EXISTS:{stop.exists_path}")
         _emit(_deliver_output(meta, stop.status, stop.step, stop.exists_path))
         return stop.code
     remove_stage(Path.cwd(), meta.stem)
-    _emit(_deliver_output(meta, "delivered", source_marked=marked))
+    _emit(_deliver_output(meta, "delivered", **source))
     return 0
 
 

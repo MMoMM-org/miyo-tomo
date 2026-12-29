@@ -188,18 +188,6 @@ def test_a_set_hashi_worked_on_does_not_block_the_draft(inst, capsys, vault, mon
     assert (inbox_note in vault.files) is not bool(marks.get("applied")), "no second copy of the note"
 
 
-def test_a_recorded_set_applied_and_cleaned_up_does_not_block_the_draft(inst, capsys, vault):
-    stem = note._ready(inst, capsys, vault)
-    meta, inbox_note, js, md = note._paths(inst, stem)
-    vault.fail[("write_note", md)] = KadoError("503")
-    assert note._deliver(capsys, stem)[0] == 1
-    vault.fail.clear()
-    vault.files[meta.destination_file()] = vault.files.pop(inbox_note)
-    del vault.files[js], vault.files[SOURCE]
-    rc, _, out, _, _ = note._deliver(capsys, stem)
-    assert rc == 0 and js not in vault.files and inbox_note not in vault.files, out
-
-
 def test_a_waiting_set_still_meets_the_destination_check(inst, capsys, vault, monkeypatch):
     stem = note._ready(inst, capsys, vault)
     meta, _, js, _ = note._paths(inst, stem)

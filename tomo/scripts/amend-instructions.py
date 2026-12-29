@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -68,8 +68,9 @@ Subcommands:
         Both steps landed but the stage cannot be removed: still delivered;
         drafts lists the stage and a re-deliver counts both files as done.
         A removal that fails partway, with meta.json gone, leaves a stale
-        stage that only drop cleans. Once Hashi applied the set, a
-        re-deliver answers changed with frozen true: only drop is left.
+        stage that only drop cleans. A set that is gone from the
+        inbox is written again when the note is unchanged; when the note
+        changed, the answer is changed with frozen true: only drop is left.
         Exit: 0 delivered, changed or refused; 1 failed or any Kado failure
               at the read (no JSON); 2 unknown stem, --restem or no usable
               payloads.json on a frozen draft, unusable stage; 3 exists
@@ -101,10 +102,11 @@ from lib.amend_meta import (  # noqa: E402
     stage_dir, step_targets, utc_now, write_meta, write_payloads,
 )
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
+from lib.landed_set import worked_on  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
 from lib.note_meta import KADO_CONFIG, mark_step_failed, staged_matches, staged_sha256  # noqa: E402
 from lib.note_paths import vault_note  # noqa: E402
-from lib.staged_delivery import DeliveryStop, StagedDelivery, hashi_worked_on  # noqa: E402
+from lib.staged_delivery import DeliveryStop, StagedDelivery  # noqa: E402
 
 SCRIPT = "amend-instructions"
 DRAFT_CHANGED = {"check": "draft-changed", "status": "FAIL",
@@ -265,10 +267,11 @@ def _kado_or_stop(stage: Path, meta: AmendMeta):
 
 
 def _applied_already(client, meta: AmendMeta, stored: dict | None) -> bool:
-    """Whether Hashi worked on this draft's set before the delivery ended: then its own change is in the note."""
+    """Whether the set in the inbox shows that Hashi worked on it; a set that is gone shows nothing."""
+    path = step_targets(meta)["instructions_json"]
     return (stored is not None and "instructions_json" in (*meta.steps_done, meta.failed_step)
-            and hashi_worked_on(client, step_targets(meta)["instructions_json"], stored["instructions_json"],
-                                "instructions_json" in meta.steps_done))
+            and client.path_exists(path)
+            and worked_on(client.read_file_bytes(path).decode("utf-8", errors="replace"), stored["instructions_json"]))
 
 
 def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
@@ -280,8 +283,8 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
     read = amend_target.read_target(client, meta.target)
     if read is None:
         return {"status": "refused", "problems": ["unreadable"]}
-    if (hashlib.sha256(read.content.encode("utf-8")).hexdigest() != meta.note_sha256
-            and not _applied_already(client, meta, stored)):
+    unchanged = hashlib.sha256(read.content.encode("utf-8")).hexdigest() == meta.note_sha256
+    if not unchanged and not _applied_already(client, meta, stored):
         return {"status": "changed"}
     if stored is None:
         draft = read_draft(stage)
@@ -294,7 +297,7 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
     delivery = StagedDelivery(client, AMEND_STEPS, step_targets(meta), meta,
                               lambda: write_meta(stage, meta), script=SCRIPT)
     for step in AMEND_STEPS:
-        delivery.deliver_step(step, stored[step])
+        delivery.deliver_step(step, stored[step], rewrite=unchanged)  # unchanged: a set that is gone was not applied
     return None
 
 

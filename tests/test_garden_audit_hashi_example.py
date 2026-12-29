@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.1
+# version: 0.4.2
 """test_garden_audit_hashi_example.py — pin the Phase-6 Hashi handoff example.
 
 The handoff doc (_outbox/for-hashi/…garden-audit-edit-note-text.md) embeds a REAL
@@ -48,7 +48,7 @@ def _build_instructions() -> dict:
     wire = gar.build_wire_payload(doc)
     report = gen._make_decisions(report)
     confirmed = gap.build_from_report(report, wire)["confirmed_items"]
-    actions = build_garden_audit_actions(confirmed)
+    actions = build_garden_audit_actions(confirmed, kado_client=gen._ExampleNotes())
     now = datetime.now(timezone.utc).replace(microsecond=0)
     return {
         "schema_version": "4", "type": "tomo-instructions",
@@ -105,9 +105,10 @@ def test_repoint_is_add_relationship_not_edit():
     # The broken-up REPOINT (F01) must be add_relationship.
     actions = _build_instructions()["actions"]
     rels = [a for a in actions if a["action"] == "add_relationship"]
-    lines = {a["line"] for a in rels}
-    assert "up:: [[020 Active MOC]]" in lines  # F01 repoint
-    assert "up:: [[000 Home MOC]]" in lines    # F10 filing up::
+    assert {(a["expected_line"], a["line"]) for a in rels} == {
+        ("up:: [[000 Home MOC]], [[019 Retired MOC]]", "up:: [[000 Home MOC]], [[020 Active MOC]]"),  # F01 repoint
+        ("up::", "up:: [[000 Home MOC]]"),                                                           # F10 filing
+    }
 
 
 def test_generator_writes_validated_artifacts(tmp_path):

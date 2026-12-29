@@ -1355,3 +1355,10 @@ WHY a document without confirmed items can get a client: a tracker value the doc
 from the daily note. The client is made only when there is such a value. WHY a failed connection is a warning
 there and fatal with confirmed items: the daily updates can still be written, and only the trackers of unknown
 value are left out. With the client, days without a daily note are skipped and told as in every other run.
+
+## Relationship Lines Follow the Vault Configuration (spec 052 T3.2, v0.74.0)
+
+WHY `load_config` reads the whole `relationships` block: a line needs its marker, separator, place and the number of
+links. The profile's markers stand in for a missing block (`lib/relationship_producers.md`). `build_actions` still gets
+the profile's markers for callers without a `MemberLines`. The set names the markers only when they differ from the
+profile's, because the coverage check reads the profile.

@@ -1,31 +1,54 @@
 # WHY: lib/render_member_lines.py
 
-> Rationale for decisions in `tomo/scripts/lib/render_member_lines.py` (spec 052 T2.4, ADR-4, PRD F5-AC3).
+> Rationale for decisions in `tomo/scripts/lib/render_member_lines.py` (spec 052 T2.4 and T3.2, ADR-4, ADR-7,
+> PRD F1-AC5, F5-AC3).
 
-## WHY These Lines Have to Go
+## WHY Collected First, Built Later (v0.2.0)
 
-`/moc-propose` gives each member of a new MOC `up:: [[<MOC>]]` and moves the old parent to `related::` (rule 4.2).
+Several new and extended MOCs can list one note. Two `up::` actions for one line overwrite each other. So each MOC
+only asks, and `settle` builds one action per note and marker when all have asked. Until then a stand-in keeps the
+place and the id in the list. Ids are not given anew, so a merged line leaves gaps, as before.
+
+## WHY Every Old Parent Moves
+
+The new line replaces all links. Moving only the first to `related::` lost the others without a word.
+
+## WHY the Parent Line Waits for the Peer Line
+
+No parent the user wrote is dropped (owner decision, spec 042 T5.3d). When an old parent finds no place on the peer
+line, because the line is missing or takes only one link, writing the parent line would lose it. Then neither is
+written, and the user is told both reasons. Other MOCs that go beside the parent are still written.
+
+## WHY a MOC That Is the First Parent Already Asks for Nothing
+
+That is today's guard against a note that links to its own parent twice. If another MOC replaces the parents of the
+same note, the first one is approved as well and stays on the line. Where only one parent is allowed, the one that is
+there stays, and the other MOC is reported.
+
+## WHY These Lines Have to Go With Their MOC
+
 When the MOC's place is taken, the MOC is not created, but the link still leads somewhere: to the note that is
 already there under that name. The member would lose its real parent to an unrelated note.
 
-## WHY Notes Beside the Actions
-
 `depends_on` finds the `up::` line, because it names the MOC. It does not find the `related::` line of rule 4.2,
-which names the old parent. A field on the action would have to be stripped before the wire. So the builders note
-in `MemberLines` which action belongs to which new MOC. This stays needed after T3.5 runs `annotate`.
+which names the old parent. A field on the action would have to be stripped before the wire. So `MemberLines`
+remembers who asked for what. This stays needed after T3.5 runs `annotate`.
 
 ## WHY by the Place of the MOC
 
 Two proposals for one place become one `create_moc` with the first title. The place is what they share. The pass
 looks at what is in the finished set, not at the report of one guard, so a new guard needs no change here.
 
-## WHY a Merged Line Is Cut
+## WHY the Line Is Built Again
 
-The `related::` lines of one note are merged into one, also across MOCs. Leaving it out as a whole would lose the
-approved change for a MOC that is created. The merge notes which part came from where; only the parts of the
-missing MOC go. A link that another MOC asks for as well stays. If the line is not the text that was merged, a
-later step changed it: nothing certain can be cut, so it goes as a whole and the user is told.
+Leaving a shared line out as a whole would lose the approved change for a MOC that is created. Cutting text was
+possible while the line was a plain list; now it can hold comments, aliases and moved parents. Building again from the
+same text with the remaining MOCs gives exactly the line a run without the missing MOC would have given. If the action
+in the set is not the one that was built, a later step changed it. Nothing certain can be said about it, so the lines
+of this note go as a whole and the user is told.
 
-## WHY the Record of a Cut Has No Id
+A new line keeps the `depends_on` of the old one, without the MOC that is gone.
 
-The action that had the id is still in the set, and the coverage check refuses a record of an action that is there.
+## WHY the Record of a Part Has No Id
+
+The action that has the id can still be in the set, and the coverage check refuses a record of an action that is there.

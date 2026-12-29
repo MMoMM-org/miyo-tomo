@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """instructions_diff_extensions.py — per-member check of extend_moc items.
 
 Extracted from instructions-diff.py (#216). An extend_moc item has no file
@@ -74,7 +74,9 @@ def _reconcile_extensions(
                 and (a.get("source_note_title") == member
                      or member in _bullet_titles(a.get("line_to_add")))
             )
-            rel_ok = has_rel == (member.casefold() not in no_rel)
+            # A member the MOC is a parent of already can still stand in a line
+            # that another MOC of the run changes.
+            rel_ok = has_rel or member.casefold() in no_rel
             if not has_rel and left_out.take(
                 "add_relationship", same_name(member), markers.parent_marker, markers.peer_marker
             ):

@@ -47,15 +47,10 @@ from lib.render_emit import (  # noqa: F401 — re-exported (#216)
     _wikilink,
 )
 from lib.render_up_preservation import (  # noqa: F401 — re-exported (#216)
-    _WIKILINK_RE,
-    _aggregate_related_actions,
     _build_up_preservation_actions,
-    _extract_existing_related,
-    _make_add_rel,
-    _related_marker_re,
     emit_up_preservation_actions,
-    extract_first_up_marker,
 )
+from lib.relationship_producers import relationships_of
 from lib.render_member_lines import MemberLines
 from lib.render_moc_actions import (  # noqa: F401 — re-exported (#216)
     _build_create_moc_actions,
@@ -338,12 +333,15 @@ def build_actions(
     `extension_reports`, when given, receives one record per extend_moc item.
 
     `left_out_changes`, when given, receives a `left_out.record` for every
-    approved change that gets no action.
+    approved change that gets no action, or one of another kind.
 
-    `member_lines`, when given, learns which relationship line belongs to
-    which new MOC, for the case that a guard leaves the MOC out.
+    `member_lines` builds the relationship lines of the notes that MOCs list,
+    with the vault's configuration; the caller keeps it for the case that a
+    guard leaves a new MOC out. Without one, the two markers are used.
     """
     counter = [0]
+    if member_lines is None:
+        member_lines = MemberLines(kado_client, relationships_of(None, parent_marker, peer_marker))
     inbox_path = cfg["concepts.inbox"]
     # cfg.get, not cfg[...]: concepts.asset is resolved with the same default
     # here as instruction-render.py's CONFIG_DEFAULTS, so a caller passing a
@@ -352,13 +350,12 @@ def build_actions(
     out: list[dict] = []
     out.extend(_build_create_moc_actions(manifest, inbox_path, counter))
     out.extend(_build_up_preservation_actions(
-        manifest, kado_client, counter,
-        parent_marker=parent_marker, peer_marker=peer_marker, member_lines=member_lines,
+        manifest, kado_client, counter, member_lines,
     ))
     out.extend(_build_moc_extension_actions(
         confirmed, kado_client, counter,
         extension_reports if extension_reports is not None else [],
-        parent_marker=parent_marker, peer_marker=peer_marker,
+        member_lines,
     ))
     move_notes = _build_move_note_actions(manifest, inbox_path, counter)
     out.extend(move_notes)
@@ -395,11 +392,9 @@ def build_actions(
         move_ids_by_origin=move_ids_by_origin,
     ))
     out.extend(_build_skip_actions(skipped, inbox_path, counter))
-    # Aggregate related:: actions per target note: read existing related::,
-    # merge with all new related:: links, emit one action per target with
-    # the combined line. Per contract (docs/instructions-json.md §882-886),
-    # multi-link aggregation is done Tomo-side before emission.
-    out = _aggregate_related_actions(out, kado_client, peer_marker, member_lines)
+    # Every MOC of the run has asked now: one action per note and marker, each
+    # with the line it was built from. Before anything reads the lines' text.
+    out = member_lines.settle(out, left_out_changes if left_out_changes is not None else [])
 
     # Stamp the per-action applied flag. Tomo Hashi (the consumer) flips this
     # to true on successful execution; Tomo only ever emits false. See

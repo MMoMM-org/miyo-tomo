@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_028_markers_phase3.py — spec 028 Phase 3: relationship markers from profile (F-16).
 
 Covers the read + write marker seams de-hardcoded in Phase 3:
@@ -33,6 +33,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 import lib.up_parse as up_parse  # noqa: E402
 import lib.render_actions as ra  # noqa: E402
+from relationship_kit import child_actions  # noqa: E402
 
 
 def _load_script(name: str, mod_name: str):
@@ -85,21 +86,6 @@ def test_up_parse_custom_parent_marker_frontmatter():
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-def test_extract_first_up_marker_from_parent_marker():
-    body = "parent:: [[X]]\n"
-    assert ra.extract_first_up_marker(body) is None  # default up::
-    assert ra.extract_first_up_marker(body, parent_marker="parent::") == "X"
-    assert ra.extract_first_up_marker("up:: [[Y]]\n") == "Y"  # default unchanged
-
-
-def test_extract_existing_related_from_peer_marker():
-    assert ra._extract_existing_related("related:: [[A]], [[B]]") == ["A", "B"]
-    assert ra._extract_existing_related("peer:: [[A]]") == []  # default related::
-    assert ra._extract_existing_related(
-        "peer:: [[A]], [[B]]", peer_marker="peer::"
-    ) == ["A", "B"]
-
-
 class _FakeKado:
     """Minimal Kado fake for render_actions write-path tests.
 
@@ -132,7 +118,7 @@ class _FakeKado:
 def test_emit_up_preservation_child_missing_uses_parent_marker():
     """child-missing sentinel line uses the injected parent_marker."""
     kado = _FakeKado({})  # every resolve → KadoError → child_path None
-    actions = ra.emit_up_preservation_actions(
+    actions = child_actions(
         "ghost", "New (MOC)", override_flag=False, kado_client=kado, counter=[0],
         parent_marker="parent::",
     )
@@ -143,10 +129,10 @@ def test_emit_up_preservation_child_missing_uses_parent_marker():
 def test_emit_up_preservation_rule_42_custom_markers():
     """Rule 4.2: existing parent link demoted to peer marker, new becomes parent."""
     kado = _FakeKado({
-        "child-a": ("Atlas/202 Notes/child-a.md", "parent:: [[OldParent]]\n"),
+        "child-a": ("Atlas/202 Notes/child-a.md", "parent:: [[OldParent]]\npeer::\n"),
         "OldParent": ("Atlas/200 Maps/OldParent.md", "# old\n"),
     })
-    actions = ra.emit_up_preservation_actions(
+    actions = child_actions(
         "child-a", "New Topic (MOC)", override_flag=False, kado_client=kado, counter=[0],
         parent_marker="parent::", peer_marker="peer::",
     )
@@ -183,7 +169,7 @@ def _add_rel_lines(actions):
 def test_build_actions_miyo_add_relationship_byte_identical():
     """miyo (default) add_relationship lines are byte-identical to the baseline."""
     kado = _FakeKado({
-        "child-a": ("Atlas/202 Notes/child-a.md", "up:: [[OldParent]]\n"),
+        "child-a": ("Atlas/202 Notes/child-a.md", "up:: [[OldParent]]\nrelated::\n"),
         "OldParent": ("Atlas/200 Maps/OldParent.md", "# old\n"),
     })
     actions, _skipped_assets = ra.build_actions(
@@ -199,7 +185,7 @@ def test_build_actions_miyo_add_relationship_byte_identical():
 def test_build_actions_threads_custom_markers():
     """Passing custom markers threads through the whole write path."""
     kado = _FakeKado({
-        "child-a": ("Atlas/202 Notes/child-a.md", "parent:: [[OldParent]]\n"),
+        "child-a": ("Atlas/202 Notes/child-a.md", "parent:: [[OldParent]]\npeer::\n"),
         "OldParent": ("Atlas/200 Maps/OldParent.md", "# old\n"),
     })
     actions, _skipped_assets = ra.build_actions(

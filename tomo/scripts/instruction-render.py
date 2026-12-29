@@ -56,6 +56,7 @@ from lib.certain_deletions import SourceStates, withhold_uncertain_deletes  # no
 from lib import left_out  # noqa: E402
 from lib.left_out_notices import dropped_source_notices, guard_notices, left_out_notices  # noqa: E402
 from lib.new_moc_parents import made_parents, mocs_not_created  # noqa: E402
+from lib.relationship_producers import relationships_of  # noqa: E402
 from lib.render_member_lines import MemberLines  # noqa: E402
 from lib.kado_client import KadoClient, KadoError, observed_call_count  # noqa: E402,F401
 from lib.cost_history import append_entry, build_entry  # noqa: E402
@@ -77,7 +78,6 @@ from lib.render_actions import (  # noqa: E402,F401
     build_garden_audit_actions,
     contested_note_names,
     emit_up_preservation_actions,
-    extract_first_up_marker,
     group_id,
     insert_links,
     claimed_rendered_files,
@@ -151,6 +151,8 @@ CONFIG_DEFAULTS = {
     # Fallback set of callout names Tomo treats as editable when the user
     # hasn't run /explore-vault yet. Config wins when present.
     "callouts.editable": ["connect", "blocks", "anchor"],
+    # The user's relationship lines; the profile's markers stand in for it.
+    "relationships": None,
 }
 
 
@@ -677,11 +679,13 @@ def main() -> int:
     # Every approved change that gets no action, or an action of another kind
     # (spec 052): the builders and withdraw_dependents append records.
     left_out_changes: list[dict] = []
-    member_lines = MemberLines()
+    relationships = relationships_of(
+        cfg.get("relationships"), conventions.parent_marker, conventions.peer_marker)
+    member_lines = MemberLines(client, relationships)
     if args.upstream_type == "garden-audit":
         actions = build_garden_audit_actions(
             confirmed, parent_marker=conventions.parent_marker,
-            left_out_changes=left_out_changes,
+            left_out_changes=left_out_changes, kado_client=client, relationships=relationships,
         )
     else:
         actions, skipped_assets = build_actions(
@@ -1216,6 +1220,10 @@ def main() -> int:
                          ("withheld_extensions", withheld_extensions)):
         if records:
             instructions_doc.setdefault("tomo", {})[key] = records
+    # The coverage check reads the markers from the profile unless told otherwise.
+    markers = (relationships.parent_marker, relationships.peer_marker)
+    if markers != (conventions.parent_marker, conventions.peer_marker):
+        instructions_doc.setdefault("tomo", {})["relationship_markers"] = dict(zip(("parent", "peer"), markers))
     instructions_json_path = out_dir / "instructions.json"
     instructions_json_path.write_text(
         json.dumps(instructions_doc, ensure_ascii=False, indent=2), encoding="utf-8"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_told_drops.py — a run that passes has made every approved change, or told the user it did not (052 T2.4).
 
 PRD F1-AC4, F5-AC3. `synthesis-conductor.md` shows the user the RESULT line of `instructions-diff.py` and every line
@@ -100,7 +100,7 @@ def test_an_extension_that_was_withheld_is_told(pass2, notes, words):  # noqa: F
 
 
 def test_a_member_keeps_its_parent_when_the_new_moc_is_not_created(pass2, tmp_path):  # noqa: F811
-    result = pass2([WITH_MEMBERS], notes={**REST_TAKEN, WALK: "# Walk\nup:: [[Old]]\n"})
+    result = pass2([WITH_MEMBERS], notes={**REST_TAKEN, WALK: "# Walk\nup:: [[Old]]\nrelated::\n"})
     assert kinds(result) == []
     assert result.audit.returncode == 0, result.audit.stdout
     assert result.relay == [f"- ⚠️ **Not changed:** `{marker}` in [[Walk]] — {NEEDS}" for marker in
@@ -127,10 +127,11 @@ def test_a_shared_member_loses_only_the_part_of_the_missing_moc(pass2, order):  
 
 @pytest.mark.parametrize("order", [(WITH_MEMBERS, RUNS), (RUNS, WITH_MEMBERS)])
 def test_the_old_parent_stays_in_the_line_while_another_moc_replaces_it(pass2, order):  # noqa: F811
-    result = pass2(list(order), notes={**REST_TAKEN, WALK: "# Walk\nup:: [[Old]]\n"})
+    result = pass2(list(order), notes={**REST_TAKEN, WALK: "# Walk\nup:: [[Old]]\nrelated::\n"})
     assert lines_of(result) == {"up::": "up:: [[Runs]]", "related::": "related:: [[Old]]"}
     assert result.audit.returncode == 0, result.audit.stdout
-    assert result.relay == [f"- ⚠️ **Not changed:** `up::` in [[Walk]] — {NEEDS}", NOT_CREATED]
+    assert result.relay == ["- ⚠️ **Not changed:** a part of `up::` in [[Walk]] — it belongs to a note that these "
+                            "instructions do not file or create; the rest of the line is in them", NOT_CREATED]
 
 
 def test_a_merged_line_that_cannot_be_cut_is_left_out(pass2, producer):  # noqa: F811
@@ -138,7 +139,7 @@ def test_a_merged_line_that_cannot_be_cut_is_left_out(pass2, producer):  # noqa:
         next(a for a in actions if a.get("marker") == "related::")["line"] = "related:: see [[Rest]] and [[Runs]]"
     producer(reworded)
     mocs = [{**moc, "override_preserve_existing_up": True} for moc in (WITH_MEMBERS, RUNS)]
-    result = pass2(mocs, notes={**REST_TAKEN, WALK: "# Walk\nup:: [[Old]]\n"})
+    result = pass2(mocs, notes={**REST_TAKEN, WALK: "# Walk\nup:: [[Old]]\nrelated::\n"})
     assert lines_of(result) == {}
     assert f"- ⚠️ **Not changed:** `related::` in [[Walk]] — {NEEDS}" in result.relay
     assert result.audit.returncode == 0, result.audit.stdout
@@ -214,7 +215,7 @@ def test_an_old_document_is_told_where_tomo_looked(pass2, key, source, words):  
 
 ASSET = f"{INBOX}map.png"
 OTHER = f"{INBOX}Other.md"
-FULL_VAULT = {MOC: "# Nights\n", WALK: "# Walk\nup:: [[Old]]\n", OTHER: kit.BODY, "Atlas/202 Notes/Log.md": "## Log\n"}
+FULL_VAULT = {MOC: "# Nights\n", WALK: "# Walk\nup:: [[Old]]\nrelated::\n", OTHER: kit.BODY, "Atlas/202 Notes/Log.md": "## Log\n"}
 
 
 def everything(keep):
@@ -296,7 +297,7 @@ def silent(parsed, result):
                 missing.append(("entry", entry["title"]))
         if "override_preserve_existing_up" in entry:
             for member in entry["supporting_items"]:
-                if not any(f"up:: [[{entry['title']}]]" == a.get("line") for a in actions) \
+                if not any(a.get("marker") == "up::" and f"[[{entry['title']}]]" in a["line"] for a in actions) \
                         and not told(member, "up::"):
                     missing.append(("up", member))
         for path in entry.get("attachments") or []:

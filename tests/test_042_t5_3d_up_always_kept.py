@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """Spec 042 T5.3d — an existing up:: is always kept; the doc says what happens.
 
 Owner decision 2026-10-29: no user-written up:: is dropped. Rule 4.3 is
@@ -30,6 +30,7 @@ SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(TESTS_DIR))
 
+from relationship_kit import child_actions  # noqa: E402
 from lib import link_members as lm  # noqa: E402
 from lib import render_actions as ra  # noqa: E402
 from test_042_t4_4_extension_render import (  # noqa: E402
@@ -76,14 +77,14 @@ class _NoGraphKado(_FakeKadoClient):
 
 
 def _child(target: str, existing: set[str]) -> _NoGraphKado:
-    body = f"# child\n\nup:: [[{target}]]\n"
+    body = f"# child\n\nup:: [[{target}]]\nrelated::\n"
     return _NoGraphKado(
         notes={"child": ("Atlas/202 Notes/child.md", body)}, existing_paths=existing,
     )
 
 
 def _emit(kado, override: bool) -> list[tuple[str, str]]:
-    actions = ra.emit_up_preservation_actions(
+    actions = child_actions(
         "child", NEW_MOC, override_flag=override, kado_client=kado, counter=[0],
     )
     return [(a["marker"], a["line"]) for a in actions]
@@ -130,7 +131,7 @@ def test_the_broken_target_check_is_gone():
 def test_extension_member_with_unresolved_up_keeps_it_as_related():
     """extend_moc goes through the same function: no drop there either."""
     kado = _vault()
-    kado._notes["child"] = ("Atlas/202 Notes/child.md", "up:: [[Gone MOC]]\n")
+    kado._notes["child"] = ("Atlas/202 Notes/child.md", "up:: [[Gone MOC]]\nrelated::\n")
     kado._existing.add("child")
     rels = _of(_build(kado, [_extension(["child"])]), "add_relationship")
     assert [(a["marker"], a["line"]) for a in rels] == [
@@ -145,7 +146,7 @@ def test_diff_accepts_two_relationship_actions_for_an_unresolved_member(
 ):
     """Paired consumer: 4.2's two actions on a once-4.3 member still reconcile."""
     kado = _vault()
-    kado._notes["child"] = ("Atlas/202 Notes/child.md", "up:: [[Gone MOC]]\n")
+    kado._notes["child"] = ("Atlas/202 Notes/child.md", "up:: [[Gone MOC]]\nrelated::\n")
     kado._existing.add("child")
     ext = _extension(["child"])
     rc, doc, _md = _run_main(monkeypatch, tmp_path, kado, [ext])

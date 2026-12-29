@@ -47,7 +47,7 @@ def _load(name, path):
 gap = _load("garden_audit_parser", _PARSER)
 gar = _load("garden_audit_render", _RENDER)
 
-from lib.render_actions import build_garden_audit_actions  # noqa: E402
+from relationship_kit import garden_actions  # noqa: E402
 
 load_changed_wire = gap.load_changed_wire
 build_from_wire = gap.build_from_wire
@@ -1049,7 +1049,7 @@ class TestFileNotePrecedence:
         md, wire = _report_and_wire(_make_doc([_doc_finding_unparented("F01")]))
         md = md.replace("**File under:** [[]]", "**File under:** [[User MOC]]")
         items = build_from_report(md, wire)["confirmed_items"]
-        actions = build_garden_audit_actions(items)
+        actions = garden_actions(items)
         link = next(a for a in actions if a["action"] == "link_to_moc")
         rel = next(a for a in actions if a["action"] == "add_relationship")
         assert link["target_moc"] == "User MOC"
@@ -1328,7 +1328,7 @@ class TestEndToEndApprovedReportToActions:
         assert ids == {"F01", "F02", "F03", "F04"}  # F05 advisory excluded
 
     def test_actions_for_dead_link_and_broken_up_removals(self):
-        actions = build_garden_audit_actions(self._items())
+        actions = garden_actions(self._items())
         # dead_link → resolve_dead_link (semantic; Hashi handles alias/embed).
         resolves = [a for a in actions if a["action"] == "resolve_dead_link"]
         assert len(resolves) == 1
@@ -1342,7 +1342,7 @@ class TestEndToEndApprovedReportToActions:
         assert removes[0]["path"] == "Notes/Broken Note.md"
 
     def test_actions_contain_add_relationship_for_repoint_and_filing(self):
-        actions = build_garden_audit_actions(self._items())
+        actions = garden_actions(self._items())
         rels = [a for a in actions if a["action"] == "add_relationship"]
         assert len(rels) == 2
         lines = {a["line"] for a in rels}
@@ -1352,20 +1352,20 @@ class TestEndToEndApprovedReportToActions:
             assert a["marker"] == "up::"
 
     def test_actions_contain_link_to_moc_for_filing(self):
-        actions = build_garden_audit_actions(self._items())
+        actions = garden_actions(self._items())
         links = [a for a in actions if a["action"] == "link_to_moc"]
         assert len(links) == 1
         assert links[0]["target_moc"] == "Writing MOC"
         assert links[0]["line_to_add"] == "- [[Orphan Note]]"
 
     def test_all_actions_stamped_applied_false(self):
-        actions = build_garden_audit_actions(self._items())
+        actions = garden_actions(self._items())
         assert len(actions) == 5
         for a in actions:
             assert a["applied"] is False
 
     def test_edit_actions_carry_the_note_path(self):
-        actions = build_garden_audit_actions(self._items())
+        actions = garden_actions(self._items())
         paths = {
             a["path"] for a in actions
             if a["action"] in ("resolve_dead_link", "remove_up_link")
@@ -1373,7 +1373,7 @@ class TestEndToEndApprovedReportToActions:
         assert paths == {"Notes/Source Note.md", "Notes/Broken Note.md"}
 
     def test_empty_confirmed_items_yields_no_actions(self):
-        assert build_garden_audit_actions([]) == []
+        assert garden_actions([]) == []
 
 
 # ---------------------------------------------------------------------------
@@ -1415,7 +1415,7 @@ class TestActionOrderPreserved:
                 "match": "[[Missing]]", "replace": "", "occurrence": "all",
             },
         ]
-        actions = build_garden_audit_actions(confirmed)
+        actions = garden_actions(confirmed)
         kinds = [a["action"] for a in actions]
         assert kinds == ["link_to_moc", "add_relationship", "edit_note_text"]
         # IDs ascend in emission order (F01's two actions before F02's edit).

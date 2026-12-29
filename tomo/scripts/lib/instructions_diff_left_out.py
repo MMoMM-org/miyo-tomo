@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from lib import left_out
@@ -35,8 +36,10 @@ def same_name(name: str | None) -> Callable[[str], bool]:
 
 
 def markers_of(instrs: dict) -> Conventions:
-    """The relationship markers of the profile the set was rendered with."""
-    return resolve_conventions(profile_override=instrs.get("profile"), profiles_dir=_PROFILES_DIR)
+    """The relationship markers the set was rendered with: the profile's, unless the set names its own."""
+    found = resolve_conventions(profile_override=instrs.get("profile"), profiles_dir=_PROFILES_DIR)
+    own = (instrs.get("tomo") or {}).get("relationship_markers")
+    return replace(found, parent_marker=own["parent"], peer_marker=own["peer"]) if own else found
 
 
 class LeftOutRecords:
@@ -64,11 +67,12 @@ class LeftOutRecords:
     def _key(entry: dict) -> tuple:
         return entry["kind"], path_key(_stem(entry["note"])), entry.get("field")
 
-    def take_up_to(self, limit: int, kind: str, name: str, field: str) -> None:
-        """Use up records of this change until ``limit`` of them were taken in all."""
-        key = (kind, path_key(_stem(name)), field)
-        while self._taken[key] < limit and self.take(kind, same_name(name), field):
-            pass
+    def take_up_to(self, limit: int, kind: str, name: str, field: str) -> list[dict]:
+        """Use up records of this change until ``limit`` of them were taken in all; those taken now."""
+        key, found = (kind, path_key(_stem(name)), field), []
+        while self._taken[key] < limit and (entry := self.take(kind, same_name(name), field)):
+            found.append(entry)
+        return found
 
     def take(self, kind: str, on_note: Callable[[str], bool], *fields: str | None) -> dict | None:
         """Use up the first record of this kind, note and one of ``fields`` (none given: any field)."""
@@ -171,19 +175,36 @@ def subtract_left_out(expected: dict, records: LeftOutRecords) -> None:
                 expected["counts"]["link_to_moc"] -= 1
 
 
-def settle_member_relationships(parsed: dict, records: LeftOutRecords, markers: Conventions) -> None:
-    """Use up the records of lines in notes that a new or extended MOC lists.
+def settle_member_relationships(
+    parsed: dict, instrs: dict, records: LeftOutRecords, markers: Conventions,
+) -> list[str]:
+    """Use up the records of lines in notes that a new or extended MOC lists, and name the gaps.
 
     How many lines such a note owes depends on its text, which the audit does not have: at most one per MOC
-    and marker.
+    and marker. But every new MOC in the set stands in a line of the note, or a record says why not. Extensions
+    have a check of their own.
     """
+    actions = instrs.get("actions") or []
+    created = {a.get("title") for a in actions if a.get("action") == "create_moc"}
     mocs_of: Counter = Counter()
     for item in parsed.get("confirmed_items") or []:
         if item.get("action") == "extend_moc" or "override_preserve_existing_up" in item:
             mocs_of.update(set(_parse_supporting_items(item.get("supporting_items"))))
+    missing = []
     for member, mocs in mocs_of.items():
-        for marker in (markers.parent_marker, markers.peer_marker):
-            records.take_up_to(mocs, "add_relationship", member, marker)
+        taken = [entry for marker in (markers.parent_marker, markers.peer_marker)
+                 for entry in records.take_up_to(mocs, "add_relationship", member, marker)]
+        lines = [a.get("line") or "" for a in actions
+                 if a.get("action") == "add_relationship" and same_name(member)(a.get("target_moc_path") or "")]
+        unnamed = [item["title"] for item in parsed.get("confirmed_items") or []
+                   if "override_preserve_existing_up" in item and item.get("title") in created
+                   and member in _parse_supporting_items(item.get("supporting_items"))
+                   and not any(f"[[{item['title']}]]" in line for line in lines)]
+        # A change merged into a line stands in that line; its record explains no gap.
+        reasons = [e for e in taken if e.get("cause") != left_out.MERGED or e.get("replaced_by")]
+        if len(unnamed) > len(reasons):
+            missing.append(f"add_relationship {member} for {', '.join(f'[[{t}]]' for t in unnamed)} [MISSING]")
+    return missing
 
 
 def missing_inserts(parsed: dict, groups: list[dict] | None, instrs: dict, records: LeftOutRecords) -> list[str]:

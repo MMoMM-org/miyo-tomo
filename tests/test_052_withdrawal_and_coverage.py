@@ -23,7 +23,7 @@ from baselines_kit import every_source_has_a_baseline
 import test_052_certain_deletions_pass2 as kit
 from test_052_certain_deletions_pass2 import AUDIO, INBOX, NOTE, SCRIPTS_DIR, TICKED, daily, ir, item, pass2  # noqa: F401
 
-from lib import action_dependencies, left_out, relationship_lines, tracker_expectations  # noqa: E402
+from lib import action_dependencies, left_out, relationship_lines, relationship_producers, tracker_expectations  # noqa: E402
 from lib.left_out_notices import _NO_WORDS, _REASONS, left_out_notices  # noqa: E402
 from lib.render_dependents import withdraw_dependents  # noqa: E402
 
@@ -204,7 +204,8 @@ EXTENSION = {"id": "S05", "action": "extend_moc", "target_moc": "Nights", "suppo
              "override_preserve_existing_up": False}
 INSERT = {"action": "insert_under_marker", "target_path": WALK, "placement": "inside", "content": "up:: [[Nights]]",
           "anchor": {"type": "callout", "value": "[!connect] Links"}, "expected_absent_marker": "up::"}
-VAULT = {MOC: "# Nights\n", WALK: "# Walk\n"}
+VAULT = {MOC: "# Nights\n", WALK: "# Walk\nup::\n"}
+CALLOUT = {"marker": "up::", "position": "connect_callout", "multi": True, "separator": ", "}
 
 
 def test_an_extension_line_left_out(pass2, producer, tmp_path):  # noqa: F811
@@ -257,29 +258,21 @@ GARDEN = [
 ]
 
 
-def test_garden_fixes_of_one_line_become_one_action(pass2, producer, tmp_path):  # noqa: F811
-    def one_line(actions, records):
-        line = next(a for a in actions if a["action"] == "add_relationship")
-        for kind in ("remove_up_link", "resolve_dead_link"):
-            gone = next(a for a in actions if a["action"] == kind)
-            actions.remove(gone)
-            records.append(left_out.from_action(gone, left_out.MERGED, "add_relationship", line["id"]))
-    producer(one_line, "build_garden_audit_actions")
-    result = pass2(GARDEN, notes=VAULT, upstream="garden-audit")
+def test_garden_fixes_of_one_line_become_one_action(pass2, tmp_path):  # noqa: F811
+    result = pass2(GARDEN, notes={**VAULT, WALK: "up:: [[Gone]], [[Lost]]\n"}, upstream="garden-audit")
     assert kinds(result) == ["link_to_moc", "add_relationship"]
     assert_only_the_record_lets_it_pass(tmp_path, result)
 
 
-def test_a_garden_line_that_is_inserted_instead(pass2, producer, tmp_path):  # noqa: F811
-    producer(leaves_out("add_relationship", "line-missing", replacement=INSERT), "build_garden_audit_actions")
-    result = pass2(GARDEN, notes=VAULT, upstream="garden-audit")
+def test_a_garden_line_that_is_inserted_instead(pass2, monkeypatch, tmp_path):  # noqa: F811
+    monkeypatch.setitem(kit.CFG, "relationships", {"parent": CALLOUT})
+    result = pass2(GARDEN, notes={**VAULT, WALK: "> [!connect] Links\n"}, upstream="garden-audit")
     assert "insert_under_marker" in kinds(result) and "add_relationship" not in kinds(result)
     assert_only_the_record_lets_it_pass(tmp_path, result)
 
 
-def test_a_garden_line_that_could_not_be_read(pass2, producer, tmp_path):  # noqa: F811
-    producer(leaves_out("add_relationship", relationship_lines.CAUSE_NOTE_UNREADABLE), "build_garden_audit_actions")
-    result = pass2(GARDEN, notes=VAULT, upstream="garden-audit")
+def test_a_garden_line_that_could_not_be_read(pass2, tmp_path):  # noqa: F811
+    result = pass2(GARDEN, notes={**VAULT, WALK: kit.KadoConnectionError("down")}, upstream="garden-audit")
     assert_told(result, "- ⚠️ **Not changed:** `up::` in [[Walk]] — Tomo could not read the note")
     assert_only_the_record_lets_it_pass(tmp_path, result)
 
@@ -433,6 +426,7 @@ def test_a_clash_does_not_use_up_the_deletion_of_a_namesake(pass2, monkeypatch):
 def test_every_cause_has_its_own_words():
     causes = {v for module in (relationship_lines, tracker_expectations) for k, v in vars(module).items()
               if k.startswith("CAUSE_")} - {left_out.NO_CHANGE}
+    causes.add(relationship_producers.CAUSE_PARENT_CANNOT_MOVE)
     assert causes | {left_out.DEPENDENCY_LEFT_OUT, left_out.PART_LEFT_OUT, "child-missing", "non-markdown-asset"} == set(_REASONS)
     assert len(set(_REASONS.values())) == len(_REASONS)
 

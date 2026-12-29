@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """render_moc_actions.py — create_moc, link_to_moc and extend_moc action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns every
@@ -13,6 +13,7 @@ from lib.kado_client import KadoError
 from lib.obsidian_filename import sanitize_stem
 from lib.render_emit import _inbox_join, _next_id, _wikilink
 from lib.render_helpers import _moc_stem, _stem, exact_stem_paths
+from lib.render_member_lines import MemberLines
 from lib.render_up_preservation import emit_up_preservation_actions
 from lib.supporting_items import (
     parse_supporting_items as _parse_supporting_items,
@@ -237,12 +238,12 @@ def _build_moc_extension_actions(
     kado_client,
     counter: list[int],
     reports: list[dict],
-    parent_marker: str = "up::",
-    peer_marker: str = "related::",
+    member_lines: MemberLines,
 ) -> list[dict]:
     """Expand each extend_moc item into add_relationship + link_to_moc actions.
 
-    Per ticked member: emit_up_preservation_actions(member, moc, override).
+    Per ticked member: emit_up_preservation_actions, whose stand-ins
+    `member_lines` replaces once every MOC of the run has asked.
     Per member the MOC does not already link: one `- [[member]]` link_to_moc.
     Appends one record per extension to `reports`.
     """
@@ -265,8 +266,7 @@ def _build_moc_extension_actions(
         no_relationship: list[dict] = []
         for member in members:
             emitted = emit_up_preservation_actions(
-                member, moc, override, kado_client, counter,
-                parent_marker=parent_marker, peer_marker=peer_marker,
+                member, moc, override, kado_client, counter, member_lines,
             )
             if not emitted:
                 no_relationship.append({"member": member, "cause": "up-already-points-to-moc"})

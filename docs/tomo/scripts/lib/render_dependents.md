@@ -55,7 +55,8 @@ action that is rightly missing.
 `insert_links` asks `annotate` which moves and new MOCs the text of a tag-handler insert links to, without writing
 `depends_on` on the action: that field comes with phase 3. The place does not count here. The handler's note was
 there before the run, also when a move wants the same place. MOC entries go by title (above), the lines of members
-by `render_member_lines`. The lines of an extension link to a MOC that was found in the vault. When T3.5 runs
+by `render_member_lines`. The lines of an extension link to a MOC that was found in the vault. An insert that stands for a missing relationship line is not checked either: `MemberLines` builds
+it again without the MOC, under an id that may be the same. When T3.5 runs
 `annotate` in the renderer, `insert_links` and `withdraw_linking_inserts` can go; decide then about the place.
 
 An entry in the daily log (`update_log_link`) is not covered. It is written even when the note it names is not filed

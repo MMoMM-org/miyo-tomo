@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_032_t3_3_edit_frontmatter_emission.py — wiring for broken-up frontmatter
 fixes (T3.3).
 
@@ -57,8 +57,8 @@ gar = _load("garden_audit_render", "garden-audit-render.py")
 
 from lib.render_actions import (  # noqa: E402
     _construct_edit_frontmatter_fields,
-    build_garden_audit_actions,
 )
+from relationship_kit import garden_actions  # noqa: E402
 
 build_from_report = gap.build_from_report
 build_from_wire = gap.build_from_wire
@@ -164,7 +164,7 @@ def test_repoint_emits_edit_frontmatter_with_set_fields():
         up_value=["[[Old MOC]]", "[[Reisen (MOC)]]"], choice="repoint",
         new_target="New MOC",
     )
-    actions = build_garden_audit_actions([item])
+    actions = garden_actions([item])
     assert len(actions) == 1
     a = actions[0]
     assert a["action"] == "edit_frontmatter"
@@ -177,7 +177,7 @@ def test_repoint_emits_edit_frontmatter_with_set_fields():
 
 def test_remove_sole_entry_emits_edit_frontmatter_with_remove_operation():
     item = _edit_frontmatter_item(up_value=["[[Old MOC]]"], choice="remove")
-    actions = build_garden_audit_actions([item])
+    actions = garden_actions([item])
     assert len(actions) == 1
     a = actions[0]
     assert a["operation"] == "remove"
@@ -190,13 +190,13 @@ def test_remove_sole_entry_emits_edit_frontmatter_with_remove_operation():
 
 def test_property_name_derives_from_default_up_marker():
     item = _edit_frontmatter_item(up_value=["[[Old MOC]]"], choice="remove")
-    actions = build_garden_audit_actions([item])
+    actions = garden_actions([item])
     assert actions[0]["property"] == "up"
 
 
 def test_property_name_derives_from_a_different_configured_marker():
     item = _edit_frontmatter_item(up_value=["[[Old MOC]]"], choice="remove")
-    actions = build_garden_audit_actions([item], parent_marker="parent::")
+    actions = garden_actions([item], parent_marker="parent::")
     assert actions[0]["property"] == "parent"
 
 
@@ -209,7 +209,7 @@ def test_action_carries_no_stray_fields():
         up_value=["[[Old MOC]]", "[[Reisen (MOC)]]"], choice="repoint",
         new_target="New MOC",
     )
-    actions = build_garden_audit_actions([item])
+    actions = garden_actions([item])
     a = dict(actions[0])
     a.pop("applied")  # stamped centrally, checked separately below
     assert set(a.keys()) == {"id", "action", "path", "property", "operation", "value", "expected"}
@@ -232,7 +232,7 @@ def test_all_actions_including_edit_frontmatter_stamped_applied_false():
             "path": "Notes/Inline.md", "stem": "Inline", "up_line": "up:: [[New MOC]]",
         },
     ]
-    actions = build_garden_audit_actions(items)
+    actions = garden_actions(items)
     assert len(actions) == 2  # both items must actually produce an action
     for a in actions:
         assert a.get("applied") is False
@@ -256,7 +256,7 @@ def test_ids_are_monotonic_over_a_mixed_batch():
             "target_moc": "Writing MOC", "target_moc_path": "MOCs/Writing MOC.md",
         },
     ]
-    actions = build_garden_audit_actions(items)
+    actions = garden_actions(items)
     # add_relationship(1) + edit_frontmatter(1) + file_note's link_to_moc +
     # add_relationship(2) = 4 — an item silently dropped would under-count.
     assert len(actions) == 4
@@ -272,7 +272,7 @@ def test_ids_are_monotonic_over_a_mixed_batch():
 
 def test_remove_operation_omits_value_key_entirely():
     item = _edit_frontmatter_item(up_value=["[[Old MOC]]"], choice="remove")
-    a = build_garden_audit_actions([item])[0]
+    a = garden_actions([item])[0]
     assert "value" not in a
 
 
@@ -281,7 +281,7 @@ def test_set_operation_always_carries_value_key():
         up_value=["[[Old MOC]]", "[[Reisen (MOC)]]"], choice="repoint",
         new_target="New MOC",
     )
-    a = build_garden_audit_actions([item])[0]
+    a = garden_actions([item])[0]
     assert "value" in a
 
 
@@ -295,13 +295,13 @@ def test_emitted_set_action_validates_against_real_schema():
         up_value=["[[Old MOC]]", "[[Reisen (MOC)]]"], choice="repoint",
         new_target="New MOC",
     )
-    a = build_garden_audit_actions([item])[0]
+    a = garden_actions([item])[0]
     jsonschema.validate(instance=a, schema=_schema_def_wrapper("edit_frontmatter"))
 
 
 def test_emitted_remove_action_validates_against_real_schema():
     item = _edit_frontmatter_item(up_value=["[[Old MOC]]"], choice="remove")
-    a = build_garden_audit_actions([item])[0]
+    a = garden_actions([item])[0]
     jsonschema.validate(instance=a, schema=_schema_def_wrapper("edit_frontmatter"))
 
 
@@ -340,7 +340,7 @@ def test_end_to_end_report_to_action_repoints_frontmatter():
     md = _full_report(doc)
     md = md.replace("**Repoint to:** [[]]", "**Repoint to:** [[New MOC]]", 1)
     items = build_from_report(md, _wire(doc))["confirmed_items"]
-    actions = build_garden_audit_actions(items)
+    actions = garden_actions(items)
     assert len(actions) == 1
     a = actions[0]
     assert a["action"] == "edit_frontmatter"
@@ -412,7 +412,7 @@ def test_wire_path_preserves_up_value_order_end_to_end():
     assert len(items) == 1
     assert items[0]["up_value"] == _UNSORTED
 
-    actions = build_garden_audit_actions(items)
+    actions = garden_actions(items)
     assert len(actions) == 1
     _assert_order_preserved(actions[0], _UNSORTED)
 
@@ -429,7 +429,7 @@ def test_report_path_preserves_up_value_order_end_to_end():
     assert len(items) == 1
     assert items[0]["up_value"] == _UNSORTED
 
-    actions = build_garden_audit_actions(items)
+    actions = garden_actions(items)
     assert len(actions) == 1
     a = actions[0]
     _assert_order_preserved(a, _UNSORTED)

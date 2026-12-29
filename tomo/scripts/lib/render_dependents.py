@@ -1,5 +1,5 @@
 # render_dependents.py — take out what depends on an action that is not in the set.
-# version: 0.2.0
+# version: 0.2.1
 """The last withdrawal of a Pass 2 run: everything that needs an action left out before it (spec 052, 036).
 
 A guard or a producer leaves an action out for its own reason. What depends on that action must go too, or
@@ -21,13 +21,14 @@ from lib.certain_deletions import CONTENT_LEFT_OUT, TRANSCRIPT_KEPT
 def insert_links(actions: list[dict]) -> dict[str, list[str]]:
     """Per insert: the ids of the moves and new MOCs its text links to. Call it before the guards.
 
-    The place it writes into does not count: a handler's note was there before the run. The other kinds have
+    The place it writes into does not count: a handler's note was there before the run. An insert that stands for a
+    missing relationship line does not count either: ``MemberLines`` builds it again without the MOC. The other kinds have
     rules of their own (docs/tomo/scripts/lib/render_dependents.md).
     """
     probe = [
         {**a, "target_path": None, "depends_on": None} if a.get("action") == "insert_under_marker" else a
         for a in actions
-        if a.get("action") in (*action_dependencies.PROVIDER_KINDS, "insert_under_marker")
+        if not a.get("expected_absent_marker") and a.get("action") in (*action_dependencies.PROVIDER_KINDS, "insert_under_marker")
     ]
     action_dependencies.annotate(probe)
     return {a["id"]: a["depends_on"] for a in probe

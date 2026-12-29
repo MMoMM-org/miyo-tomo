@@ -47,9 +47,10 @@ def test_a_replacement_for_another_marker_does_not_count(pass2, producer, tmp_pa
 
 def test_one_insert_stands_for_one_garden_fix(pass2, producer, tmp_path):  # noqa: F811
     def once(actions, records):
+        records.clear()
         for gone in [a for a in actions if a["action"] == "add_relationship"]:
             actions.remove(gone)
-            records.append(left_out.from_action(gone, "line-missing", "insert_under_marker"))
+            records += [left_out.from_action(gone, "line-missing", "insert_under_marker") for _twice in range(2)]
         actions.append({**INSERT, "id": "I90", "applied": False})
     producer(once, "build_garden_audit_actions")
     result = pass2([GARDEN[1], {**GARDEN[1], "id": "G9"}], notes=VAULT, upstream="garden-audit")

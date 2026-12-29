@@ -31,6 +31,7 @@ _REASONS = {
     "line-without-link": "the line holds text but no link, so Tomo leaves it as it is",
     "no-certain-place": "the note has no such line, and no certain place for a new one",
     "note-unreadable": "Tomo could not read the note",
+    "parent-cannot-move": "its present link would be lost, because Tomo cannot move it to another line",
     "property-exists": "the note already has this property",
     "relationship-not-configured": "your vault configuration does not say how this line is written",
     "single-link-only": "the line takes only one new link, and another one was chosen",

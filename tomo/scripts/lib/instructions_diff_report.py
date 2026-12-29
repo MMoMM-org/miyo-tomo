@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.3.1
 """instructions_diff_report.py — the suggestions-mode coverage report.
 
 Extracted from instructions-diff.py (#216). `run_diff` derives both sides,
@@ -93,7 +93,7 @@ def run_diff(
     ext_lines, ext_notes, ext_fail = _reconcile_extensions(
         expected, instrs, unresolvable_links, left_out_records
     )
-    settle_member_relationships(parsed, left_out_records, markers_of(instrs))
+    disagreements += settle_member_relationships(parsed, instrs, left_out_records, markers_of(instrs))
     disagreements += missing_inserts(parsed, tag_handler_groups, instrs, left_out_records)
     disagreements += missing_trackers(expected, instrs)
     disagreements += lines_into_withheld_mocs(

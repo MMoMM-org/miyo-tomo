@@ -21,3 +21,6 @@ Checked Per Member, Not as a Move".
 A record in `tomo.left_out` settles a member's line or entry like the older `no_relationship` list does (v0.2.0,
 spec 052 T2.4). A member that is not there is in both: the list says why the extension owes no line, the record
 is what the user reads.
+
+A member that has the MOC as parent already owes no line, but it can stand in one: another MOC of the run can change the
+same line, which keeps the first (v0.3.0, spec 052 T3.2). So a line for such a member is no longer a fault.

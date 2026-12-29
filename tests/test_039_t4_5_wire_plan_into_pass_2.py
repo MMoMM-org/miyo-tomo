@@ -299,6 +299,8 @@ def unaffected_runs(monkeypatch, tmp_path) -> dict[str, dict]:
     """
     results: dict[str, dict] = {}
     garden_client = CountingKado([], existing_folders=[NOTES])
+    monkeypatch.setattr(garden_client, "read_note", lambda path: (
+        garden_client._record("read_note", path), {"content": "up::\n"})[1])
     garden_dir = tmp_path / "garden"
     garden_dir.mkdir()
     rc, out = _run_main(
@@ -341,6 +343,18 @@ def test_garden_audit_and_daily_only_runs_are_byte_identical_to_before(
     expectation = '      "expected_value": "",\n'
     assert actual["daily-only"]["instructions.json"].count(expectation) == 1
     actual["daily-only"]["instructions.json"] = actual["daily-only"]["instructions.json"].replace(expectation, "")
+    # Spec 052 T3.2: the note is read first, the line names what was read, and the
+    # heading names the note that changes instead of the MOC.
+    garden = actual["garden-audit"]
+    assert garden["kado_log"].pop(0) == ["read_note", "Atlas/202 Notes/Waldweg.md"]
+    for key, now, before in (
+        ("instructions.json", '      "expected_line": "up::",\n', ""),
+        ("instructions.json", '      "target_moc_path": "Atlas/202',
+         '      "target_moc": "Rivers (MOC)",\n      "target_moc_path": "Atlas/202'),
+        ("instructions.md", "Update up:: on [[Waldweg]]", "Update up:: on [[Rivers (MOC)]]"),
+    ):
+        assert garden[key].count(now) == 1, now
+        garden[key] = garden[key].replace(now, before)
     for run in ("garden-audit", "daily-only"):
         for key in ("rc", "instructions.json", "instructions.md",
                     "manifest.json", "kado_log"):

@@ -17,14 +17,16 @@ import X` keeps working for every caller and test.
 |---|---|
 | `render_actions.py` | `build_actions`, the path-shape contract (`_check_path_shape`, `_validate_action_paths`, `_CONTROL_CHARS_RE`), `assert_no_dangling_dependencies`, `DEFAULT_ASSET_FOLDER`, `_build_skip_actions`, re-exports |
 | `render_emit.py` | `_next_id`, `_inbox_join`, `_wikilink`, `_origin_key`, `_disambiguate_filename` |
-| `render_up_preservation.py` | Rule 4.x: `extract_first_up_marker`, `emit_up_preservation_actions`, `_build_up_preservation_actions`, related:: aggregation |
+| `render_up_preservation.py` | Rule 4.x: `emit_up_preservation_actions`, `_build_up_preservation_actions` |
 | `render_moc_actions.py` | `_build_create_moc_actions`, `_link_to_moc_action`, `_build_link_to_moc_actions`, `_build_moc_extension_actions`, `_moc_linked_members`, `_link_key` |
 | `render_garden_actions.py` | `build_garden_audit_actions`, edit_note_text and edit_frontmatter builders, `UnsupportedShapeError` |
 | `render_inbox_actions.py` | `_build_move_note_actions`, `_build_move_asset_actions`, `_resolve_daily_path`, `_build_daily_update_actions` |
 | `render_source_actions.py` | `group_id` loader, `_tag_handler_group_has_resolvable_target`, insert_under_marker and delete_source builders |
 | `render_withhold.py` | `validate_destinations` and its clash helpers, the shared withdrawal machinery |
 | `render_dependents.py` | `withdraw_dependents`, `withdraw_unjustified_deletes`, `insert_links`, `withdraw_linking_inserts` (spec 052) |
-| `render_member_lines.py` | `MemberLines`: which relationship line belongs to which new MOC (spec 052) |
+| `render_member_lines.py` | `MemberLines`: the relationship lines of the notes MOCs list, one action per note and marker (spec 052) |
+| `garden_relationship_lines.py` | `GardenLines`: the garden-audit fixes that meet on one parent line (spec 052) |
+| `relationship_producers.py` | Configuration, note reads and records both of them share (spec 052) |
 | `render_attachment_withhold.py` | `suppress_moves_for_unfiled_attachments`, `claimed_rendered_files`, `manifest_without_withheld_staging` |
 | `render_contested_links.py` | `contested_note_names`, `qualify_contested_moc_links` |
 

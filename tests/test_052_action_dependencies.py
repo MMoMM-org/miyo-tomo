@@ -16,17 +16,17 @@ from __future__ import annotations
 import copy
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tomo" / "scripts"))
 
 from lib import action_dependencies as deps  # noqa: E402
-from lib.render_garden_actions import build_garden_audit_actions  # noqa: E402
 from lib.render_inbox_actions import _build_move_note_actions  # noqa: E402
 from lib.render_moc_actions import _build_create_moc_actions, _build_link_to_moc_actions  # noqa: E402
 from lib.render_source_actions import _build_insert_under_marker_actions, group_id  # noqa: E402
-from lib.render_up_preservation import _make_add_rel  # noqa: E402
+from relationship_kit import child_actions, garden_actions  # noqa: E402
 
 # Copied from KIND_ORDER in Hashi's src/executor/planner.ts (at abd92d6). Hashi runs a set in this
 # order, by id within a kind; a dependency on a later action can never be met. Update both together.
@@ -226,8 +226,10 @@ def test_annotate_on_the_real_builders():
           "destination": "Atlas/200 Maps/"}], "100 Inbox/", counter)
     actions += _build_link_to_moc_actions(
         [{"id": "S01", "action": "create_moc", "title": "Garden: Basics", "parent_mocs": ["Plants (MOC)"]}], counter)
-    actions.append(_make_add_rel(counter, "Atlas/202 Notes/Filed.md", "up::", "Garden: Basics"))
-    actions += build_garden_audit_actions([
+    member = SimpleNamespace(resolve_stem_to_path=lambda _stem: "Atlas/202 Notes/Filed.md",
+                             read_note=lambda _path: {"content": "up:: [[Old]]\nrelated::\n"})
+    actions += child_actions("Filed", "Garden: Basics", True, member, counter)
+    actions += garden_actions([
         {"garden_action": "file_note", "stem": "Filed", "path": "Atlas/202 Notes/Filed.md",
          "target_moc": "Garden- Basics", "target_moc_path": "Atlas/200 Maps/Garden- Basics.md"},
         {"garden_action": "edit_frontmatter", "path": "Atlas/202 Notes/Filed.md", "up_value": "[[Gone]]",

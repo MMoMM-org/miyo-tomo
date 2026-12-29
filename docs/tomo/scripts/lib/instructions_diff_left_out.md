@@ -30,8 +30,8 @@ be made exact.
 
 ## WHY the Markers Come from the Profile
 
-The check has no vault configuration. The set names its profile, and the renderer takes its markers from the
-same place. If T3.2 takes them from the vault configuration, the set must tell the check.
+The check has no vault configuration. The set names its profile, which has the markers. When the vault configuration
+has others, the renderer writes them into the set as `tomo.relationship_markers`, and those count (v0.3.0).
 
 ## WHY a Dropped Source Is Taken out Before Deriving
 
@@ -60,3 +60,9 @@ had that link before.
 
 The groups are files of the analysis. When one is gone, renderer and check both saw nothing, and the approved text was
 lost behind "RESULT: OK".
+
+## WHY a New MOC's Line Can Be Missed Now (v0.3.0)
+
+How many lines a member owes depends on its text. Since a line that is already right is recorded as `no-change`, one
+thing is certain: every new MOC in the set stands in a line of each member, or a record says why not. A gap stops the
+run. A record of a change merged into a line explains nothing, because that line names the MOC itself.

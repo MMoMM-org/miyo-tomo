@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.5.1
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -271,8 +271,7 @@ def _kado_or_stop(stage: Path, meta: AmendMeta):
 def _applied_already(client, meta: AmendMeta, stored: dict | None) -> bool:
     """Whether the set in the inbox shows that Hashi worked on it; a set that is gone shows nothing."""
     path = step_targets(meta)["instructions_json"]
-    return (stored is not None and "instructions_json" in (*meta.steps_done, meta.failed_step)
-            and client.path_exists(path)
+    return (stored is not None and client.path_exists(path)
             and worked_on(client.read_file_bytes(path).decode("utf-8", errors="replace"), stored["instructions_json"]))
 
 
@@ -299,8 +298,9 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict:
     delivery = StagedDelivery(client, AMEND_STEPS, step_targets(meta), meta,
                               lambda: write_meta(stage, meta), script=SCRIPT)
     # unchanged: a set that is gone was not applied
-    set_found, _ = [delivery.deliver_step(step, stored[step], rewrite=unchanged) for step in AMEND_STEPS]
-    files = {"already_applied": True} if worked_through(set_found, stored["instructions_json"]) else step_targets(meta)
+    landed = delivery.deliver_step("instructions_json", stored["instructions_json"], rewrite=unchanged)
+    delivery.deliver_step("instructions_md", stored["instructions_md"], rewrite=unchanged)
+    files = {"already_applied": True} if worked_through(landed, stored["instructions_json"]) else step_targets(meta)
     return {"status": "delivered", **files, "target": meta.target, "anchor": meta.anchor}
 
 

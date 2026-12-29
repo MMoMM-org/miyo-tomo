@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """test_052_set_gone_or_outdated.py — resuming a draft whose set is from before the update, or gone (052 T3.4).
 
 The scripts run through `main(argv)` against tests/note_fake_vault. A mutation falsifies:
@@ -7,6 +7,7 @@ The scripts run through `main(argv)` against tests/note_fake_vault. A mutation f
 - an older set taken for a foreign one (`exists`), or `source_stays` reported beside it: `test_an_older_set_*`;
 - an older set stopped although nothing in it is left to apply, or anything written for it, the source mark included:
   `test_an_older_set_with_nothing_left_*`; one with an open action called finished: `test_an_older_set_stops_*`;
+- another draft's older set taken for this one's: `test_an_older_set_with_another_generated_*`;
 - a recorded set that is gone never written again: `test_a_deleted_*`;
 - "gone" taken for "applied": `test_a_deleted_set_still_meets_the_destination_check`, `test_a_set_gone_with_its_note_*`
   and `test_an_edited_note_*`;
@@ -111,6 +112,18 @@ def test_an_older_set_with_nothing_left_to_apply_is_finished(inst, capsys, vault
     assert out == {"status": "delivered", "step": "", "already_applied": True, "source_marked": False,
                    "steps_done": recorded_steps, "frozen": True, "exists_path": ""}
     assert vault.files == held and not note_meta.stage_dir(inst, stem).exists()
+
+
+@pytest.mark.parametrize("mark", [None, "applied"], ids=["open", "finished"])
+def test_an_older_set_with_another_generated_stays_a_taken_name(inst, capsys, vault, mark):
+    """The same path and source, but not this draft's set: it neither outdates nor finishes the draft."""
+    stem, _, _, js, _ = stopped(inst, capsys, vault)
+    doc = json.loads(from_before_the_update(inst, vault, stem, js, True, mark, mark))
+    vault.files[js] = json.dumps({**doc, "generated": "2020-01-01T00:00:00Z"}).encode("utf-8")
+    held = dict(vault.files)
+    rc, _, out, _, _ = note._deliver(capsys, stem)
+    assert rc == 3 and (out["status"], out["exists_path"]) == ("exists", js)
+    assert vault.files == held and note_meta.stage_dir(inst, stem).is_dir()
 
 
 def test_an_older_set_deleted_by_hand_is_delivered_again_without_the_deletion(inst, capsys, vault):

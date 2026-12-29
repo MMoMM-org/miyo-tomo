@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.1
+# version: 0.6.2
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -66,7 +66,7 @@ Subcommands:
                  note_path?, instructions_json, instructions_md,
                  source_marked, steps_done, frozen, exists_path,
                  source_stays?, already_applied?}
-        note_path: left out with delivered once the set's move is finished:
+        note_path: left out with delivered once the set's move is applied:
         the note is no longer there.
         already_applied: true, only with delivered and in place of the three
         paths: nothing in the set is left to apply. It was applied and is gone,
@@ -574,7 +574,7 @@ def _deliver_files(client, delivery: StagedDelivery, meta, note_text: str, state
         found[step] = delivery.deliver_step(step, payloads[step], rewrite=rewrite)
     landed = found[note_resume.SET_STEP]
     return {"already_applied": worked_through(landed, payloads[note_resume.SET_STEP]),
-            "note_moved": note_resume.move_finished(landed)}
+            "note_moved": note_resume.move_applied(landed)}
 
 
 def _deliver(stage: Path, meta) -> dict:
@@ -594,7 +594,7 @@ def _deliver(stage: Path, meta) -> dict:
         return {"already_applied": True}
     filed = state == note_resume.FILED
     if filed:
-        delivery.record(SET_STEPS[1])
+        delivery.record("instructions_md")
         outcome = {"already_applied": True}
     else:
         outcome = _deliver_files(client, delivery, meta, note_text, state)

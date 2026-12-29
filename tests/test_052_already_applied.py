@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_052_already_applied.py — a resumed delivery whose set is finished in Hashi asks for nothing more (052 T3.4).
 
 The scripts run through `main(argv)` against tests/note_fake_vault. A mutation falsifies:
 
 - `already_applied` missing, or a path named beside it: `test_a_finished_note_set_*`, `test_a_finished_amendment_*`; for a
   set that is gone, `test_052_set_gone_or_outdated.test_a_set_applied_and_cleaned_up_gets_no_readable_file`;
-- one finished action taken for all, or for the move, and `note_path` named although Hashi moved the note:
+- one finished action taken for all, `note_path` named although Hashi moved the note, or missing although it did not:
   `test_a_partly_applied_note_set_*`;
 - a set that waits, or was written again, called applied: `test_a_note_set_that_waits_*`, `test_an_amendment_that_waits_*`;
+- a file of an applied amendment written again: `test_what_went_*`;
 - another set at the path taken for this one: `test_worked_through_*`.
 
 All data is synthetic; every file goes to tmp_path.
@@ -68,7 +69,8 @@ def test_a_finished_note_set_asks_for_nothing(inst, capsys, vault, move, deletio
     assert md in vault.files and not note_meta.stage_dir(inst, stem).exists()
 
 
-@pytest.mark.parametrize("move, deletion", [(APPLIED, OPEN), (OPEN, DROPPED)], ids=["deletion open", "move open"])
+@pytest.mark.parametrize("move, deletion", [(APPLIED, OPEN), (DROPPED, OPEN), (OPEN, DROPPED), (OPEN, APPLIED)],
+                         ids=["move applied", "move dropped", "deletion dropped", "deletion applied"])
 def test_a_partly_applied_note_set_is_still_to_be_applied(inst, capsys, vault, move, deletion):
     stem, inbox_note, js, md = worked_on_draft(inst, capsys, vault, move, deletion)
     rc, _, out, _, err = note._deliver(capsys, stem)
@@ -115,6 +117,37 @@ def test_an_amendment_that_waits_is_not_called_applied(amendment, capsys, delete
     rc, out, err = amend._deliver(capsys, stem)
     assert rc == 0 and out == {"status": "delivered", "instructions_json": js, "instructions_md": md,
                                "target": amend.TARGET, "anchor": amend.ANCHOR}, err
+
+
+@pytest.mark.parametrize("gone_step", ["instructions_md", "instructions_json"])
+def test_what_went_after_an_amendment_was_applied_is_not_written_again(amendment, capsys, monkeypatch, gone_step):
+    """Both steps are recorded, because only the stage could not be removed. Then the user applies the set, and Hashi's
+    clean-up takes the readable file, or the set right after the resumed run has read it."""
+    fake, stem, stage, js, md = amendment
+
+    def busy(*_args):
+        raise OSError("busy")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(amend.ai, "remove_stage", busy)
+        assert amend._deliver(capsys, stem)[0] == 0 and stage.is_dir()
+    mark(fake, js, APPLIED)
+    fake.files[amend.TARGET] = amend.NOTE + "\nThe amendment.\n"
+    fake.writes.clear()
+    if gone_step == "instructions_md":
+        del fake.files[md]
+    else:
+        read = fake.read_file_bytes
+
+        def read_then_clean_up(path):
+            data = read(path)
+            del fake.files[path]
+            return data
+
+        monkeypatch.setattr(fake, "read_file_bytes", read_then_clean_up)
+    rc, out, err = amend._deliver(capsys, stem)
+    assert rc == 0 and out["status"] == "delivered", err
+    assert fake.writes == [] and not stage.exists()
 
 
 # ── the comparison ───────────────────────────────────────────────────────────

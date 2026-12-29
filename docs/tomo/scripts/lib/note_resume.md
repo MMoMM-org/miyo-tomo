@@ -14,6 +14,9 @@ Hashi strips the `tomo:` block when it files a note, so the run id cannot serve 
 
 With the note in neither place nothing is known (`unknown`), and the caller stops.
 
+Known limit: when only the source mark had failed, the user dropped every action and Hashi's optional clean-up removed
+the set, the note still lies in the inbox, so the resume writes the set again.
+
 ## WHY an Older Set Is Recognised Only for a Draft Without a Hash
 
 A draft with a hash builds its deletion with it, so a set without one at its path is not its own and stays a taken name.

@@ -1,5 +1,5 @@
 # note_resume.py — what became of the instruction set of a /note draft since an earlier delivery run.
-# version: 0.2.0
+# version: 0.2.1
 """Say where a resumed /note delivery finds its instruction set.
 
 A draft can be resumed days after its set reached the inbox. By then Hashi may have applied the set and cleaned it
@@ -17,7 +17,7 @@ KadoError is the caller's: no state is guessed from a failed read.
     FILED      recorded but gone, the note left the inbox and one is at its destination: applied
     UNKNOWN    recorded but gone, and the note is in neither place
 
-``move_finished`` tells from a set found in the inbox whether the note has left it.
+``move_applied`` tells from a set found in the inbox whether the note has left it.
 
 Design notes: docs/tomo/scripts/lib/note_resume.md
 """
@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import json
 
-from lib.landed_set import actions_of, is_finished, worked_on, worked_through
+from lib.landed_set import actions_of, is_applied, worked_on, worked_through
 from lib.note_meta import NoteDraftMeta, is_keep_source_frozen
 
 WAITING, WORKED_ON, OUTDATED, FINISHED = "waiting", "worked-on", "outdated", "finished"
@@ -63,8 +63,8 @@ def set_state(client, meta: NoteDraftMeta, path: str, payload: str) -> str:
     return FILED if client.path_exists(meta.destination_file()) else UNKNOWN
 
 
-def move_finished(landed: str | None) -> bool:
-    """Whether Hashi is done with the move in ``landed``, the draft's own set as a delivery step found it; None when
-    there was none."""
+def move_applied(landed: str | None) -> bool:
+    """Whether Hashi moved the note of ``landed``, the draft's own set as a delivery step found it; None when there
+    was none. A dropped move leaves the note in the inbox."""
     actions = [] if landed is None else actions_of(json.loads(landed)) or []
-    return any(a.get("action") == "move_note" and is_finished(a) for a in actions)
+    return any(a.get("action") == "move_note" and is_applied(a) for a in actions)

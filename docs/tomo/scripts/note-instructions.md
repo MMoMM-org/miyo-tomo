@@ -431,7 +431,8 @@ not even the source mark. Only an older Hashi can have finished it: today's refu
 So its source is gone, and a note at that path is a new one, which the mark would hide from `/inbox`.
 
 A set with an open action is reported as before: applying it is what is left to do. Only `note_path` is left out once the
-move is finished (`note_resume.move_finished`, on the same text), because the note is no longer there.
+move is applied (`note_resume.move_applied`, on the same text), because the note is no longer there. A dropped move leaves
+it in the inbox, so the path stays.
 
 ## WHY `set-outdated` and `set-gone` Are Stops of Their Own (spec 052 T3.4)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.6
+# version: 0.3.0
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -104,7 +104,7 @@ from lib.kado_client import KadoClient, KadoError  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
 from lib.note_meta import KADO_CONFIG, mark_step_failed, staged_matches, staged_sha256  # noqa: E402
 from lib.note_paths import vault_note  # noqa: E402
-from lib.staged_delivery import DeliveryStop, StagedDelivery  # noqa: E402
+from lib.staged_delivery import DeliveryStop, StagedDelivery, hashi_worked_on  # noqa: E402
 
 SCRIPT = "amend-instructions"
 DRAFT_CHANGED = {"check": "draft-changed", "status": "FAIL",
@@ -264,6 +264,13 @@ def _kado_or_stop(stage: Path, meta: AmendMeta):
         raise DeliveryStop("failed", KADO_CONFIG, 1) from exc
 
 
+def _applied_already(client, meta: AmendMeta, stored: dict | None) -> bool:
+    """Whether Hashi worked on this draft's set before the delivery ended: then its own change is in the note."""
+    return (stored is not None and "instructions_json" in (*meta.steps_done, meta.failed_step)
+            and hashi_worked_on(client, step_targets(meta)["instructions_json"], stored["instructions_json"],
+                                "instructions_json" in meta.steps_done))
+
+
 def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
     """Re-read, check, restem, then deliver json and md; None when delivered, else the answer."""
     stored = read_payloads(stage) if meta.frozen() else None
@@ -273,7 +280,8 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
     read = amend_target.read_target(client, meta.target)
     if read is None:
         return {"status": "refused", "problems": ["unreadable"]}
-    if hashlib.sha256(read.content.encode("utf-8")).hexdigest() != meta.note_sha256:
+    if (hashlib.sha256(read.content.encode("utf-8")).hexdigest() != meta.note_sha256
+            and not _applied_already(client, meta, stored)):
         return {"status": "changed"}
     if stored is None:
         draft = read_draft(stage)

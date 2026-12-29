@@ -165,6 +165,13 @@ names and text, or be dropped:
 The skill offers neither for a frozen draft (`exists` reports `frozen`), so
 exit 2 marks a skill bug, not a user choice.
 
+## WHY an Applied Set Does Not Answer changed (spec 052 T3.4)
+
+A delivery can die after the set landed. If the user applies it before the resume, the note differs from `new`
+because of the draft's own change. Answering `changed` left a draft that could only be dropped, although it was
+delivered. When the set at the path is this draft's and Hashi applied or dropped its action, or its recorded upload
+is gone, the comparison is skipped and the readable file is written. A set that still waits is compared as before.
+
 ## WHY exists and --restem
 
 `StagedDelivery` decides per step. A file already at the name with the same

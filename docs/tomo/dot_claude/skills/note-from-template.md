@@ -469,6 +469,13 @@ text "Which number, or 0 Abort?" (see "Why Questions About a Draft or a List Are
 was an `AskUserQuestion` with at most three candidates plus Abort, to stay within its four-option cap; a plain-text
 question has no cap, so any number from the list is a valid answer.
 
+## Why a Source Can Stay Although the User Did Not Keep It (0.2.12, spec 052 T3.4)
+
+WHY: Hashi deletes a source only when its text is still the one `new` read. For a draft from before that hash existed,
+or a source with text between two `---` lines at its top, there is no such hash and the set holds no deletion. The header
+would still announce one, so `stage` and `deliver` report `source_stays` and the skill says it instead. The sentence
+stands at the end of a rule instead of in steps 6 and 7, because the mutation patches of the eval case hold those lines.
+
 ## Why One Shared Parser (ADR-4)
 
 WHY: `lib/template_syntax.py` holds frontmatter blocks, tokens, Templater spans, headings and the filled-note

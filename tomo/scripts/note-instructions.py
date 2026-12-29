@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.7
+# version: 0.4.0
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -12,7 +12,8 @@ Subcommands:
         concepts.inbox, concepts.atomic_note and profile from
         config/vault-config.yaml and the destination of
         config/note-processes/<template-stem>.md; stages source.md (read via
-        Kado) and writes meta.json (profile included); removes both views.
+        Kado) and writes meta.json (profile and the hash of the source's body
+        included); removes both views.
         Every vault path must
         be relative (lib/note_paths: vault_note, vault_folder); --source must
         lie inside concepts.inbox.
@@ -28,7 +29,11 @@ Subcommands:
         and note.md in a fence) only when a title is staged and the check
         passes; a refused stage leaves none.
         Output: {stem, title, inbox_file, destination_file, keep_source, frozen,
-                 check: {ok, findings[]}}
+                 check: {ok, findings[]}, source_stays?}
+        source_stays: true, only when the source was to be deleted but stays,
+        because Tomo has no hash that covers its whole text (a draft from
+        before the hash existed, or text between two --- lines at its top).
+        deliver reports the same.
         Exit: 0 (findings are output); 2 bad invocation or unknown stem
   deliver --stem <stem>
         Resolves draft.md as stage does and refuses on a failing filled-note
@@ -37,7 +42,9 @@ Subcommands:
         recorded hash is not compared); checks the destination and the
         guards; then writes, in order, the stamped note, <stem>_instructions.json and <stem>_instructions.md
         flat in the inbox and merges the source mark. A step already landed
-        with identical text counts as done; meta.json records every step, and
+        with identical text counts as done, and so does the set after Hashi
+        worked on it (lib/landed_set); then the destination is not checked
+        again. meta.json records every step, and
         names a step as failed_step before uploading it.
         A source gone before the mark counts as delivered, source_marked false.
         Removes both views at its start and the stage directory on success.
@@ -48,7 +55,7 @@ Subcommands:
                  step: kado_config|note|instructions_json|instructions_md|
                        source_mark|"",
                  note_path, instructions_json, instructions_md, source_marked,
-                 steps_done, frozen, exists_path}
+                 steps_done, frozen, exists_path, source_stays?}
         steps_done: the steps meta.json records as landed when the run ended.
         frozen: true when stage would refuse a title or destination change
         (lib/note_meta.is_frozen on meta.json as the run ended).
@@ -92,8 +99,8 @@ from lib.note_actions import build_note_actions, build_note_instruction_set  # n
 from lib.note_io import ConfigError, atomic_write_text, load_vault_config  # noqa: E402
 from lib.note_meta import (  # noqa: E402
     KADO_CONFIG, STEPS, MetaError, apply_stage_update, draw_stem, is_frozen,
-    mark_step_failed, new_meta, read_meta, remove_stage, stage_dir, staged_matches,
-    staged_sha256, write_meta,
+    is_keep_source_frozen, mark_step_failed, new_meta, read_meta, remove_stage, source_hash, stage_dir,
+    staged_matches, staged_sha256, write_meta,
 )
 from lib import amend_meta  # noqa: E402
 from lib.note_meta import NOTE_FILE, VIEW_FILE, stage_root  # noqa: E402
@@ -107,7 +114,9 @@ from lib.render_md import render_instructions_md  # noqa: E402
 from lib.render_withhold import (  # noqa: E402
     make_folder_listing, validate_destinations, withdraw_unjustified_deletes,
 )
-from lib.staged_delivery import DeliveryStop, StagedDelivery, stable_block  # noqa: E402
+from lib.staged_delivery import (  # noqa: E402
+    DeliveryStop, StagedDelivery, hashi_worked_on, stable_block,
+)
 from lib.template_syntax import (  # noqa: E402
     filled_note_check, resolve_tokens, source_link_value,
 )
@@ -180,7 +189,10 @@ def render_view(meta, note_text: str) -> str:
     """Return the approval header (SKILL step 6 wording) and note_text in a fence."""
     lines = [f"Template: {meta.template_stem} · Final name: {meta.destination_file()} · "
              f"In the inbox until applied: {posixpath.basename(meta.inbox_file)}"]
-    if meta.source_path and not meta.keep_source:
+    if meta.source_stays():
+        lines.append(f"Source {meta.source_path} stays in the inbox: Tomo cannot tell whether "
+                     "all of its text is still the same. Delete it by hand.")
+    elif meta.deletes_source():
         lines.append(f"Source {meta.source_path} is deleted when you apply "
                      "the instruction set in Hashi.")
     fence = fence_for(note_text)
@@ -222,9 +234,10 @@ def _default_destination(template_stem: str, atomic_path: str) -> str:
     return process["destination"] or atomic_path
 
 
-def _read_source(path: str) -> str:
+def _read_source(path: str) -> object:
+    """The note's text as Kado gave it; no string when the answer held none."""
     try:
-        return KadoClient().read_note(path).get("content") or ""
+        return KadoClient().read_note(path).get("content")
     except KadoError as exc:
         raise SourceError(f"cannot read the source note ({type(exc).__name__})") from exc
 
@@ -261,15 +274,16 @@ def cmd_new(args: argparse.Namespace) -> int:
     _require_inside(source, cfg["inbox"])
     template_stem = posixpath.basename(template)[:-3]
     default_dest = _default_destination(template_stem, cfg["atomic_path"])
-    body = _read_source(source) if source else None
+    content = _read_source(source) if source else None
     stem, stage = _create_stage(Path.cwd())
     now = _utc_now()
     meta = new_meta(stem=stem, inbox=cfg["inbox"], title="", destination=default_dest,
                     default_destination=default_dest, run_id=run_id_lib.generate(),
                     created=now, generated=now, template=template,
                     template_stem=template_stem, source_path=source,
-                    profile=cfg["profile"])
-    _fill_stage(stage, body, meta)
+                    profile=cfg["profile"],
+                    source_body_sha256=source_hash(content))
+    _fill_stage(stage, (content or "") if source else None, meta)
     _emit({"stem": stem, "run_id": meta.run_id,
            "default_destination": meta.default_destination, "inbox": cfg["inbox"]})
     return 0
@@ -348,12 +362,16 @@ def _resolve_and_check(stage: Path, meta) -> dict:
     return {"ok": result.ok, "findings": result.findings}
 
 
+def _source_stays(meta) -> dict:
+    return {"source_stays": True} if meta.source_stays() else {}
+
+
 def _stage_output(meta, frozen: bool, check: dict) -> dict:
     named = bool(meta.title)
     return {"stem": meta.stem, "title": meta.title,
             "inbox_file": meta.inbox_file if named else "",
             "destination_file": meta.destination_file() if named else "",
-            "keep_source": meta.keep_source, "frozen": frozen, "check": check}
+            "keep_source": meta.keep_source, "frozen": frozen, "check": check, **_source_stays(meta)}
 
 
 def _stage_meta(stage: Path):
@@ -408,7 +426,7 @@ def _deliver_output(meta, status: str, step: str = "", exists_path: str = "",
             "source_marked": source_marked,
             "steps_done": list(meta.steps_done),
             "frozen": is_frozen(meta),
-            "exists_path": exists_path}
+            "exists_path": exists_path, **_source_stays(meta)}
 
 
 def _checked_note(stage: Path, meta) -> str:
@@ -430,9 +448,23 @@ def _checked_note(stage: Path, meta) -> str:
         raise DeliveryStop("failed", "", 1) from exc
 
 
+def _set_text(meta, actions: list[dict]) -> str:
+    doc = build_note_instruction_set(meta)
+    doc["actions"] = actions
+    return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+
+
+def _applied_already(meta, client, actions: list[dict]) -> bool:
+    """Whether Hashi worked on this draft's set before the delivery ended: the note is then at its destination."""
+    return is_keep_source_frozen(meta) and hashi_worked_on(
+        client, _set_path(meta, ".json"), _set_text(meta, actions), "instructions_json" in meta.steps_done)
+
+
 def _guarded_actions(meta, client) -> list[dict]:
     """Run the destination and delete guards; refuse a clash or any cut action."""
     actions = build_note_actions(meta)
+    if _applied_already(meta, client, actions):
+        return actions
     kept, clashes = validate_destinations(actions, make_folder_listing(client))
     kept, _ = withdraw_unjustified_deletes(kept)
     if clashes:
@@ -444,13 +476,11 @@ def _guarded_actions(meta, client) -> list[dict]:
 
 
 def _payloads(meta, note_text: str, actions: list[dict]) -> dict:
-    doc = build_note_instruction_set(meta)
-    doc["actions"] = actions
     md = render_instructions_md(actions, {"generated": meta.generated,
                                           "profile": meta.profile},
                                 {"templater_hint": False})
     return {"note": note_text,
-            "instructions_json": json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
+            "instructions_json": _set_text(meta, actions),
             "instructions_md": merge_tomo_block_into_markdown(
                 md, stable_block("instructions", "pending-apply", meta, sources=[]))}
 

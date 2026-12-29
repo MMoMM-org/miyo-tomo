@@ -85,6 +85,19 @@ schema validation (`TOMO_SCHEMA_STRICT`) covers it and the key order is the
 in place). The default `None` omits the key, so `/note`'s stamped note and
 peer stay byte-identical.
 
+## WHY a Landed Set May Differ in What Hashi Writes (spec 052 T3.4)
+
+A delivery killed after its set landed and before that was recorded leaves a set the user can already apply. Hashi
+then writes into it, and a comparison of texts took it for a foreign file: `exists`, on every resume, for a draft
+that was delivered. `deliver_step` therefore also accepts the same set apart from Hashi's changes
+(`landed_set.same_set`). It is never written again.
+
+The comparison alone does not finish such a draft. Once the set is applied, `/note` finds its own note at the
+destination and `/amend` finds its own change in the target, and both checks stopped the delivery.
+`hashi_worked_on` lets the two callers skip exactly that check. It needs a finished action in the set at the path, or
+a recorded upload whose file is gone; a set that still waits meets the checks as before. When Kado cannot say, the
+answer is False and the check runs.
+
 ## WHY the stderr Line Carries the Caller's Script Name
 
 The failed-step line (`<script>: delivery failed at <step> (<ErrorClass>)`)

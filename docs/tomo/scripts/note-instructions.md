@@ -399,6 +399,16 @@ to its destination), and a second copy would be a duplicate. The probe is `KadoC
 `kado-write-file.py --no-overwrite` uses, with the same exit code and stdout
 line, so the skill reads one contract.
 
+The set is the exception to "other text": Hashi writes into a set it works on, so the same set with Hashi's changes
+counts as done (`docs/tomo/scripts/lib/staged_delivery.md`, spec 052). When it was applied, the note is already at
+its destination, and the check below would stop the draft over its own note. It is skipped then, and only then.
+
+## WHY `source_stays` Is Reported Only When True (spec 052 T3.4)
+
+The user asked for a deletion and gets none, because no hash covers the whole source (`note_actions.md`). `stage` and
+`deliver` say so in their output and the view says it instead of announcing the deletion. The key is left out otherwise:
+it is an exception the skill reacts to, and the outputs of every other run stay as they were.
+
 ## WHY the Destination Is Checked Before Any Write
 
 The note's final place is outside the inbox, where Tomo does not write; Hashi

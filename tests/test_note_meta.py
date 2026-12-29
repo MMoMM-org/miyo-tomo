@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.8
+# version: 0.1.9
 """test_note_meta.py — Behavioural tests for lib.note_meta (spec 044 T1.3).
 
 Covers the draft state owner for tomo-tmp/note/<stem>/meta.json:
@@ -77,7 +77,7 @@ def test_meta_json_round_trip_keeps_every_field(tmp_path):
         "stem", "run_id", "created", "generated", "template", "template_stem",
         "source_path", "title", "inbox_file", "destination",
         "default_destination", "profile", "keep_source", "steps_done", "failed_step",
-        "staged_sha256",
+        "staged_sha256", "source_body_sha256",
     }
 
 

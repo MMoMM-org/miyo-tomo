@@ -1,5 +1,5 @@
 # staged_delivery.py — the staged, resumable deliver loop shared by /note and /review.
-# version: 0.2.0
+# version: 0.3.0
 """Write a set of vault files one step at a time, resumable without duplicates.
 
 ``note-instructions.py deliver`` and the /review delivery write their files in
@@ -11,8 +11,9 @@ object that records ``steps_done`` and ``failed_step``, and the callable that
 persists that object.
 
 ``deliver_step(step, payload)`` applies one rule per uploaded step: a target
-already in the vault with identical text (one trailing newline normalised)
-counts as done; one with other text stops the delivery with
+already in the vault with identical text (one trailing newline normalised), or
+the same instruction set apart from what Hashi writes into one
+(``landed_set.same_set``), counts as done; one with other text stops the delivery with
 ``DeliveryStop("exists", step, 3, path)`` and nothing is written; an absent
 target is uploaded unless the step is already in ``steps_done`` (the file may
 have been applied and moved on). Every upload is preceded by persisting the
@@ -30,6 +31,9 @@ whose ``updated_at`` is ``meta.generated``, so a rebuilt payload is
 byte-identical to the landed one; ``sources`` (``[{path}]``) is validated with
 the block, None omits the key.
 
+``hashi_worked_on`` tells a caller that the delivered set is no longer waiting,
+so a check that protects a waiting set must not stop the rest of the delivery.
+
 A step the caller did not declare, or a target for one, is refused with
 ValueError; the message names the problem class only, never the name.
 
@@ -43,6 +47,7 @@ from typing import Optional
 
 from lib.doc_frontmatter import build_tomo_block
 from lib.kado_client import KadoError
+from lib.landed_set import actions_of, is_finished, same_set
 from lib.note_meta import mark_step_done, mark_step_failed
 
 
@@ -73,7 +78,23 @@ def _same_text(client, path: str, payload: str) -> bool:
         landed = client.read_note(path).get("content") or ""
     else:
         landed = client.read_file_bytes(path).decode("utf-8", errors="replace")
-    return _without_final_newline(landed) == _without_final_newline(payload)
+    return (_without_final_newline(landed) == _without_final_newline(payload)
+            or (path.endswith(".json") and same_set(landed, payload) is not None))
+
+
+def hashi_worked_on(client, path: str, payload: str, recorded: bool) -> bool:
+    """Whether the user has already applied or dropped an action of the set ``payload`` at ``path``.
+
+    A set that is gone counts when its upload was ``recorded``: it was applied and cleaned up. False when Kado
+    cannot say; the caller's own check then runs as for a waiting set.
+    """
+    try:
+        if not client.path_exists(path):
+            return recorded
+        landed = same_set(client.read_file_bytes(path).decode("utf-8", errors="replace"), payload)
+    except KadoError:
+        return False
+    return any(is_finished(action) for action in actions_of(landed) or [])
 
 
 def _upload(client, path: str, payload: str) -> None:
@@ -123,7 +144,7 @@ class StagedDelivery:
         return DeliveryStop("failed", step, 1)
 
     def deliver_step(self, step: str, payload: str) -> None:
-        """Identical target: done. Other text: name taken. Absent: write unless already done."""
+        """Identical target, or the same set after Hashi's changes: done. Other text: name taken. Absent: write unless already done."""
         self._check(step)
         if step not in self.targets:
             raise ValueError("delivery step has no target")

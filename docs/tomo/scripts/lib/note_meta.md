@@ -173,6 +173,13 @@ uncompared (see the two scripts' WHY pages). `read_meta`
 accepts only `""` or a SHA-256 hex digest; the field holds a hash, never draft
 text (PRIVACY.md).
 
+## WHY the Source's Hash Is Taken at new and Kept Here (spec 052 T3.4)
+
+The draft can wait for days, and a delivery can be resumed later still. What the note was made from is the text `new`
+read, so its hash has to survive with the draft. `source.md` is no substitute: it is the same text, but nothing
+protects it from a later write in the session. An absent field reads as "", like every defaulted field, so older drafts stay usable; `source_stays`
+tells the script that the source is kept although the user did not ask for it.
+
 ## WHY read_meta Checks Every Field's Type
 
 meta.json sits on disk where a crash, a hand edit or a future writer bug can

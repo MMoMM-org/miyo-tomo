@@ -1,5 +1,5 @@
 # note_meta.py — draft state of one /note draft and the stage directory listing.
-# version: 0.3.2
+# version: 0.4.0
 """Own ``tomo-tmp/note/<stem>/meta.json`` and the listing of stage directories.
 
 ``note-instructions.py`` writes the draft state (new, stage, deliver, drop);
@@ -22,6 +22,10 @@ class only, never a caller-supplied value or text read from meta.json.
 checked; ``staged_matches`` compares a draft with it ("" matches nothing).
 ``mark_step_failed`` never replaces a recorded step with ``kado_config``.
 
+``source_body_sha256`` is the hash of the source's body as ``new`` read it, the text the draft was made from
+(``source_hash``); "" when no hash covers its whole text, and in drafts from before the field existed. Without
+it the source is never deleted (``deletes_source``, ``source_stays``).
+
 ``VIEW_FILE`` is the file name of the approval view under ``tomo-tmp/note/``
 and ``tomo-tmp/amend/`` alike.
 
@@ -40,8 +44,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from lib.guard_text import body_sha256
 from lib.note_io import atomic_write_text
 from lib.obsidian_filename import sanitize_stem
+from lib.text_at_top import has_text_at_top
 
 STAGE_ROOT = Path("tomo-tmp") / "note"
 META_FILE = "meta.json"
@@ -56,7 +62,7 @@ _STEM_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}")
 _SHA_RE = re.compile(r"[0-9a-f]{64}")
 _STR_FIELDS = ("stem", "run_id", "created", "generated", "template", "template_stem",
                "title", "inbox_file", "destination", "default_destination", "failed_step",
-               "staged_sha256")
+               "staged_sha256", "source_body_sha256")
 
 
 class MetaError(Exception):
@@ -81,6 +87,18 @@ class NoteDraftMeta:
     failed_step: str = ""
     profile: str | None = None
     staged_sha256: str = ""
+    source_body_sha256: str = ""
+
+    def deletes_source(self) -> bool:
+        """Whether applying the set deletes the source: wanted, and Hashi can tell whether it changed since."""
+        return self._deletion_wanted() and bool(self.source_body_sha256)
+
+    def source_stays(self) -> bool:
+        """Whether the source stays although the user did not ask to keep it: no hash covers its text."""
+        return self._deletion_wanted() and not self.source_body_sha256
+
+    def _deletion_wanted(self) -> bool:
+        return bool(self.source_path) and not self.keep_source
 
     def destination_file(self) -> str:
         """Vault path the approved note moves to."""
@@ -162,6 +180,8 @@ def _shape_problem(raw: dict, stem: str) -> str | None:
         return "failed_step is not a known step"
     if not staged_sha256_ok(raw.get("staged_sha256", "")):
         return "staged_sha256 is not a SHA-256 hex digest"
+    if not staged_sha256_ok(raw.get("source_body_sha256", "")):
+        return "source_body_sha256 is not a SHA-256 hex digest"
     if raw["stem"] != stem:
         return "stem does not match the stage directory"
     return None
@@ -210,6 +230,13 @@ def mark_step_failed(meta, step: str, *, steps: tuple[str, ...] = STEPS) -> None
 def staged_sha256(text: str) -> str:
     """SHA-256 hex digest of a draft's text, as ``stage`` records it."""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def source_hash(content: object) -> str:
+    """The hash Hashi compares before it deletes the source; "" when none covers the whole text."""
+    if not isinstance(content, str) or has_text_at_top(content):
+        return ""
+    return body_sha256(content)
 
 
 def staged_sha256_ok(value: object) -> bool:

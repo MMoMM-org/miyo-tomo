@@ -56,6 +56,9 @@ The set could give a note a parent that is not created, and the check passed. It
 when a MOC of that name is created or extended in the same set. `related::` lines are not checked: the note can have
 had that link before.
 
+Both comparisons are by link target (v0.3.2). A line keeps the user's spelling, so the search for `[[Rest]]` missed
+`[[Rest|r]]`. The exception compares the same way, or a name in another Unicode form would stop a correct run.
+
 ## WHY an Approved Text Without Its Group Is Missing
 
 The groups are files of the analysis. When one is gone, renderer and check both saw nothing, and the approved text was

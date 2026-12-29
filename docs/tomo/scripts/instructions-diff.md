@@ -374,9 +374,10 @@ WHY `already_linked` and `no_relationship` names are matched case-insensitively 
 
 For each member of each extension it checks:
 
-- **One `add_relationship` set:** at least one `add_relationship` on the
-  member whose `line` names `[[MOC]]`. A member listed in `no_relationship`
-  must have none. Either mismatch is a hard fail.
+- **One `add_relationship`:** at least one on the member that names the MOC, in
+  whatever spelling, on the line it was approved for. A member listed in
+  `no_relationship` owes none, and a record in `tomo.left_out` can explain the
+  gap. Any other gap is a hard fail.
 - **Link lines:** exactly one `link_to_moc` from the member to the MOC when it
   is not in `already_linked`, and none when it is. A missing line or an extra
   line is a hard fail (F3-AC3, F3-AC4).

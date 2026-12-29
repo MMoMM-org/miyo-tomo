@@ -23,3 +23,9 @@ via importlib, resolved relative to `scripts/lib/` the way
 The rationale for each counting rule (the four delete sources, the audio peer,
 attachment dedup, extend_moc members) is in
 `docs/tomo/scripts/instructions-diff.md`.
+
+## Why an Extension Says Where Its MOC Goes (v0.2.1)
+
+WHY: the check looks for the MOC in the line it was approved for, and only the
+approved item knows which one that is. An item without the choice makes the MOC
+the parent, as in `lib/render_moc_actions.py`.

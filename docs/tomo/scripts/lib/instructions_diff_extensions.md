@@ -24,3 +24,9 @@ is what the user reads.
 
 A member that has the MOC as parent already owes no line, but it can stand in one: another MOC of the run can change the
 same line, which keeps the first (v0.3.0, spec 052 T3.2). So a line for such a member is no longer a fault.
+
+The MOC is looked for as a new one is, by link target and only in the line it was approved for (v0.3.1): `up::` when it
+becomes the parent, `related::` when the parent stays. `relationship_lines.build` keeps a link that is there in the
+user's spelling, so the search for `[[Nights]]` did not find `[[Nights|n]]` or `[[Maps/Nights]]` and stopped a correct
+run. Beside other MOCs it then used up the record that explained the gap of one of them. The other line does not
+answer: the note can have had the MOC there before, and the loss of its parent line would pass.

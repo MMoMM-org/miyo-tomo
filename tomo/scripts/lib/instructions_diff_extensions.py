@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.3.1
 """instructions_diff_extensions.py — per-member check of extend_moc items.
 
 Extracted from instructions-diff.py (#216). An extend_moc item has no file
@@ -8,7 +8,7 @@ checked instead against the renderer's tomo.extensions record (spec 042 T4.4).
 from __future__ import annotations
 
 from lib.instructions_diff_keys import _bullet_titles, _moc_stem, _stem
-from lib.instructions_diff_left_out import LeftOutRecords, markers_of, same_name
+from lib.instructions_diff_left_out import LeftOutRecords, _stands_in, markers_of, same_name
 
 
 def _reconcile_extensions(
@@ -17,11 +17,12 @@ def _reconcile_extensions(
 ) -> tuple[list[str], list[str], bool]:
     """Check each extend_moc member against the renderer's tomo.extensions record.
 
-    Per member: an add_relationship naming [[MOC]] unless the record lists the
-    member in no_relationship; exactly one link_to_moc into the MOC unless
-    already linked (or withheld as unresolvable), else none. Subtracts the
-    links not owed from expected link_to_moc. A `tomo.left_out` record settles
-    the relationship or the link it names. Returns (lines, notes, hard_fail).
+    Per member: an add_relationship with the MOC on the line it was approved
+    for, unless the record lists the member in no_relationship; exactly one
+    link_to_moc into the MOC unless already linked (or withheld as
+    unresolvable), else none. Subtracts the links not owed from expected
+    link_to_moc. A `tomo.left_out` record settles the relationship or the link
+    it names. Returns (lines, notes, hard_fail).
     """
     tomo_block = instrs.get("tomo") or {}
     left_out = records or LeftOutRecords(instrs)
@@ -62,12 +63,9 @@ def _reconcile_extensions(
                          and not left_out.take("link_to_moc", same_name(moc), member))
             if not owes_link:
                 expected["counts"]["link_to_moc"] -= 1
-            has_rel = any(
-                a["action"] == "add_relationship"
-                and _stem(a.get("target_moc_path")) == member
-                and f"[[{moc}]]" in (a.get("line") or "")
-                for a in actions
-            )
+            on_member = [a for a in actions if a["action"] == "add_relationship"
+                         and _stem(a.get("target_moc_path")) == member]
+            has_rel = _stands_in(on_member, moc, markers.peer_marker if ext["beside"] else markers.parent_marker)
             n_links = sum(
                 1 for a in actions
                 if a["action"] == "link_to_moc" and _moc_stem(a.get("target_moc")) == moc

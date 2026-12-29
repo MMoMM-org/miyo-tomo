@@ -1,4 +1,4 @@
-# version: 0.3.1
+# version: 0.3.2
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -243,14 +243,14 @@ def lines_into_withheld_mocs(parsed: dict, clashes: list[dict], instrs: dict, pa
     Hashi would write them, and the link would lead to whatever has that name.
     """
     actions = instrs.get("actions") or []
-    names = {d.get("title") for c in clashes for d in c.get("dropped") or [] if d.get("action") == "create_moc"}
     # A MOC of the same name can be there in its own right.
-    names -= {a.get("title") for a in actions if a.get("action") == "create_moc"}
-    names -= {_stem(i.get("target_moc")) for i in parsed.get("confirmed_items") or []
-              if i.get("action") == "extend_moc"}
+    there = [a.get("title") or "" for a in actions if a.get("action") == "create_moc"] + [
+        _stem(i.get("target_moc")) for i in parsed.get("confirmed_items") or [] if i.get("action") == "extend_moc"]
+    names = [d["title"] for c in clashes for d in c.get("dropped") or []
+             if d.get("action") == "create_moc" and d.get("title") and not rl.names_one_of(d["title"], there)]
     return [f"{a.get('id')} add_relationship {a.get('target_moc_path')} leads to a MOC that is not created"
             for a in actions if a.get("action") == "add_relationship" and a.get("marker") == parent_marker
-            and any(f"[[{name}]]" in (a.get("line") or "") for name in names)]
+            and any(_stands_in([a], name, parent_marker) for name in names)]
 
 
 def missing_trackers(expected: dict, instrs: dict) -> list[str]:

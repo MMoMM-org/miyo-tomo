@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.2.1
 """instructions_diff_expected.py — both sides of the Pass-2 coverage comparison.
 
 Extracted from instructions-diff.py (#216). `derive_expected` re-derives what
@@ -108,6 +108,8 @@ def derive_expected(parsed: dict, tag_handler_groups: list[dict] | None = None) 
                 "id": item_id,
                 "target_moc": _moc_stem(item.get("target_moc")),
                 "members": members,
+                # The MOC goes beside the parent. Not said means it becomes the parent, as in the renderer.
+                "beside": bool(item.get("override_preserve_existing_up")),
             })
             counts["link_to_moc"] += len(members)
             continue

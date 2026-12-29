@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import unicodedata
 
 import pytest
 
@@ -21,14 +22,16 @@ from test_052_relationship_producers import (  # noqa: F401
     CONNECT, FILE, REMOVE, REPLACE, REPOINT, REST_TAKEN, UNLINK, WALK, causes, changes, configured, entry, extension,
     line, new_moc, run,
 )
-from test_052_withdrawal_and_coverage import audit, producer, vault  # noqa: F401
+from test_052_withdrawal_and_coverage import MOC, VaultKado, audit, producer, vault  # noqa: F401
 
 from lib import action_dependencies, left_out  # noqa: E402
 from lib import relationship_lines as rl  # noqa: E402
 from lib.relationship_producers import relationships_of  # noqa: E402
+from lib.render_member_lines import MemberLines  # noqa: E402
 
 RUNS = new_moc("Runs", beside=True, id_="S08")
 SPELLINGS = ["[[Rest|r]]", "[[Maps/Rest]]", "[[Rest#x]]", "[[Rest.md]]"]
+NIGHTS = [link.replace("Rest", "Nights") for link in SPELLINGS]
 
 
 def on_walk(result):
@@ -79,6 +82,79 @@ def test_a_moc_on_the_other_line_is_missing_too(run, tmp_path):  # noqa: F811
             action["line"] = f"{action['marker']} [[{'Old' if action['marker'] == 'up::' else 'Rest'}]]"
     rc, out = audit(tmp_path, doc)
     assert rc == 1 and "add_relationship Walk for [[Rest]] [MISSING]" in out
+
+
+# ── It does the same for a MOC that is extended ──────────────────────────────
+
+
+@pytest.mark.parametrize("link", NIGHTS)
+def test_an_extended_parent_in_the_users_spelling_is_found(run, link):  # noqa: F811
+    result = run([extension()], f"up:: [[Old]], {link}\nrelated::\n")
+    assert [c["line"] for c in changes(result)] == ["related:: [[Old]]", f"up:: {link}"] and causes(result) == []
+
+
+@pytest.mark.parametrize("link", NIGHTS)
+def test_an_extended_peer_in_the_users_spelling_is_found(run, link):  # noqa: F811
+    """Not found, it would use up the record that says why Rest has no line."""
+    result = run([new_moc(), RUNS, extension(True)], f"related:: {link}\n")
+    assert [c["line"] for c in changes(result)] == [f"related:: {link}, [[Runs]]"]
+    assert causes(result)[0] == ("add_relationship", "up::", rl.CAUSE_NO_CERTAIN_PLACE)
+
+
+@pytest.mark.parametrize("beside,role,marker,text", [
+    (False, "parent", "belongs to::", "belongs to:: [[Old]], [[Nights|n]]\nrelated::\n"),
+    (True, "peer", "next to::", "up:: [[Old]]\nnext to:: [[Kept]]\n"),
+])
+def test_an_extended_moc_is_found_under_the_markers_of_the_set(run, configured, beside, role, marker, text):  # noqa: F811
+    configured(**{role: entry(marker)})
+    assert "Nights" in next(c["line"] for c in changes(run([extension(beside)], text)) if c["marker"] == marker)
+
+
+@pytest.mark.parametrize("beside,marker,text", [
+    (False, "up::", "up:: [[Old]], [[Nights|n]]\nrelated::\n"),
+    (True, "related::", "up:: [[Old]]\nrelated:: [[Kept]]\n"),
+])
+@pytest.mark.parametrize("instead", ["[[Other]]", "[[Nightshift]]", "%% [[Nights]] %% [[Other]]", "Nights"])
+def test_an_extended_moc_that_is_really_missing_is_reported(run, tmp_path, beside, marker, text, instead):  # noqa: F811
+    doc = run([extension(beside)], text).doc
+    next(a for a in doc["actions"] if a.get("marker") == marker)["line"] = f"{marker} {instead}"
+    rc, out = audit(tmp_path, doc)
+    assert rc == 1 and "rel=[DIFF]" in out
+
+
+@pytest.mark.parametrize("beside,other", [(False, "related::"), (True, "up::")])
+def test_an_extended_moc_on_the_other_line_is_missing_too(run, tmp_path, beside, other):  # noqa: F811
+    doc = run([new_moc(), extension(beside)], "up:: [[Old]]\nrelated::\n").doc
+    del doc["tomo"]["left_out"]         # what Rest and Nights change together; it would answer for the gap
+    assert audit(tmp_path, doc)[0] == 0
+    for action in doc["actions"]:
+        if action["action"] == "add_relationship":
+            action["line"] = f"{action['marker']} [[Rest]]" + (", [[Nights]]" if action["marker"] == other else "")
+    rc, out = audit(tmp_path, doc)
+    assert rc == 1 and "rel=[DIFF]" in out
+
+
+# ── And for a new MOC that is not created ────────────────────────────────────
+
+
+@pytest.mark.parametrize("link", ["[[Rest]]", *SPELLINGS])
+def test_a_parent_line_into_a_moc_that_is_not_created_is_refused(pass2, monkeypatch, link):  # noqa: F811
+    """What stops the run should the renderer ever forget to take such a line out."""
+    monkeypatch.setattr(MemberLines, "withdraw", lambda _self, actions, _records: actions)
+    result = pass2([new_moc()], upstream="moc-proposal",
+                   notes={MOC: "# Nights\n", WALK: f"up:: [[Old]], {link}\nrelated::\n", **REST_TAKEN})
+    assert next(a["line"] for a in result.doc["actions"] if a.get("marker") == "up::") == f"up:: {link}"
+    assert result.audit.returncode == 1 and "leads to a MOC that is not created" in result.audit.stdout
+
+
+@pytest.mark.parametrize("there", ["Rest", "Re\u0301st"])
+def test_a_line_to_the_extended_moc_that_holds_the_place_is_not_refused(run, monkeypatch, there):  # noqa: F811
+    monkeypatch.setattr(VaultKado, "graph", lambda *_a, **_k: [{"path": WALK}])      # it lists Walk already
+    title = unicodedata.normalize("NFC", there)
+    result = run([new_moc(title), {**extension(), "target_moc": there}], "up:: [[Old]]\nrelated::\n",
+                 **{f"Atlas/200 Maps/{there}.md": "# there before\n"})
+    assert [c["line"] for c in changes(result)] == ["related:: [[Old]]", f"up:: [[{there}]]"]
+    assert "create_moc" not in [a["action"] for a in result.doc["actions"]]
 
 
 # ── An incomplete `relationships` entry ──────────────────────────────────────

@@ -8,7 +8,7 @@
 | **Current Phase** | Ready |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
-| **Last Updated** | 2026-12-27 |
+| **Last Updated** | 2026-12-29 |
 
 ## Documents
 
@@ -59,6 +59,8 @@
 | 2026-12-27 | `/review` offers `confirm-moved` only where the block can be replaced (8b418f3d) | Exception to spec 046's decision of 2026-11-16, approved by the owner at the end of phase 2; recorded in the spec 046 SDD |
 | 2026-12-28 | T4.1 is built before phase 3, without the wire field `current_value` | Owner's choice while phase 3 waits for Hashi's release; the field follows with that release |
 | 2026-12-28 | Hashi's schema text answered: `.md` ignores case, `create_moc` falls under the link-target rule, the other three points confirmed | A refused `insert_under_marker` with `expected_absent_marker` offers only "Drop", not "Apply anyway" (owner): a second marker line is what F1-AC3 prevents. Hashi's confirmation is outstanding. |
+| 2026-12-28 | Hashi accepts all three answers, "only Drop" included | Reply `_inbox/from-hashi/2026-12-28_hashi-to-tomo_spec-052-schema-answers-accepted.md`; schema at Hashi commit 8762d4c. |
+| 2026-12-29 | Two more rules from Hashi's handler work: no empty markers, no `inside` with `new_section` | Contract points 5 and 9 in solution.md; Tomo's side goes into T3.2 and T3.5. The schema does not forbid the second pair: that would refuse the whole set for one entry, and the pair is harmless when the heading exists. |
 
 ## Context
 

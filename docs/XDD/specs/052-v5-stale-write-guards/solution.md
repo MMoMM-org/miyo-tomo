@@ -397,10 +397,11 @@ def edited(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> b
    - An expectation on a path that does not exist at the start is checked first directly after the action that creates it. No Tomo producer does this today.
    - Accepted residual (owner, 2026-12-27): an edit that lands on the same note between the read before and the read after a handler counts as the set's own change. The window is the handler's duration.
 4. A refused action never satisfies a dependency. Neither does an action with `dropped: true`, in this and every later run; it is not attempted again. For the clean-up after a full apply, handled means `applied`, `skipped-already`, `dropped`, or withheld because a dependency was dropped; only notes named by applied deletions go.
-5. `new_section`: see ADR-4. The heading text is compared without its `#`s, trimmed, after `toLowerCase()`. "Already done" is checked only within that section. `anchor` and `placement` stay required and are used when the heading is not found. A new heading is always `##`.
+5. `new_section`: see ADR-4. The heading text is compared without its `#`s, trimmed, after `toLowerCase()`. "Already done" is checked only within that section. `anchor` and `placement` stay required and are used when the heading is not found. A new heading is always `##`. `placement: "inside"` cannot hold a new heading: when the heading is not found, Hashi reports `failed` and writes nothing (2026-12-28). Tomo never sends `inside` together with `new_section`; it sends `before`.
 6. "Apply anyway" stores the text just shown as the new expectation and runs this one action. The normal comparison then catches a change in between (F6-AC4). Its dependents wait for the next run of the set.
 7. `delete_source` reads the file from disk directly before trashing it.
 8. The comparison rule for each text stands under "Canonical texts" and in the shared vectors. The vectors decide.
+9. An empty `marker` or `expected_absent_marker` breaks the schema (`minLength: 1`, every schema version), and Hashi refuses the whole set. Tomo treats an empty configured marker as not configured.
 
 ### Implementation Examples
 

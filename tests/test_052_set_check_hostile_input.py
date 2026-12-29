@@ -9,11 +9,13 @@ a process and looks for the ``[FAIL]`` line, exit 1, no traceback and no text of
 Mechanisms each test falsifies:
 - a wrong shape that raises: ``test_a_set_of_the_wrong_shape_is_reported``, ``test_an_entry_that_is_no_action_is_reported``,
   ``test_a_field_of_the_wrong_type_never_crashes``, ``test_a_file_that_cannot_be_parsed_never_crashes``
+- a path that exists but cannot be read, raising: ``test_a_directory_instead_of_a_file_is_reported``
 - a guard of the dependency check gone: ``test_a_broken_dependency_field_is_reported``
 - a check of presence only: ``test_a_value_both_schemas_refuse_is_reported``, ``test_an_unknown_version_is_reported``
 - a check stricter than the schema: ``test_an_empty_text_stays_an_expectation``
 - the three details of Hashi's semanticChecks.ts that no test held: ``test_a_deletion_without_a_path_needs_no_hash``,
   ``test_the_first_of_two_equal_ids_counts``, ``test_an_unknown_kind_is_named_with_its_position``
+- the zeros of an id counted as digits: ``test_zeros_before_the_number_do_not_change_the_order``
 """
 from __future__ import annotations
 
@@ -30,17 +32,22 @@ HASHES = sorted((kind, field) for kind, (field, _) in GUARDED.items() if field.e
 TEXTS = sorted((kind, field) for kind, (field, _) in GUARDED.items() if not field.endswith("sha256"))
 
 
+def dry_run(path) -> tuple[int, str, str]:
+    """(exit code, stdout, stderr) of the script over this path; it never shows a traceback or the sentinel."""
+    done = subprocess.run([sys.executable, str(SCRIPTS / "instructions-dryrun.py"), str(path)],
+                          capture_output=True, text=True, encoding="utf-8")
+    assert "Traceback" not in done.stderr, done.stderr
+    assert SECRET not in done.stdout + done.stderr
+    return done.returncode, done.stdout, done.stderr
+
+
 @pytest.fixture
 def check(tmp_path):
-    """(exit code, stdout, stderr) of the script over this document; it never shows a traceback or the sentinel."""
+    """``dry_run`` over a file with this document."""
     def run(doc, *, raw: bytes | None = None) -> tuple[int, str, str]:
         path = tmp_path / "instructions.json"
         path.write_bytes(json.dumps(doc).encode() if raw is None else raw)
-        done = subprocess.run([sys.executable, str(SCRIPTS / "instructions-dryrun.py"), str(path)],
-                              capture_output=True, text=True, encoding="utf-8")
-        assert "Traceback" not in done.stderr, done.stderr
-        assert SECRET not in done.stdout + done.stderr
-        return done.returncode, done.stdout, done.stderr
+        return dry_run(path)
     return run
 
 
@@ -108,6 +115,13 @@ def test_a_file_that_cannot_be_parsed_never_crashes(check, raw):
     code, _, err = check(None, raw=raw)
     assert code in (1, 2)
     assert "error: invalid JSON" in err or "[FAIL]" in err
+
+
+def test_a_directory_instead_of_a_file_is_reported(tmp_path):
+    """It exists, so only reading it fails."""
+    code, _, err = dry_run(tmp_path)
+    assert code == 2
+    assert f"error: cannot read file: {tmp_path}\n" in err
 
 
 # ── Values both schemas refuse ───────────────────────────────────────────────
@@ -203,6 +217,18 @@ def test_a_deletion_without_a_path_needs_no_hash(check):
 def test_the_first_of_two_equal_ids_counts(check, first, second, refused):
     _, _, err = check(a_set("5", first, second, link(2, depends_on=["I01"])))
     assert ("/actions/2 I02 (link_to_moc) invalid: ['depends_on (I01 runs later)']" in err) is refused
+
+
+@pytest.mark.parametrize("own, named, refused", [("I10", "I009", False), ("I009", "I10", True)],
+                         ids=["named-runs-earlier", "named-runs-later"])
+def test_zeros_before_the_number_do_not_change_the_order(check, own, named, refused):
+    """Hashi compares the numbers: I009 runs before I10, although it has more digits."""
+    doc = a_set("5", guarded("delete_source", id=own, depends_on=[named]),
+                guarded("delete_source", id=named, source_path="Inbox/beta.md"))
+    assert not errors(doc, PRODUCER) and not errors(doc, VENDORED)
+    code, _, err = check(doc)
+    assert code == (1 if refused else 0), err
+    assert (f"[FAIL] /actions/0 {own} (delete_source) invalid: ['depends_on ({named} runs later)']\n" in err) is refused
 
 
 def test_an_unknown_kind_is_named_with_its_position(check):

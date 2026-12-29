@@ -7,13 +7,21 @@
 
 `relationship_lines.build` refuses a marker without a complete entry, because a guessed separator could damage a line.
 Until now the producers used the profile's markers, so a vault without a `relationships` block would have lost every
-change. A missing `parent` or `peer` entry therefore gets the profile's marker, several links and `, `.
+change. What an entry leaves out, or gives as null, is therefore filled up: the profile's marker, several links, `, `.
+This also covers an entry in the shape of the profiles' `relationship_defaults`, which has only `marker` and `format`.
 
 It gets no position. ADR-7 inserts a missing line only at the *configured* place, and nobody configured one.
 
-An entry that is there but has a blank or missing marker is not filled up: the user wrote something Tomo cannot use.
+A marker that is there but blank, null or no text is not filled up: the user wrote something Tomo cannot use.
 The change is left out as `relationship-not-configured`, reported under the profile's marker, so that the line has a
 name in the report. An empty `marker` on the wire would make Hashi refuse the whole set.
+
+## WHY a Value of the Wrong Type Is Read Like This (v0.2.0)
+
+- **`multi`** (`"no"`, `0`): any non-empty text counts as true in Python, so `multi: "no"` would have allowed several
+  links. Only true, or `yes`, `true`, `on` as text, allows several. Everything else means one: a link too few is
+  reported to the user, a link too many is not.
+- **`separator`** (a number, a list): the usual `, `. It only stands between new links; what is on the line stays.
 
 ## WHY One Read per Note
 

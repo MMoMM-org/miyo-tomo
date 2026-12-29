@@ -1,5 +1,5 @@
 # relationship_producers.py — what the producers of relationship lines share: configuration, reads and records.
-# version: 0.1.0
+# version: 0.2.0
 """The part of a relationship change that does not depend on who asks for it (spec 052 T3.2).
 
 New MOCs, extended MOCs and ``/garden-audit`` change the same lines. Each collects what was approved for a note,
@@ -22,6 +22,7 @@ from lib.kado_client import KadoError
 
 LINE = "add_relationship"
 CAUSE_LINE_MISSING = "line-missing"                 # made as an insert or a property instead
+_SEPARATOR = ", "
 CAUSE_PARENT_CANNOT_MOVE = "parent-cannot-move"     # the old parent finds no place on the peer line
 
 
@@ -34,21 +35,33 @@ class Relationships:
     config: dict[str, dict]
 
 
+def _several(multi: object) -> bool:
+    """Whether the line takes several new links. What is no clear yes means one: the others are then reported."""
+    if isinstance(multi, str):
+        return multi.strip().lower() in ("yes", "true", "on")
+    return multi is None or multi is True
+
+
 def relationships_of(
     block: object, parent_marker: str = "up::", peer_marker: str = "related::",
 ) -> Relationships:
     """The vault configuration's ``relationships`` block, with the profile's markers where it names no entry.
 
-    An entry without a usable marker stays as it is: ``build`` then answers ``relationship-not-configured``. The
-    change is reported under the profile's marker.
+    What an entry leaves out is filled up, but not its position. A marker that is there and unusable stays as it is:
+    ``build`` then answers ``relationship-not-configured``. The change is reported under the profile's marker.
     """
     entries, markers = {}, []
     for name, default in (("parent", parent_marker), ("peer", peer_marker)):
         entry = block.get(name) if isinstance(block, dict) else None
-        if not isinstance(entry, dict):
-            # No position: where a missing line would go is the user's to say (ADR-7).
-            entry = {"marker": default, "position": None, "multi": True, "separator": ", "}
-        entries[name] = entry
+        entry = entry if isinstance(entry, dict) else {}
+        separator = entry.get("separator")
+        entries[name] = entry = {
+            "marker": default, **entry,
+            # No default: where a missing line would go is the user's to say (ADR-7).
+            "position": entry.get("position"),
+            "multi": _several(entry.get("multi")),
+            "separator": separator if isinstance(separator, str) else _SEPARATOR,
+        }
         marker = entry.get("marker")
         markers.append(marker if isinstance(marker, str) and marker.strip() else default)
     return Relationships(*markers, entries)

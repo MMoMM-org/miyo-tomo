@@ -79,3 +79,48 @@ def test_a_moc_on_the_other_line_is_missing_too(run, tmp_path):  # noqa: F811
             action["line"] = f"{action['marker']} [[{'Old' if action['marker'] == 'up::' else 'Rest'}]]"
     rc, out = audit(tmp_path, doc)
     assert rc == 1 and "add_relationship Walk for [[Rest]] [MISSING]" in out
+
+
+# ── An incomplete `relationships` entry ──────────────────────────────────────
+
+
+@pytest.mark.parametrize("parent", [
+    {"marker": "up::", "format": "up:: {{link}}"}, {"multi": True}, {}, {"separator": None, "multi": None},
+])
+def test_what_an_entry_leaves_out_is_filled_up(run, configured, parent):  # noqa: F811
+    configured(parent=parent)
+    assert changes(run([FILE], "up:: [[Old]]\n")) == [line("up::", "up:: [[Old]]", "up:: [[Old]], [[Nights]]")]
+
+
+def test_what_an_entry_says_is_kept(run, configured):  # noqa: F811
+    configured(parent={"multi": False}, peer={"separator": " | "})
+    result = run([new_moc(), extension()], "up:: [[Old]], [[Older]]\nrelated:: [[Kept]]\n")
+    assert [c["line"] for c in changes(result)] == ["related:: [[Kept]] | [[Old]] | [[Older]]", "up:: [[Rest]]"]
+    assert ("add_relationship", "up::", rl.CAUSE_SINGLE_LINK_ONLY) in causes(result)
+
+
+def test_a_missing_position_is_not_filled_up(run, configured):  # noqa: F811
+    configured(parent={"marker": "up::"})
+    result = run([FILE], CONNECT)
+    assert changes(result) == [] and causes(result) == [("add_relationship", "up::", rl.CAUSE_NO_CERTAIN_PLACE)]
+
+
+@pytest.mark.parametrize("marker", ["", " ", None, 5, ["up::"]])
+def test_a_marker_that_is_there_but_unusable_is_not_filled_up(run, configured, marker):  # noqa: F811
+    configured(parent={"marker": marker})
+    result = run([FILE], "up:: [[Old]]\n")
+    assert changes(result) == [] and causes(result) == [("add_relationship", "up::", rl.CAUSE_NOT_CONFIGURED)]
+
+
+@pytest.mark.parametrize("value,several", [
+    ("no", False), ("false", False), ("maybe", False), ("", False), (0, False), (1, False), ([], False),
+    ("yes", True), ("True", True), (" on ", True),
+])
+def test_a_multi_of_another_type_allows_one_link_unless_it_clearly_says_yes(value, several):
+    assert relationships_of({"parent": {"multi": value}}).config["parent"]["multi"] is several
+
+
+@pytest.mark.parametrize("separator", [5, 1.5, True, ["|"], {}])
+def test_a_separator_that_is_no_text_is_the_usual_one(run, configured, separator):  # noqa: F811
+    configured(parent=entry("up::", separator=separator))
+    assert changes(run([FILE], "up:: [[Old]]\n"))[0]["line"] == "up:: [[Old]], [[Nights]]"

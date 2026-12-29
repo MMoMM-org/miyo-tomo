@@ -64,6 +64,7 @@
 | 2026-12-29 | Hashi 0.36.0 released; phase 3 starts | Handoff `_inbox/from-hashi/2026-12-29_hashi-to-tomo_spec-052-released-0-36-0.md`. Both schema files equal the text Tomo confirmed (c1eca6a). |
 | 2026-12-29 | Model escalation: T3.1 opus → opus@max | Trigger: second review FAIL (two guards of the set check without a test that can fail) |
 | 2026-12-29 | Model escalation: T3.4 opus → opus@max | Trigger: second review FAIL (`/note` asked to apply a set that was already applied) |
+| 2026-12-29 | Model escalation: T3.2 opus → opus@max | Trigger: second review FAIL (the coverage check of an extended MOC stopped a correct run) |
 | 2026-12-29 | The new parent is written only after the old one stands in `related::` | Added to T3.2: `up::` depends on the `related::` action. Otherwise an edit of `related::` before applying would lose the old parent. Without a certain place for `related::`, the parent change is left out and named. |
 
 ## Context

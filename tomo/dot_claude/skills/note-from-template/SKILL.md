@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion, Skill
 argument-hint: "what the note is about, optionally naming an inbox note; or --process <template>"
 ---
 # Note From Template
-# version: 0.2.14
+# version: 0.2.15
 
 Fill one vault template into a new note with the user, then deliver the note and its instruction set to the inbox. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `draft.md`, `tomo-tmp/note/note-include.json` and `tomo-tmp/note/process-guidance.md` yourself; every other change goes through the scripts below.
 
@@ -144,7 +144,7 @@ Then ask `1 Deliver · 2 Change something · 3 Abort` in a dialog whose preview 
 - Abort → drop.
 
 ## 7. Deliver
-When the `deliver` output carries `already_applied: true`, or its `status` is `set-outdated` or `set-gone`, answer it as step 10 says instead of the list below.
+When the `deliver` output carries `already_applied: true`, or its `status` is `set-outdated` or `set-gone`, answer it as step 10 says instead of the list below. Otherwise name only the paths the output carries.
 ```bash
 python3 scripts/note-instructions.py deliver --stem <stem>
 ```

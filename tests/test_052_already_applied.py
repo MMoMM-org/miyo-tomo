@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_already_applied.py — a resumed delivery whose set is finished in Hashi asks for nothing more (052 T3.4).
 
 The scripts run through `main(argv)` against tests/note_fake_vault. A mutation falsifies:
 
 - `already_applied` missing, or a path named beside it: `test_a_finished_note_set_*`, `test_a_finished_amendment_*`; for a
   set that is gone, `test_052_set_gone_or_outdated.test_a_set_applied_and_cleaned_up_gets_no_readable_file`;
-- one finished action taken for all: `test_a_partly_applied_note_set_*`;
+- one finished action taken for all, or for the move, and `note_path` named although Hashi moved the note:
+  `test_a_partly_applied_note_set_*`;
 - a set that waits, or was written again, called applied: `test_a_note_set_that_waits_*`, `test_an_amendment_that_waits_*`;
 - another set at the path taken for this one: `test_worked_through_*`.
 
@@ -69,10 +70,11 @@ def test_a_finished_note_set_asks_for_nothing(inst, capsys, vault, move, deletio
 
 @pytest.mark.parametrize("move, deletion", [(APPLIED, OPEN), (OPEN, DROPPED)], ids=["deletion open", "move open"])
 def test_a_partly_applied_note_set_is_still_to_be_applied(inst, capsys, vault, move, deletion):
-    stem, _, js, md = worked_on_draft(inst, capsys, vault, move, deletion)
+    stem, inbox_note, js, md = worked_on_draft(inst, capsys, vault, move, deletion)
     rc, _, out, _, err = note._deliver(capsys, stem)
     assert rc == 0 and out["status"] == "delivered" and "already_applied" not in out, err
-    assert (out["instructions_json"], out["instructions_md"]) == (js, md)
+    left = {} if move == APPLIED else {"note_path": inbox_note}
+    assert {key: out[key] for key in FILES if key in out} == {**left, "instructions_json": js, "instructions_md": md}
 
 
 @pytest.mark.parametrize("run", ["the first", "a resume", "a resume after the set was deleted"])

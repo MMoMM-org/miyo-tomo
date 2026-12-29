@@ -411,7 +411,8 @@ The user asked for a deletion and gets none, because no hash covers the whole so
 it is an exception the skill reacts to, and the outputs of every other run stay as they were.
 
 `deliver` reports it with `delivered` only. On a stop the set in the inbox may be an older one that deletes the source,
-or already did, and the sentence would be false. The same holds for a set that was applied and is gone.
+or already did, and the sentence would be false. The same holds for a set that was applied and is gone, and for an older
+one that is finished.
 
 ## WHY `already_applied` Stands in Place of the Paths (spec 052 T3.4)
 
@@ -420,19 +421,25 @@ the note, the set and the readable file as if they waited in the inbox, and the 
 When nothing in the set is left to apply, `already_applied: true` replaces the three paths, so no path to a missing file
 can be passed on. Like `source_stays` the key is absent otherwise.
 
-Two states give it. A filed set (`lib/note_resume.md`) is gone, and so is the note at `note_path`. A set that is still in
+Three states give it. A filed set (`lib/note_resume.md`) is gone, and so is the note at `note_path`. A set that is still in
 the inbox counts when every action of it is applied or dropped (`landed_set.worked_through`, on the text the delivery
 step compared, so without a further Kado call). Its files may still be there; they are left out all the same, because
 the user has nothing left to do with them.
 
-A set with an open action is reported as before: applying it is what is left to do.
+The third is a finished set from before the update (`finished`, `lib/note_resume.md`). Nothing at all is written for it,
+not even the source mark. Only an older Hashi can have finished it: today's refuses the set, and an older one has no Drop.
+So its source is gone, and a note at that path is a new one, which the mark would hide from `/inbox`.
+
+A set with an open action is reported as before: applying it is what is left to do. Only `note_path` is left out once the
+move is finished (`note_resume.move_finished`, on the same text), because the note is no longer there.
 
 ## WHY `set-outdated` and `set-gone` Are Stops of Their Own (spec 052 T3.4)
 
 A draft from before the update can have a set in the inbox whose deletion carries no hash. Hashi refuses that set as a
-whole, so finishing the draft would report a delivery nobody can apply. `exists` was wrong too: it names a foreign file,
-and the set is the draft's own. `set-outdated` says why, and the user has two ways on: delete the set and deliver again,
-which writes one without the deletion, or drop the draft when an older Hashi applied it.
+whole, so finishing the draft while an action is open would report a delivery nobody can apply. `exists` was wrong too:
+it names a foreign file, and the set is the draft's own. `set-outdated` says why, and the user has two ways on: delete
+the set and deliver again, which writes one without the deletion, or drop the draft when an older Hashi applied part of
+it.
 
 `set-gone` is the case nobody can decide from the vault: the set and the note left the inbox, and no note is at the
 destination. The user may have deleted both, or applied the set and renamed the note. Writing again could make a second

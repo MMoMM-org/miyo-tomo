@@ -360,8 +360,9 @@ would leave the model looking at a check that passed and no reason to look at th
 
 ## Why `set-outdated` and `set-gone` Ask the User (0.2.13, spec 052 T3.4)
 
-WHY: Only the user knows whether a set from before the update was applied with the older Hashi, and the two answers need
-opposite actions: delete the set and deliver again, or drop the draft. Without the first way the draft would be lost,
+WHY: A set from before the update with an action left to apply has two ways on, and they need opposite actions: delete the
+set and deliver again, or drop the draft because the older Hashi applied part of it. One with no action left is not asked
+about (0.2.15): `deliver` reports it as already applied. Without the first way the draft would be lost,
 because Resume meets the same set every time. The note stays where it is: it tells `deliver` that the set was not
 applied. For `set-gone` no second delivery is offered, since it would stop the same way.
 
@@ -378,7 +379,8 @@ finished too. The branch lists no files, because the user has nothing left to do
 
 Whether the source was marked is still said, but only where it is known. The entry of a resumed draft does not tell whether
 it has a source; `source_mark` in `steps_done` does. "May have been moved or deleted", because usually the applied set
-deleted the source itself.
+deleted the source itself. For a set from before the update `deliver` does not try to mark (`note-instructions.md`), so
+nothing is said unless an earlier run recorded the step.
 
 ## Why Step 10 Answers for a Set From an Earlier Delivery (0.2.14)
 
@@ -386,6 +388,9 @@ WHY: The three answers belong to step 7, but the eval case's mutation patch `hea
 `deliver` call to the heading of step 8, line numbers included. A line added there makes the patch apply only with fuzz, and
 `tests/test_eval_conductor_cases.py` refuses that. So step 7 points to step 10, and the pointer replaces the blank line under
 the heading to keep the line numbers.
+
+The rule to name only the paths in the output stands in the same line for that reason (0.2.15). `deliver` leaves out
+`note_path` once Hashi has moved the note, and the exit 0 report names all three paths.
 
 ## Why Delivery Is One Script (ADR-2)
 

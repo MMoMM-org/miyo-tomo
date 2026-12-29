@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_052_set_gone_or_outdated.py — resuming a draft whose set is from before the update, or gone (052 T3.4).
 
 The scripts run through `main(argv)` against tests/note_fake_vault. A mutation falsifies:
 
 - an older set taken for a foreign one (`exists`), or `source_stays` reported beside it: `test_an_older_set_*`;
+- an older set stopped although nothing in it is left to apply, or anything written for it, the source mark included:
+  `test_an_older_set_with_nothing_left_*`; one with an open action called finished: `test_an_older_set_stops_*`;
 - a recorded set that is gone never written again: `test_a_deleted_*`;
 - "gone" taken for "applied": `test_a_deleted_set_still_meets_the_destination_check`, `test_a_set_gone_with_its_note_*`
   and `test_an_edited_note_*`;
@@ -50,8 +52,9 @@ def stopped(inst, capsys, vault, at="instructions_md") -> tuple:
     return stem, meta, inbox_note, js, md
 
 
-def from_before_the_update(inst, vault, stem, js, recorded=True, **marks) -> bytes:
-    """Draft and set as a Tomo before the update left them: no hash in either."""
+def from_before_the_update(inst, vault, stem, js, recorded=True, move=None, deletion=None) -> bytes:
+    """Draft and set as a Tomo before the update left them: no hash in either. ``move`` and ``deletion``: the mark on
+    that action."""
     path = note_meta.stage_dir(inst, stem) / "meta.json"
     raw = json.loads(path.read_text(encoding="utf-8"))
     del raw["source_body_sha256"]
@@ -62,8 +65,8 @@ def from_before_the_update(inst, vault, stem, js, recorded=True, **marks) -> byt
     path.write_text(json.dumps(raw), encoding="utf-8")
     doc = json.loads(vault.text(js))
     del doc["actions"][1]["expected_body_sha256"]
-    for action in doc["actions"]:
-        action.update(marks)
+    for action, mark in zip(doc["actions"], (move, deletion), strict=True):
+        action.update({mark: True} if mark else {})
     vault.files[js] = json.dumps(doc, indent=4).encode("utf-8")
     return vault.files[js]
 
@@ -77,12 +80,12 @@ def hashi_files(vault, meta, inbox_note) -> None:
 
 
 @pytest.mark.parametrize("recorded", [True, False])
-@pytest.mark.parametrize("applied", [False, True])
-def test_an_older_set_stops_with_a_reason_of_its_own(inst, capsys, vault, recorded, applied):
+@pytest.mark.parametrize("move", [None, "applied"], ids=["untouched", "partly applied"])
+def test_an_older_set_stops_with_a_reason_of_its_own(inst, capsys, vault, recorded, move):
     stem, meta, inbox_note, js, md = stopped(inst, capsys, vault)
-    held = from_before_the_update(inst, vault, stem, js, recorded, **({"applied": True} if applied else {}))
-    if applied:
-        hashi_files(vault, meta, inbox_note)
+    held = from_before_the_update(inst, vault, stem, js, recorded, move)
+    if move:
+        vault.files[meta.destination_file()] = vault.files.pop(inbox_note)
     rc, exists, out, raw, err = note._deliver(capsys, stem)
     assert rc == 1 and exists is None
     assert out["status"] == "set-outdated" and out["step"] == "instructions_json" and out["instructions_json"] == js
@@ -90,6 +93,24 @@ def test_an_older_set_stops_with_a_reason_of_its_own(inst, capsys, vault, record
     assert "built before the update" in err and note.MARKER not in raw + err and js not in err
     assert vault.files[js] == held and vault.writes == [] and vault.merges == []
     assert note_meta.stage_dir(inst, stem).is_dir()
+
+
+@pytest.mark.parametrize("recorded", [True, False])
+@pytest.mark.parametrize("deletion, at_source", [
+    ("applied", None), ("applied", "a new note under the old name\n"), ("dropped", "the source, kept\n")],
+    ids=["applied", "applied, the name is taken again", "deletion dropped"])
+def test_an_older_set_with_nothing_left_to_apply_is_finished(inst, capsys, vault, recorded, deletion, at_source):
+    stem, meta, inbox_note, js, _ = stopped(inst, capsys, vault)
+    from_before_the_update(inst, vault, stem, js, recorded, "applied", deletion)
+    hashi_files(vault, meta, inbox_note)
+    if at_source:
+        vault.files[SOURCE] = at_source
+    held, recorded_steps = dict(vault.files), note._meta(inst, stem).steps_done
+    rc, exists, out, _, err = note._deliver(capsys, stem)
+    assert rc == 0 and exists is None and err == ""
+    assert out == {"status": "delivered", "step": "", "already_applied": True, "source_marked": False,
+                   "steps_done": recorded_steps, "frozen": True, "exists_path": ""}
+    assert vault.files == held and not note_meta.stage_dir(inst, stem).exists()
 
 
 def test_an_older_set_deleted_by_hand_is_delivered_again_without_the_deletion(inst, capsys, vault):
@@ -256,13 +277,14 @@ def test_a_kado_error_at_the_amendment_set_is_no_changed_note(amendment, capsys)
 STEP_10 = "## 10. A set from an earlier delivery"
 TO_STEP_10 = ("When the `deliver` output carries `already_applied: true`, or its `status` is `set-outdated` or `set-gone`, "
               "answer it as step 10 says instead of the list below.")
+GIVEN_PATHS = "Otherwise name only the paths the output carries."
 
 
 def test_step_7_sends_the_outputs_of_an_earlier_set_to_step_10():
     """In place of the blank line under the heading: the eval case's patches hold the line numbers below it."""
     text = SKILL.read_text(encoding="utf-8")
-    assert text.count(TO_STEP_10) == 1
-    assert f"\n## 7. Deliver\n{TO_STEP_10}\n```bash\npython3 scripts/note-instructions.py deliver" in text
+    assert text.count(TO_STEP_10) == text.count(GIVEN_PATHS) == 1
+    assert f"\n## 7. Deliver\n{TO_STEP_10} {GIVEN_PATHS}\n```bash\npython3 scripts/note-instructions.py deliver" in text
 
 
 @pytest.mark.parametrize("sentence", [

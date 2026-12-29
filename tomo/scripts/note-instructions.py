@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.0
+# version: 0.6.1
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -55,15 +55,19 @@ Subcommands:
         failed_step, nothing written. Kado down: failed at step note.
         A failing check or stamp: failed with step "", nothing recorded.
         set-outdated (step instructions_json): the set in the inbox was built
-        before the update, with a deletion Hashi now refuses. Nothing is
-        written on set-outdated and set-gone, and the draft stays.
+        before the update, with a deletion Hashi now refuses, and an action
+        of it is left to apply. Nothing is written on set-outdated and
+        set-gone, and the draft stays. With no action left it is delivered
+        and already_applied; nothing is written, not even the source mark.
         Output: {status: delivered|exists|failed|withdrawn|set-outdated|
                          set-gone,
                  step: kado_config|note|instructions_json|instructions_md|
                        source_mark|"",
-                 note_path, instructions_json, instructions_md, source_marked,
-                 steps_done, frozen, exists_path, source_stays?,
-                 already_applied?}
+                 note_path?, instructions_json, instructions_md,
+                 source_marked, steps_done, frozen, exists_path,
+                 source_stays?, already_applied?}
+        note_path: left out with delivered once the set's move is finished:
+        the note is no longer there.
         already_applied: true, only with delivered and in place of the three
         paths: nothing in the set is left to apply. It was applied and is gone,
         or every action of the set in the inbox is applied or dropped.
@@ -437,11 +441,13 @@ def _targets(meta) -> dict:
 
 
 def _deliver_output(meta, status: str, step: str = "", exists_path: str = "", source_marked: bool = False,
-                    source_stays: bool = False, already_applied: bool = False) -> dict:
+                    source_stays: bool = False, already_applied: bool = False, note_moved: bool = False) -> dict:
     targets = _targets(meta)
     files = {"already_applied": True} if already_applied else {
         "note_path": targets["note"], "instructions_json": targets["instructions_json"],
         "instructions_md": targets["instructions_md"]}
+    if note_moved:
+        files.pop("note_path", None)
     return {"status": status, "step": step, **files,
             "source_marked": source_marked,
             "steps_done": list(meta.steps_done),
@@ -558,15 +564,17 @@ def _mark_source(client, delivery: StagedDelivery, meta) -> bool:
     return marked
 
 
-def _deliver_files(client, delivery: StagedDelivery, meta, note_text: str, state: str) -> bool:
-    """Write the note, the set and its readable file, each unless it landed before; return whether nothing in the
-    set is left to apply."""
+def _deliver_files(client, delivery: StagedDelivery, meta, note_text: str, state: str) -> dict:
+    """Write the note, the set and its readable file, each unless it landed before; return what the output says of
+    a set that was already there: nothing left to apply, the note moved."""
     payloads = _payloads(meta, note_text, _guarded_actions(meta, client, state))
     found = {}
     for step in INBOX_STEPS:
         rewrite = state == note_resume.DELETED and step in SET_STEPS
         found[step] = delivery.deliver_step(step, payloads[step], rewrite=rewrite)
-    return worked_through(found[note_resume.SET_STEP], payloads[note_resume.SET_STEP])
+    landed = found[note_resume.SET_STEP]
+    return {"already_applied": worked_through(landed, payloads[note_resume.SET_STEP]),
+            "note_moved": note_resume.move_finished(landed)}
 
 
 def _deliver(stage: Path, meta) -> dict:
@@ -581,13 +589,17 @@ def _deliver(stage: Path, meta) -> dict:
         raise DeliveryStop("failed", KADO_CONFIG, 1) from exc
     delivery = _staged_delivery(client, stage, meta)
     state = _resume_state(client, delivery, meta)
+    if state == note_resume.FINISHED:
+        # No source mark either: the older Hashi deleted the source, so a note at its path is a new one.
+        return {"already_applied": True}
     filed = state == note_resume.FILED
     if filed:
         delivery.record(SET_STEPS[1])
-    applied = filed or _deliver_files(client, delivery, meta, note_text, state)
+        outcome = {"already_applied": True}
+    else:
+        outcome = _deliver_files(client, delivery, meta, note_text, state)
     # A filed set may have been the older one, which deleted the source.
-    return {"source_marked": _mark_source(client, delivery, meta), "source_stays": not filed,
-            "already_applied": applied}
+    return {**outcome, "source_marked": _mark_source(client, delivery, meta), "source_stays": not filed}
 
 
 def cmd_deliver(args: argparse.Namespace) -> int:

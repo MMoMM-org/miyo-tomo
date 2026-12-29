@@ -18,7 +18,13 @@ With the note in neither place nothing is known (`unknown`), and the caller stop
 
 A draft with a hash builds its deletion with it, so a set without one at its path is not its own and stays a taken name.
 `generated` and the source path tie the set to the draft; the rest is not compared, because no difference would make the
-set usable. Whether its actions are applied does not matter here either: the user is asked.
+set usable. That is enough to finish the draft too: the set's file name holds the draft's stem, and title and destination
+are frozen before a set can land.
+
+Its marks decide what follows. With an action left to apply the user is asked (`outdated`), because today's Hashi refuses
+the set. With every action applied or dropped nothing is left to do with it (`finished`): asking would offer a second
+delivery of a note that is already filed. For this the set is compared with itself, because the one built today has no
+deletion and would always be another one.
 
 ## WHY It Only Reads
 

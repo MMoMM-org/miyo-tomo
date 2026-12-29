@@ -34,4 +34,4 @@ expectation it could be refused for, and an amend set has one action.
 Hashi replaces values, it never adds or removes the field. A set from before the update lacks the fields v5 now
 requires, and Hashi refuses it as a whole. Recording it as delivered would report success for a set nobody can apply.
 So only the value is ignored, not whether the field is there. `/review` then stops with `name-taken`; `/note` tells its
-own older set apart and stops with `set-outdated` (`note_resume.md`).
+own older set apart (`note_resume.md`).

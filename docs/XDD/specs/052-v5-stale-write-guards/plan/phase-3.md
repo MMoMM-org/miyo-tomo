@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: The extended wire (needs the Hashi release)"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 3
 ---

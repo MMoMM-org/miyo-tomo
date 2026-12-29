@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.3.1
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -17,6 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from lib import left_out
+from lib import relationship_lines as rl
 from lib.instructions_diff_expected import group_id
 from lib.instructions_diff_keys import _parse_supporting_items, _stem
 from lib.profile_conventions import Conventions, resolve_conventions
@@ -175,14 +176,19 @@ def subtract_left_out(expected: dict, records: LeftOutRecords) -> None:
                 expected["counts"]["link_to_moc"] -= 1
 
 
+def _stands_in(lines: list[dict], title: str, marker: str) -> bool:
+    """Whether a built line of ``marker`` links to ``title``, in whatever spelling the user gave that link."""
+    return any(rl.names_one_of(title, rl.links_on(line.get("line") or "", marker)) for line in lines)
+
+
 def settle_member_relationships(
     parsed: dict, instrs: dict, records: LeftOutRecords, markers: Conventions,
 ) -> list[str]:
     """Use up the records of lines in notes that a new or extended MOC lists, and name the gaps.
 
     How many lines such a note owes depends on its text, which the audit does not have: at most one per MOC
-    and marker. But every new MOC in the set stands in a line of the note, or a record says why not. Extensions
-    have a check of their own.
+    and marker. But every new MOC in the set stands in the line it was approved for, or a record says why not.
+    Extensions have a check of their own.
     """
     actions = instrs.get("actions") or []
     created = {a.get("title") for a in actions if a.get("action") == "create_moc"}
@@ -194,12 +200,13 @@ def settle_member_relationships(
     for member, mocs in mocs_of.items():
         taken = [entry for marker in (markers.parent_marker, markers.peer_marker)
                  for entry in records.take_up_to(mocs, "add_relationship", member, marker)]
-        lines = [a.get("line") or "" for a in actions
+        lines = [a for a in actions
                  if a.get("action") == "add_relationship" and same_name(member)(a.get("target_moc_path") or "")]
         unnamed = [item["title"] for item in parsed.get("confirmed_items") or []
                    if "override_preserve_existing_up" in item and item.get("title") in created
                    and member in _parse_supporting_items(item.get("supporting_items"))
-                   and not any(f"[[{item['title']}]]" in line for line in lines)]
+                   and not _stands_in(lines, item["title"], markers.peer_marker
+                                      if item["override_preserve_existing_up"] else markers.parent_marker)]
         # A change merged into a line stands in that line; its record explains no gap.
         reasons = [e for e in taken if e.get("cause") != left_out.MERGED or e.get("replaced_by")]
         if len(unnamed) > len(reasons):

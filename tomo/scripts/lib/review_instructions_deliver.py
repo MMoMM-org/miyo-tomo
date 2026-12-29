@@ -1,11 +1,12 @@
 # review_instructions_deliver.py — the write side of review-instructions deliver: steps, resume, document mark.
-# version: 0.4.0
+# version: 0.5.0
 """Delivery of one ``Run`` (split out of ``review-instructions.py`` at spec 046 T6.4, constitution L2 file size).
 
 ``deliver_run`` decides between the resume with stored payloads, a refusal and a fresh delivery, then
 ``write_steps`` uploads the undone steps in order through ``lib/staged_delivery`` and marks the document last.
 The set this delivery landed itself, but could not record, is recognised first (``_landed_already``): whatever Hashi
-wrote into it since, it is never written again. A set written over an earlier run's set goes through ``_overwrite_step``.
+wrote into it since, it is never written again. A stored set without the hash of a block it replaces is built again
+instead of uploaded (``_lacks_block_hash``). A set written over an earlier run's set goes through ``_overwrite_step``.
 A step Kado refused with a conflict stops with the conflict's name (``review_kado_conflict.conflict_name``) on
 ``DeliveryStop.reason``, printed as ``conflict``. Once every step landed, the uploaded blocks are remembered (``review_block_edits``). The Kado client is the run's (``run.vault.client``); nothing here constructs one.
 
@@ -24,6 +25,7 @@ from lib import review_doc as rd
 from lib import review_kado_conflict as rkc
 from lib import review_state as rs
 from lib.kado_client import KadoError
+from lib.landed_set import actions_of, without_hashi_marks
 from lib.review_doc_parse import APPROVED_MISSING
 from lib.review_instructions_run import SET_REPLACED, Run
 from lib.staged_delivery import DeliveryStop, StagedDelivery
@@ -66,7 +68,7 @@ def _mark_document(run: Run, delivery: StagedDelivery) -> None:
 
 def _landed_already(run: Run, set_doc: dict) -> bool:
     """Whether the set at the path is the one this delivery writes, what Hashi wrote into it since aside."""
-    return run.held is not None and rs.without_hashi_marks(run.held.data) == rs.without_hashi_marks(set_doc)
+    return run.held is not None and without_hashi_marks(run.held.data) == without_hashi_marks(set_doc)
 
 
 def _overwrite_step(run: Run, delivery: StagedDelivery, step: str, payload: str) -> None:
@@ -141,6 +143,14 @@ def _approval_problem(run: Run) -> Optional[str]:
     return None if review["approved"] else ra.NOT_APPROVED
 
 
+def _lacks_block_hash(meta: rdl.ReviewMeta, payloads: Dict[str, str]) -> bool:
+    """Whether the stored set still has to land but replaces a block without its hash (stored by an older Tomo):
+    Hashi would refuse the whole set, and which lines that attempt read is not on record."""
+    return rdl.SET_JSON not in meta.steps_done and any(
+        a.get("action") == "replace_between_markers" and "expected_block_sha256" not in a
+        for a in actions_of(json.loads(payloads[rdl.SET_JSON])) or [])
+
+
 def _resume_stored(run: Run, paths: Dict[str, str], payloads: Dict[str, str]) -> dict:
     """An open delivery resumed with the payloads its first attempt stored: the rebuilt plan's problems and the
     resume refusals do not apply, the stored texts are uploaded unchanged."""
@@ -170,7 +180,8 @@ def _refusal_output(run: Run) -> Optional[dict]:
 def deliver_run(run: Run) -> dict:
     """The output of ``deliver`` for a loaded run."""
     stored = rdl.read_payloads(run.stage, run.meta) if rdl.delivery_open(run.meta, run.problems) else None
-    if stored is not None:
+    outdated = stored is not None and _lacks_block_hash(run.meta, stored[1])
+    if stored is not None and not outdated:
         return _resume_stored(run, *stored)
     refused = _refusal_output(run)
     if refused is not None:
@@ -188,5 +199,6 @@ def deliver_run(run: Run) -> dict:
     if not resumed:                                            # the plan and payloads this run writes, stored the same way
         run.meta.data[rdl.DELIVERED_PLAN] = rdl.plan_record(run.plan, run.setup.anchor, run.anchor_picked,
                                                             bool(run.choices))
+    if not resumed or outdated:
         rdl.save_payloads(run.stage, paths, payloads)
     return write_steps(run, paths, payloads, set_doc, run.replaces_set, resumed)

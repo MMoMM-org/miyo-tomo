@@ -76,7 +76,8 @@
       "depends_on": [
         "I01"
       ],
-      "applied": false
+      "applied": false,
+      "expected_body_sha256": "0c444576149708f2a7d8fcde2370dc4598c5c3ff0da65e07ed78e1f726006824"
     },
     {
       "id": "I06",
@@ -86,7 +87,8 @@
       "depends_on": [
         "I02"
       ],
-      "applied": false
+      "applied": false,
+      "expected_body_sha256": "dcb2210bff3f75802dbcb474320ff378f0731a1bcce875a4085885c11b03c0bf"
     },
     {
       "id": "I07",

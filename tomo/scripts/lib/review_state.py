@@ -1,5 +1,5 @@
 # review_state.py — the open-review states of /review and the listing a session start prints.
-# version: 0.8.0
+# version: 0.8.1
 """The one owner of ``/review``'s open-review states (spec 045, SDD Complex Logic; ADR-2, ADR-6).
 
 ``STATES`` is the canonical list; ``review_state`` is the only function that
@@ -25,9 +25,7 @@ true`` or ``dropped: true`` (the user dropped the change in Hashi, spec 052).
 ``partly_applied`` whether some are applied and some not finished (spec 046
 ADR-12), ``may_be_overwritten`` whether a rerun may write over the set of an
 earlier run (any applied, or all finished; what
-``review_delivery.ReviewMeta.second_set`` takes); ``without_hashi_marks`` is the
-set without everything Hashi writes into it (``HASHI_WRITES``), for comparing a
-landed set with a rebuilt one; ``is_emptied_set`` whether it is
+``review_delivery.ReviewMeta.second_set`` takes); ``is_emptied_set`` whether it is
 the set ``drop`` writes (an empty ``actions`` list), the one predicate
 ``review-instructions.py`` uses to refuse ``set-withdrawn``.
 
@@ -80,6 +78,9 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 from lib import review_delivery as rdl
 from lib.kado_client import KadoNotFoundError
+from lib.landed_set import actions_of as _actions
+from lib.landed_set import is_applied as _applied
+from lib.landed_set import is_finished as _finished
 from lib.note_meta import META_FILE
 from lib.period import DEFAULT_FORMATS, ISO, KINDS, MONTH, QUARTER, WEEK, WeekRule, parse_name
 from lib.review_stage import MANIFEST
@@ -102,8 +103,6 @@ MOVE_NOTE = "move_note"
 SECTION_ACTIONS = ("insert_under_marker", "replace_section", "replace_between_markers")
 _UNSAFE_MARKS = ("/", "\\", "..")
 _NOT_A_FOLDER = ("", ".")
-HASHI_WRITES = frozenset({"applied", "dropped", "expected_line", "expected_value", "expected_block_sha256",
-                          "expected_body_sha256", "expected_section_sha256"})   # what Hashi changes in a landed set
 PROPOSALS_FILE = "proposals.json"   # review-doc.py's PROPOSALS_FILE; that script is not importable from lib
 
 
@@ -130,23 +129,6 @@ def _record(meta: Optional[dict]) -> rdl.ReviewMeta:
     return rdl.ReviewMeta(dict(meta) if isinstance(meta, dict) else {})
 
 
-def _actions(set_json: Optional[dict]) -> Optional[List[dict]]:
-    """The set's action list; None when the set is not a readable instruction set."""
-    actions = set_json.get("actions") if isinstance(set_json, dict) else None
-    if not isinstance(actions, list) or not all(isinstance(a, dict) for a in actions):
-        return None
-    return actions
-
-
-def _applied(action: dict) -> bool:
-    return action.get("applied") is True
-
-
-def _finished(action: dict) -> bool:
-    """Whether Hashi will not touch the action again: applied, or dropped by the user."""
-    return _applied(action) or action.get("dropped") is True
-
-
 def any_applied(set_json: Optional[dict]) -> bool:
     """Whether any action of a readable set carries ``applied: true``; an unreadable set is never applied."""
     return any(_applied(a) for a in _actions(set_json) or [])
@@ -166,15 +148,6 @@ def partly_applied(set_json: Optional[dict]) -> bool:
 def may_be_overwritten(set_json: Optional[dict]) -> bool:
     """Whether a rerun may write over this set of an earlier run: an action is applied, or none waits."""
     return any_applied(set_json) or all_finished(set_json)
-
-
-def without_hashi_marks(set_json: Optional[dict]) -> Optional[dict]:
-    """``set_json`` without the ``HASHI_WRITES`` keys of its actions; None for an unreadable set. The envelope
-    stays: ``generated`` tells this run's set from an earlier one with the same actions."""
-    actions = _actions(set_json)
-    if actions is None:
-        return None
-    return {**set_json, "actions": [{k: v for k, v in a.items() if k not in HASHI_WRITES} for a in actions]}
 
 
 def is_emptied_set(set_json: Optional[dict]) -> bool:

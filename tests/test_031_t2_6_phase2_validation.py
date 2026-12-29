@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """test_031_t2_6_phase2_validation.py — spec 031 T2.6 Phase 2 validation.
 
 End-to-end check that an instructions.json produced by build_actions() with a
@@ -30,6 +30,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 # test-side: the plan-less vault this suite relies on; production build_actions requires a plan (spec 039 T4.3)
 from attachment_plan_fakes import build_actions_without_vault as build_actions  # noqa: E402
 from lib.render_resolve import _strip_internal_link_fields  # noqa: E402
+from source_hash_helpers import with_source_hashes  # noqa: E402
 
 CFG = {
     "concepts.inbox": "100 Inbox/",
@@ -79,7 +80,7 @@ def _instructions_envelope(actions: list[dict]) -> dict:
     }
 
 
-def test_move_asset_instruction_set_validates_against_the_schema():
+def test_move_asset_instruction_set_validates_against_the_schema(tmp_path):
     manifest = [_manifest_entry(
         source_path="dresden.md", rendered_file="2026-09-05_0900_dresden.md",
         attachments=["100 Inbox/Images/karte.jpg"],
@@ -87,6 +88,7 @@ def test_move_asset_instruction_set_validates_against_the_schema():
     confirmed = [_confirmed_entry(source_path="dresden.md")]
     actions, _skipped_assets = build_actions(manifest, confirmed, [], [], CFG)
     assert any(a["action"] == "move_asset" for a in actions)
+    actions = with_source_hashes(actions, tmp_path)
     # Mirrors the real pipeline: instruction-render.py strips Tomo-internal
     # fields (e.g. move_note.audio_peer) before writing/validating the wire doc.
     _strip_internal_link_fields(actions)

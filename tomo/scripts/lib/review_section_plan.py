@@ -1,5 +1,5 @@
 # review_section_plan.py — whether one mapped review section goes into an existing note, and where.
-# version: 0.9.1
+# version: 0.10.0
 """Plan one kept, mapped section of a ``/review`` delivery into a note's text (spec 046 T5.1; PRD
 F4-AC2, F4-AC3, F4-AC4, F5-AC1, F5-AC2, F5-AC3, F5-AC5; Rules 3, 4, 8, 9; SDD Runtime View /
 Complex Logic, ADR-4, ADR-10, ADR-12).
@@ -46,6 +46,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from lib import guard_text
 from lib import hashi_anchor
 from lib import review_block_edits as rbe
 from lib import review_hashi_text as rht
@@ -93,6 +94,7 @@ class SectionPlan:
     heading_at: Optional[int] = None                      # an insert: the mapped heading's line index
     blank_after: bool = True                              # an insert: a blank line ends the block (none follows)
     notices: List[str] = field(default_factory=list)
+    block_sha256: Optional[str] = None                    # a replace: the hash of the lines it was planned against
     offers: Tuple[str, ...] = ()                          # a stop: the choices that answer it
     edit_state: Optional[str] = None                      # not known to be unedited: "edited" | "unknown"
 
@@ -112,6 +114,7 @@ class SectionPlan:
             if self.scope is not None:
                 out["scope"] = dict(self.scope)
             out["content"] = "\n".join(self.lines)
+            out["expected_block_sha256"] = self.block_sha256
             return out
         return None
 
@@ -296,6 +299,14 @@ def _home(note: _Note, mapped: int, placement: str, tr, at: int) -> bool:
     return (note.line(prev) + 1 if prev is not None else 0) <= at < note.line(mapped)
 
 
+def _replace(plan: SectionPlan, note: _Note, block: Tuple[int, int], scope: Optional[Dict[str, object]],
+             notices: List[str]) -> SectionPlan:
+    """The one way to a replace: whatever led here, Hashi compares the lines this plan read."""
+    plan.block_sha256 = guard_text.block_sha256(note.lines[block[0] + 1:block[1]])
+    plan.mode, plan.scope, plan.notices = REPLACE, scope, notices
+    return plan
+
+
 def _rerun(plan, note: _Note, mapped: Optional[int], placement: str, block: Tuple[int, int], choice, off_limits,
            tr, state: Optional[bool]) -> SectionPlan:
     s, e = block
@@ -310,9 +321,8 @@ def _rerun(plan, note: _Note, mapped: Optional[int], placement: str, block: Tupl
         if stops_edited(plan, state, choice):
             return plan
         _, level, text = note.heads[mapped]
-        plan.scope = None if placement == "before" else {"heading": text, "level": level}
-        plan.mode, plan.notices = REPLACE, [BLOCK_REPLACED]
-        return plan
+        return _replace(plan, note, block, None if placement == "before" else {"heading": text, "level": level},
+                        [BLOCK_REPLACED])
     if near is None:
         plan.block_at = {"heading": None, "level": None}
         return _stop(plan, MOVED, choice)                                   # never replaced without a scope
@@ -324,9 +334,7 @@ def _rerun(plan, note: _Note, mapped: Optional[int], placement: str, block: Tupl
         return plan
     if state is False and choice != CONFIRM_MOVED:
         return _stop(plan, MOVED, choice, offers=(SKIP, CONFIRM_MOVED))
-    plan.scope = {"heading": text, "level": level}
-    plan.mode, plan.notices = REPLACE, [BLOCK_REPLACED, BLOCK_MOVED_CONFIRMED]
-    return plan
+    return _replace(plan, note, block, {"heading": text, "level": level}, [BLOCK_REPLACED, BLOCK_MOVED_CONFIRMED])
 
 
 def place_off_limits(note_text: str, anchor: str, placement: str, off_limits: Sequence[dict]) -> Optional[dict]:

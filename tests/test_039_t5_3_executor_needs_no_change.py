@@ -45,6 +45,7 @@ from attachment_plan_fakes import FakeVault, plan_from_remedies  # noqa: E402
 from lib.render_actions import build_actions  # noqa: E402
 from lib.render_resolve import _strip_internal_link_fields  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
+from source_hash_helpers import with_source_hashes  # noqa: E402
 
 SCHEMA_PATH = REPO_ROOT / "tomo" / "schemas" / "hashi-instructions.schema.json"
 
@@ -149,10 +150,10 @@ def test_every_depended_on_kind_is_a_kind_the_vendored_schema_allows(actions, sc
             assert by_id[dep]["action"] in allowed, (d["id"], dep, by_id[dep]["action"])
 
 
-def test_produced_set_validates_against_vendored_schema(actions, schema):
-    # instruction-render strips Tomo-internal fields (move_note.audio_peer)
-    # before the wire; do the same, on a copy.
-    wire = json.loads(json.dumps(actions))
+def test_produced_set_validates_against_vendored_schema(actions, schema, tmp_path):
+    # instruction-render adds the source hashes and strips Tomo-internal fields
+    # (move_note.audio_peer) before the wire; do the same, on a copy.
+    wire = with_source_hashes(json.loads(json.dumps(actions)), tmp_path)
     _strip_internal_link_fields(wire)
     envelope = {
         # the version Tomo emits; the vendored contract accepts "3" and "4" (spec 046 T6.1)

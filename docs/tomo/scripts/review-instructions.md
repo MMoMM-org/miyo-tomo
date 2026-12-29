@@ -520,14 +520,15 @@ replaced expectations when the resume meets it. Writing over it would lose
 the flags and the user's decisions. `write_steps` therefore asks
 `_landed_already` before it chooses a way to write: the set at the path
 equals the payload apart from what Hashi writes
-(`review_state.without_hashi_marks`) → the step is recorded done.
+(`landed_set.without_hashi_marks`) → the step is recorded done.
 
 The question stood in `_overwrite_step` before, which runs only when an
 action is applied or a rerun replaces a set. With no action applied the step
 went to `StagedDelivery.deliver_step`, whose plain text comparison took the
 marked set for a foreign file and refused `name-taken`: nothing was lost,
-but the review could not be finished. `deliver_step` is unchanged, because
-`/note` and `/amend` use it too.
+but the review could not be finished. Since then `deliver_step` makes the
+same comparison for `/note` and `/amend` (`docs/tomo/scripts/lib/staged_delivery.md`).
+The question stays in `write_steps`, because `_overwrite_step` does not go through it.
 
 ### WHY a Resume Over an Earlier Set at the Path Is `name-taken`
 

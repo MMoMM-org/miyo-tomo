@@ -1172,7 +1172,9 @@ section for the canonical line shapes. All other fields mirror
   "id": "I22",
   "action": "delete_source",
   "source_path": "100 Inbox/Sport.md",
-  "reason": "Content fully captured in daily note."
+  "reason": "Content fully captured in daily note.",
+  "depends_on": ["I14"],
+  "expected_body_sha256": "<64 lowercase hex characters>"
 }
 ```
 
@@ -1180,7 +1182,16 @@ section for the canonical line shapes. All other fields mirror
 |---|---|---|
 | `source_path` | string | Full vault-relative path of the file to delete. Byte-equal to the wikilink target rendered in the `.md` peer (with `.md` re-appended only when the target is a bare or dotted note name). |
 | `reason` | string | Human-readable justification — surface in the UI when confirming. |
-| `depends_on` | string[] | Required. Action ids this delete must not outlive: the delete is withheld unless every id is applied or already in place (AND). For a paired origin delete it names the origin's `move_note` id(s) **and the `move_asset` id of every attachment that origin embeds** (spec 039 F6, [#186](https://github.com/MMoMM-org/miyo-tomo/issues/186); Kokoro ADR-029 §7). A `move_asset` that Tomo withholds or withdraws never receives an id, so no delete names it. A shared attachment couples every embedding origin to its one move. Empty array = user-requested delete with no partner action; absent is invalid. |
+| `depends_on` | string[] | Required. Action ids this delete must not outlive: the delete is withheld unless every id is applied or already in place (AND). It names every action that files content of this source: the origin's `move_note` id(s), **the `move_asset` id of every attachment that origin embeds** (spec 039 F6, [#186](https://github.com/MMoMM-org/miyo-tomo/issues/186); Kokoro ADR-029 §7), the daily actions built from it (`update_tracker`, `update_log_entry`, `update_log_link`), also when the source fed a note as well (spec 052), and the `insert_under_marker` of a tag-handler group. The delete of a recording names the same ids and then the `delete_source` of its transcript, which has the smaller id, so a recording stays with a transcript that is not deleted. A `move_asset` that Tomo withholds or withdraws never receives an id, so no delete names it. A shared attachment couples every embedding origin to its one move. Empty array = user-requested delete with no partner action; absent is invalid. |
+| `expected_body_sha256` | string | **Required at `schema_version` "5" when `source_path` ends in `.md`, in any case** (spec 052). The fingerprint of the note body whose content was filed. Another file (a recording, an attachment) carries none. See below. |
+
+**The body fingerprint.** Tomo drops one leading U+FEFF, turns `\r\n` into `\n` and splits on `\n`. It removes the
+frontmatter: a first line that is exactly `---`, up to and including the next line that is exactly `---`. It strips
+trailing spaces, tabs and `\r` from every line, drops the empty lines at both ends, joins with `\n` and takes the
+SHA-256 of the UTF-8 text as 64 lowercase hex characters. Hashi computes the same from the file before it moves it to
+the trash. If the two differ, the user changed the note after its content was filed: the action is `failed` and the
+note stays. Changed frontmatter alone is no difference. Tomo sends no `delete_source` for a note whose text it cannot
+be certain of; it names the note under "Not deleted" (`/inbox`) or says that it stays (`/note`).
 
 **Path-shape rules (Hashi consumes verbatim — no resolution):**
 
@@ -1237,6 +1248,9 @@ review. Hashi MUST treat them independently:
   transcript, and vice versa. Each action stands on its own.
 - The user CAN delete the audio while keeping the transcript (or
   vice versa) — this is a real, supported workflow.
+- One link exists, and it is written down: the delete of a recording that
+  Tomo pairs with its transcript's delete names that delete in
+  `depends_on`, so the recording stays when the transcript does.
 - Hashi MUST NOT infer deletion of a peer file from a shared stem,
   filename prefix, or any other heuristic. The instruction set is the
   authoritative list of files to act on.
@@ -1502,7 +1516,8 @@ byte. The `$def` mirrors Hashi's (Hashi #179) and has the final say.
   "start_marker": "%% tomo:s1 2026-W13 %%",
   "end_marker": "%% /tomo:s1 2026-W13 %%",
   "scope": {"heading": "What Went Well This Week?", "level": 4},
-  "content": "- one\n- two"
+  "content": "- one\n- two",
+  "expected_block_sha256": "<64 lowercase hex characters>"
 }
 ```
 
@@ -1512,6 +1527,7 @@ byte. The `$def` mirrors Hashi's (Hashi #179) and has the final say.
 | `start_marker` / `end_marker` | string | Whole marker lines: unfenced, at column 0, compared after trimming trailing whitespace. The start occurs once in the note; the end is the first end marker after it, and any other end-marker line is an error. |
 | `scope` | object, optional | `heading` + `level` (1-6): both markers must sit inside that section (level-aware, no callout fallback). It can only turn an apply into a failure. |
 | `content` | string | The new lines joined by `\n`, no trailing newline; `""` means zero lines. Hashi gives new lines the start-marker line's line ending, so a CRLF note stays CRLF. |
+| `expected_block_sha256` | string | **Required at `schema_version` "5"** (spec 052). The fingerprint of the lines between the markers as Tomo read them, computed like the section fingerprint of `replace_section`: one trailing `\r` removed per line, joined with `\n`, SHA-256; no lines hash the empty string. If the block differs, the action is `failed` and nothing is replaced. |
 
 Outcomes: `applied`; `skipped-already` when the block already equals
 `content`; `failed` (target note missing, start marker not found or

@@ -1,13 +1,13 @@
 # certain_deletions.py — which inbox sources Tomo may ask Hashi to delete.
-# version: 0.3.0
+# version: 0.4.0
 """Decides per source which text its deletion rests on, and takes out the deletions without one (spec 052).
 
 A source may only go while its text is the one whose content was filed. That is the text Pass 2 read when a
 filed note holds it whole, otherwise the text the analysis read (``source_baselines``). Whenever Tomo has
 neither, a read failed, or the source has text no hash covers (``text_at_top``), it stays and the user is told why.
 
-Every deletion passes ``withhold_uncertain_deletes``, whichever builder made it, so none can skip the check.
-The hash stays in here: ``instructions.json`` has no field for it yet.
+Every deletion passes ``withhold_uncertain_deletes``, whichever builder made it, so none can skip the check. A
+deletion it keeps gets the hash as ``expected_body_sha256``, which Hashi compares before it deletes.
 
 Design notes: docs/tomo/scripts/lib/certain_deletions.md
 """
@@ -84,6 +84,7 @@ class SourceStates:
 def withhold_uncertain_deletes(actions: List[dict], states: SourceStates) -> Tuple[List[dict], List[dict]]:
     """``(actions without the uncertain deletions, one record with a cause per deletion taken out)``.
 
+    Each deletion of a note that is kept gets its ``expected_body_sha256``; another file has no text to compare.
     Call it on the complete list, before the guards that take out moves.
     """
     kept: List[dict] = []
@@ -92,11 +93,13 @@ def withhold_uncertain_deletes(actions: List[dict], states: SourceStates) -> Tup
         if action.get("action") != "delete_source":
             kept.append(action)
             continue
-        _expected_hash, cause = states.expected(action["source_path"])
-        if cause is None:
-            kept.append(action)
-        else:
+        expected_hash, cause = states.expected(action["source_path"])
+        if cause is not None:
             withheld.append(_record(action, cause))
+            continue
+        if expected_hash is not None:
+            action["expected_body_sha256"] = expected_hash
+        kept.append(action)
     # Only an audio file depends on a deletion: that of its transcript.
     dependents = action_dependencies.withdraw(kept, {entry["id"] for entry in withheld})
     return kept, withheld + [_record(action, TRANSCRIPT_KEPT) for action in dependents]

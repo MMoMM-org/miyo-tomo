@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_052_certain_deletions.py — lib/certain_deletions.py and the delete builder (052 T2.3).
 
 PRD F4-AC5 to AC7, F5-AC2; SDD "which state counts for a source", ADR-2, ADR-8. The rule under test: a
@@ -199,10 +199,10 @@ def test_an_uncertain_deletion_is_taken_out_and_reported(tmp_path):
     assert len(actions) == 2, "the caller's list is left alone"
 
 
-def test_a_certain_deletion_stays_and_carries_no_new_field(tmp_path):
+def test_a_certain_deletion_stays_and_carries_its_hash(tmp_path):
     action = delete("I02", NOTE)
     kept, withheld = withhold_uncertain_deletes([action], SourceStates([R1], registry_with(tmp_path, {R1: H1})))
-    assert (kept, withheld) == ([delete("I02", NOTE)], [])
+    assert (kept, withheld) == ([{**delete("I02", NOTE), "expected_body_sha256": H1}], [])
 
 
 def test_the_audio_file_stays_with_its_transcript(tmp_path):

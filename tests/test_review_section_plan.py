@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.10
+# version: 0.1.11
 """test_review_section_plan.py — lib/review_section_plan.py, plan_section on an existing note (046 T5.1).
 
 PRD F4-AC2, F4-AC3, F4-AC4, F5-AC1, F5-AC2, F5-AC3, F5-AC5; Rules 3, 4, 8, 9; SDD Runtime View /
@@ -22,6 +22,7 @@ All data is synthetic.
 from __future__ import annotations
 
 import ast
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -289,7 +290,7 @@ def test_replace_action_shape_with_and_without_scope():
     under = plan(row("s1", "A", 3, "Review", "under"), lines).action("I01", "n.md")
     assert under == {"id": "I01", "action": "replace_between_markers", "target_path": "n.md",
                      "start_marker": start(), "end_marker": end(), "scope": {"heading": "A", "level": 3},
-                     "content": "\n".join(BODY)}
+                     "content": "\n".join(BODY), "expected_block_sha256": hashlib.sha256(b"- old").hexdigest()}
     before = _two_sections()
     before[2:2] = [start(), "- old", end()]
     action = plan(row("s1", "A", 3, "Review", "before"), before).action("I01", "n.md")

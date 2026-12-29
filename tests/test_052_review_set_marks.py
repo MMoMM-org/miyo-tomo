@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_review_set_marks.py — a delivered review set that Hashi worked on (spec 052 T3.4, brought forward).
 
 Hashi writes three things into a delivered set: `applied: true`, `dropped: true` (the user dropped the change) and a
 new value in one of the five compared `expected_*` fields. No producer writes `dropped`, and only some of the fields
 exist today, so the sets are built by hand. Mechanisms a mutation falsifies:
 
-- `review_state._finished` counting `dropped: true`: the state, `may_be_overwritten` and the probe tests;
-- `review_state.HASHI_WRITES` naming each of the five fields, and no other `expected*` key: the comparison and the
+- `landed_set.is_finished` counting `dropped: true`: the state, `may_be_overwritten` and the probe tests;
+- `landed_set` naming each of the five fields, and no other `expected*` key: the comparison and the
   two resume tests;
 - the rerun asking `may_be_overwritten` and `drop` asking `any_applied`: the rerun and drop tests;
 - `stem_state` probing the first action that is not finished: the probe tests;
@@ -38,6 +38,7 @@ from note_fake_vault import Killed  # noqa: E402
 from review_state_helpers import (  # noqa: E402
     APPROVED, COPY, INBOX, SET, TARGET, _doc, _insert, _move, _probes, _set, _set_bytes, _vault,
 )
+from lib import landed_set as ls  # noqa: E402
 from lib import review_state as rs  # noqa: E402
 
 __all__ = ["doc_mod", "ins", "instance"]            # fixtures, used by name
@@ -138,20 +139,20 @@ def test_a_fully_dropped_set_costs_no_probe():
 def test_the_comparison_ignores_what_hashi_replaces(field):
     landed, held = _set({**_insert(), field: READ}), _set({**_insert(), field: REPLACED, "dropped": True})
     before = copy.deepcopy(held)
-    assert rs.without_hashi_marks(held) == rs.without_hashi_marks(landed)
+    assert ls.without_hashi_marks(held) == ls.without_hashi_marks(landed)
     assert held == before, "the set itself is not changed"
 
 
 @pytest.mark.parametrize("field", NEVER_REPLACED)
 def test_the_comparison_sees_every_other_difference(field):
-    assert rs.without_hashi_marks(_set({**_insert(), field: "x"})) != rs.without_hashi_marks(
+    assert ls.without_hashi_marks(_set({**_insert(), field: "x"})) != ls.without_hashi_marks(
         _set({**_insert(), field: "y"}))
 
 
 def test_the_comparison_sees_another_run_and_refuses_an_unreadable_set():
     other = {**_set(_insert()), "generated": "2026-01-01T00:00:00Z"}
-    assert rs.without_hashi_marks(other) != rs.without_hashi_marks(_set(_insert()))
-    assert rs.without_hashi_marks(None) is None and rs.without_hashi_marks({}) is None
+    assert ls.without_hashi_marks(other) != ls.without_hashi_marks(_set(_insert()))
+    assert ls.without_hashi_marks(None) is None and ls.without_hashi_marks({}) is None
 
 
 # ---------------------------------------------------------------- the resumed delivery
@@ -311,7 +312,7 @@ def test_an_earlier_runs_equal_set_is_still_written_over(doc_mod, ins, instance,
     cli, fake, built, _ = _rerun_over(doc_mod, ins, instance, monkeypatch, capsys,
                                       {**mark, "expected_section_sha256": REPLACED}, generated="2026-01-01T00:00:00Z")
     same_time = {**set_json_of(fake), "generated": built["generated"]}
-    assert rs.without_hashi_marks(same_time) == rs.without_hashi_marks(built), "nothing but `generated` differs"
+    assert ls.without_hashi_marks(same_time) == ls.without_hashi_marks(built), "nothing but `generated` differs"
     _, out, _ = cli("deliver", "--stem", STEM)
     assert out["status"] == "delivered", out
     assert set_json_of(fake) == built, "this run's set: its hash, no mark"

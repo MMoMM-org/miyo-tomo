@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_052_certain_deletions_pass2.py — certain deletions through the whole of Pass 2 (052 T2.3).
 
 PRD F4-AC5 to AC7, F5-AC2. instruction-render.py runs from a folder that looks like an instance, with a real
@@ -170,14 +170,15 @@ def test_an_unchanged_source_goes(pass2, template):
     assert_reported(result)
 
 
-def test_the_written_set_has_no_new_field(pass2):
+def test_the_written_deletions_carry_the_hash_of_a_note_and_nothing_else_new(pass2):
     result = pass2([item(audio_peer="Sleep.m4a")], daily())
     schema = json.loads((SCRIPTS_DIR.parent / "schemas" / "instructions.schema.json").read_text(encoding="utf-8"))
     validate(result.doc, schema)
     deletions = [a for a in result.doc["actions"] if a["action"] == "delete_source"]
-    assert [set(a) for a in deletions] == [{"id", "action", "source_path", "reason", "depends_on", "applied"}] * 2
-    for text in (json.dumps(result.doc), result.md):
-        assert "sha256" not in text.replace("sha256:", "") and body_sha256(BODY) not in text
+    fields = {"id", "action", "source_path", "reason", "depends_on", "applied"}
+    assert {a["source_path"]: set(a) for a in deletions} == {NOTE: fields | {"expected_body_sha256"}, AUDIO: fields}
+    assert json.dumps(result.doc).count(body_sha256(BODY)) == 1
+    assert body_sha256(BODY) not in result.md + result.stderr + "\n".join(result.relay)
 
 
 def test_a_source_without_a_record_stays(pass2):

@@ -35,7 +35,9 @@ baseline was recorded from a pre-v4 tree, so re-recording cannot absorb it;
 the replay reads the version off the schema the renderer reads and compares
 the rest unchanged. And #275 added `cssclasses: [miyo-tomo-doc]` to the
 instruction set's frontmatter; the replay strips it exactly once
-(`without_tomo_doc_class`) before comparing the markdown.
+(`without_tomo_doc_class`) before comparing the markdown. Spec 052 T3.4 put
+`expected_body_sha256` on every deletion of a note; the replay takes it off after
+checking its value.
 
 Mechanism falsified: "an untouched document changes Pass 2's output". Mutation
 proven RED in an isolated `git archive` copy: drop the subtraction of this
@@ -264,6 +266,7 @@ def test_an_untouched_document_renders_todays_output_apart_from_two_sanctioned_c
             origin = action["source_path"]
             assert action["depends_on"] == old_deps[origin] + embeds[origin], action
             action["depends_on"] = old_deps[origin]
+            assert action.pop("expected_body_sha256") == "0" * 64, "spec 052: the hash baselines_kit recorded"
     assert after == before
 
     # instructions.md: exactly one line differs — the Keep-in-inbox remedy.

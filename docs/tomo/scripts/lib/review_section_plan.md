@@ -335,6 +335,13 @@ answers False: it matches a block Tomo delivered there. True and None (no usable
 is already there. A choice counts only at this stop, like every other: `keep` for a block that is unedited again is
 `choice-invalid`. `replace` is not, because the block is then replaced as the user asked.
 
+### WHY Every Replace Goes Through `_replace` (spec 052 T3.4)
+
+An edit made after the plan is Hashi's to find: `expected_block_sha256` is the hash of the lines this plan read
+between the markers. A block at home, a moved one the user confirmed and an unscoped one above its heading are the
+same action, so one function sets mode and hash together and none can be built without it. An edited block the user
+chose to replace carries the hash of the edited lines, the ones the user was asked about.
+
 ### WHY a Moved, Edited Block Is One Stop
 
 There is one choice per section key, and a choice that no plan took is `choice-invalid`. Two stops in a row for

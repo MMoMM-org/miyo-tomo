@@ -49,12 +49,15 @@ deletion in both would be subtracted twice.
 A file that is no note has no text to compare. A recording depends on its transcript's deletion
 instead, so `action_dependencies.withdraw` takes it out together with it.
 
-## WHY the Hash Is Not on the Action
+## WHY the Hash Is Written Here (v0.4.0, spec 052 T3.4)
 
-`delete_source` has no field for it on the wire yet, and Hashi refuses a set with an unknown field.
-`SourceStates.expected(path)` returns the hash; nothing has to be stripped before the set is
-written. When the wire gets `expected_body_sha256`, `withhold_uncertain_deletes` is the place that
-writes it on each deletion it keeps.
+The pass that decides whether a deletion may stay knows the text it rests on, so it writes
+`expected_body_sha256` in the same step. A deletion of a note cannot stay without a hash: `expected` returns a
+hash or a cause, and both missing only for a file that is no note. The builders would each need the registry, and
+a fifth one could forget the field. Hashi refuses the whole set for one such deletion.
+
+Tests that call the builders themselves pass their actions through this function too
+(`tests/source_hash_helpers.py`).
 
 ## WHY the Causes Are Not in `WITHDRAWAL_GUARDS`
 

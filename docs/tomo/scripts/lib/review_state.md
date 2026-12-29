@@ -165,7 +165,7 @@ after a refusal, and never attempts it again (spec 052, solution.md
 "Consumer contract (Hashi)", §4). A set whose actions are all applied or
 dropped therefore has nothing left to do. With `applied` alone counted it
 read `open` or `delivered`, `/review` offered it again, and a new delivery
-undid the user's decision. `_finished` (applied or dropped, exactly `true`)
+undid the user's decision. `landed_set.is_finished` (applied or dropped, exactly `true`)
 is the one test; the set reads `applied` also when every change was dropped.
 A seventh state was rejected: its offer would be the same single line, and
 the skill's line says "applied or dropped".
@@ -176,21 +176,6 @@ the user may still apply the rest. The probes look at waiting actions only;
 a dropped move whose target exists is a decision, not a refusal.
 `drop` keeps asking `any_applied`: withdrawing a set nothing of which
 reached the vault loses nothing.
-
-## WHY the Comparison Ignores `HASHI_WRITES` and Nothing Else (spec 052 T3.4)
-
-WHY: `without_hashi_marks` answers "is the set at the path the one this
-delivery writes?" after Hashi may have worked on it. Hashi writes `applied`,
-`dropped`, and a new value into one of the five compared fields, after the
-set's own change or on "Apply anyway" (same contract, §3 and §6). Only these
-seven keys are ignored. `expected`, `expected_absent` and
-`expected_absent_marker` are never replaced, so a difference there means
-another set; ignoring every `expected*` key would hide it.
-
-The price is that two runs with the same actions and other hashes compare
-equal in their actions. The envelope tells them apart: `generated` is the
-time of the run's Pass 1 and stays in the comparison
-(`test_an_earlier_runs_equal_set_is_still_written_over`).
 
 ## WHY a Partly Applied Set Reads `open` (spec 046 T5.4, ADR-12)
 

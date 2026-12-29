@@ -34,6 +34,15 @@ and the delivery's own landed set must survive both. One question before the
 choice covers them. The rule is in `docs/tomo/scripts/review-instructions.md`,
 "WHY a Landed Set Is Recognised Before Any Write".
 
+## WHY a Stored Set Without a Block Hash Is Built Again (spec 052 T3.4)
+
+A resume uploads the texts of the first attempt, so the block hash in them is the one of the lines that attempt read,
+and an edit made since is refused by Hashi. Texts stored by an older Tomo have no hash. Uploading them would give a
+set Hashi refuses as a whole; adding a hash now would approve whatever stands in the block today. So the stored texts
+are treated as missing: the plan is built from the note as it is, an edited block stops as `block-edited`, and the
+new texts are stored for the next resume. When the set JSON has already landed, only the readable file and the mark
+are left, and the stored texts are used as before.
+
 ## WHY `_overwrite_step` Reads the MD's `modified`
 
 Kado refuses an overwrite of an existing file without `expectedModified`

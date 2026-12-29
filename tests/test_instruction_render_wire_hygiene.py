@@ -1,4 +1,4 @@
-# version: 0.5.2
+# version: 0.5.3
 """test_instruction_render_wire_hygiene.py — apply-blocker fixes (#68/#69/#70/#64).
 
 Covers the producer-side hygiene that makes a Tomo instruction set appliable by
@@ -126,16 +126,17 @@ class TestInternalFieldStrip:
         }
         validate(instance=doc, schema=instructions_schema)  # must not raise
 
-    def test_unstripped_new_section_would_fail_tomo_schema(self, instructions_schema):
-        """Regression guard: new_section on the wire is now schema-invalid
-        (mirrors Hashi's additionalProperties:false rejection)."""
+    def test_unstripped_fit_confidence_would_fail_tomo_schema(self, instructions_schema):
+        """Regression guard: an internal field on the wire is schema-invalid
+        (mirrors Hashi's additionalProperties:false rejection). new_section
+        is a wire field since spec 052."""
         from jsonschema import ValidationError
-        action = _link_action(new_section="Hokkaido")
-        del action["fit_confidence"]
+        action = _link_action(fit_confidence=0.9)
+        del action["new_section"]
         # type MUST be the valid const "tomo-instructions" AND the correct
         # schema_version so the ValidationError fires on the unstripped
-        # new_section (additionalProperties:false), NOT on a top-level mismatch —
-        # otherwise the test would pass even if the new_section rejection regressed
+        # fit_confidence (additionalProperties:false), NOT on a top-level mismatch —
+        # otherwise the test would pass even if that rejection regressed
         # (review H9).
         doc = {
             "schema_version": "5", "type": "tomo-instructions",
@@ -144,6 +145,8 @@ class TestInternalFieldStrip:
         }
         with pytest.raises(ValidationError):
             validate(instance=doc, schema=instructions_schema)
+        del action["fit_confidence"]
+        validate(instance=doc, schema=instructions_schema)
 
 
 # ── #74 — optional top-level tomo block in instructions.json ────────────────

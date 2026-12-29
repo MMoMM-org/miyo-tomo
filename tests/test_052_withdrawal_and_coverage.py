@@ -102,10 +102,7 @@ def assert_only_the_record_lets_it_pass(tmp_path, result, key="left_out"):
     """The set passes as written. Without any one record, or with one that names something else, it does not."""
     assert result.audit.returncode == 0, result.audit.stdout
     schema = json.loads((SCRIPTS_DIR.parent / "schemas" / "hashi-instructions.schema.json").read_text(encoding="utf-8"))
-    on_the_wire = copy.deepcopy(result.doc)
-    for action in on_the_wire["actions"]:
-        action.pop("expected_absent_marker", None)  # a field of phase 3
-    validate(on_the_wire, schema)
+    validate(result.doc, schema)
     records = result.doc["tomo"][key]
     assert records
     for index in range(len(records)):

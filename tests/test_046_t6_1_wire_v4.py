@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_046_t6_1_wire_v4.py — the instruction wire moves to v4 with `replace_between_markers` (spec 046 T6.1, ADR-5).
 
 Hashi built the action on `feat/179-replace-between-markers`, commit abd92d6 (PR #181). The vendored copy was
@@ -49,6 +49,9 @@ sys.path.insert(0, str(TESTS_DIR))
 from e2e_046_sections_walk import _insert_under_marker, _replace_between_markers  # noqa: E402
 
 
+# What spec 052 added to the action after the handoff; test_052_schemas_and_set_check.py holds both.
+ADDED_LATER = ("expected_block_sha256", "dropped")
+
 # The `$def` of the handoff _outbox/for-hashi/2026-11-14_tomo-to-hashi_replace-between-markers.md §1, held as data.
 HANDOFF_DEF = {
     "type": "object",
@@ -82,11 +85,12 @@ def _load(path: Path) -> dict:
 
 
 def _set(version: str) -> dict:
+    guard = {"expected_block_sha256": "ab" * 32} if version == "5" else {}
     return {"schema_version": version, "type": "tomo-instructions", "generated": "2026-03-30T09:00:00Z",
             "profile": "miyo", "md_peer": "2026-W13_review_instructions",
             "actions": [{"id": "I01", "action": ACTION, "target_path": TARGET, "start_marker": START,
                          "end_marker": END, "content": "- one",
-                         "scope": {"heading": "What Went Well This Week?", "level": 4}}]}
+                         "scope": {"heading": "What Went Well This Week?", "level": 4}, **guard}]}
 
 
 def _errors(doc: dict, path: Path) -> list[str]:
@@ -97,7 +101,10 @@ def _errors(doc: dict, path: Path) -> list[str]:
 
 def test_hashi_def_is_the_handoff_fragment():
     vendored = _load(VENDORED)
-    assert vendored["$defs"][ACTION] == HANDOFF_DEF
+    definition = vendored["$defs"][ACTION]
+    for name in ADDED_LATER:
+        del definition["properties"][name]
+    assert definition == HANDOFF_DEF
     assert {"$ref": f"#/$defs/{ACTION}"} in vendored["properties"]["actions"]["items"]["oneOf"]
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """test-instructions-dryrun.py — Unit tests for instructions-dryrun.
 
 Covers spec 032 T4.4: registering `edit_frontmatter` in the dry-run validator;
@@ -234,7 +234,7 @@ def _modify_action(kind: str, **over) -> dict:
                     content=CONTENT_SENTINEL, expected_section_sha256=SHA)
     elif kind == "replace_between_markers":
         base.update(target_path="Calendar/2026-W51.md", start_marker="%% s %%", end_marker="%% e %%",
-                    scope={"heading": "Habits", "level": 2}, content=CONTENT_SENTINEL)
+                    scope={"heading": "Habits", "level": 2}, content=CONTENT_SENTINEL, expected_block_sha256=SHA)
     elif kind == "edit_note_text":
         base.update(path="Atlas/Bar.md", match=MATCH_SENTINEL, replace=REPLACE_SENTINEL, occurrence="all")
     elif kind == "remove_up_link":

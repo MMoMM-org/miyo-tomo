@@ -187,11 +187,17 @@ def test_vendored_schema_records_no_kind_order(schema):
     """Execution order is Hashi's KIND_ORDER (planner.ts), not a vendored fact;
     the move_asset-before-delete_source claim is carried by the written trace.
     Reads the descriptions of the two kinds involved for ordering words, and
-    pins the top-level actions items to a bare oneOf of $refs."""
+    pins the top-level actions items to a oneOf of $refs beside the rule that
+    dropped and applied exclude each other (spec 052). The text of an
+    ``expected_*`` field is left out: its "before" is the check inside one
+    action."""
     for name in ("delete_source", "move_asset"):
-        for text in _descriptions(schema["$defs"][name]):
+        node = schema["$defs"][name]
+        fields = {k: v for k, v in node["properties"].items() if not k.startswith("expected_")}
+        for text in _descriptions({**node, "properties": fields}):
             hit = _ORDER_WORDS.search(text)
             assert hit is None, (name, hit.group(0), text)
     items = schema["properties"]["actions"]["items"]
-    assert set(items) == {"oneOf"}, sorted(items)
+    assert set(items) == {"$comment", "not", "oneOf"}, sorted(items)
+    assert set(items["not"]["properties"]) == {"dropped", "applied"}
     assert all(set(ref) == {"$ref"} for ref in items["oneOf"])

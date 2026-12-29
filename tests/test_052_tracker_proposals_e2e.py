@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_052_tracker_proposals_e2e.py — reducer and renderer show the current tracker value (052 T4.1).
 
 Runs suggestions-reducer.py and suggestions-render.py through main() with their real argument
@@ -147,7 +147,7 @@ def test_the_wire_has_no_current_value(run):
     assert "current_value" not in r.wire_text and SECRET not in r.wire_text
     assert [t["value"] for t in r.wire["daily_updates"][0]["trackers"]] == ["6", "ok"]
     for name in ("suggestions-wire.schema.json", "hashi-suggestions-wire.schema.json"):
-        assert "current_value" not in (SCHEMAS / name).read_text(encoding="utf-8")
+        assert "current_value" in (SCHEMAS / name).read_text(encoding="utf-8")  # known, not sent yet
 
 
 def test_no_value_in_the_output(run):

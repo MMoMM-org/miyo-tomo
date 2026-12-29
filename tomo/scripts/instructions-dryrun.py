@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.2
+# version: 0.5.0
 """instructions-dryrun.py — Validate an instructions.json is Tomo-Hashi-ready.
 
 Reads an instructions.json file and prints a one-line summary of each action
@@ -7,21 +7,28 @@ that the executor (Tomo Hashi, backlog F-01) would run. No Kado calls,
 no vault writes — a pure parse + projection.
 
 Checks every action kind any producer emits (/inbox, /note, /amend, /review,
-garden audit) for the fields Hashi needs. In a schema_version "5" set every
-replace_section also needs expected_section_sha256. Field formats are left to
-the schemas. Note text (content, edit_note_text match/replace) is never printed.
+garden audit) for the fields Hashi needs. A schema_version "5" set also needs what
+Tomo read before each change (V5_REQUIRED_FIELDS). In every version it reports what
+Hashi would refuse or fail: a depends_on that names an action running later,
+dropped together with applied, an empty marker, a new_section placed inside.
+Field formats are left to the schemas. Note text (content, edit_note_text
+match/replace) and the expectations of V5_REQUIRED_FIELDS are never printed, except
+the first characters of a section's hash. A failure names the action's position, id
+and kind and the fields.
 
 Exit codes:
   0 — every action parsed and has all required fields
-  1 — one or more actions missing required fields or using an unknown type
+  1 — one or more actions missing required fields, invalid or of an unknown type
   2 — file not found / JSON parse error
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -50,7 +57,36 @@ REQUIRED_FIELDS_BY_KIND = {
 ANCHORED_KINDS = ("insert_under_marker", "replace_section")
 INSERT_PLACEMENTS = ("inside", "before", "after")
 EDIT_OCCURRENCES = ("first", "all")
-FINGERPRINT_VERSION = "5"
+GUARDED_VERSION = "5"
+
+
+class V5Field(NamedTuple):
+    """One field a v5 action must carry, with the condition of the schema's `if`."""
+
+    kind: str
+    field: str
+    unless: Optional[tuple[str, str]] = None     # (property, value): not needed when it has this value
+    only_when: Optional[tuple[str, str]] = None  # (property, pattern): needed only when it matches
+
+
+# The same rules stand in the schemas' if/then; tests/test_052_schemas_and_set_check.py compares them.
+V5_REQUIRED_FIELDS = (
+    V5Field("replace_section", "expected_section_sha256"),
+    V5Field("add_relationship", "expected_line"),
+    V5Field("update_tracker", "expected_value", unless=("syntax", "checkbox")),
+    V5Field("replace_between_markers", "expected_block_sha256"),
+    V5Field("delete_source", "expected_body_sha256", only_when=("source_path", r"\.[mM][dD]$")),
+)
+
+# The order Hashi runs the kinds in (its src/schema/kindOrder.ts), whatever the ids say.
+KIND_ORDER = (
+    "create_moc", "move_note", "move_asset", "link_to_moc", "insert_under_marker", "replace_section",
+    "replace_between_markers", "edit_note_text", "edit_frontmatter", "remove_up_link", "resolve_dead_link",
+    "add_relationship", "update_tracker", "update_log_entry", "update_log_link", "delete_source", "skip",
+)
+
+# Hashi refuses the whole set when one of these is empty.
+NEVER_EMPTY = {"add_relationship": "marker", "insert_under_marker": "expected_absent_marker"}
 
 
 def _edit_frontmatter_missing(action: dict) -> set[str]:
@@ -78,6 +114,49 @@ def _anchor_missing(action: dict) -> set[str]:
     return {f"anchor.{key}" for key in ("type", "value") if key not in anchor}
 
 
+def _applies(rule: V5Field, action: dict) -> bool:
+    if action.get("action") != rule.kind:
+        return False
+    if rule.unless and action.get(rule.unless[0]) == rule.unless[1]:
+        return False
+    if rule.only_when:
+        name, pattern = rule.only_when
+        value = action.get(name)
+        # As in JSON Schema: an absent property fails the condition, a pattern constrains strings only.
+        return name in action and not (isinstance(value, str) and not re.search(pattern, value))
+    return True
+
+
+def _runs_later(one: dict, other: dict) -> bool:
+    """Whether Hashi runs ``one`` after ``other``: by kind, then by the number in the id."""
+    kinds = [KIND_ORDER.index(a["action"]) for a in (one, other)]
+    if kinds[0] != kinds[1]:
+        return kinds[0] > kinds[1]
+    numbers = [re.match(r"I?([0-9]+)", a["id"]) for a in (one, other)]
+    if all(numbers):
+        return int(numbers[0].group(1)) > int(numbers[1].group(1))
+    return one["id"] > other["id"]
+
+
+def later_dependencies(actions: list[dict]) -> list[list[str]]:
+    """Per action, the ids in its ``depends_on`` that name an action Hashi runs later.
+
+    Hashi refuses such a set. An id that names no action of the set is no error there: the action
+    is withheld.
+    """
+    placed: dict[str, dict] = {}
+    for action in actions:
+        if isinstance(action.get("id"), str) and action.get("action") in KIND_ORDER:
+            placed.setdefault(action["id"], action)
+    found = []
+    for action in actions:
+        declared = action.get("depends_on")
+        known = isinstance(action.get("id"), str) and action.get("action") in KIND_ORDER
+        found.append([i for i in declared if isinstance(i, str) and i in placed and _runs_later(placed[i], action)]
+                     if known and isinstance(declared, list) else [])
+    return found
+
+
 def problems(action: dict, schema_version) -> tuple[set[str], set[str]]:
     """(missing fields, invalid fields) of ``action`` in a set of ``schema_version``.
 
@@ -94,9 +173,15 @@ def problems(action: dict, schema_version) -> tuple[set[str], set[str]]:
         invalid.add("placement")
     if kind == "edit_note_text" and "occurrence" in action and action["occurrence"] not in EDIT_OCCURRENCES:
         invalid.add("occurrence")
-    if (kind == "replace_section" and schema_version == FINGERPRINT_VERSION
-            and "expected_section_sha256" not in action):
-        missing.add("expected_section_sha256")
+    if action.get(NEVER_EMPTY.get(kind)) == "":
+        invalid.add(NEVER_EMPTY[kind])
+    if kind == "link_to_moc" and "new_section" in action and action.get("placement") == "inside":
+        # Hashi cannot write a new heading into a callout.
+        invalid.add("placement (inside with new_section)")
+    if action.get("dropped") is True and action.get("applied") is True:
+        invalid.add("applied (with dropped)")
+    if schema_version == GUARDED_VERSION:
+        missing |= {rule.field for rule in V5_REQUIRED_FIELDS if _applies(rule, action) and rule.field not in action}
     return missing, invalid
 
 
@@ -207,17 +292,18 @@ def main() -> int:
         print()
 
     failures = 0
-    for action in actions:
+    for position, (action, later) in enumerate(zip(actions, later_dependencies(actions))):
         kind = action.get("action")
         if kind not in REQUIRED_FIELDS_BY_KIND:
-            print(f"  [FAIL] {action.get('id', '?')} unknown kind: {kind!r}", file=sys.stderr)
+            print(f"  [FAIL] /actions/{position} {action.get('id', '?')} unknown kind: {kind!r}", file=sys.stderr)
             failures += 1
             continue
         missing, invalid = problems(action, schema_version)
+        invalid |= {f"depends_on ({named} runs later)" for named in later}
         if missing or invalid:
             parts = ([f"missing: {sorted(missing)}"] if missing else []) + \
                     ([f"invalid: {sorted(invalid)}"] if invalid else [])
-            print(f"  [FAIL] {action.get('id', '?')} ({kind}) {' '.join(parts)}", file=sys.stderr)
+            print(f"  [FAIL] /actions/{position} {action.get('id', '?')} ({kind}) {' '.join(parts)}", file=sys.stderr)
             failures += 1
             continue
         if not args.quiet:

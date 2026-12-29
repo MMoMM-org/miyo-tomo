@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.4
+# version: 0.4.5
 """test_hashi_instructions_schema.py — JSON Schema validation tests for hashi-instructions.schema.json.
 
 Covers T4.0 (XDD 024 Phase 4): insert_under_marker action $def.
@@ -382,6 +382,7 @@ def _make_delete_source(**overrides) -> dict:
         "source_path": "100 Inbox/dresden.md",
         "reason": "Origin consumed by 1 atomic.",
         "depends_on": [],
+        "expected_body_sha256": "ab" * 32,
     }
     base.update(overrides)
     return base

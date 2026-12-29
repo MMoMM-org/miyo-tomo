@@ -55,3 +55,32 @@ off as a heading.
 
 WHY a tracker value is printed through `proposal_text`: a checkbox tracker carries a JSON boolean, and the
 summary shows `true` or `false` as the set does, not Python's `True`.
+
+## Version 0.5.0: what Tomo read, and what Hashi would refuse (spec 052 T3.1)
+
+WHY `V5_REQUIRED_FIELDS` repeats the schema's `if`/`then`: the dry-run runs without `jsonschema` and names the
+missing field in one line, where a schema error quotes the action with the note's text. Hashi keeps the same table
+beside its schema for the same reason. The table and the schema can drift, so
+`tests/test_052_schemas_and_set_check.py` turns each `if`/`then` into a table row and compares the two, for the
+producer schema and the vendored copy. That test fails on a form of condition it does not know.
+
+WHY the conditions follow JSON Schema to the letter: `unless` does not excuse an action whose property is absent, and
+`only_when` does not catch one. A checkbox tracker has no value to compare. A source that is not a note has no body
+to hash; `.MD` counts as a note, as in Hashi.
+
+WHY `depends_on` is checked in every schema version: Hashi refuses the whole set when an action depends on one that
+runs later, because that dependency can never be met in time. `KIND_ORDER` is Hashi's `src/schema/kindOrder.ts`;
+inside one kind the number in the id decides (I99 before I100). An id that names no action of the set is no
+error, as in Hashi: it withholds that one action and runs the rest.
+
+WHY `placement: "inside"` with `new_section` fails although both schemas allow it: when the heading is missing, Hashi
+reports the entry as failed, because a heading cannot be written into a callout. Tomo must send `before`.
+
+WHY `dropped` is allowed: only Hashi writes it, and a set Hashi has worked on is still a valid set. Together with
+`applied` it states two opposite outcomes, and Hashi refuses that.
+
+WHY a failure starts with `/actions/<n>`: Hashi names the same position, and an id can be missing or stand twice.
+
+WHY the new expectations are never printed: `expected_line` and `expected_value` are the user's text and values. Two
+older outputs stay as they were: `edit_frontmatter` shows its `expected` value, `replace_section` the first
+characters of its hash.

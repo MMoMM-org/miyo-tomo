@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """test_039_t6_2_vendored_v4.py — the vendored consumer copies carry spec 039's
 contract: suggestions wire at v4, and the delete_source `depends_on`
 description reading "applied or already in place".
@@ -20,6 +20,8 @@ Spec 046 T6.1 re-vendored the instructions copy from Hashi abd92d6
 wording itself, so the one-string patch of c217f66 is no longer needed.
 Spec 051 T3.2 re-vendored it from Hashi's 0.35.0 release (wire v5); the
 copy's byte identity is pinned once, in tests/test_051_t3_2_wire_v5.py.
+Spec 052 T3.1 re-vendored both copies from Hashi 0.36.0; the suggestions
+copy's bytes are pinned in tests/test_052_schemas_and_set_check.py.
 
 Spec: docs/XDD/specs/039-attachment-conflict-hardening/plan/phase-6.md (T6.2)
 Ref: PRD/F6-AC6

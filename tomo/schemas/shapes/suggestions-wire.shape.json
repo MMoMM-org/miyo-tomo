@@ -151,6 +151,10 @@
       "closed": true,
       "properties": {
         "accepted": "boolean",
+        "current_value": [
+          "null",
+          "string"
+        ],
         "field": "string",
         "reason": "string",
         "source_item_key": "string",

@@ -44,6 +44,9 @@
       "properties": {
         "action": "any",
         "applied": "boolean",
+        "depends_on": "array",
+        "dropped": "any",
+        "expected_line": "string",
         "id": "string",
         "line": "string",
         "marker": "string",
@@ -67,6 +70,9 @@
       "values": {
         "action": [
           "add_relationship"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -98,6 +104,7 @@
         "action": "any",
         "applied": "boolean",
         "destination": "string",
+        "dropped": "any",
         "id": "string",
         "parent_moc": [
           "null",
@@ -123,6 +130,9 @@
       "values": {
         "action": [
           "create_moc"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -132,6 +142,8 @@
         "action": "any",
         "applied": "boolean",
         "depends_on": "array",
+        "dropped": "any",
+        "expected_body_sha256": "string",
         "id": "string",
         "reason": "string",
         "source_path": "string"
@@ -146,6 +158,9 @@
       "values": {
         "action": [
           "delete_source"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -154,6 +169,8 @@
       "properties": {
         "action": "any",
         "applied": "boolean",
+        "depends_on": "array",
+        "dropped": "any",
         "expected": "any",
         "expected_absent": "any",
         "id": "string",
@@ -172,6 +189,9 @@
       "values": {
         "action": [
           "edit_frontmatter"
+        ],
+        "dropped": [
+          true
         ],
         "expected_absent": [
           true
@@ -201,6 +221,7 @@
       "properties": {
         "action": "any",
         "applied": "boolean",
+        "dropped": "any",
         "id": "string",
         "match": "string",
         "occurrence": "string",
@@ -218,6 +239,9 @@
         "action": [
           "edit_note_text"
         ],
+        "dropped": [
+          true
+        ],
         "occurrence": [
           "all",
           "first"
@@ -231,6 +255,9 @@
         "anchor": "object",
         "applied": "boolean",
         "content": "string",
+        "depends_on": "array",
+        "dropped": "any",
+        "expected_absent_marker": "string",
         "id": "string",
         "placement": "string",
         "target_path": "string"
@@ -247,6 +274,9 @@
         "action": [
           "insert_under_marker"
         ],
+        "dropped": [
+          true
+        ],
         "placement": [
           "after",
           "before",
@@ -260,8 +290,11 @@
         "action": "any",
         "anchor": "object",
         "applied": "boolean",
+        "depends_on": "array",
+        "dropped": "any",
         "id": "string",
         "line_to_add": "string",
+        "new_section": "string",
         "placement": "string",
         "source_note_title": [
           "null",
@@ -285,6 +318,9 @@
         "action": [
           "link_to_moc"
         ],
+        "dropped": [
+          true
+        ],
         "placement": [
           "after",
           "before",
@@ -298,6 +334,7 @@
         "action": "any",
         "applied": "boolean",
         "destination": "string",
+        "dropped": "any",
         "id": "string",
         "source": "string"
       },
@@ -310,6 +347,9 @@
       "values": {
         "action": [
           "move_asset"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -319,6 +359,7 @@
         "action": "any",
         "applied": "boolean",
         "destination": "string",
+        "dropped": "any",
         "id": "string",
         "parent_mocs": "array",
         "rendered_file": "string",
@@ -340,6 +381,9 @@
       "values": {
         "action": [
           "move_note"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -348,6 +392,7 @@
       "properties": {
         "action": "any",
         "applied": "boolean",
+        "dropped": "any",
         "id": "string",
         "link": "string",
         "path": "string"
@@ -361,6 +406,9 @@
       "values": {
         "action": [
           "remove_up_link"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -370,7 +418,9 @@
         "action": "any",
         "applied": "boolean",
         "content": "string",
+        "dropped": "any",
         "end_marker": "string",
+        "expected_block_sha256": "string",
         "id": "string",
         "scope": "object",
         "start_marker": "string",
@@ -387,6 +437,9 @@
       "values": {
         "action": [
           "replace_between_markers"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -409,6 +462,7 @@
         "anchor": "object",
         "applied": "boolean",
         "content": "string",
+        "dropped": "any",
         "expected_section_sha256": "string",
         "id": "string",
         "target_path": "string"
@@ -423,6 +477,9 @@
       "values": {
         "action": [
           "replace_section"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -431,6 +488,7 @@
       "properties": {
         "action": "any",
         "applied": "boolean",
+        "dropped": "any",
         "id": "string",
         "path": "string",
         "replace": "string",
@@ -446,6 +504,9 @@
       "values": {
         "action": [
           "resolve_dead_link"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -454,6 +515,7 @@
       "properties": {
         "action": "any",
         "applied": "boolean",
+        "dropped": "any",
         "id": "string",
         "reason": [
           "null",
@@ -472,6 +534,9 @@
       "values": {
         "action": [
           "skip"
+        ],
+        "dropped": [
+          true
         ]
       }
     },
@@ -483,6 +548,7 @@
         "content": "string",
         "daily_note_path": "string",
         "date": "string",
+        "dropped": "any",
         "heading_level": "integer",
         "id": "string",
         "position": "string",
@@ -513,6 +579,9 @@
         "action": [
           "update_log_entry"
         ],
+        "dropped": [
+          true
+        ],
         "position": [
           "after_last_line",
           "at_time",
@@ -527,6 +596,7 @@
         "applied": "boolean",
         "daily_note_path": "string",
         "date": "string",
+        "dropped": "any",
         "heading_level": "integer",
         "id": "string",
         "position": "string",
@@ -554,6 +624,9 @@
         "action": [
           "update_log_link"
         ],
+        "dropped": [
+          true
+        ],
         "position": [
           "after_last_line",
           "at_time",
@@ -568,6 +641,8 @@
         "applied": "boolean",
         "daily_note_path": "string",
         "date": "string",
+        "dropped": "any",
+        "expected_value": "string",
         "field": "string",
         "id": "string",
         "reason": [
@@ -601,6 +676,9 @@
       "values": {
         "action": [
           "update_tracker"
+        ],
+        "dropped": [
+          true
         ],
         "syntax": [
           "callout_body",
@@ -672,7 +750,7 @@
       "required": [],
       "values": {}
     },
-    "/then/properties/actions/items/if": {
+    "/then/properties/actions/items/allOf/0/if": {
       "closed": false,
       "properties": {
         "action": "any"
@@ -683,6 +761,65 @@
       "values": {
         "action": [
           "replace_section"
+        ]
+      }
+    },
+    "/then/properties/actions/items/allOf/1/if": {
+      "closed": false,
+      "properties": {
+        "action": "any"
+      },
+      "required": [
+        "action"
+      ],
+      "values": {
+        "action": [
+          "add_relationship"
+        ]
+      }
+    },
+    "/then/properties/actions/items/allOf/2/if": {
+      "closed": false,
+      "properties": {
+        "action": "any",
+        "syntax": "any"
+      },
+      "required": [
+        "action"
+      ],
+      "values": {
+        "action": [
+          "update_tracker"
+        ]
+      }
+    },
+    "/then/properties/actions/items/allOf/3/if": {
+      "closed": false,
+      "properties": {
+        "action": "any"
+      },
+      "required": [
+        "action"
+      ],
+      "values": {
+        "action": [
+          "replace_between_markers"
+        ]
+      }
+    },
+    "/then/properties/actions/items/allOf/4/if": {
+      "closed": false,
+      "properties": {
+        "action": "any",
+        "source_path": "any"
+      },
+      "required": [
+        "action",
+        "source_path"
+      ],
+      "values": {
+        "action": [
+          "delete_source"
         ]
       }
     }

@@ -88,7 +88,7 @@ PINS = [
     (TROUBLE, WHOLE_SET, "**Cause:** the set was built by a Tomo from before this check, so it does not say what Tomo read. Nothing in your vault was changed."),
     (TROUBLE, WHOLE_SET, "For a set from an inbox suggestions document, delete both of its files, the `_instructions.md` and the `_instructions.json`, keep the document and run `/inbox --pass2`."),
     (TROUBLE, WHOLE_SET, "A plain `/inbox` does not build it again."),
-    (TROUBLE, WHOLE_SET, "From a `/garden-audit` report or a `/moc-propose` proposal Tomo builds a set only once. Delete the set and the document and run the command again."),
+    (TROUBLE, WHOLE_SET, "From a `/garden-audit` report or a `/moc-propose` proposal Tomo builds a set only once."),
     (TROUBLE, WHOLE_SET, "The full steps, also for a set from `/note` and for a delivered review, are in [Release notes → Rebuild a set that was refused](release-notes.md#rebuild-a-set-that-was-refused)."),
     (TROUBLE, "`/inbox` Keeps Running the Same Pass", "A plain `/inbox` does not look at a document whose set was already built."),
     (INBOX, "Process inbox items", "If you remove it and leave its approved suggestions doc behind, a plain `/inbox` stays idle, but the next `/inbox --pass2` builds the instruction set again."),

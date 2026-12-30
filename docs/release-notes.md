@@ -39,19 +39,18 @@ Update Tomo first, then follow the steps for the command that built the set. If 
 
 **A set from an inbox suggestions document**
 
-1. Delete both files of the set, the `_instructions.md` and the `_instructions.json`. Keep the suggestions document and the inbox notes.
-2. Run `/inbox --pass2`. A plain `/inbox` does not build a second set from the same document.
-3. Delete the note copies of the old set. They are still in your inbox, and their names start with the date and time of the old set.
-
-`/inbox --pass2` builds a set for every approved suggestions document that has none. Delete the documents you are done with before you run it.
+1. Note the date and time at the start of the set's names, for example `2026-12-20_0900`: you need them in step 4. Then delete both files of the set, the `_instructions.md` and the `_instructions.json`. Keep the suggestions document and the inbox notes.
+2. Delete the other suggestions documents you are done with. `/inbox --pass2` builds a set for every approved suggestions document that has none.
+3. Run `/inbox --pass2`. A plain `/inbox` does not build a second set from the same document.
+4. Delete the note copies of the old set. They are still in your inbox, and their names start with the date and time you noted.
 
 **A set from a `/garden-audit` report or a `/moc-propose` proposal**
 
 Tomo builds a set from such a document only once.
 
-1. Delete both files of the set, and the report or proposal with its `.json` file if it has one.
-2. Delete the new MOC of the old set, if there is one. It still waits in your inbox, and its name starts with the date and time of the old set.
-3. Run `/garden-audit audit` or `/moc-propose` again.
+1. Note the date and time at the start of the set's names: you need them in step 2. For a proposal, note its **Trigger** line as well. Then delete both files of the set, and the report or proposal with its `.json` file if it has one.
+2. Delete the new MOC of the old set, if there is one. It still waits in your inbox, and its name starts with the date and time you noted.
+3. Run `/garden-audit audit` again, or `/moc-propose` with the same words as before, for example `/moc-propose around:Health MOC`. The **Trigger** line shows them: `scan` means that there were none, and `free-text:` is not one of them.
 4. Tick what you want in the new document, `Approved` in a report or `Accept` in a proposal included, and run `/inbox`.
 
 **A set from `/note`**

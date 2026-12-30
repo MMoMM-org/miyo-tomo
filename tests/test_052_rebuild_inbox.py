@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_rebuild_inbox.py — how a refused /inbox set is built again, as docs/release-notes.md says it (052 T4.3).
 
 The steps in the release notes are only written down because they work here. A vault holds what a run from before the
@@ -8,7 +8,9 @@ Every script runs through its `main` with the arguments of commands/inbox.md, su
 synthesis-conductor.md; only Kado is a fake. A mutation falsifies:
 
 - the set is not refused, so there is nothing to rebuild: `test_hashi_refuses_the_set_from_before_the_update`;
-- a step of the release notes that is not needed: `test_a_step_left_out_builds_nothing`;
+- a step of the release notes that is not needed: `test_a_step_left_out_builds_nothing`, and for the finished documents
+  `test_a_finished_document_without_its_set_is_built_again_too`;
+- a set refused although it holds nothing that must be compared: `test_an_old_set_is_refused_only_for_a_field_*`;
 - the new set refused as well, a source deleted that is filed nowhere, or kept and not named; the note copies of the old
   set read as new notes: `test_the_steps_build_a_set_hashi_accepts`;
 - a report or proposal that `/inbox --pass2` would build again: `test_a_report_or_proposal_is_not_built_again`.
@@ -105,10 +107,14 @@ class Instance:
         self.vault.write_note(DOC, text)
         self.bench.main(captured, "--state", "tomo-tmp/inbox-state.jsonl", "--run-id", RUN)
 
+    def plan(self, *flags: str) -> dict:
+        """What triage decides for one /inbox."""
+        assert triage.main(list(flags), client_factory=self.vault) == 0
+        return json.loads(self.read("tomo-tmp/routing-plan.json"))
+
     def inbox(self, *flags: str) -> str:
         """One /inbox: triage, and Pass 2 when triage says so. Returns what triage decided."""
-        assert triage.main(list(flags), client_factory=self.vault) == 0
-        plan = json.loads(self.read("tomo-tmp/routing-plan.json"))
+        plan = self.plan(*flags)
         for bucket, doc_type in BUCKETS.items() if plan["action"] == "synthesize" else []:
             for entry in plan[bucket]:
                 self.synthesize(entry, doc_type)
@@ -183,12 +189,21 @@ def test_hashi_refuses_the_set_from_before_the_update(old):
         set_check.require_deliverable(json.loads(old.vault.text(OLD_JSON)), "test")
 
 
-@pytest.mark.parametrize("syntax, wanted", [("checkbox", []), ("inline_field", ["'expected_value' is a required property"])])
-def test_an_old_set_with_a_checkbox_tracker_alone_is_not_refused(syntax, wanted):
-    doc = {"schema_version": "5", "type": "tomo-instructions", "generated": "2026-12-20T09:00:00Z", "profile": "miyo", "actions": [{
-        "id": "I01", "action": "update_tracker", "daily_note_path": DAILY, "date": DAY, "field": "Walk", "value": True,
-        "syntax": syntax}]}
-    assert refused(doc) == wanted
+TRACKER = {"action": "update_tracker", "daily_note_path": DAILY, "date": DAY, "field": "Walk", "value": True}
+DELETION = {"action": "delete_source", "reason": "x", "depends_on": []}
+PROPERTY = {"action": "edit_frontmatter", "path": SLEEP, "property": "up", "operation": "remove"}
+
+
+@pytest.mark.parametrize("version, action, is_refused", [
+    ("5", {**TRACKER, "syntax": "inline_field"}, True), ("5", {**TRACKER, "syntax": "checkbox"}, False),
+    ("5", {**DELETION, "source_path": SLEEP}, True), ("5", {**DELETION, "source_path": f"{INBOX}Sleep.m4a"}, False),
+    ("4", {**TRACKER, "syntax": "inline_field"}, False), ("4", PROPERTY, True), ("4", {**PROPERTY, "expected": "x"}, False),
+], ids=["tracker", "checkbox", "note", "recording", "tracker in v4", "property in v4", "property in v4 with its value"])
+def test_an_old_set_is_refused_only_for_a_field_it_must_carry(version, action, is_refused):
+    """A checkbox and a file that is no note need none. A property names what it expects in every version."""
+    doc = {"schema_version": version, "type": "tomo-instructions", "generated": "2026-12-20T09:00:00Z", "profile": "miyo",
+           "actions": [{"id": "I01", **action}]}
+    assert bool(refused(doc)) == is_refused
 
 
 def test_the_steps_build_a_set_hashi_accepts(old):
@@ -224,6 +239,17 @@ def test_a_step_left_out_builds_nothing(old, deleted, flags):
     before = dict(old.vault.files)
     assert old.inbox(*flags) == "idle"
     assert old.vault.files == before
+
+
+def test_a_finished_document_without_its_set_is_built_again_too(old):
+    """So the user deletes it before `--pass2`."""
+    finished = f"{INBOX}2026-12-10_0800_suggestions.md"
+    del old.vault.files[OLD_JSON], old.vault.files[OLD_MD]
+    old.vault.files[finished], old.vault.modified[finished] = old.vault.text(DOC), 1
+    plan = old.plan("--pass2")
+    assert (plan["action"], [d["path"] for d in plan["approved_suggestions"]]) == ("synthesize", [finished, DOC])
+    del old.vault.files[finished]
+    assert [d["path"] for d in old.plan("--pass2")["approved_suggestions"]] == [DOC]
 
 
 @pytest.mark.parametrize("doc_type", ["garden-audit", "moc-proposal"])

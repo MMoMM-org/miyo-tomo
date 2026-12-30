@@ -87,7 +87,7 @@ action that the user carried out by hand:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `"5"` (const in the producer schema) | The version of the format. Hashi 0.36.0 and later accept `"3"`, `"4"` and `"5"`; v3 and v4 sets carry no expectation and apply as before. A set of another version is refused with a message that names the accepted ones. An older Hashi refuses a set that carries the fields of spec 052 as a whole, so nothing of it is applied. When the number rises, and the one time it did not: [Schema and version evolution](#schema-and-version-evolution). |
+| `schema_version` | `"5"` (const in the producer schema) | The version of the format. Hashi 0.36.0 and later accept `"3"`, `"4"` and `"5"`; v3 and v4 sets carry none of the first five fields and run unguarded (the fields are listed under [What Tomo read](#what-tomo-read-the-expectation-of-a-change)). A set of another version is refused with a message that names the accepted ones. An older Hashi refuses a set that carries the fields of spec 052 as a whole, so nothing of it is applied. When the number rises, and the one time it did not: [Schema and version evolution](#schema-and-version-evolution). |
 | `type` | `"tomo-instructions"` (const) | Tells the set from other JSON files in the inbox. |
 | `source_suggestions` | string \| null | Only in sets from `/inbox`. The name of a work file of Tomo, always `parsed-suggestions.json`. It does not name the document the set was built from; `tomo.sources` does. |
 | `generated` | ISO-8601 UTC | When the set was built. To compare sets, use this and not the time of the file. Hashi does not read it. |
@@ -144,7 +144,7 @@ the box and runs what depends on it.
 |---|---|---|
 | `create_moc`, `move_note`, `move_asset` | `skipped-already`. A note keeps the property `tomo`, which Hashi removes only when it moves the note itself. | `failed`: a file moved to another place is missing at both paths, a copied one is at both. |
 | `link_to_moc`, `insert_under_marker`, `update_log_entry`, `update_log_link` | `skipped-already` when the lines are the same, character for character, and stand where this kind looks for them | The lines are added again. With `expected_absent_marker` the action is refused. |
-| `add_relationship`, `update_tracker`, `replace_section`, `replace_between_markers` | `skipped-already` when the place reads exactly as the action writes it | Refused, because the place no longer holds what Tomo read. A tracker that is a checkbox is set all the same. A v3 or v4 set carries no expectation, so the place is overwritten. |
+| `add_relationship`, `update_tracker`, `replace_section`, `replace_between_markers` | `skipped-already` when the place reads exactly as the action writes it | Refused, because the place no longer holds what Tomo read. A tracker that is a checkbox is set all the same. In a v3 or v4 set these kinds carry no expectation, so the place is overwritten. |
 | `edit_note_text`, `resolve_dead_link`, `remove_up_link` | `skipped-already`: the text or the link is gone. If there is a second one, Hashi changes that. | The same |
 | `edit_frontmatter` | **Refused.** This kind compares first, and the property no longer holds what Tomo read. | Refused |
 | `delete_source` | `skipped-already`: the file is gone | The same, when the file was moved away |
@@ -1707,9 +1707,10 @@ Kokoro ADR-038 §Amendment 2026-12-30. It is a one-off: the next
 required field raises the version. Until then `"5"` stands for two shapes,
 which only the Hashi version tells apart:
 
-- A v5 set from before the update that holds one of the four guarded kinds is
-  refused by Hashi 0.36.0 as a whole, with a message to have Tomo build it
-  again. How: [release notes](release-notes.md#rebuild-a-set-that-was-refused).
+- A v5 set from before the update that holds an action which must carry one of
+  the four fields and does not is refused by Hashi 0.36.0 as a whole, with a
+  message to have Tomo build it again. How:
+  [release notes](release-notes.md#rebuild-a-set-that-was-refused).
 - A set with the new fields is refused as a whole by a Hashi before 0.36.0.
 
 ### The suggestions wire

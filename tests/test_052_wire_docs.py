@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# version: 0.2.0
-"""test_052_wire_docs.py — the wire reference, the release notes and the WHY pages of spec 052 (T4.3, PRD F7-AC5).
+# version: 0.3.0
+"""test_052_wire_docs.py — the wire reference and the WHY pages of spec 052 (T4.3, PRD F7-AC5).
 
 What the wire holds comes from the schemas, never from a list in this file. A mutation falsifies:
 
@@ -11,11 +11,10 @@ What the wire holds comes from the schemas, never from a list in this file. A mu
 - a tracker example the rules read otherwise, a reason of a deletion the code does not write: `test_the_tracker_*`,
   `test_every_reason_*`;
 - a sentence of `PINS` cut or doubled: `test_the_page_says_it_once`; an outdated one back: `test_an_outdated_*`;
-- the steps of the update in another order: `test_the_update_has_one_order`;
 - a library without a WHY page: `test_every_library_has_its_why_page`.
 
-The general parts of the page are held to real sets in test_052_wire_docs_general.py. The rebuild steps themselves run in
-test_052_rebuild_inbox.py, _documents.py and _review.py.
+The general parts of the page are held to real sets in test_052_wire_docs_general.py, the release notes in
+test_052_release_notes.py.
 """
 from __future__ import annotations
 
@@ -37,6 +36,7 @@ from lib.tracker_values import current_value  # noqa: E402
 DOCS, SCHEMAS = REPO / "docs", REPO / "tomo" / "schemas"
 WIRE, NOTES, INDEX = DOCS / "instructions-json.md", DOCS / "release-notes.md", DOCS / "README.md"
 CHANGELOG, BACKLOG = REPO / "tomo" / "CHANGELOG.md", DOCS / "XDD" / "backlog.md"
+TROUBLE, WHOLE_SET = DOCS / "troubleshooting.md", "Hashi Refuses a Whole Instruction Set"
 SCHEMA = json.loads((SCHEMAS / "instructions.schema.json").read_text(encoding="utf-8"))
 SUGGESTIONS = json.loads((SCHEMAS / "suggestions-wire.schema.json").read_text(encoding="utf-8"))
 KINDS = {name: d for name, d in SCHEMA["$defs"].items() if d.get("properties", {}).get("action")}
@@ -45,8 +45,7 @@ SHARED, SHARED_FIELDS = "Common invariants", {"id", "action", "applied", "droppe
 # `update_log_link` says that all other fields mirror this kind.
 MIRRORS = {"update_log_link": "update_log_entry"}
 LIFE, BY_HAND, INVARIANTS = "Action lifecycle", "An action done by hand", "Common invariants"
-EVOLUTION, UPDATE, OLD_SETS, REBUILD = ("Schema and version evolution", "How to update",
-                                        "Instruction sets from before the update", "Rebuild a set that was refused")
+EVOLUTION, READ = "Schema and version evolution", "What Tomo read: the expectation of a change"
 
 PINS = [
     # the wire reference
@@ -92,7 +91,7 @@ PINS = [
     (WIRE, "Action kinds", "The stem of `destination` is this name, with `-` for every character a file name cannot have."),
     (WIRE, "The MD peer's `tomo.sources`", "An empty array means that only the pair goes. Without the array, or without the peer, the whole set stays."),
     (WIRE, "Execution order", "The order of `actions[]` does not matter. Tomo Hashi applies the actions by kind, in the order below, and within one kind by the number in the id."),
-    (WIRE, "What Tomo read: the expectation of a change", "It does so for the first five fields only, and after a move only when nothing but link targets differs."),
+    (WIRE, READ, "It does so for the first five fields only, and after a move only when nothing but link targets differs."),
     (WIRE, "Path Shape Contract", "A `delete_source` ends as `skipped-already`, and the file stays. So only Tomo checks the shape,"),
     (WIRE, "Filename character handling", "When that name holds a forbidden char, Hashi fails the move."),
     (WIRE, "Cleanup contract", "a plain `/inbox` does not read such a document again."),
@@ -102,28 +101,14 @@ PINS = [
     (WIRE, EVOLUTION, "The owner decided this on 2026-12-27, because v5 was days old and no other user was known; it is recorded in Kokoro ADR-038 §Amendment 2026-12-30."),
     (WIRE, EVOLUTION, "It is a one-off: the next required field raises the version."),
     (WIRE, EVOLUTION, "Update Tomo Hashi to 0.36.0 first, then Tomo."),
-    # the release notes
-    (NOTES, "What is new", "When a change replaces text or deletes a note, Hashi compares first. If the text differs, it keeps yours and refuses that one change."),
-    (NOTES, "What is new", "The others are applied, except those that need the refused one."),
-    (NOTES, "What is new", "gets no link in a MOC**, so no MOC links to the wrong note."),
-    (NOTES, REBUILD, "Its property `tomo` stays when you move it yourself; you can remove it."),
-    (NOTES, UPDATE, "If you update Tomo first, your older Hashi applies nothing of a set that carries the new checks."),
-    (NOTES, UPDATE, "Build no new instruction set between steps 2 and 3."),
-    (NOTES, OLD_SETS, "Hashi 0.36.0 refuses a set from before the update as a whole when it deletes an inbox note, replaces an `up::` or `related::` line or an earlier block of a `/review`, or sets a tracker value."),
-    (NOTES, OLD_SETS, "It says `This set predates the guard update — have Tomo rebuild it`."),
-    (NOTES, OLD_SETS, "If the daily note holds a tracker value that the document does not show, Tomo leaves that tracker out and names it under \"Not changed\"."),
-    (NOTES, REBUILD, "Delete both files of the set, the `_instructions.md` and the `_instructions.json`. Keep the suggestions document and the inbox notes."),
-    (NOTES, REBUILD, "Run `/inbox --pass2`. A plain `/inbox` does not build a second set from the same document."),
-    (NOTES, REBUILD, "Delete the note copies of the old set."),
-    (NOTES, REBUILD, "Tomo builds a set from such a document only once."),
-    (NOTES, OLD_SETS, "A tracker that is a checkbox does not count: it has no value to compare."),
-    (NOTES, REBUILD, "Delete the new MOC of the old set, if there is one."),
-    (NOTES, REBUILD, "Run `/garden-audit audit` or `/moc-propose` again."),
-    (NOTES, REBUILD, "If you changed the review document, move it out of the inbox, so that you can copy your lines from it later."),
-    (NOTES, REBUILD, "Run `/review` with the period, for example `/review 2026-W13`. A bare `/review` does not offer this review again."),
-    (NOTES, REBUILD, "Tomo asks for each of its earlier blocks whether to keep or replace it, because it has no record of them yet."),
-    (NOTES, "Inbox notes Tomo read before the update", "It deletes such a note only when a filed note holds the whole text. It keeps the others and names them under \"Not deleted\"."),
+    (WIRE, EVOLUTION, "that holds an action which must carry one of the four fields and does not is refused by Hashi 0.36.0 as a whole,"),
+    (WIRE, "Top-level structure", "v3 and v4 sets carry none of the first five fields and run unguarded (the fields are listed under"),
+    (WIRE, READ, "- v3 and v4 sets carry none of the first five fields and run unguarded."),
+    (WIRE, BY_HAND, "In a v3 or v4 set these kinds carry no expectation, so the place is overwritten."),
+    # the other pages
     (INDEX, "Documentation map", "- [Release notes](release-notes.md)"),
+    (TROUBLE, WHOLE_SET, "- Before you run `/inbox --pass2`, delete the suggestions documents you are done with: it builds a set for every approved one that has none. - For a set from an inbox suggestions document, delete both of its files,"),
+    (TROUBLE, WHOLE_SET, "For a report that is `/garden-audit audit`, for a proposal `/moc-propose` with the same words as before (see its **Trigger** line)."),
     (CHANGELOG, "Coordination rule for breaking changes", "So Hashi releases the new schema first, and only then does Tomo send the field or the kind."),
     (CHANGELOG, "History", "is recorded in Kokoro ADR-038 §Amendment 2026-12-30 as a one-off: the next required field raises the version."),
     (BACKLOG, "OPEN — a daily log entry can point to a note that was not moved (spec 052)", "does not depend on the `move_note` that files that note."),
@@ -144,9 +129,9 @@ GONE = ["intent wins", "ignore unknown fields", "ignores unknown fields", "never
         # What it says of Tomo under a kind, checked with the code.
         "render_emit.py:55", "per note. When the MOC", "Emitted for dead-link fixes and removals", "Pair a `delete_source` for the origin",
         "never sees the note body", "rendered MOC body", "rendered note body", "for the miyo profile)", "from a separate user decision",
-        "target MOC. Required (no", "active profile's parent marker"]
-# As in the user pages of T4.2: no inner name of Hashi or Tomo in the release notes.
-INNER = re.compile(r"[a-z]+_(?!instructions)[a-z_]+|sha256|\bv[345]\b|schema|wire|\.py\b|state/|baseline|depends|handler|executor|triage")
+        "target MOC. Required (no", "active profile's parent marker",
+        # Two kinds are exempt in one case each, and `edit_frontmatter` carries what it expects in every version.
+        "one of the four guarded kinds", "sets carry no expectation", "set carries no expectation"]
 
 
 def _text(path: Path) -> str:
@@ -192,6 +177,19 @@ def _problem(text: str, heading: str, sentence: str) -> str | None:
     if count != 1:
         return f"stands {count} times, expected once"
     return None if heading is None or sentence in _flat(_section(text, heading)) else f"does not stand under {heading!r}"
+
+
+def _pin_can_fail(page: Path, heading: str, sentence: str) -> None:
+    """The page without the sentence, and with it twice, has a problem."""
+    without, cut = re.subn(r"\s+".join(map(re.escape, sentence.split())), "", _text(page))
+    assert cut == 1
+    assert _problem(without, heading, sentence) == "stands 0 times, expected once"
+    assert _problem(f"{_text(page)}\n{sentence}\n", heading, sentence) == "stands 2 times, expected once"
+
+
+def _says(text: str, phrase: str) -> bool:
+    """Whether the text holds the phrase as whole tokens: `v0.1` is neither in `v0.12` nor in `v0.1.3`."""
+    return re.search(rf"(?<!\w)(?<!\w[.-]){re.escape(phrase)}(?![.-]?\w)", text) is not None
 
 
 def _name(value: object) -> str:
@@ -328,27 +326,18 @@ def test_the_page_says_it_once(page, heading, sentence):
 
 @pytest.mark.parametrize("page, heading, sentence", PINS, ids=_name)
 def test_a_page_without_the_sentence_fails(page, heading, sentence):
-    without, cut = re.subn(r"\s+".join(map(re.escape, sentence.split())), "", _text(page))
-    assert cut == 1
-    assert _problem(without, heading, sentence) == "stands 0 times, expected once"
-    assert _problem(f"{_text(page)}\n{sentence}\n", heading, sentence) == "stands 2 times, expected once"
+    _pin_can_fail(page, heading, sentence)
 
 
 @pytest.mark.parametrize("phrase", GONE)
 def test_an_outdated_statement_is_gone(phrase):
-    assert phrase not in _flat(_text(WIRE))
+    assert not _says(_flat(_text(WIRE)), phrase), phrase
 
 
-def test_the_update_has_one_order():
-    steps = re.findall(r"^(\d)\. (.*)$", _section(_text(NOTES), UPDATE), re.M)
-    assert steps == [("1", "Apply the instruction sets that wait in your inbox, with the Hashi you have now."),
-                     ("2", "Update Tomo Hashi to 0.36.0."), ("3", "Update Tomo.")]
-
-
-def test_the_release_notes_use_no_inner_name():
-    visible = re.sub(r"\]\([^)]*\)", "]", _text(NOTES))
-    assert (hit := INNER.search(visible)) is None, hit
-    assert INNER.search("carries expected_line") and INNER.search("the wire")
+def test_an_outdated_phrase_is_looked_for_as_a_whole():
+    assert _says("Hashi v0.1 should", "v0.1") and _says("not in v0.1.", "v0.1") and _says("(backlog F-37)", "F-37")
+    for text, phrase in (("v0.12", "v0.1"), ("v0.1.3", "v0.1"), ("F-370", "F-37"), ("AF-37", "F-37"), ("pre-v0.1", "v0.1")):
+        assert not _says(text, phrase), (text, phrase)
 
 
 def _anchors(path: Path) -> set[str]:

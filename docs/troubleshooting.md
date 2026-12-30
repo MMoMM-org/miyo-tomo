@@ -276,8 +276,9 @@ What is protected and what is not: [Process inbox items → If you edit a note b
 
 **Solution:** have Tomo build the set again. Do not edit its files by hand.
 
+- Before you run `/inbox --pass2`, delete the suggestions documents you are done with: it builds a set for every approved one that has none.
 - For a set from an inbox suggestions document, delete both of its files, the `_instructions.md` and the `_instructions.json`, keep the document and run `/inbox --pass2`. A plain `/inbox` does not build it again.
-- From a `/garden-audit` report or a `/moc-propose` proposal Tomo builds a set only once. Delete the set and the document and run the command again.
+- From a `/garden-audit` report or a `/moc-propose` proposal Tomo builds a set only once. Delete the set and the document and run the command again. For a report that is `/garden-audit audit`, for a proposal `/moc-propose` with the same words as before (see its **Trigger** line).
 
 The full steps, also for a set from `/note` and for a delivered review, are in [Release notes → Rebuild a set that was refused](release-notes.md#rebuild-a-set-that-was-refused).
 

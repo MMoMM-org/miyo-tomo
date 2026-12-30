@@ -100,7 +100,7 @@ This phase puts the expectations on the wire, for every producer in one step.
   4. **Validate:** RED by hashing at delivery instead of at `new`.
   5. **Success:** blocks and sources carry what was read `[ref: PRD/F3-AC1, F3-AC2, F4-AC1 to F4-AC4]`
 
-- [ ] **T3.5 One MOC entry per note** `[activity: backend-api]` `[parallel: true]`
+- [x] **T3.5 One MOC entry per note** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/render_resolve.py` (`_merge_new_section_links`, `_serialize_new_sections`, `_rewrite_existing_section_anchors`), `lib/render_md.py`, `lib/instructions_diff_*.py`; tests `test_existing_section_rewrite.py`, `test_moc_insertion_resolution.py`, `test-resolve-section-names.py`. `[ref: SDD/ADR-4]`
   2. **Test:** three notes for one new section → three actions with `new_section`, ids in document order, each depending on its move; a multi-line model value becomes one line; an existing heading is left to Hashi; two notes with one title stay two entries with their own dependency; the readable file shows one heading with three entries; the coverage check counts three.

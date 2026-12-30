@@ -50,12 +50,18 @@ press Enter in the terminal.
 
 Two commands are needed in Obsidian (Cmd+P):
 
-- **MiYo Tomo Hashi: Execute instructions document**, then pick the set and press **Execute**.
+- **MiYo Tomo Hashi: Execute instructions document**. In the list, pick the entry with the **file name of the set**, then
+  press **Execute** in the preview. Never take the first entry, `▸ Run the whole inbox (batch)`: it is preselected, so
+  Enter alone would start it, and it applies every set at once.
+  The list appears only when no `…_instructions` file is the active one. With such a file in front (`.md` or `.json`) the
+  command takes that set without asking, so close it, or go to another note first. Before **Execute**, check that the
+  preview names one set, the one you want.
 - **MiYo Tomo Hashi: Open instruction fixer**, or the button of that name at the end of a run.
 
 ## 3. By hand
 
-The numbers after "Hashi shows" are applied ✓, skipped ⊘, failed ✗ and refused ⚠.
+The numbers after "Hashi shows" are applied ✓, skipped ⊘, failed ✗ and refused ⚠, and behind them stands the time in
+seconds. ⚠ is missing when nothing was refused.
 
 ### Run 1: `inbox-guards`
 
@@ -82,10 +88,11 @@ new last paragraph, and a note of yours lies where the note made from `Walk Scor
 
 Nobody edited a note. There are two sets, one for each setting.
 
-1. Execute the **older** set. Obsidian asks whether to update links when the picture moves. Answer **Just once**. Hashi
-   shows ✓ 6 and nothing else.
+1. Execute the **older** set, the one with the earlier time in its name; not the batch entry, or both sets run now and
+   row 11 is lost. Obsidian asks whether to update links when the picture moves. Answer **Just once**. Hashi shows
+   ✓ 6 · ⊘ 0 · ✗ 0 (…s), without ⚠.
 2. Settings → Files and links → switch on **Automatically update internal links**.
-3. Execute the **newer** set. No question comes. Hashi shows ✓ 4 and nothing else.
+3. Execute the **newer** set, again by its file name. No question comes. Hashi shows ✓ 4 · ⊘ 0 · ✗ 0 (…s), without ⚠.
 4. Both notes in `Walk/Notes` show their picture. No `Walk …` note is left in the inbox.
 
 ### Run 3: `garden-up-line`
@@ -138,14 +145,23 @@ lines and hashes the set expects, the three entries under one new heading with t
 hash per source, the coverage audit, the schemas of Tomo and Hashi, and that nothing outside the inbox changed except
 what the walk wrote as you.
 
-## 5. If a run stops early
+## 5. If a run does not end with PASS
 
-| Message | Meaning |
-|---|---|
-| `the run's Kado key cannot read seeded notes: …` | The test vault's Kado settings do not allow `Atlas/202 Notes/Walk/`. No model time was spent. |
-| `note seed …: the file exists in the golden copy` | The test vault has a note of that name. No model time was spent. |
-| `vault-action not ok: … "no box of that label is there"` or `… lines match, not 3` | The model did not make the proposal the walk rests on. Run it again once; the second time it is a finding. |
-| `ABORTED(behaviour)` with `turn ended without a question …` | Tomo's reply was another one than expected. The reply is in `run.json`. |
+**The rule for every ABORTED or FAIL:** apply nothing. If the run holds, press Enter. Keep the results path, and report
+the line that begins with `abort:` or `✗`. Do not start the run again on your own: each one costs model time. The table
+names the exceptions.
+
+| Line | Meaning | Next step |
+|---|---|---|
+| `the run's Kado key cannot read seeded notes: …` | The test vault's Kado settings do not allow `Atlas/202 Notes/Walk/`. No model time was spent. | Allow the folder in the test vault, renew the golden copy, run again |
+| `note seed …: the file exists in the golden copy` | The test vault has a note of that name. No model time was spent. | Rename that note in the test vault, renew the golden copy, run again |
+| `vault-action not ok: …` with `no box of that label is there`, `the text above the box is not in the note` or `… lines match, not …` | The model did not make a proposal the walk rests on. | Run it again **once**. The second time it is a finding: report it |
+| `turn ended without a question and without the end line`, or `unexpected question` | Tomo replied otherwise than the walk expects. | Report it; Tomo's reply stands in `report.md` under `abort text:` |
+| `user-edit not ok: …` | The walk could not play your edit after the delivery, for example because the set files no note of that source. | Report it |
+| `turn … exceeded …s` | A turn took longer than its limit; the container was stopped. | Report it |
+| `limit max_cost_usd … reached` | The run cost more than its limit. | Report it; do not repeat it |
+| `agent still pending at turn end` | A turn ended before one of its agents had reported. | Report it |
+| `✗ <name>` | A check on Tomo's side failed. | Report it |
 
 ## 6. Not covered live
 

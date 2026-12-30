@@ -219,6 +219,10 @@ def not_changed(path: str):
     return lambda run: run["changed"].remove(path)
 
 
+def one_analyst_less(run: dict) -> None:
+    run["turns"][0] = run["turns"][0].replace("inbox-analyst", "general-purpose", 1)
+
+
 SET, DOC = "_instructions.json", "_suggestions.md"
 COMMON = {
     "trace-is-compact": in_turns('"type":"assistant"', '"type": "assistant"'),
@@ -231,7 +235,7 @@ COMMON = {
 }
 MUTANTS = {
     GUARDS: {
-        "four-analysts": with_tool(0, "Agent", {"subagent_type": "inbox-analyst"}),
+        "four-analysts": one_analyst_less,
         "sleep-shown-and-unticked": in_file(DOC, r"(\*\*Sleep\*\*(?:.*\n){3}.*- )\[ \]", r"\1[x]"),
         "water-shown": in_file(DOC, r"`5` \(currently `3`\)", "`5`"),
         "reading-shown": in_file(DOC, r"currently `30`", "currently `35`"),
@@ -247,7 +251,7 @@ MUTANTS = {
         "destination-taken": lambda run: run.update(changed=[p for p in run["changed"] if "/Walk/Notes/" not in p]),
     },
     UNTOUCHED: {
-        "three-analysts": in_turns("inbox-analyst", "general-purpose"),
+        "three-analysts": one_analyst_less,
         "both-sets-move-a-picture": in_file(SET, "move_asset", "move_note"),
         "the-source-of-the-picture-is-compared": in_file(SET, r'(Walk Jar\.md"[^}]*)expected_body_sha256', r"\1x", which=min),
         "no-note-changed": also_changed(DAILY),
@@ -278,6 +282,28 @@ def test_a_changed_run_turns_the_grader_red(name, grader, mutate, played, tmp_pa
     run = played(name)
     mutate(run)
     assert grade(name, run, tmp_path / "g")[grader]["passed"] is False
+
+
+HARMLESS = [
+    (GUARDS, "four-analysts", with_tool(0, "Agent", agent("inbox-analyst"))),
+    (UNTOUCHED, "three-analysts", with_tool(2, "Agent", agent("inbox-analyst"))),
+    *((REVIEW, "answer-reached-the-script", in_turns("deliver --stem x --section-choice s1=replace", json.dumps(f"deliver --stem x {flag}")[1:-1]))
+      for flag in ("--section-choice 's1=replace'", '--section-choice "s1=replace"', "--section-choice=s1='replace'")),
+]
+
+
+@pytest.mark.parametrize("name, grader, mutate", HARMLESS, ids=[f"{grader}-{n}" for n, (_, grader, _) in enumerate(HARMLESS)])
+def test_what_harms_no_row_costs_no_paid_run(name, grader, mutate, played, tmp_path):
+    """An analyst sent again, a flag the model puts in quotes: the row is proven all the same."""
+    run = played(name)
+    mutate(run)
+    assert grade(name, run, tmp_path / "g")[grader]["passed"] is True
+
+
+def test_the_other_answer_is_no_replace(played, tmp_path):
+    run = played(REVIEW)
+    in_turns("deliver --stem x --section-choice s1=replace", "deliver --stem x --section-choice s1=keep")(run)
+    assert grade(REVIEW, run, tmp_path / "g")["answer-reached-the-script"]["passed"] is False
 
 
 @pytest.mark.parametrize("name", NAMES)

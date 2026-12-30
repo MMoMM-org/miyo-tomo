@@ -81,14 +81,6 @@
       "vault": {
         "tick_box": {
           "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
-          "label": "Delete [[Walk Day]]"
-        }
-      }
-    },
-    {
-      "vault": {
-        "tick_box": {
-          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
           "label": "Approved"
         }
       }

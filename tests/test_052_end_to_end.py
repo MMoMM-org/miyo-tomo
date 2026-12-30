@@ -210,14 +210,24 @@ def test_a_source_kado_does_not_give_out_is_deleted_only_when_its_text_is_filed(
     run.recorded = run.files
     run.suggest()
     run.approve()
-    run.unreadable(REST)
+    run.unreadable(REST, NAP)
     run.synthesize()
     run.unreadable()
     run.built = run.files
-    assert WHOLE - set(run.named) == {"delete Dream", "delete Rest"}
-    assert [line[:30] for line in run.relay] == ["- ⚠️ **Not deleted:** [[Dream]]"[:30], "- ⚠️ **Not deleted:** [[Rest]]"[:30]]
-    assert "before the analysis" in run.relay[0] and "while writing the instructions" in run.relay[1]
-    assert settled(run) == {} and {DREAM, REST} <= set(run.files) and NAP not in run.files
+    assert WHOLE - set(run.named) == {"delete Dream", "delete Rest", "delete Nap", "delete Nap.m4a"}
+    told = dict(line.split(" — ", 1) for line in run.relay)
+    assert {name[len("- ⚠️ **Not deleted:** "):]: reason.split(",")[0].split(".")[0] for name, reason in told.items()} == {
+        "[[Dream]]": "Tomo could not reliably read it before the analysis",
+        **dict.fromkeys(("[[Rest]]", "[[Nap]]"), "Tomo could not read it while writing the instructions"),
+        "[[Nap.m4a]]": "it stays together with its transcript"}
+    assert settled(run) == {} and {DREAM, REST, NAP, MEMO} <= set(run.files) and SLEEP not in run.files
+
+
+def test_when_a_note_cannot_be_made_no_set_is_delivered(start):
+    """The template is gone since: the coverage check stops the run before the upload, so every source stays."""
+    with pytest.raises(AssertionError, match="instructions_diff"):
+        drive(run := start(), {"T/gist.md": None}, "between")
+    assert not [path for path in run.files if path.endswith("_instructions.json")] and set(SOURCES) <= set(run.files)
 
 
 # ── A tracker ────────────────────────────────────────────────────────────────
@@ -247,8 +257,9 @@ def test_a_tracker_the_user_set_is_shown_or_kept(start, name, moment):
     field, change, shown, outcome = TRACKERS[name]
     there_before = moment == "during" and shown is None
     run = drive(start(), {DAILY: change}, moment, trackers=[f for f in ("Sleep", "Calm", "Walk") if f != field or not there_before])
-    mine = run.files[DAILY]
+    mine, document = run.files[DAILY], run.files[DOC]
     assert WHOLE - set(run.named) == ({f"set {field}"} if there_before else set())
+    assert (f"- **{field}** → " in document) != there_before == (f"- [[2026-12-27]]: **{field}** is " in document)
     if moment == "during" and not there_before:
         assert run.named[f"set {field}"][LINE] == shown
     left = settled(run)

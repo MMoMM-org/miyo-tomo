@@ -167,7 +167,7 @@ class InboxRun:
         finally:
             out, err = self.bench.capsys.readouterr()
             self.printed += err if mod in (parser, triage) else out + err        # their stdout is a file or a path
-        assert may_fail or not code, (mod.__name__, code, err)
+        assert not code or (may_fail and code == 1), (mod.__name__, code, err)
         return out
 
     def unreadable(self, *paths: str) -> None:
@@ -247,7 +247,7 @@ class InboxRun:
             self.write(parsed, self.call(parser, "--file", entry["cache_path"], "--suggestions-doc", "tomo-tmp/suggestions-doc.json", *wire))
             self.call(kit.render, "--suggestions", parsed, "--output-dir", "tomo-tmp/rendered", "--config", "config/vault-config.yaml",
                       "--upstream-type", "suggestions", "--upstream-path", entry["path"], "--upstream-body", entry["cache_path"],
-                      "--run-id", SECOND, "--cost-history", "state/inbox-cost-history.jsonl")
+                      "--run-id", SECOND, "--cost-history", "state/inbox-cost-history.jsonl", may_fail=True)      # "still upload what exists"
             self.call(audit, "--suggestions", parsed, "--instructions", "tomo-tmp/rendered/instructions.json",
                       "--groups-dir", "tomo-tmp/tag-handler-groups")
             self.call(kit.upload, "--rendered-dir", "tomo-tmp/rendered", "--inbox", INBOX.rstrip("/"), "--upload-delay", "0")

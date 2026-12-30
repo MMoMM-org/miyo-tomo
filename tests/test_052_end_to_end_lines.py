@@ -18,7 +18,7 @@ import re
 import pytest
 
 import hashi_stand_in as hashi
-from producer_sweep_kit import CALLOUT, CASES, KINDS, PROPERTY
+from producer_sweep_kit import CALLOUT, CASES, KINDS, PROPERTY, Bench, pass_2
 from test_052_hashi_stand_in import as_set
 from test_052_sets_by_hand import (  # noqa: F401
     EXTENDED, FILE, MOC, NIGHTS, PROPERTY_GONE, REPOINT, REST, UNLINK, WALK, by_hand, as_compared, delivered, garden, propose)
@@ -96,6 +96,15 @@ def test_nothing_is_written_for_a_moc_that_could_not_be_created(delivered):  # n
     assert not_applied.pop("create_moc") == "failed" and set(not_applied.values()) == {NEEDS}
     assert after[REST] == mine and not any("[[Rest]]" in text for path, text in after.items() if path in (WALK, NIGHTS))
     assert "up:: [[Old]]\n" in after[WALK] and "up:: [[Old]]\n" in after[NIGHTS]
+
+
+def test_nothing_is_sent_for_a_moc_whose_place_was_taken_before_the_set(tmp_path, monkeypatch, capsys):
+    """F5-AC3, SDD "Any action is withdrawn": what needed the new MOC goes with it, and each change is named."""
+    notes = {WALK: PLAIN, NIGHTS: "# Nights\nup:: [[Old]]\nrelated::\n", REST: "# Mine\n\n> [!blocks] Key\n"}
+    [one] = pass_2(Bench(tmp_path, monkeypatch, capsys), "moc-proposal", {"confirmed_items": [
+        {**MOC, "supporting_items": ["Walk", "Nights"]}]}, notes, relationships=CALLOUT)
+    assert one["actions"] == []
+    assert {(entry["note"], entry["field"]) for entry in one["tomo"]["left_out"]} == {(path, line) for path in (WALK, NIGHTS) for line in (UP, PEER)}
 
 
 def test_a_line_the_set_changed_itself_is_no_edit_and_one_of_the_user_still_is(delivered):  # noqa: F811

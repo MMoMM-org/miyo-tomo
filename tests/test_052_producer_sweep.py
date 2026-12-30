@@ -28,6 +28,7 @@ import pytest
 from producer_sweep_kit import BODY, CASES, DAILY, DAILY_NOTE, DAY, INBOX, SCRIPTS, Bench, of_sleep, pass_2
 
 from lib import set_check  # noqa: E402
+from review_e2e_walk import WRITES  # noqa: E402
 
 SCHEMAS = [json.loads((SCRIPTS.parent / "schemas" / f"{name}instructions.schema.json").read_text(encoding="utf-8"))
            for name in ("", "hashi-")]
@@ -41,7 +42,9 @@ def bench(tmp_path, monkeypatch, capsys):
 @pytest.mark.parametrize("name", CASES)
 def test_every_delivered_set_is_one_hashi_accepts(bench, tmp_path, name):
     drive, count, kinds = CASES[name]
+    recorded = list(WRITES)
     sets = drive(bench)
+    assert WRITES == recorded, "the list belongs to the /review e2e tests, which check every entry in it"
     assert len(sets) == count
     for number, doc in enumerate(sets):
         assert doc["schema_version"] == "5" and doc["actions"]

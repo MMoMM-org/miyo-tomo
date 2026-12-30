@@ -277,6 +277,7 @@ def review(bench):
 
 def review_new_note(bench):
     walk = Walk(bench.root(), bench.monkeypatch, bench.capsys, "sweep", config=CONFIG)
+    walk.vault._record = walk.vault.recorded.append     # per case only: the e2e sweeps own review_e2e_walk.WRITES
     walk.pass1(MONTH_PERIOD, MONTH)
     walk.approve(MONTH_DOC)
     assert walk.deliver(MONTH_STEM)["status"] == "delivered"

@@ -23,6 +23,7 @@ from lib.doc_frontmatter import build_tomo_block, merge_tomo_block_into_markdown
 from lib.kado_client import KadoError  # noqa: E402
 from lib.render_helpers import code_span  # noqa: E402
 from lib.render_md import _render_action_md  # noqa: E402
+from lib.render_new_sections import supporting_items_lines  # noqa: E402
 from lib.render_resolve import resolve_section_names  # noqa: E402
 
 
@@ -30,7 +31,10 @@ from lib.render_resolve import resolve_section_names  # noqa: E402
 # Where the line is and how it reads is followed word by word in test_052_tracker_by_hand.py.
 
 
-@pytest.mark.parametrize("current,words", [("7", "**Replace the value** `7`."), ("`c`", "**Replace the value** `` `c` ``."), ("", "**Add the value**, there is none yet.")])
+@pytest.mark.parametrize("current,words", [
+    ("7", "**If its value is not** `7`, change nothing: it was changed after Tomo read the note.\n- **Replace the value.**"),
+    ("`c`", "**If its value is not** `` `c` ``, change nothing: it was changed after Tomo read the note.\n- **Replace the value.**"),
+    ("", "**If it has a value already**, change nothing (spaces are no value): it was entered after Tomo read the note.\n- **Add the value.**")])
 def test_a_tracker_names_the_value_of_the_suggestions(pass2, current, words):  # noqa: F811
     days = trackers(("Sleep", "6"))
     days[0]["trackers"][0]["current_value"] = current
@@ -67,6 +71,13 @@ def test_without_an_entry_nothing_is_promised(build):  # noqa: F811
     assert "### I01 — Create MOC: Rest" in result.md and supporting(result) == []
 
 
+def test_a_note_that_is_entered_twice_is_named_once():
+    link = {"action": "link_to_moc", "target_moc_path": "A.md", "line_to_add": "- [[Dreams]]"}
+    assert supporting_items_lines({"supporting_items": "S01, S02", "destination": "A.md"}, [link, link]) == [
+        "- **Supporting items:** [[Dreams]] (a step below adds the link to each of them)"]
+    assert supporting_items_lines({"supporting_items": ["Walk", "Walk"]}, []) == ["- **Supporting items:** [[Walk]]"]
+
+
 def test_the_entries_of_another_moc_are_not_named(build):  # noqa: F811
     both = note("S01", "Dreams", mocs=("Rest", "Nights"), anchor=None)
     result = build([{**MOC_ITEM, "supporting_items": "S01"}, both, note("S02", "Naps", anchor=None)])
@@ -89,6 +100,9 @@ KINDS = [
     ("link_to_moc", {"line_to_add": ODD, "target_moc_path": f"{ODD}.md", "anchor": {"type": "line", "value": ODD}, "new_section": "S"},
      ["- **Add this line:** {}"]),
     ("add_relationship", {"target_moc_path": f"{ODD}.md", "marker": "up::", "line": ODD}, ["- **Path:** {.md}", "- **Replace marker line with:** {}"]),
+    ("add_relationship", {"target_moc_path": "x.md", "marker": ODD, "line": "x", "expected_line": f"{ODD}d"},
+     ["- **Marker:** {}", "begins with {}. A", "- **If it does not read** ```a `b` ``c`d```, change"]),
+    ("insert_under_marker", {"target_path": "x.md", "anchor": {"type": "heading", "value": "A"}, "content": "x", "expected_absent_marker": ODD}, ["begins with {} by now**"]),
     ("update_log_link", {"section": ODD, "target_stem": "x"}, ["- **Section:** {## }"]),
     ("update_log_entry", {"section": ODD, "content": "x"}, ["- **Section:** {## }"]),
     ("edit_note_text", {"path": "x.md", "match": ODD, "replace": f"{ODD}d"}, ["- **Match:** {} (first", "- **Replace with:** "]),

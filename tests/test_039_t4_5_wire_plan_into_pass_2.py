@@ -354,9 +354,23 @@ def test_garden_audit_and_daily_only_runs_are_byte_identical_to_before(
         ("instructions.json", '      "target_moc_path": "Atlas/202',
          '      "target_moc": "Rivers (MOC)",\n      "target_moc_path": "Atlas/202'),
         ("instructions.md", "Update up:: on [[Waldweg]]", "Update up:: on [[Rivers (MOC)]]"),
+        # Spec 052 T4.5: the user is told which line it is, and when to stop.
+        ("instructions.md", "- **Find the line:** the first one that begins with `up::`. A `>` or a list mark before it does not count, and stays.\n"
+         "- **If the note has no such line**, change nothing.\n"
+         "- **If it does not read** `up::`, change nothing: it was changed after Tomo read the note.\n", ""),
     ):
         assert garden[key].count(now) == 1, now
         garden[key] = garden[key].replace(now, before)
+    # Spec 052 T4.5: the same for a tracker.
+    tracker = (
+        "- **Find the tracker:** the first line in the note that begins with `Sleep::`; before it may stand a `-` or `*`, then a `>`, "
+        "each with a space behind it. Its value is all that follows. Without one, the first `[Sleep:: …]` in a line, and without that "
+        "the first `(Sleep:: …)`: keep the brackets and everything around them.\n"
+        "- **If the note has no such line**, change nothing.\n"
+        "- **If it has a value already**, change nothing (spaces are no value): it was entered after Tomo read the note.\n"
+        "- **Add the value.** The tracker then reads:\n")
+    assert actual["daily-only"]["instructions.md"].count(tracker) == 1
+    actual["daily-only"]["instructions.md"] = actual["daily-only"]["instructions.md"].replace(tracker, "- **Add to tracker section:**\n")
     for run in ("garden-audit", "daily-only"):
         for key in ("rc", "instructions.json", "instructions.md",
                     "manifest.json", "kado_log"):

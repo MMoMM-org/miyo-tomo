@@ -1,4 +1,4 @@
-# version: 0.42.1
+# version: 0.43.0
 """render_md.py — deterministic markdown rendering for the instruction set.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -23,6 +23,7 @@ from lib.refusal_sentences import (
     withheld_attachment_remedy,
 )
 from lib.left_out_notices import left_out_notices
+from lib.render_changed_since import changed_since, relationship_steps
 from lib.render_helpers import (
     WITHDRAWAL_GUARDS,
     _moc_stem,
@@ -240,13 +241,10 @@ def _render_action_md(
 
     if kind == "add_relationship":
         moc = action.get("target_moc") or _stem(action.get("target_moc_path", ""))
-        marker = action.get("marker", "")
-        line = action.get("line", "")
-        lines = [f"{heading_prefix}Update {marker} on [[{moc}]]", "- [ ] Applied"]
+        lines = [f"{heading_prefix}Update {action.get('marker', '')} on [[{moc}]]", "- [ ] Applied"]
         if action.get("target_moc_path"):
             lines.append(f"- **Path:** {code_span(action['target_moc_path'])}")
-        lines.append(f"- **Marker:** {code_span(marker)}")
-        lines.append(f"- **Replace marker line with:** {code_span(line)}")
+        lines.extend(relationship_steps(action))
         return "\n".join(lines)
 
     if kind == "update_tracker":
@@ -314,6 +312,7 @@ def _render_action_md(
         lines = [f"{heading_prefix}Delete source note{subject}", "- [ ] Applied"]
         if src:
             lines.append(f"- **Source:** {_source_wikilink(src, ambiguous_sources)}")
+        lines.extend(changed_since(action))
         lines.append(f"- **Action:** Delete the note from the inbox — {action.get('reason', '')}")
         return "\n".join(lines)
 
@@ -345,6 +344,7 @@ def _render_action_md(
         lines.append(f"- **Target:** [[{_stem(target)}]]")
         lines.append(f"- **Anchor:** {anchor_ref} (heading, placement: {placement})")
         lines.append(f"- **Where:** {where}")
+        lines.extend(changed_since(action))
         lines.append("- **Insert this block:**")
         lines.extend(_fenced_content(action.get("content") or ""))
         return "\n".join(lines)
@@ -362,6 +362,7 @@ def _render_action_md(
             "heading of the same or higher level is discarded; the heading "
             "line itself stays"
         )
+        lines.extend(changed_since(action))
         lines.append("- **Replace it with this block:**")
         lines.extend(_fenced_content(action.get("content") or ""))
         return "\n".join(lines)
@@ -386,6 +387,7 @@ def _render_action_md(
         lines.append(f"- **End marker line:** {code_span(action.get('end_marker') or '')}")
         lines.append("- **Where:** every line between these two marker lines is replaced; both "
                      "marker lines and all other text stay as they are")
+        lines.extend(changed_since(action))
         content = action.get("content") or ""
         if content:
             lines.append("- **Put these lines between them:**")
@@ -449,9 +451,9 @@ def _render_action_md(
         else:
             lines.append(f"- **Change:** set to {code_span(json.dumps(action.get('value')))}")
         if "expected_absent" in action:
-            lines.append("- **Guard:** property must currently be absent")
+            lines.append("- **Guard:** property must currently be absent — otherwise change nothing")
         else:
-            lines.append(f"- **Guard:** current value must equal {code_span(json.dumps(action.get('expected')))}")
+            lines.append(f"- **Guard:** current value must equal {code_span(json.dumps(action.get('expected')))} — otherwise change nothing")
         return "\n".join(lines)
 
     # Fallback — unknown action type

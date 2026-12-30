@@ -1,5 +1,5 @@
 # render_tracker.py — how a user changes a daily note's tracker by hand, in the words of the readable file.
-# version: 0.1.0
+# version: 0.2.0
 """Tells the user of ``instructions.md`` which line of the daily note to change, and to what (spec 052).
 
 Hashi finds a tracker by its syntax and changes that one place; it never adds a line. A user who works by hand has only
@@ -12,6 +12,7 @@ Design notes: docs/tomo/scripts/lib/render_tracker.md
 """
 from __future__ import annotations
 
+from lib.render_changed_since import NO_SUCH_LINE
 from lib.render_helpers import code_span
 from lib.tracker_proposals import proposal_text
 from lib.tracker_values import names_a_callout
@@ -22,18 +23,21 @@ _CHECKBOXES = ("checkbox", "task_checkbox")
 def tracker_steps(action: dict) -> list[str]:
     """The lines that say what to do for one ``update_tracker`` action."""
     if action.get("syntax") in _CHECKBOXES:
-        steps = [_box(action)]
+        return [_box(action), NO_SUCH_LINE]
+    begin = "> " if action.get("syntax") == "callout_body" else ""
+    field = f"{begin}{action.get('field', '')}::"
+    old = action.get("expected_value")
+    if old:
+        stop = f"- **If its value is not** {code_span(old)}, change nothing: it was changed after Tomo read the note."
     else:
-        old = action.get("expected_value")
-        change = f"Replace the value** {code_span(old)}" if old else "Add the value**, there is none yet"
-        begin = "> " if action.get("syntax") == "callout_body" else ""
-        field = f"{begin}{action.get('field', '')}::"
-        steps = [
-            f"- **Find the tracker:** {_callout_line(action, field) if begin else _inline_field(field)}",
-            f"- **{change}. The tracker then reads:",
-            f"  {code_span(field + ' ' + proposal_text(action.get('value', '')))}",
-        ]
-    return [*steps, "- **If the note has no such line**, change nothing."]
+        stop = "- **If it has a value already**, change nothing (spaces are no value): it was entered after Tomo read the note."
+    return [
+        f"- **Find the tracker:** {_callout_line(action, field) if begin else _inline_field(field)}",
+        NO_SUCH_LINE,
+        stop,
+        f"- **{'Replace' if old else 'Add'} the value.** The tracker then reads:",
+        f"  {code_span(field + ' ' + proposal_text(action.get('value', '')))}",
+    ]
 
 
 def _box(action: dict) -> str:
@@ -45,14 +49,15 @@ def _box(action: dict) -> str:
 
 
 def _inline_field(field: str) -> str:
-    return (f"the first line in the note that begins with {code_span(field)}; before it may stand a `-` or `*`, then a `>`. "
-            f"Without one, the first {code_span(f'[{field} …]')} in a line, and without that the first {code_span(f'({field} …)')}.")
+    return (f"the first line in the note that begins with {code_span(field)}; before it may stand a `-` or `*`, then a `>`, each with a space behind it. "
+            f"Its value is all that follows. Without one, the first {code_span(f'[{field} …]')} in a line, and without that the first {code_span(f'({field} …)')}: "
+            "keep the brackets and everything around them.")
 
 
 def _callout_line(action: dict, field: str) -> str:
     section = action.get("section")
     section = action.get("field", "") if section is None else section
     if names_a_callout(section):
-        return f"the first line that begins with {code_span(field)} in the callout {code_span(section)}."
+        return f"the first line that begins with {code_span(field)} in the callout {code_span(section)}. Its value is all that follows."
     return (f"the first line that begins with {code_span(field)} under the heading {code_span(section)}. "
-            "Without that heading, look in the callout with this title.")
+            "Without that heading, look in the callout that has this title right after its `[!…]`. Its value is all that follows.")

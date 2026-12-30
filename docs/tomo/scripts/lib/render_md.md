@@ -1163,3 +1163,7 @@ in this file that puts such a text into code uses `code_span`. A text without a 
 ## The Notes of a New MOC (spec 052 T4.5, v0.42.0)
 
 WHY: see `docs/tomo/scripts/lib/render_new_sections.md`, WHY a New MOC Names Its Notes From the Set.
+
+## A Change Is Stopped Where the Note Reads Otherwise (spec 052 T4.5, v0.43.0)
+
+WHY: see `docs/tomo/scripts/lib/render_changed_since.md`.

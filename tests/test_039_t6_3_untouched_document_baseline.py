@@ -37,7 +37,8 @@ the rest unchanged. And #275 added `cssclasses: [miyo-tomo-doc]` to the
 instruction set's frontmatter; the replay strips it exactly once
 (`without_tomo_doc_class`) before comparing the markdown. Spec 052 T3.4 put
 `expected_body_sha256` on every deletion of a note; the replay takes it off after
-checking its value.
+checking its value. Spec 052 T4.5 asks before each of these deletions whether the
+note was edited; the replay takes the three lines out.
 
 Mechanism falsified: "an untouched document changes Pass 2's output". Mutation
 proven RED in an isolated `git archive` copy: drop the subtraction of this
@@ -271,7 +272,10 @@ def test_an_untouched_document_renders_todays_output_apart_from_two_sanctioned_c
 
     # instructions.md: exactly one line differs — the Keep-in-inbox remedy.
     old_lines = expected["files"]["instructions.md"].splitlines()
-    new_lines = without_tomo_doc_class(actual["files"]["instructions.md"]).splitlines()  # #275
+    question = "- **Have you edited the text of this note since Tomo read it?** Then keep the note: your edits would be lost.\n"
+    text = without_tomo_doc_class(actual["files"]["instructions.md"])  # #275
+    assert text.count(question + "- **Action:** Delete the note") == text.count(question) == 3  # spec 052 T4.5
+    new_lines = text.replace(question, "").splitlines()
     assert len(new_lines) == len(old_lines)
     changed = [i for i, (o, n) in enumerate(zip(old_lines, new_lines)) if o != n]
     assert len(changed) == 1, [(old_lines[i], new_lines[i]) for i in changed]

@@ -56,11 +56,13 @@ action_count: 7
 ### I05 — Delete source note: Starter notes
 - [ ] Applied
 - **Source:** [[Starter notes]]
+- **Have you edited the text of this note since Tomo read it?** Then keep the note: your edits would be lost.
 - **Action:** Delete the note from the inbox — Origin consumed by 1 atomic.
 
 ### I06 — Delete source note: Tomatoes on the balcony
 - [ ] Applied
 - **Source:** [[Tomatoes on the balcony]]
+- **Have you edited the text of this note since Tomo read it?** Then keep the note: your edits would be lost.
 - **Action:** Delete the note from the inbox — Origin consumed by 1 atomic.
 
 ## Skips

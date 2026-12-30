@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_tracker_by_hand.py — a tracker changed by hand as instructions.md says is the one Hashi writes (052 T4.5).
 
 PRD F2-AC1. `by_hand` does to a daily note what the sentences say, taken by their words. The expected notes are what
@@ -38,57 +38,63 @@ def section(lines, name, callout_only):
                 return range(at + 1, next((i for i in range(at + 1, len(lines)) if (h := HEADING.fullmatch(lines[i])) and len(h.group(1)) <= level), len(lines)))
     for at, line in enumerate(lines):
         opener = re.fullmatch(r">\s*(\[!\w+\])\s*(.*)", line)
-        if opener and name.lower() in (opener.group(2).lower(), f"{opener.group(1)} {opener.group(2)}".lower()):
+        if opener and name.lower() == (line[1:].strip() if callout_only else opener.group(2)).lower():
             return range(at + 1, next((i for i in range(at + 1, len(lines)) if not lines[i].startswith(">")), len(lines)))
     return range(0)
 
 
 def by_hand(md, note):
     lines, steps = note.split("\n"), md.split("\n")[3:]
-    assert steps[-1] == NO_LINE, md
     if tick := re.fullmatch(r"- \*\*Tick the box:\*\* change the first line that is exactly (`.*`) to (`.*`), wherever it stands in the note\. "
                             r"If a line (`.*`) is there already, change nothing\.", steps[0]):
+        assert steps[1:] == [NO_LINE], md
         (old,), (new,), (there,) = map(spans, tick.groups())
         if there not in lines and old in lines:
             lines[lines.index(old)] = new
         return "\n".join(lines)
     if untick := re.fullmatch(r"- \*\*Untick the box:\*\* change every line that is exactly (`.*`) to (`.*`), wherever it stands in the note\.", steps[0]):
+        assert steps[1:] == [NO_LINE], md
         (old,), (new,) = map(spans, untick.groups())
         return "\n".join(new if line == old else line for line in lines)
 
-    change = re.fullmatch(r"- \*\*(?:Replace the value\*\* (`.*`)|Add the value\*\*, there is none yet)\. The tracker then reads:", steps[1])
-    assert change, md
-    old, (new,) = spans(change.group(1))[0] if change.group(1) else "", spans(steps[2])
-    if inline := re.fullmatch(r"- \*\*Find the tracker:\*\* the first line in the note that begins with (`.*`); before it may stand a `-` or `\*`, then a `>`\. "
-                              r"Without one, the first (`.*`) in a line, and without that the first (`.*`)\.", steps[0]):
+    assert steps[1] == NO_LINE and len(steps) == 5, md
+    wrong = re.fullmatch(r"- \*\*If its value is (?:not\*\* (`.*`), change nothing: it was changed|there already\*\*, change nothing \(spaces are no value\): it was entered) after Tomo read the note\.",
+                         steps[2].replace("**If it has a value already**", "**If its value is there already**"))
+    old = spans(wrong.group(1))[0] if wrong and wrong.group(1) else "" if wrong else None          # None: nobody told the user to stop
+    assert re.fullmatch(r"- \*\*(?:Replace|Add) the value\.\*\* The tracker then reads:", steps[3]), md
+    (new,) = spans(steps[4])
+    if inline := re.fullmatch(r"- \*\*Find the tracker:\*\* the first line in the note that begins with (`.*`); before it may stand a `-` or `\*`, then a `>`, each with a space behind it\. "
+                              r"Its value is all that follows\. Without one, the first (`.*`) in a line, and without that the first (`.*`): "
+                              r"keep the brackets and everything around them\.", steps[0]):
         name = spans(inline.group(1))[0]
         for at, line in enumerate(lines):
             if found := re.fullmatch(rf"(\s*(?:[-*]\s+)?(?:>\s+)?){re.escape(name)}(.*)", line):
-                assert found.group(2).strip() == old
-                lines[at] = found.group(1) + new
+                if old in (None, found.group(2).strip()):
+                    lines[at] = found.group(1) + new
                 return "\n".join(lines)
         for words, closer in ((inline.group(2), "]"), (inline.group(3), ")")):
             opening = spans(words)[0].removesuffix(f" …{closer}")
             for at, line in enumerate(lines):
                 if (begin := line.find(opening)) >= 0 and (end := line.find(closer, begin)) >= 0:
-                    assert line[begin + len(opening):end].strip() == old
-                    lines[at] = line[:begin] + opening[0] + new + line[end:]
+                    if old in (None, line[begin + len(opening):end].strip()):
+                        lines[at] = line[:begin] + opening[0] + new + line[end:]
                     return "\n".join(lines)
         return note
     callout = re.fullmatch(r"- \*\*Find the tracker:\*\* the first line that begins with (`.*?`+) (?:under the heading (`.*`)\. "
-                           r"Without that heading, look in the callout with this title|in the callout (`.*`))\.", steps[0])
+                           r"Without that heading, look in the callout that has this title right after its `\[!…\]`|in the callout (`.*`))\. Its value is all that follows\.", steps[0])
     assert callout, md
     name = spans(callout.group(1))[0]
     where = section(lines, spans(callout.group(2) or callout.group(3))[0], callout.group(3) is not None)
     for at in where:
         if lines[at].startswith(name):
-            assert lines[at][len(name):].strip() == old
-            lines[at] = new
+            if old in (None, lines[at][len(name):].strip()):
+                lines[at] = new
             break
     return "\n".join(lines)
 
 
 def action(syntax, value, note="", where=None, field="Sleep"):
+    """The action for the ``note`` that Tomo read."""
     kind = "checkbox" if "checkbox" in syntax else syntax
     known = {} if kind == "checkbox" else {"expected_value": current_value(note, field, kind, where) or ""}
     return {"id": "I01", "action": "update_tracker", "daily_note_path": "D.md", "date": "2026-12-27", "field": field, "value": value,
@@ -133,6 +139,34 @@ CASES = {
 @pytest.mark.parametrize("syntax,value,where,note,written", CASES.values(), ids=CASES)
 def test_the_tracker_changed_by_hand_is_what_hashi_writes(syntax, value, where, note, written):
     assert by_hand(_render_action_md(action(syntax, value, note, where), {}), note) == written
+
+
+SINCE = {                                                                     # syntax, section, read, now, written
+    "typed since": ("inline_field", None, "Sleep::\n", "Sleep:: 7\n", None),
+    "spaces since": ("inline_field", None, "Sleep::\n", "Sleep::  \t\n", "Sleep:: 6\n"),
+    "zero since": ("inline_field", None, "Sleep::\n", "Sleep:: 0\n", None),
+    "changed since": ("inline_field", None, "Sleep:: 7\n", "Sleep:: 8\n", None),
+    "a word added since": ("inline_field", None, "Sleep:: 7\n", "Sleep:: 7 well\n", None),
+    "emptied since": ("inline_field", None, "Sleep:: 7\n", "Sleep::\n", None),
+    "changed since, in brackets": ("inline_field", None, "a [Sleep:: 7] b\n", "a [Sleep:: 8] b\n", None),
+    "typed since, in round brackets": ("inline_field", None, "a (Sleep:: ) b\n", "a (Sleep:: 8) b\n", None),
+    "a line added since": ("inline_field", None, "a [Sleep:: 7] b\n", "a [Sleep:: 7] b\nSleep:: 8\n", None),
+    "typed since, in a callout": ("callout_body", "Habit", "> [!note] Habit\n> Sleep::\n", "> [!note] Habit\n> Sleep:: 7\n", None),
+    "changed since, in a callout": ("callout_body", "Habit", "> [!note] Habit\n> Sleep:: 7\n", "> [!note] Habit\n> Sleep:: 8\n", None),
+    "a foldable callout by its title": ("callout_body", "Habits", "", "> [!habits]- Habits\n> Sleep::\n", None),
+    "a foldable callout by type and title": ("callout_body", "[!habits] Habits", "", "> [!habits]- Habits\n> Sleep::\n", None),
+    "a foldable callout by its whole first line": ("callout_body", "[!habits]- Habits", "> [!habits]- Habits\n> Sleep:: 7\n", "> [!habits]- Habits\n> Sleep:: 7\n",
+                                                   "> [!habits]- Habits\n> Sleep:: 6\n"),
+    "no space behind the mark, in a callout": ("callout_body", "Habit", "", "> [!note] Habit\n>Sleep:: 7\n", None),
+    "no space behind the mark": ("inline_field", None, "", ">Sleep:: 7\n", None),
+    "no space behind the bullet": ("inline_field", None, "", "-Sleep:: 7\n", None),
+}
+
+
+@pytest.mark.parametrize("syntax,where,read,now,written", SINCE.values(), ids=SINCE)
+def test_a_value_entered_since_stays(syntax, where, read, now, written):
+    """F2-AC6. None: Hashi writes nothing."""
+    assert by_hand(_render_action_md(action(syntax, "6", read, where), {}), now) == (written or now)
 
 
 @pytest.mark.parametrize("syntax,value,note,written", [

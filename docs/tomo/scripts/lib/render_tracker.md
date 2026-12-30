@@ -17,11 +17,21 @@ Only the callout form is looked for in its section. An inline field and a checkb
 the configured section does not count for them, so "tracker section" sent the user to the wrong place. The order for an
 inline field (own line, then `[…]`, then `(…)`) is Hashi's; a note can hold more than one.
 
+The words are exact where a near miss would differ: Hashi wants a space behind a list mark and behind the `>`, and in a
+foldable callout (`> [!habits]- Habits`) it reads `- Habits` as the title. A user who changed such a line would change
+what Hashi leaves alone.
+
 WHY "every line" for unticking and "the first line" for ticking: Hashi clears all ticked doubles, because one ticked
 line makes the tracker count as ticked. For the same reason nothing is to do when one is ticked already.
 
 WHY "change nothing" without such a line: Hashi reports the action as failed and adds no line. A daily note without the
 tracker is a matter of its template.
+
+## WHY Another Value Stops the User (v0.2.0)
+
+The named value is what Tomo read, and "there is none" was true then. If the user entered something since, Hashi refuses
+(PRD F2-AC6), and a user who follows the file must stop too. Only spaces count as no value (`tracker_values`); `0` is one.
+The sentence stands before the change. A checkbox needs none: it carries no expectation.
 
 ## WHY the Value Decides by Python's Truth
 

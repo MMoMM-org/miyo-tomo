@@ -1,12 +1,12 @@
 # set_check.py — whether Hashi would accept an instruction set, asked before it is delivered.
-# version: 0.1.0
+# version: 0.2.0
 """The rules every instruction set must meet (spec 052, PRD F7-AC1).
 
 Hashi refuses a whole set for one wrong action, and only when the user applies it. Every producer therefore asks
 ``require_deliverable`` right before it writes a set, and ``instructions-dryrun.py`` reports the same findings for a
 file. Two layers: the rules below, which need no package and name what the schema cannot express (a dependency on an
 action that runs later, one id twice, a new section inside a callout), and Hashi's own schema, when ``jsonschema`` and
-the vendored copy are there. Without them the rules still run.
+the vendored copy are there. Without them the rules still run, and one line on stderr says what was not checked.
 
 A finding names the position, id and kind of the action and the fields, never a value: a value can be the user's text.
 A set Hashi has worked on (``applied``, ``dropped``) and the older versions "3" and "4" are valid.
@@ -40,8 +40,8 @@ REQUIRED_FIELDS_BY_KIND = {
     "update_log_entry": {"id", "action", "daily_note_path", "date", "section", "position", "content"},
     "update_log_link": {"id", "action", "daily_note_path", "date", "section", "position", "target_stem"},
     "create_moc": {"id", "action", "source", "destination", "title"},
-    "delete_source": {"id", "action", "source_path", "reason"},
-    "skip": {"id", "action"},
+    "delete_source": {"id", "action", "source_path", "reason", "depends_on"},
+    "skip": {"id", "action", "source_path"},
     "edit_frontmatter": {"id", "action", "path", "property", "operation"},
     "insert_under_marker": {"id", "action", "target_path", "anchor", "placement", "content"},
     "replace_section": {"id", "action", "target_path", "anchor", "content"},
@@ -220,13 +220,40 @@ def _pattern(validator, pattern, instance, _schema):
 
 @functools.lru_cache(maxsize=1)
 def _schema() -> Optional[dict]:
-    """The vendored schema; None when it cannot be used, so that a broken install does not stop every delivery."""
-    if jsonschema is None:
-        return None
+    """The vendored schema; None when it cannot be used, so that a broken install does not stop every delivery.
+
+    Read once per run, so the user is told once.
+    """
+    if jsonschema is not None:
+        try:
+            schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+            if _is_whole(schema):
+                return schema
+        except (OSError, ValueError, RecursionError):
+            pass
+    reason = "jsonschema is not installed" if jsonschema is None else f"{SCHEMA_PATH.name} is missing or damaged"
+    print(f"set-check: Hashi's schema was not checked ({reason}); unknown fields and wrong formats go unnoticed. "
+          "Run update-tomo.", file=sys.stderr)
+    return None
+
+
+def _is_whole(schema: object) -> bool:
+    """Whether the file is a schema and has the parts that are asked."""
+    if not isinstance(schema, dict) or not isinstance(schema.get("properties"), dict):
+        return False
+    kinds = schema.get("$defs")
+    if not isinstance(kinds, dict) or not all(isinstance(kinds.get(kind), dict) for kind in KIND_ORDER):
+        return False
     try:
-        return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+        jsonschema.Draft202012Validator.check_schema(schema)
+    except jsonschema.SchemaError:
+        return False
+    return True
+
+
+def schema_checked() -> bool:
+    """Whether the findings of this run also cover Hashi's schema."""
+    return _schema() is not None
 
 
 @functools.lru_cache(maxsize=None)
@@ -237,7 +264,7 @@ def _validator(part: str):
         schema = {k: v for k, v in schema.items() if k not in ("if", "then")}
         schema["properties"] = {**schema["properties"], "actions": {}, "schema_version": {}}
     elif part != "set":
-        schema = {"$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": f"#/$defs/{part}"}
+        schema = {"$defs": schema["$defs"], "$ref": f"#/$defs/{part}"}
     return jsonschema.validators.extend(jsonschema.Draft202012Validator, {"pattern": _pattern})(schema)
 
 

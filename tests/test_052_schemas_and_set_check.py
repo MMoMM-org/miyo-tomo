@@ -48,6 +48,7 @@ BOTH = pytest.mark.parametrize("path", [PRODUCER, VENDORED], ids=["producer", "v
 
 sys.path[:0] = [str(SCRIPTS), str(REPO / "tests")]
 from test_052_action_dependencies import HASHI_KIND_ORDER  # noqa: E402
+from lib import set_check  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("instructions_dryrun_052", SCRIPTS / "instructions-dryrun.py")
 dryrun = importlib.util.module_from_spec(_spec)
@@ -241,7 +242,7 @@ def _rule(entry: dict) -> tuple:
 @BOTH
 def test_the_table_is_the_schemas_if_then(path):
     rules = load(path)["then"]["properties"]["actions"]["items"]["allOf"]
-    assert sorted(map(_rule, rules), key=str) == sorted(map(tuple, dryrun.V5_REQUIRED_FIELDS), key=str)
+    assert sorted(map(_rule, rules), key=str) == sorted(map(tuple, set_check.V5_REQUIRED_FIELDS), key=str)
 
 
 # ── What else makes Hashi refuse or fail ─────────────────────────────────────
@@ -332,13 +333,13 @@ def test_the_order_is_hashis():
     source = subprocess.run(["git", "-C", str(HASHI), "show", f"{HASHI_TAG}:src/schema/kindOrder.ts"],
                             capture_output=True, check=True, text=True).stdout
     listed = re.search(r"KIND_ORDER: readonly ActionKind\[\] = \[(.*?)\]", source, re.S).group(1)
-    assert tuple(re.findall(r'"(\w+)"', listed)) == dryrun.KIND_ORDER
+    assert tuple(re.findall(r'"(\w+)"', listed)) == set_check.KIND_ORDER
 
 
 def test_the_order_names_every_kind_once():
-    assert dryrun.KIND_ORDER == tuple(HASHI_KIND_ORDER)
+    assert set_check.KIND_ORDER == tuple(HASHI_KIND_ORDER)
     refs = [r["$ref"].rsplit("/", 1)[1] for r in load(VENDORED)["properties"]["actions"]["items"]["oneOf"]]
-    assert sorted(dryrun.KIND_ORDER) == sorted(refs) == sorted(dryrun.REQUIRED_FIELDS_BY_KIND)
+    assert sorted(set_check.KIND_ORDER) == sorted(refs) == sorted(set_check.REQUIRED_FIELDS_BY_KIND)
 
 
 # ── Privacy ──────────────────────────────────────────────────────────────────

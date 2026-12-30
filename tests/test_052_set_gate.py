@@ -9,6 +9,7 @@ is changed so that it writes what Hashi refuses. A mutation falsifies:
 - the gate asked for a set that has landed: `test_*_finishes_a_set_that_landed`;
 - Hashi's schema not asked, or asked only where jsonschema is missing: `test_what_only_the_schema_knows_is_refused`,
   `test_the_rules_run_without_jsonschema`, `test_an_instance_finds_the_schema`;
+- an unusable schema skipped silently or with a crash: `test_an_unusable_schema_is_said_once_*`;
 - a value in a message: `test_a_finding_never_shows_a_value`;
 - a check stricter than Hashi: `test_every_recorded_set_is_accepted`.
 
@@ -55,8 +56,6 @@ ONLY_THE_SCHEMA = {
     "unknown field": (move(1, note_text=SECRET), "I01 (move_note) invalid: ['note_text (unknown field)']"),
     "id of another form": (move(1, id="X1"), "X1 (move_note) invalid: ['id']"),
     "null path": (move(1, source=None), "I01 (move_note) invalid: ['source']"),
-    "deletion without depends_on": (without(guarded("delete_source"), "depends_on"),
-                                    "I01 (delete_source) missing: ['depends_on']"),
     "unknown field inside": (link(1, anchor={"type": "line", "value": "x", "placement": SECRET}),
                              "I01 (link_to_moc) invalid: ['anchor.placement (unknown field)']"),
     "word outside the list": (link(1, placement=SECRET), "I01 (link_to_moc) invalid: ['placement']"),
@@ -84,6 +83,8 @@ def test_an_unknown_field_of_the_set_is_refused():
 
 
 RULES = {
+    "deletion without depends_on": (without(guarded("delete_source"), "depends_on"),),
+    "skip without its source": ({"id": "I01", "action": "skip"},),
     "expectation": (without(guarded("replace_section"), "expected_section_sha256"),),
     "runs later": (move(1, id="I02"), link(1, depends_on=["I03"]), guarded("delete_source", 3)),
     "one id twice": (move(1), link(1)),
@@ -99,6 +100,76 @@ def test_the_rules_run_without_jsonschema(monkeypatch, actions, schema):
     if not schema:
         monkeypatch.setattr(set_check, "_schema", lambda: None)
     assert len(set_check.set_failures(a_set("5", *actions))) == 1
+
+
+@pytest.fixture
+def fresh_schema():
+    """The schema is read once per run; a test that changes the file is a run of its own."""
+    caches = (set_check._schema, set_check._validator)
+    for cache in caches:
+        cache.cache_clear()
+    yield
+    for cache in caches:
+        cache.cache_clear()
+
+
+UNUSABLE = {
+    "missing": None, "truncated": '{"$defs": {', "not utf-8": b"\xff\xfe", "empty": "{}", "a list": "[1]",
+    "no definitions": '{"$schema": "x", "properties": {}}', "no properties": json.dumps({"$defs": VENDORED["$defs"]}),
+    "a kind is missing": json.dumps({**VENDORED, "$defs": {k: v for k, v in VENDORED["$defs"].items() if k != "skip"}}),
+    "no schema inside": json.dumps({**VENDORED, "properties": {"type": 5}}),
+}
+
+
+@pytest.mark.parametrize("text", UNUSABLE.values(), ids=UNUSABLE)
+def test_an_unusable_schema_is_said_once_and_the_rules_go_on(fresh_schema, monkeypatch, tmp_path, capsys, text):
+    path = tmp_path / set_check.SCHEMA_PATH.name
+    if text is not None:
+        path.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+    monkeypatch.setattr(set_check, "SCHEMA_PATH", path)
+    set_check.require_deliverable(a_set("5", move(1, note_text=SECRET)), "a-script")
+    with pytest.raises(set_check.SetRefused):
+        set_check.require_deliverable(a_set("5", without(move(1), "title")), "a-script")
+    out, err = capsys.readouterr()
+    assert out == "" and SECRET not in err and str(tmp_path) not in err
+    assert err.split("\n")[0] == ("set-check: Hashi's schema was not checked (hashi-instructions.schema.json is missing or "
+                                  "damaged); unknown fields and wrong formats go unnoticed. Run update-tomo.")
+    assert err.count("set-check:") == 1
+
+
+def test_a_missing_jsonschema_is_said_too(fresh_schema, monkeypatch, capsys):
+    monkeypatch.setattr(set_check, "jsonschema", None)
+    set_check.require_deliverable(a_set("5", move(1, note_text=SECRET)), "a-script")
+    err = capsys.readouterr().err
+    assert err.startswith("set-check: Hashi's schema was not checked (jsonschema is not installed);") and err.count("\n") == 1
+
+
+def test_a_usable_schema_is_not_mentioned(fresh_schema, capsys):
+    set_check.require_deliverable(a_set("5", move(1)), "a-script")
+    assert capsys.readouterr() == ("", "")
+
+
+def test_the_dry_run_says_what_it_did_not_check(tmp_path):
+    for name in ("scripts", "schemas"):
+        shutil.copytree(REPO / "tomo" / name, tmp_path / name, ignore=shutil.ignore_patterns("__pycache__"))
+    (tmp_path / "set.json").write_text(json.dumps(a_set("5", move(1))), encoding="utf-8")
+
+    def dry():
+        done = subprocess.run([sys.executable, "scripts/instructions-dryrun.py", "set.json"], cwd=tmp_path,
+                              capture_output=True, text=True)
+        assert done.returncode == 0
+        return done.stdout.rstrip("\n").split("\n")[-1], done.stderr
+    assert dry() == ("instructions-dryrun: all 1 actions OK", "")
+    (tmp_path / "schemas" / "hashi-instructions.schema.json").unlink()
+    last, err = dry()
+    assert last == "instructions-dryrun: all 1 actions OK by Tomo's own rules; Hashi's schema was not checked"
+    assert err.startswith("set-check: ") and err.count("\n") == 1
+
+
+def test_the_rules_ask_for_the_fields_the_schema_requires():
+    """Without the schema they are all that is asked."""
+    assert {kind: sorted(fields) for kind, fields in set_check.REQUIRED_FIELDS_BY_KIND.items()} == {
+        kind: sorted(VENDORED["$defs"][kind]["required"]) for kind in set_check.KIND_ORDER}
 
 
 def test_one_id_twice_is_named_where_it_stands_again():

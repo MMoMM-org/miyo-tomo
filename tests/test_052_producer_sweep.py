@@ -162,14 +162,13 @@ def test_every_place_that_builds_an_action_is_in_the_sweep(bench):
 
 
 def test_a_set_is_built_in_four_places_only():
-    """Each of them has its gate in test_052_set_gate.py."""
+    """Each of them has its gate in test_052_set_gate.py, which runs the scripts."""
     found = {str(m.relative_to(SCRIPTS)) for m in SCRIPTS.rglob("*.py")
              for node in ast.walk(ast.parse(m.read_text(encoding="utf-8")))
              if isinstance(node, ast.Constant) and node.value == "tomo-instructions"}
-    assert found == {"instruction-render.py", "lib/note_actions.py", "lib/amend_set.py", "lib/review_actions.py"}
-    asking = {str(m.relative_to(SCRIPTS)) for m in SCRIPTS.rglob("*.py")
-              if "set_check.require_deliverable(" in m.read_text(encoding="utf-8")}
-    assert asking == {"instruction-render.py", "lib/staged_delivery.py", "lib/review_instructions_deliver.py"}
+    assert found == {"instruction-render.py", "lib/note_actions.py", "lib/amend_set.py", "lib/review_actions.py"}, (
+        "a new file builds an instruction set: ask lib/set_check.require_deliverable before its first write, test that "
+        "in test_052_set_gate.py, add a case to producer_sweep_kit.CASES, then name the file here")
 
 
 # ── What the sweep found ─────────────────────────────────────────────────────

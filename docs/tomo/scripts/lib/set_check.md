@@ -36,8 +36,13 @@ The rules know the expectations, but not an unknown field, an id like `X1`, a nu
 Hashi refuses the set for each of them. The vendored copy of its schema is the release byte for byte, so it says
 exactly what Hashi will say. WHY the rules stay: the schema cannot express a dependency that runs later, one id twice
 or a new section inside a callout, and without `jsonschema` they are all there is. The image installs
-`python3-jsonschema`; when it or the schema file is missing, the schema is skipped, because a broken install must
-not stop every delivery.
+`python3-jsonschema`; when it is missing, or the schema file is missing or damaged, the schema is skipped, because a
+broken install must not stop every delivery.
+
+WHY one line on stderr says so: a skipped check looks like a passed one. It names the file and the remedy, never the
+set, and comes once per run. No reader of stderr is disturbed: `synthesis-conductor.md` keeps script stderr out of its
+report, and the skills read the JSON on stdout and show stderr only after a non-zero exit. WHY the file is checked for
+its parts and as a schema: one that parses but has another shape would crash every delivery instead.
 
 WHY each action is checked against the definition of its kind: the schema chooses the kind with `oneOf`, and an error
 there says only that none of 17 forms fits. WHY the whole schema is asked at the end: should a later release add a

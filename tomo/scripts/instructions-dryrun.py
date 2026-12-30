@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.7.0
+# version: 0.8.0
 """instructions-dryrun.py — Validate an instructions.json is Tomo-Hashi-ready.
 
 Reads an instructions.json file and prints a one-line summary of each action
@@ -14,7 +14,8 @@ match/replace) and the expectations of V5_REQUIRED_FIELDS are never printed, exc
 characters of a section's hash. A failure names the action's position, id and kind and the fields.
 
 Exit codes:
-  0 — Hashi accepts the set
+  0 — Hashi accepts the set. When its schema could not be checked, stderr and the last line say so,
+      and only Tomo's own rules are met: an unknown field or a wrong format can still be in it
   1 — Hashi would refuse the set, or could not make one of its changes
   2 — file not found, not readable or not JSON
 """
@@ -28,10 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lib import set_check  # noqa: E402
-from lib.set_check import (  # noqa: E402,F401 - re-exported: the rules moved to the library
-    EDIT_OCCURRENCES, INSERT_PLACEMENTS, KIND_ORDER, KNOWN_VERSIONS, REQUIRED_FIELDS_BY_KIND, V5_REQUIRED_FIELDS,
-    problems,
-)
+from lib.set_check import EDIT_OCCURRENCES, INSERT_PLACEMENTS, KNOWN_VERSIONS  # noqa: E402
 from lib.tracker_proposals import proposal_text  # noqa: E402
 
 
@@ -180,7 +178,8 @@ def main() -> int:
         print(f"instructions-dryrun: {failures} failures", file=sys.stderr)
         return 1
     if not args.quiet:
-        print(f"instructions-dryrun: all {len(actions)} actions OK")
+        print(f"instructions-dryrun: all {len(actions)} actions OK"
+              + ("" if set_check.schema_checked() else " by Tomo's own rules; Hashi's schema was not checked"))
     return 0
 
 

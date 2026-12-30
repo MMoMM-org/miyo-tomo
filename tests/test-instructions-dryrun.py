@@ -35,6 +35,8 @@ REPO_ROOT = TESTS_DIR.parent
 SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from lib import set_check  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location(
     "instructions_dryrun", SCRIPTS_DIR / "instructions-dryrun.py"
 )
@@ -156,7 +158,7 @@ def test_describe_faithfully_renders_null_expected():
 
 
 def test_edit_frontmatter_registered_in_required_fields():
-    assert "edit_frontmatter" in dryrun.REQUIRED_FIELDS_BY_KIND
+    assert "edit_frontmatter" in set_check.REQUIRED_FIELDS_BY_KIND
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -198,7 +200,7 @@ def test_move_asset_missing_destination_is_invalid(tmp_path):
 
 
 def test_move_asset_registered_in_required_fields():
-    assert "move_asset" in dryrun.REQUIRED_FIELDS_BY_KIND
+    assert "move_asset" in set_check.REQUIRED_FIELDS_BY_KIND
 
 
 def test_describe_names_move_asset_source_and_destination():
@@ -248,7 +250,7 @@ def _modify_action(kind: str, **over) -> dict:
 
 @pytest.mark.parametrize("kind", MODIFY_KINDS)
 def test_modify_kind_registered_in_required_fields(kind):
-    assert kind in dryrun.REQUIRED_FIELDS_BY_KIND
+    assert kind in set_check.REQUIRED_FIELDS_BY_KIND
 
 
 @pytest.mark.parametrize("kind", MODIFY_KINDS)
@@ -395,8 +397,8 @@ def test_replace_section_fingerprint_required_only_in_v5(version, code_expected,
 def test_problems_takes_the_doc_version():
     action = _modify_action("replace_section")
     del action["expected_section_sha256"]
-    missing5, _ = dryrun.problems(action, "5")
-    missing4, _ = dryrun.problems(action, "4")
+    missing5, _ = set_check.problems(action, "5")
+    missing4, _ = set_check.problems(action, "4")
     assert "expected_section_sha256" in missing5
     assert missing4 == set()
 

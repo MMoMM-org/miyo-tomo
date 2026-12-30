@@ -120,4 +120,5 @@ which is valid JSON but cannot be printed.
 WHY: every script that delivers a set asks the same question first (`lib/set_check.md`). The dry-run is now the view on
 it: it reads a file, describes each action and prints the findings. The sections above explain the rules, which stand
 in `lib/set_check.py`. It also checks Hashi's schema when `jsonschema` is installed, so the statements above that
-paths, dates and other formats are left to the schemas no longer mean that a broken one passes.
+paths, dates and other formats are left to the schemas no longer mean that a broken one passes. Without the schema the last line says that only Tomo's rules were asked
+(v0.8.0).

@@ -13,7 +13,7 @@
 > - **State transitions via `state-promoter.py`**: validates transitions against the state machine, checks approval checkboxes, handles retries.
 > - **State machine**: see `tomo/dot_claude/skills/tomo-lifecycle-states/SKILL.md` and its WHY-doc at `docs/tomo/dot_claude/skills/tomo-lifecycle-states.md`.
 >
-> The checkbox-based user approval model (§4) is still accurate — `- [x] Approved` / `- [x] Accept` checkboxes remain the user-facing signal. But Tomo discovers them via `state-promoter.py check-tick`, not by scanning tags.
+> The checkbox-based user approval model (§4) is still accurate — `- [x] Approved` / `- [x] Accept` checkboxes remain the user-facing signal. But Tomo discovers them via `state-promoter.py check-tick`, not by scanning tags. The `[x] Applied` boxes are no signal: nothing reads them, and Hashi only ticks them.
 
 ---
 
@@ -64,10 +64,10 @@ Workflow documents (suggestions, instructions) use **visible checkboxes** instea
 
 Discovery is by filename pattern: `*_suggestions.md`, `*_instructions.md`.
 The Pass-2 machine-readable sibling `*_instructions.json` is written next to
-the `.md` but carries no lifecycle tag and is not queried during state
-discovery — the `.md` is the authoritative lifecycle surface (frontmatter
-tag, per-action `- [x] Applied` checkboxes). The `.json` exists to let
-Tomo Hashi execute actions; lifecycle stays on the human-reviewed file.
+the `.md` and is not queried during state discovery; the state of the document
+is in the `.md`. The state of each action is `applied` or `dropped` in the
+`.json`. Tomo Hashi plans from it and ticks the boxes in the `.md` afterwards
+([contract](../../../../instructions-json.md#action-lifecycle)).
 
 **Why checkboxes over tags:**
 - Visible in Obsidian reading view — user sees progress at a glance

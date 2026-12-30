@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_wire_docs.py — the wire reference, the release notes and the WHY pages of spec 052 (T4.3, PRD F7-AC5).
 
 What the wire holds comes from the schemas, never from a list in this file. A mutation falsifies:
@@ -14,7 +14,8 @@ What the wire holds comes from the schemas, never from a list in this file. A mu
 - the steps of the update in another order: `test_the_update_has_one_order`;
 - a library without a WHY page: `test_every_library_has_its_why_page`.
 
-The rebuild steps themselves run in test_052_rebuild_inbox.py, _documents.py and _review.py.
+The general parts of the page are held to real sets in test_052_wire_docs_general.py. The rebuild steps themselves run in
+test_052_rebuild_inbox.py, _documents.py and _review.py.
 """
 from __future__ import annotations
 
@@ -43,16 +44,36 @@ KINDS = {name: d for name, d in SCHEMA["$defs"].items() if d.get("properties", {
 SHARED, SHARED_FIELDS = "Common invariants", {"id", "action", "applied", "dropped"}
 # `update_log_link` says that all other fields mirror this kind.
 MIRRORS = {"update_log_link": "update_log_entry"}
+LIFE, BY_HAND, INVARIANTS = "Action lifecycle", "An action done by hand", "Common invariants"
 EVOLUTION, UPDATE, OLD_SETS, REBUILD = ("Schema and version evolution", "How to update",
                                         "Instruction sets from before the update", "Rebuild a set that was refused")
 
 PINS = [
     # the wire reference
-    (WIRE, "Common invariants", "Hashi applies nothing of a set that holds a field it does not know."),
-    (WIRE, "Common invariants", "written by Hashi only (spec 052)."),
-    (WIRE, "Action lifecycle", "`applied`, `dropped`, and a new value for an expectation"),
+    (WIRE, INVARIANTS, "Hashi applies nothing of a set that holds a field it does not know."),
+    (WIRE, INVARIANTS, "written by Hashi only (spec 052)."),
+    (WIRE, INVARIANTS, "An id that no action of the set has is never met, so the action is withheld."),
+    (WIRE, "Two files, one contract", "Hashi plans a run from `applied` and `dropped` in the `.json` alone."),
+    (WIRE, "Two files, one contract", "One that the user ticks or unticks by hand changes nothing: the next run attempts the action all the same."),
+    (WIRE, "Top-level structure", "If that file is missing, the run goes on without ticks, and the clean-up leaves the set alone."),
+    (WIRE, LIFE, "A run writes `applied`, and a new value for an expectation that the set's own changes moved"),
+    (WIRE, LIFE, "In the Instruction Fixer the user can also write `dropped`, the current text of the note as the new expectation, and a corrected field"),
+    (WIRE, LIFE, "Hashi writes `true` when it made the change, and also when the change was there already (`skipped-already`)."),
+    (WIRE, LIFE, "It writes all flags of a set together at the end of the run, also when the user cancelled the run."),
+    (WIRE, LIFE, "A run that breaks off, because of an error or because Obsidian was closed, writes none."),
+    (WIRE, LIFE, "finds the changes in place, except for an `edit_frontmatter`, which it refuses"),
+    (WIRE, BY_HAND, "| `create_moc`, `move_note`, `move_asset` | `skipped-already`."),
+    (WIRE, BY_HAND, "`failed`: a file moved to another place is missing at both paths, a copied one is at both."),
+    (WIRE, BY_HAND, "| `link_to_moc`, `insert_under_marker`, `update_log_entry`, `update_log_link` | `skipped-already` when the lines are the same,"),
+    (WIRE, BY_HAND, "| The lines are added again. With `expected_absent_marker` the action is refused. |"),
+    (WIRE, BY_HAND, "| `skipped-already` when the place reads exactly as the action writes it | Refused, because the place no longer holds what Tomo read."),
+    (WIRE, BY_HAND, "| `skipped-already`: the text or the link is gone. If there is a second one, Hashi changes that. |"),
+    (WIRE, BY_HAND, "| `edit_frontmatter` | **Refused.** This kind compares first, and the property no longer holds what Tomo read. | Refused |"),
+    (WIRE, BY_HAND, "| `delete_source` | `skipped-already`: the file is gone |"),
+    (WIRE, BY_HAND, "*Drop* closes the action but also withholds what depends on it."),
+    (WIRE, BY_HAND, "Hashi skips the action and treats it as a success. This works for every kind."),
     (WIRE, "Format conventions per syntax / position mode", "a value the user entered since is kept and the action is refused (spec 052)."),
-    (WIRE, "Companion markdown: `<date>_instructions.md`", "a source stays when a `delete_source` names it and that deletion was not applied; every other source is trashed as before."),
+    (WIRE, "Companion markdown: `<name>_instructions.md`", "a source stays when a `delete_source` names it and that deletion was not applied; every other source is trashed as before."),
     (WIRE, "`skip`", "Hashi reports the action as `applied` and marks it so, so that the set can be complete."),
     (WIRE, None, "`/inbox` sends `insert_under_marker` as well: for the block of a tag-handler group, and for an `up::` or `related::` line a note does not have yet."),
     (WIRE, "`update_tracker.syntax`", "Hashi only sets an existing tracker; it never adds one."),
@@ -64,6 +85,17 @@ PINS = [
     (WIRE, "Action kinds", "2. Find `section`. If it is missing, fail; Hashi never creates it."),
     (WIRE, "Action kinds", "also when the daily note or the section is missing: the action fails."),
     (WIRE, "Action kinds", "A bare stem is no path, so the action is `failed` with \"MOC target missing\"."),
+    (WIRE, "Action kinds", "The schema allows null, but Tomo never sends it."),
+    (WIRE, "Action kinds", "A ticked \"Delete source\" always gives a delete of its own."),
+    (WIRE, "Action kinds", "The second finds the file gone and ends as `skipped-already`. If the user edited the note, both are refused."),
+    (WIRE, "Action kinds", "A move leaves nothing behind at `source`, so it needs no `delete_source`."),
+    (WIRE, "Action kinds", "The stem of `destination` is this name, with `-` for every character a file name cannot have."),
+    (WIRE, "The MD peer's `tomo.sources`", "An empty array means that only the pair goes. Without the array, or without the peer, the whole set stays."),
+    (WIRE, "Execution order", "The order of `actions[]` does not matter. Tomo Hashi applies the actions by kind, in the order below, and within one kind by the number in the id."),
+    (WIRE, "What Tomo read: the expectation of a change", "It does so for the first five fields only, and after a move only when nothing but link targets differs."),
+    (WIRE, "Path Shape Contract", "A `delete_source` ends as `skipped-already`, and the file stays. So only Tomo checks the shape,"),
+    (WIRE, "Filename character handling", "When that name holds a forbidden char, Hashi fails the move."),
+    (WIRE, "Cleanup contract", "a plain `/inbox` does not read such a document again."),
     (WIRE, "Cleanup contract", "its setting \"Clean up after full apply\", off by default, moves both to the trash once the set is finished"),
     (WIRE, "Cleanup contract", "so `/inbox --pass2` would build a set again from an approved suggestions doc that is still there."),
     (WIRE, EVOLUTION, "**The one exception: v5 was extended in place.**"),
@@ -71,9 +103,13 @@ PINS = [
     (WIRE, EVOLUTION, "It is a one-off: the next required field raises the version."),
     (WIRE, EVOLUTION, "Update Tomo Hashi to 0.36.0 first, then Tomo."),
     # the release notes
+    (NOTES, "What is new", "When a change replaces text or deletes a note, Hashi compares first. If the text differs, it keeps yours and refuses that one change."),
+    (NOTES, "What is new", "The others are applied, except those that need the refused one."),
+    (NOTES, "What is new", "gets no link in a MOC**, so no MOC links to the wrong note."),
+    (NOTES, REBUILD, "Its property `tomo` stays when you move it yourself; you can remove it."),
     (NOTES, UPDATE, "If you update Tomo first, your older Hashi applies nothing of a set that carries the new checks."),
     (NOTES, UPDATE, "Build no new instruction set between steps 2 and 3."),
-    (NOTES, OLD_SETS, "Hashi 0.36.0 refuses a set from before the update as a whole when it deletes an inbox note, changes an `up::` or `related::` line, sets a tracker value, or replaces an earlier block of a `/review`."),
+    (NOTES, OLD_SETS, "Hashi 0.36.0 refuses a set from before the update as a whole when it deletes an inbox note, replaces an `up::` or `related::` line or an earlier block of a `/review`, or sets a tracker value."),
     (NOTES, OLD_SETS, "It says `This set predates the guard update — have Tomo rebuild it`."),
     (NOTES, OLD_SETS, "If the daily note holds a tracker value that the document does not show, Tomo leaves that tracker out and names it under \"Not changed\"."),
     (NOTES, REBUILD, "Delete both files of the set, the `_instructions.md` and the `_instructions.json`. Keep the suggestions document and the inbox notes."),
@@ -88,6 +124,7 @@ PINS = [
     (NOTES, REBUILD, "Tomo asks for each of its earlier blocks whether to keep or replace it, because it has no record of them yet."),
     (NOTES, "Inbox notes Tomo read before the update", "It deletes such a note only when a filed note holds the whole text. It keeps the others and names them under \"Not deleted\"."),
     (INDEX, "Documentation map", "- [Release notes](release-notes.md)"),
+    (CHANGELOG, "Coordination rule for breaking changes", "So Hashi releases the new schema first, and only then does Tomo send the field or the kind."),
     (CHANGELOG, "History", "is recorded in Kokoro ADR-038 §Amendment 2026-12-30 as a one-off: the next required field raises the version."),
     (BACKLOG, "OPEN — a daily log entry can point to a note that was not moved (spec 052)", "does not depend on the `move_note` that files that note."),
 ]
@@ -96,7 +133,18 @@ GONE = ["intent wins", "ignore unknown fields", "ignores unknown fields", "never
         # Not what Hashi 0.36.0 does (its handlers under src/actions/).
         "Create it if missing", "Line shape Hashi inserts (new field)", "Same three-position matcher", "inserting a new field",
         "fall back to `target_moc` by name", "consumed by move_note", "No automated cleanup exists", "the three cases", "not an executable action",
-        "first non-callout, non-heading body line", "implementation shape"]
+        "first non-callout, non-heading body line", "implementation shape",
+        # Nor what it does with a set as a whole, and what Tomo does not send.
+        "honours the current state", "then have Tomo Hashi skip", "shared state surface", "nothing else: `applied`", "monotonic log",
+        "corresponds to `actions[N-1]`", "MiYo-Tomo/instructions", "# Tomo Instructions", "Identical to `instructions.json.actions[]`",
+        "regenerate its Applied state", "file corruption, abort", "peer not found at recorded stem", "Stem(s) of the suggestions doc(s)",
+        "will list both docs", "Its only input is", "can re-order within each block", "path-symlink-escape", "deny-list", "KeyError",
+        "Byte-equal to the wikilink target", "one delete is sent", "legitimate when the target doesn't exist yet", "Tomo sends null only when",
+        "Default placement for new emissions", "Tomo 0.8.x", "F-37", "v0.1", "Vault path of the file to move to Obsidian's trash",
+        # What it says of Tomo under a kind, checked with the code.
+        "render_emit.py:55", "per note. When the MOC", "Emitted for dead-link fixes and removals", "Pair a `delete_source` for the origin",
+        "never sees the note body", "rendered MOC body", "rendered note body", "for the miyo profile)", "from a separate user decision",
+        "target MOC. Required (no"]
 # As in the user pages of T4.2: no inner name of Hashi or Tomo in the release notes.
 INNER = re.compile(r"[a-z]+_(?!instructions)[a-z_]+|sha256|\bv[345]\b|schema|wire|\.py\b|state/|baseline|depends|handler|executor|triage")
 

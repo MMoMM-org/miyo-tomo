@@ -39,7 +39,7 @@ stateDiagram-v2
     source_new --> suggestions_pending : Pass 1 writes suggestions doc
     suggestions_pending --> suggestions_approved : user ticks [x] Approved
     suggestions_approved --> instructions_pending : Pass 2 (synthesize) renders instructions
-    instructions_pending --> instructions_applied : Hashi applies all actions
+    instructions_pending --> instructions_applied : clean-up by Hashi (off by default)
     instructions_applied --> [*]
 
     note right of suggestions_approved

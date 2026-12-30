@@ -28,7 +28,11 @@ The usual cause is a missing tick: Pass 2 starts only when `- [x] Approved` is s
 
 ### Does ticking `Applied` affect `/inbox`?
 
-No. Nothing in Tomo reads those boxes. They are your record, and Hashi's.
+No. Nothing in Tomo reads those boxes, and Tomo Hashi only ticks them. A box you tick yourself is a note to yourself: Hashi still tries that action when you run the set.
+
+### I made some changes by hand. Can Hashi do the rest?
+
+Yes. Hashi looks at your notes, not at the boxes. A change that is there exactly as the instruction set has it counts as done. If you made it in another way, Hashi can refuse it, report an error or add the line once more. A change to a property is refused in both cases: choose **Drop** there, see [Hashi Refused a Change Because the Note Changed](troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
 
 ### Why did my note not update the daily note?
 

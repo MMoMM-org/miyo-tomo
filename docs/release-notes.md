@@ -8,11 +8,11 @@ This version needs Tomo Hashi 0.36.0 or later. Read [How to update](#how-to-upda
 
 ### What is new
 
-- **Your edits stay.** You can edit a note after Tomo read it and before you apply the instruction set. Hashi compares before it writes. Where the text differs, it keeps yours, refuses that one change and applies the rest.
+- **Your edits stay.** You can edit a note after Tomo read it and before you apply the instruction set. When a change replaces text or deletes a note, Hashi compares first. If the text differs, it keeps yours and refuses that one change. The others are applied, except those that need the refused one.
 - **You decide a refused change in Hashi**, with **Apply anyway** or **Drop**. See [Hashi Refused a Change Because the Note Changed](troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
 - **Suggestions show the current value of a tracker**, for example `6` (currently `7`), so you see what a tick replaces.
 - **An inbox note is deleted only when Tomo is certain about its text.** Otherwise it stays, and the instruction set names it under "Not deleted".
-- **A note that cannot be filed gets no link in a MOC**, so no link points to the wrong note.
+- **A note that cannot be filed gets no link in a MOC**, so no MOC links to the wrong note.
 - **`/review` asks before it replaces a block you edited.**
 
 Audio files and attachments are not compared. What is protected and what is not: [Process inbox items → If you edit a note before you apply](workflows/inbox.md#if-you-edit-a-note-before-you-apply).
@@ -27,7 +27,7 @@ Build no new instruction set between steps 2 and 3. If you update Tomo first, yo
 
 ### Instruction sets from before the update
 
-Hashi 0.36.0 refuses a set from before the update as a whole when it deletes an inbox note, changes an `up::` or `related::` line, sets a tracker value, or replaces an earlier block of a `/review`. A tracker that is a checkbox does not count: it has no value to compare. It says `This set predates the guard update — have Tomo rebuild it`. Nothing in your vault was changed.
+Hashi 0.36.0 refuses a set from before the update as a whole when it deletes an inbox note, replaces an `up::` or `related::` line or an earlier block of a `/review`, or sets a tracker value. A tracker that is a checkbox does not count: it has no value to compare. It says `This set predates the guard update — have Tomo rebuild it`. Nothing in your vault was changed.
 
 - A set without such a change is applied as usual.
 - A set that is older still, from a Tomo without `/amend`, is applied as before, without the new checks.
@@ -56,7 +56,7 @@ Tomo builds a set from such a document only once.
 
 **A set from `/note`**
 
-The new note is finished and waits in your inbox. Move it by hand to the place the readable instructions name, then delete the source note yourself. Delete both files of the set afterwards.
+The new note is finished and waits in your inbox. Move it by hand to the place the readable instructions name, then delete the source note yourself. Its property `tomo` stays when you move it yourself; you can remove it. Delete both files of the set afterwards.
 
 **A delivered `/review`**
 

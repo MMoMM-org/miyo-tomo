@@ -12,7 +12,7 @@
 > - **Agents:** `inbox-orchestrator` and `instruction-builder` are retired. Replaced by `suggestion-conductor` (Pass 1) and `synthesis-conductor` (Pass 2), both thin orchestrators with domain knowledge in lazy-loaded skills. `suggestion-builder` and `vault-executor` no longer exist.
 > - **Triage:** A deterministic Python script (`inbox-triage.py`) now makes all routing decisions before any LLM context is loaded. It produces `routing-plan.json` which conductors consume.
 > - **Lifecycle:** Tag-based lifecycle (`#MiYo-Tomo/captured`, `#MiYo-Tomo/active`, etc.) is replaced by frontmatter-based state (`tomo.state`, `tomo.doc_type`). `tag-captured.py` → `mark-captured.py`. State transitions via `state-promoter.py`.
-> - **Cleanup:** No vault-executor cleanup phase exists yet. The `active`/`archived` states and archival flow described in §7 are unimplemented.
+> - **Cleanup:** No vault-executor cleanup phase exists yet. The `active`/`archived` states and archival flow described in §7 are unimplemented. Nothing reads the `[x] Applied` boxes (§5, §8): Hashi plans from the `.json` and ticks them afterwards.
 >
 > Authoritative sources: [018 SDD](../../../specs/018-agent-architecture-cleanup/solution.md), agent WHY-docs at `docs/tomo/dot_claude/agents/`, skill WHY-docs at `docs/tomo/dot_claude/skills/`.
 

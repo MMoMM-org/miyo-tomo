@@ -80,8 +80,14 @@ that name. Without the builder's word the rule above applies.
 `resolve_target_moc_paths` later finds a new MOC by its title and every other one in the vault. A note that is filed
 under the name of an existing MOC is another note; an entry must not be lost with it.
 
-## WHY Links of the Whole Note Count as Old
+## WHY a Link That Leaves Another Line Counts as Old (v0.2.1)
 
 Rule 4.2 moves an old parent from `up::` to `related::`. On the `related::` line it is new, but the note linked to it
-before. If a new MOC of the same name is withheld, the old link still means the old note. So the lines and properties
-of one note share what stood there before. The text of a tag handler does not take part: it is no relationship.
+before. If a new MOC of the same name is withheld, the old link still means the old note. So a relationship line or
+property also knows the links that another one of the same note removes.
+
+Only removed ones: at first all lines of a note shared their old links. With `related:: [[Rest]]` in the note and a new
+MOC `Rest` as parent, `up:: [[Rest]]` then did not wait for that MOC, although the link is new there.
+
+Names are compared as in `relationship_lines`, which decides what is new on a line. The text of a tag handler does not
+take part: it is no relationship.

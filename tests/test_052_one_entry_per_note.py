@@ -291,6 +291,59 @@ def test_an_old_parent_that_moves_waits_for_no_namesake_of_it(build):
     assert lines == {"up::": "up:: [[Runs]]", "related::": "related:: [[Rest]]"}
 
 
+def test_a_name_that_stays_on_the_peer_line_does_not_excuse_the_parent_line(build):
+    result = build([new_moc()], notes={WALK: "up:: [[Old]]\nrelated:: [[Rest]]\n"}, upstream="moc-proposal")
+    lines = {a["marker"]: a for a in result.doc["actions"] if a["action"] == "add_relationship"}
+    assert (lines["up::"]["line"], lines["related::"]["line"]) == ("up:: [[Rest]]", "related:: [[Rest]], [[Old]]")
+    assert lines["up::"]["depends_on"] == [lines["related::"]["id"], move_of(result, "Atlas/200 Maps/", "Rest")]
+    assert "depends_on" not in lines["related::"]
+
+
+REST = {"id": "I01", "action": "create_moc", "destination": "Atlas/200 Maps/Rest.md", "title": "Rest"}
+UP, PEER = {"action": "add_relationship", "marker": "up::"}, {"action": "add_relationship", "marker": "related::"}
+
+
+def parent_line(before, after):
+    return {**UP, "id": "I08", "target_moc_path": WALK, "expected_line": f"up:: {before}", "line": f"up:: {after}"}
+
+
+def parent_property(before, after):
+    return {"id": "I08", "action": "edit_frontmatter", "path": WALK, "property": "up", "operation": "set",
+            "expected": [before], "value": after.split(", ")}
+
+
+TAKES_REST = {
+    "line": {**PEER, "target_moc_path": WALK, "expected_line": "related::", "line": "related:: [[Rest]]"},
+    "insert": {"action": "insert_under_marker", "target_path": WALK, "content": "related:: [[Rest]]",
+               "expected_absent_marker": "related::"},
+    "property": {"action": "edit_frontmatter", "path": WALK, "property": "related", "operation": "set",
+                 "value": "[[Rest]]", "expected_absent": True},
+}
+
+
+@pytest.mark.parametrize("taker", TAKES_REST.values(), ids=TAKES_REST)
+@pytest.mark.parametrize("parent", [parent_line, parent_property])
+@pytest.mark.parametrize("before,after,expected", [
+    ("[[Rest]]", "[[Runs]]", None),                         # it moves: an old link
+    ("[[Maps/Rest|r]]", "[[Runs]]", None),
+    ("[[Rest]]", "[[Rest]], [[Runs]]", ["I01"]),            # it stays there, so here it is new
+    ("[[Rest]]", "[[Maps/Rest|r]], [[Runs]]", ["I01"]),
+    ("[[rest]]", "[[Runs]]", ["I01"]),                      # another name, as `relationship_lines` compares
+    ("[[Old]]", "[[Rest]]", ["I01"])])
+def test_only_a_link_that_leaves_one_line_is_an_old_one_on_another(parent, taker, before, after, expected):
+    actions = [dict(REST), parent(before, after), {**taker, "id": "I09"}]
+    action_dependencies.annotate(actions)
+    assert actions[2].get("depends_on") == expected
+
+
+def test_handler_text_and_other_notes_are_not_excused():
+    handler = {"id": "I08", "action": "insert_under_marker", "target_path": WALK, "content": "[[Rest]]"}
+    other = {**TAKES_REST["line"], "id": "I09", "target_moc_path": MOC}
+    actions = [dict(REST), parent_line("[[Rest]]", "[[Runs]]"), handler, other]
+    action_dependencies.annotate(actions)
+    assert [a["depends_on"] for a in actions[2:]] == [["I01"], ["I01"]]
+
+
 def test_an_entry_in_a_moc_does_not_wait_for_a_note_with_the_name_of_the_moc(build):
     result = build([note("S01", "Dreams"), note("S02", "Nights", mocs=("Days",))], taken=["Atlas/202 Notes/Nights.md"],
                    notes={"Atlas/200 Maps/Days.md": NIGHTS})

@@ -28,7 +28,7 @@ phase: 4
 - T4.1: a checkbox reads as `"true"` or `""`. The comparison "equal to the proposal" must treat a proposed boolean false as `""` and true as `"true"`.
 - T4.1: resolve the alias `task_checkbox` before the call; an unknown syntax raises.
 
-**State of T4.1 (2026-12-28)**: built and reviewed (cd9577ca, b16ddd8c), except the wire field, so the box stays open.
+**State of T4.1 (2026-12-28)**: built and reviewed (cd9577ca, b16ddd8c), except the wire field, the wire field came with T3.3.
 - **Done in T3.3 (829776c1):** the wire field. What follows is the state before it.
 - Open: `current_value` on the suggestions wire, once Hashi has released it. Remove `without_current_values` in `suggestions-render.py`, extend the wire schema, turn round `test_the_wire_has_no_current_value`. Until then Hashi's editor shows neither the current value nor the block "Already in the daily note (nothing to do)".
 - The docs picture fixture holds no tracker line, so nothing was regenerated.
@@ -44,7 +44,7 @@ phase: 4
 
 This phase shows the current value where the user decides, and documents what is protected.
 
-- [ ] **T4.1 Current tracker values in the suggestions** `[activity: backend-api]`
+- [x] **T4.1 Current tracker values in the suggestions** `[activity: backend-api]`
 
   1. **Prime:** `suggestions-reducer.py` (1067-1080, 2000-2030, 2655), `suggestions-render.py`, `lib/daily_updates_doc.py` (`RE_DAILY_TRACKER_LINE`), `suggestions-doc.schema.json`, the decision inventory. `[ref: SDD/User Interface & UX]`
   2. **Test:** filled, blank, unknown, missing daily note, equal to the proposal (not proposed, and the source is not counted as captured by it); suffix in the Markdown, `current_value` in the wire; both survive the round trip; a value with a backtick or parenthesis; an older document parses as before; one read per daily note; the accept box stays unticked.
@@ -67,6 +67,14 @@ This phase shows the current value where the user decides, and documents what is
   3. **Implement:** the pages; a backlog entry for daily log entries of a note that was not moved.
   4. **Validate:** the rebuild path in the release notes is tried on a fake vault before it is written down.
   5. **Success:** a safe change-over `[ref: PRD/F7-AC5]`
+
+- [ ] **T4.5 Small faults in the readable file** `[activity: backend-api]` `[parallel: true]`
+
+  1. **Prime:** the readable-file findings listed under "State of T4.1" above; `lib/render_md.py`, `lib/render_new_sections.py`, `lib/moc_entry_place.py`. `[ref: SDD/User Interface & UX]`
+  2. **Test:** a tracker that replaces a value says so and names the old value; the supporting items of a new MOC read as a list of links and promise no action that does not follow; an ordinary entry into a new MOC whose template ends in a placeholder gets no anchor that rendering replaces; a line with a backtick shows whole in the Anchor line and in "Add this line"; an entry under an existing heading does not split a list item from its indented continuation.
+  3. **Implement:** the sentences, and the anchor for the placeholder case.
+  4. **Validate:** RED for each on the old text; the by-hand test follows the new sentences to Hashi's result.
+  5. **Success:** a user who applies by hand gets what Hashi writes `[ref: PRD/F2-AC1]`
 
 - [ ] **T4.4 Phase Validation** `[activity: validate]`
 

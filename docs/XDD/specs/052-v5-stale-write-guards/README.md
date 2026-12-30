@@ -73,6 +73,8 @@
 | 2026-12-30 | Model escalation: T3.5 opus@max → fable | Trigger: second review FAIL (a new section took over ordinary entries of its own set) |
 | 2026-12-30 | Ordinary MOC entries get a safe place too, on this branch | Owner's choice. An older fault (spec 023, also on main): without callout, heading and footer the entry went after the last line whatever it was, so it could land inside the properties, a query or a comment. |
 | 2026-12-30 | In MOCs from the shipped template a new section goes before `[!video] Action Items` | Owner's choice. Until now it went below `## Related`, before `[!puzzle]`. A heading without text below it may follow the footer. |
+| 2026-12-30 | Phase 3 closed; Kokoro's record arrived (ADR-038 §Amendment 2026-12-30, ADR-029, ADR-014, ADR-018 §4) | Both merge conditions outside this repo are met. The clean-up sentence in the consumer contract now says what Hashi 0.36.0 does. |
+| 2026-12-30 | T4.5 added to phase 4: small faults in the readable file | Found in the reviews of phase 3; one of them (anchor on a template placeholder) also reaches the wire. |
 
 ## Context
 

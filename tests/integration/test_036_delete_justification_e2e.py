@@ -34,6 +34,7 @@ Run with:
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -702,12 +703,14 @@ def test_healthy_run_emits_its_deletes_and_withdraws_nothing(monkeypatch, tmp_pa
             f"every declared id must be present in the same written set; got "
             f"{delete}"
         )
-        # "Unchanged apart from the new field": the pre-036 delete_source
-        # carried exactly these four keys plus the `applied` flag every action
-        # gets. `depends_on` is the only addition.
+        # The pre-036 delete_source carried four keys plus the `applied` flag
+        # every action gets. Since then: `depends_on` (036) and, for a note,
+        # the hash of the text the deletion rests on (052).
         assert set(delete) == {
             "id", "action", "source_path", "reason", "applied", "depends_on",
-        }, f"delete_source gained a field beyond depends_on; got {sorted(delete)}"
+            "expected_body_sha256",
+        }, f"delete_source has a field nobody added on purpose; got {sorted(delete)}"
+        assert re.fullmatch(r"[0-9a-f]{64}", delete["expected_body_sha256"])
 
     # Nothing was withheld, so none of the three withdrawal surfaces exists.
     assert not doc.get("tomo", {}).get("delete_withdrawals"), (

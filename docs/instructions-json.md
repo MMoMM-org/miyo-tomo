@@ -24,7 +24,8 @@ of Pass 2, written to the vault inbox via `kado-write operation="file"`
 (because `operation="note"` only accepts `.md`).
 
 `/note` (a note written from a vault template) produces instruction sets of the same shape, so Tomo Hashi applies them exactly like those from `/inbox`.
-`/review` and `/amend` (a change to an existing note) do too; they are the producers of `insert_under_marker` and `replace_section`.
+`/review` and `/amend` (a change to an existing note) do too: `/review` with `insert_under_marker`, `replace_section`, `replace_between_markers` and `move_note`, `/amend` with `insert_under_marker` and `replace_section`.
+`/inbox` sends `insert_under_marker` as well: for the block of a tag-handler group, and for an `up::` or `related::` line a note does not have yet.
 
 ## Two files, one contract
 
@@ -195,9 +196,9 @@ If the markdown is lost or corrupted, Tomo Hashi can regenerate its
 Applied state from vault inspection or from a tracked execution log;
 the JSON is sufficient to replay.
 
-### Cleanup contract — there is no cleanup phase
+### Cleanup contract — Tomo has no cleanup phase
 
-**No automated cleanup exists.** An earlier design gave `/inbox` a cleanup phase that read the
+**Tomo cleans nothing up.** An earlier design gave `/inbox` a cleanup phase that read the
 `.md`'s per-action `- [x] Applied` checkboxes and advanced source items `captured` → `active`.
 It was never built, and neither the phase nor the `active` state exists: `determine_action`
 routes only to `suggest`, `synthesize`, `transcribe`, `fan-resolve` or `idle`, and nothing in
@@ -205,9 +206,11 @@ Tomo reads the `[x] Applied` checkboxes at all.
 
 What actually happens after a full apply: the next `/inbox` reports **`idle`**, because the
 instruction set's `tomo.sources[].path` entries mark their suggestions doc as covered. The
-applied set and its source stay in the inbox until the user deletes them. Removing them by hand
-is safe — but it also removes the coverage record, so a still-present approved suggestions doc
-would be synthesised again.
+applied set and its source stay in the inbox until the user deletes them, or until Hashi does:
+its setting "Clean up after full apply", off by default, moves both to the trash once the set is
+finished (see the next section). Removing them by hand is safe — but it also removes the coverage
+record, so `/inbox --pass2` would build a set again from an approved suggestions doc that is still
+there.
 
 See [tier-3 instruction-set-cleanup](XDD/reference/tier-3/inbox/instruction-set-cleanup.md),
 whose "Not implemented" banner (2026-05-27) is the authoritative statement for Tomo, and
@@ -216,11 +219,11 @@ the `active` transition.
 
 ### The MD peer's `tomo.sources` — what Hashi's cleanup trashes
 
-Hashi (not Tomo) has a cleanup after a full apply (`cleanupAfterFullApply`, Hashi ADR-018 §4,
-#146). Its only input is the `tomo.sources[]` array in the `.md` peer's frontmatter `tomo:`
+Hashi (not Tomo) has an optional cleanup after a full apply (setting "Clean up after full apply",
+`cleanupAfterFullApply`, off by default; Kokoro ADR-018 §4, Hashi #146). Its only input is the `tomo.sources[]` array in the `.md` peer's frontmatter `tomo:`
 block: it merges `tomo.state: applied` into the peer, trashes every `sources[].path` (a path
 already gone only warns), then the peer, then the `.json`. A peer without the array is left
-alone. Since Hashi 0.36.0 the cleanup runs when every action is applied, already in place, dropped, or withheld because
+alone, and so is a source outside the inbox. Since Hashi 0.36.0 the cleanup runs when every action is applied, already in place, dropped, or withheld because
 of a dropped one, and a source stays when a `delete_source` names it and that deletion was not applied; every other source
 is trashed as before. Every entry is `{path}` with an optional `checksum` (`doc-frontmatter.schema.json`);
 `sources` follows `updated_at` in the block.
@@ -314,7 +317,9 @@ A change that overwrites or deletes text says what Tomo read at that place
 | `edit_frontmatter` | `expected` or `expected_absent` | exactly one, in every version | the property |
 
 - **Order:** find the place; already as wanted → `skipped-already`; compare;
-  write. Applying a set twice is therefore never a refusal.
+  write. Applying a set twice is therefore never a refusal. The one exception
+  is `edit_frontmatter`, which compares first; there `applied: true` keeps an
+  action from running twice.
 - **A difference refuses this one action:** it is `failed`, nothing is written,
   and everything that does not depend on it still runs. The reason names kind,
   field and note, never a value.
@@ -354,184 +359,65 @@ Tomo always emits double-colon Dataview tokens (`field:: value`).
 Single-colon (`field: value`) is **not** a Tomo-supported syntax — Hashi
 must not match it.
 
-| Value          | Position Hashi must match (existing field) | Line shape Hashi inserts (new field) | Example matches |
-|----------------|--------------------------------------------|--------------------------------------|-----------------|
-| `inline_field` | Token `<field>::` in any of the three Dataview positions inside the named `section` (a heading area): line-anchored (with optional bullet / whitespace / `> ` prefix), inline-bracketed `[<field>:: <value>]`, or inline-parenthesized `(<field>:: <value>)`. Multi-word field names with spaces are valid (e.g. `For Me::`, `Learned Words::`). | `<field>:: <value>` (no bullet) under the named `section`. If the existing line carries a bullet/indent/`> ` prefix, preserve it on overwrite. Inline bracketed/parenthesized forms are also preserved on overwrite — Hashi rewrites only the value portion, never reformats. | `Sport:: true`<br>`- Sport:: true`<br>`> Sport:: true`<br>`Heute Workout. [Sport:: true]`<br>`Bewegt: (Sport:: true)`<br>`- For Me:: morgen früh aufstehen` |
-| `callout_body` | Token `<field>::` in any Dataview position inside the named callout block. **Same three-position matcher as `inline_field`** — `> ` prefix is optional, not required. Obsidian renders body lines as part of the callout whether or not each line is `> `-led, as long as the line is in the callout-opener's paragraph block. | `> <field>:: <value>` inside the named callout (lead with `> ` for explicit callout-body convention). Preserve the callout opener's fold-state suffix (`[!name]-` collapsed, `[!name]+` expanded), and preserve the existing line's prefixes byte-for-byte on overwrite. | `> Temperature:: 4.8`<br>`> - Temperature:: 4.8`<br>`Temperature:: 4.8` (unquoted callout body)<br>`> Heute kalt. [Temperature:: 4.8]` |
-| `checkbox`     | A Markdown task `- [ ] <field>` or `- [x] <field>`. The token after the box is the field name (whitespace separator). | `- [ ] <field>` if `value` is falsy, `- [x] <field>` if truthy. | `- [ ] Sport`<br>`- [x] Sport`<br>`- [ ] Daily Review` |
+Tomo (when it reads the current value) and Hashi (when it writes) find a
+tracker by the same rules, pinned by shared test vectors
+(`tests/fixtures/052-guard-vectors/trackers.json`). Hashi only sets an existing
+tracker; it never adds one. A field that is not found is `failed`.
 
-#### Token-name matching contract (the shared definition)
+| Value | Where it is searched | What counts as the tracker | What Hashi writes |
+|---|---|---|---|
+| `inline_field` | The **whole note**, frontmatter and code blocks included. `section` is not used. | `<field>::` on a line of its own, `[<field>:: <value>]` or `(<field>:: <value>)`, see below | Only the value; the form around it stays. |
+| `callout_body` | The section named by `section`; when that is null, the section named like the field. | The first line that starts with exactly `> <field>::` | `> <field>:: <value>` |
+| `checkbox` | The **whole note**. `section` is not used. | A line that is exactly `- [x] <field>` or `- [ ] <field>`; when both exist, the ticked one wins | Ticking changes the first unticked line, unticking every ticked one. |
 
-This is the **single shared definition** of "the field token" used by
-both Tomo (producer — when discovering existing tracker lines during
-analysis) and Hashi (consumer — when locating the field to overwrite at
-apply time). They MUST agree on these rules.
+The field name is matched literally and case-sensitively, spaces included
+(`For Me::`). A space after the colons is optional. The value is trimmed.
 
-Dataview supports **three positions** for inline fields, and a tracker
-field may appear in any of them within the named section/callout. The
-matcher MUST recognise all three:
+**`inline_field`: three forms.** The first match of the highest form wins,
+wherever it stands in the note:
 
-##### Position 1 — Line-anchored
+1. **A line of its own:** optional indent, optional `- ` or `* `, optional
+   `> `, in this order, then `<field>::`. The value is the rest of the line.
+2. **In brackets:** `[<field>:: <value>]` anywhere in a line.
+3. **In parentheses:** `(<field>:: <value>)` anywhere in a line.
 
-> **A line matches `<field>` if, after stripping any leading whitespace,
-> optional Markdown bullet (`- ` or `* ` or `+ `), and optional
-> callout-body prefix (`> `, possibly repeated for nested callouts —
-> the prefix tokens may appear in any order), the remaining text begins
-> with the literal token `<field>::` followed by whitespace or
-> end-of-line.**
+So a line of its own further down beats a bracketed field above it. Of two
+matches of the same form the first is read and written, the other stays.
 
-Regex (anchored, case-sensitive on the field name; `<field>` is
-regex-escaped if it contains special characters):
+For the field `Sport` these match:
 
-```
-^[\s]*(?:>[\s]*)*(?:[-*+][\s]+)?(?:>[\s]*)*<field>::(?:\s|$)
-```
-
-Value extent: from after `:: ` (or `::` + end-of-line for empty value)
-to the end of the line.
-
-##### Position 2 — Inline-bracketed (Dataview `[Field:: value]`)
-
-> **A line matches `<field>` if it contains the substring `[<field>:: `
-> followed by zero or more characters (the value) followed by `]`,
-> anywhere on the line. The line need NOT start with the field; any
-> prose, code, or other content may precede or follow the bracketed
-> field. Multiple bracketed inline fields may coexist on one line.**
-
-Regex (case-sensitive; non-greedy on value to allow multiple inline
-fields per line):
-
-```
-\[<field>::\s*([^\]]*)\]
-```
-
-Value extent: capture group 1 (between `:: ` and the closing `]`).
-
-##### Position 3 — Inline-parenthesized (Dataview `(Field:: value)`)
-
-Same as Position 2 but with parentheses instead of brackets. Dataview
-hides parenthesized inline fields entirely from reader-mode rendering;
-they're functionally identical to the bracketed form for matching.
-
-```
-\(<field>::\s*([^\)]*)\)
-```
-
-Value extent: capture group 1 (between `:: ` and the closing `)`).
-
-##### Match priority and resolution rules
-
-Hashi's matcher evaluates positions in order and uses the **first match
-that occurs lexically earliest** in the named section/callout:
-
-1. Scan each line in the section for Position 1 (line-anchored).
-2. If no Position-1 match in the section, scan all lines for Position 2
-   (bracketed) and Position 3 (parenthesized) — first occurrence wins.
-3. If multiple lines match Position 1, the **first** one wins. Tomo
-   does not emit duplicate trackers; if a daily note has two
-   `Sport:: ...` lines, it's a vault-side anomaly — Hashi rewrites the
-   first and leaves the rest alone.
-
-When overwriting, Hashi **preserves the line's existing prefixes
-byte-for-byte** (whitespace, bullet, `> `, surrounding prose, brackets,
-parens) and rewrites only the value portion. The matcher's
-optional-prefix logic exists to **find** the field; overwrite is
-in-place.
-
-##### Examples — given `<field> = "Sport"`, all of these MATCH
-
-Position 1 (line-anchored):
 ```
 Sport:: true
 - Sport:: true
 > Sport:: true
-> - Sport:: true            ← Marcus's callout-body convention
-- > Sport:: true            ← bullet then callout-line marker
->> Sport:: true             ← nested callout (no-space)
-> > Sport:: true            ← nested callout (with space)
-```
-
-Position 2 (inline-bracketed):
-```
+- > Sport:: true
 Heute Workout gemacht. [Sport:: true]
-[Sport:: true] und gut geschlafen.
-> Tagebuch: hatte einen guten Tag mit [Sport:: true].
-```
-
-Position 3 (inline-parenthesized):
-```
 Bewegt heute. (Sport:: true)
-> Aktivität war ok (Sport:: true) trotz wenig Schlaf.
 ```
 
-##### Examples — multi-word field names
-
-Given `<field> = "For Me"` (one of the actual Privat-Test trackers):
+These do not:
 
 ```
-For Me:: morgen früh aufstehen
-- For Me:: lange spazieren gehen
-> For Me:: ein gutes Buch lesen
-[For Me:: Tee mit Yuki]
+> - Sport:: true            ← callout prefix before the bullet
+>> Sport:: true             ← nested callout
++ Sport:: true              ← another bullet
+- [ ] Sport:: true          ← task box before the field
+Sport: true                 ← single colon
+sport:: true                ← other case
+SportLevel:: true           ← longer name
+Sport ::true                ← space before the colons
 ```
 
-The literal `<field>` text in the regex is `For Me` (with a space).
-Hashi must regex-escape the field name OR use a literal-string scan
-that handles whitespace inside the name verbatim.
+**`callout_body`: the section.** `section` names a heading (exact text without
+`#`, any level) or, when no heading has it, a callout by its title, ignoring
+case. `[!type] Title` names only a callout. A heading's section ends at the
+next heading of the same or a higher level, a callout's at the first line
+without `>`. A section that is not found is `failed`.
 
-##### Examples — these do NOT match
-
-```
-Sport: true                 ← single colon (YAML, not Dataview)
-sport:: true                ← case mismatch
-SportLevel:: true           ← longer name (no `::` directly after `Sport`)
-Sport ::true                ← whitespace between name and `::`
-SportPlus:: true            ← prefix-only — token is `SportPlus`, not `Sport`
-[Sport: true]               ← single colon inside brackets
-{Sport:: true}              ← curly braces (not a Dataview position)
-```
-
-##### Why these rules
-
-- **Three Dataview positions, not just line-anchored.** Real users
-  embed inline fields mid-prose using `[]` or `()` for stylistic
-  reasons — to keep daily-log lines readable while still tracking a
-  field. Tomo's contract must accept all three since the analyst
-  reads notes as the user wrote them.
-- **Bullet prefix optional on line-anchored.** Vaults differ on
-  whether tracker lines carry a leading `- `. Both forms are common.
-- **Callout `>` prefix optional.** Inside a callout body, Obsidian
-  renders subsequent paragraph lines as part of the callout regardless
-  of whether each line is led with `> `. Users who lead every line
-  with `> ` (Marcus's convention) and users who only lead the opener
-  both produce valid callout bodies.
-- **Prefix order flexible.** `- > Sport:: true` (bullet outside
-  callout-line marker) and `> - Sport:: true` (callout-led bullet
-  line) are both valid line-anchored forms.
-- **Case-sensitive on field name.** `Sport` and `sport` are different
-  trackers — vault-config defines exact casing.
-- **Single colon explicitly excluded.** Tomo uses Dataview-style
-  double colons. Single-colon (`Sport: true`) is YAML-frontmatter
-  syntax, not a Dataview inline field, and is reserved for a separate
-  (future) syntax enum value.
-
-##### Section locator vs. matcher
-
-**The matcher is identical for `inline_field` and `callout_body`.**
-The only difference between the two `syntax` values is **where** to
-look (section locator) and **how to format** when inserting a new
-field:
-
-| `syntax` | Section locator | Insertion format (new line, position 1 only) |
-|----------|-----------------|------------------------------------------------|
-| `inline_field` | The named `section` is a Markdown heading area (`## <name>` then body until next heading at same/shallower level). Search every line inside that body for any of the three positions. | `<field>:: <value>` — no bullet, no `> ` prefix. |
-| `callout_body` | The named `section` is a callout opener (`> [!<callout_id>]` line). Search every line inside the callout's paragraph block (lines under the opener until the next blank-line paragraph break OR the next non-callout content) for any of the three positions. | `> <field>:: <value>` — with `> ` prefix for explicit callout-body convention. |
-
-When **inserting a new field** (no existing match in the section),
-Hashi uses the line-anchored insertion format above. Bracketed and
-parenthesized inline forms are NOT used for new inserts — they exist
-only to allow Hashi to recognise existing user-authored fields in
-those positions.
+**What `expected_value` refers to:** the value of exactly the tracker these
+rules find. For `inline_field` that is the first match in the whole note, so a
+tracker of the same name elsewhere in the note can be the one compared and
+written, whatever `section` says.
 
 **Idempotency:** re-applying with the same value is a no-op. A different
 value is overwritten in place only while the tracker still holds
@@ -546,9 +432,9 @@ bullet, no leading time prefix). Hashi composes the inserted line per the
 
 | `position`           | Inserted line                                    | Insertion point |
 |----------------------|--------------------------------------------------|-----------------|
-| `after_last_line`    | `- <content>`                                    | At the bottom of the named section, before the next heading at `heading_level` or shallower. Trigger-phrase positioning — content is verbatim prose. |
+| `after_last_line`    | `- <content>`                                    | At the bottom of the named section, before the next heading of the same or a higher level. Trigger-phrase positioning — content is verbatim prose. |
 | `before_first_line`  | `- <content>`                                    | At the top of the named section, immediately after the heading line. Trigger-phrase positioning — content is verbatim prose. |
-| `at_time`            | `- <time>: <content>` (e.g. `- 14:30: Geistesblitz: ...`) | Sorted insertion: scan the section for existing `- HH:MM: ` lines, find the chronological position for `<time>`, insert there. Falls back to `after_last_line` if no comparable lines exist. |
+| `at_time`            | `- <time>: <content>` (e.g. `- 14:30: Geistesblitz: ...`) | Sorted insertion: scan the section for existing `- HH:MM: ` lines, insert after the last one whose time is not later than `<time>`, or at the top of the section when all are later. Falls back to `after_last_line` if no comparable lines exist. |
 
 **Canonical line shape**: `- HH:MM: <content>` matches the miyo daily-log
 convention. Other profiles MAY differ — see "Profile-driven format"
@@ -585,6 +471,11 @@ above aligns them (`- HH:MM: <payload>`).
 **Idempotency:** exact-line deduplication. If the section already
 contains `<line_to_insert>` byte-equal on its own line, skip.
 
+**The section** of both kinds is found like that of a `callout_body` tracker:
+a heading with exactly this text, at any level, else a callout with this
+title. `heading_level` is not used to find it. Hashi never creates the section
+or the daily note: when one of them is missing, the action is `failed`.
+
 ### Profile-driven format (post-MVP)
 
 The `at_time` line shape `- HH:MM: ` is the canonical default for the
@@ -595,15 +486,14 @@ When discovery is added, the time-prefix shape will live in the
 `daily_log` shared-context block — proposed field
 `daily_log.entry_time_format` (template string with `<time>` and
 `<content>` placeholders). Until that ships, Hashi should hardcode
-`- HH:MM: ` for the miyo profile and refuse to apply at_time entries for
-other profiles unless explicitly opted in. See backlog F-37 (post-MVP).
+`- HH:MM: `. See backlog F-37 (post-MVP).
 
 ### General convention statement
 
 - **Token-anchored matching for existing fields.** `update_tracker` and
-  any future "find-and-update" action match the named token within the
-  named section. Bullet/indent variants on the matched line are
-  preserved on overwrite.
+  any future "find-and-update" action match the named token by the rules
+  above. Bullet/indent variants on the matched line are preserved on
+  overwrite.
 - **Line-anchored insertion for new content.** `update_log_entry` /
   `update_log_link` insert a complete line (`- ...` bullet form) at the
   position derived from `position` + `time`. Surrounding whitespace
@@ -655,7 +545,7 @@ to the contract when set.
 | `move_note`         | `source`               | Required  | Vault path of the rendered atomic note in the inbox. |
 | `move_note`         | `destination`          | Required  | Vault path of the final atomic-note location (under `Atlas/202 Notes/` by convention). |
 | `move_note`         | `source_inbox_item`    | Optional, nullable | Path of the original inbox item this note was derived from — informational. Cleanup is via `delete_source`, not this field. |
-| `link_to_moc`       | `target_moc_path`      | Optional, nullable | Resolved vault path of the MOC. `null` is legitimate when the target doesn't exist yet (sibling `create_moc`) or Kado was unreachable at render time. Hashi falls back to `target_moc` (a stem, **not** a path). |
+| `link_to_moc`       | `target_moc_path`      | Optional, nullable | Resolved vault path of the MOC. `null` is legitimate when the target doesn't exist yet (sibling `create_moc`) or Kado was unreachable at render time. Hashi then fails the entry, see [`link_to_moc`](#link_to_moc--insert-a-content-line-at-a-moc-anchor). |
 | `add_relationship`  | `target_moc_path`      | Required  | Resolved vault path of the target MOC. No `target_moc` fallback — Tomo must resolve before emission. |
 | `update_tracker`    | `daily_note_path`      | Required  | Vault path of the daily note. Tomo resolves the date-to-path mapping; Hashi receives the resolved value. |
 | `update_log_entry`  | `daily_note_path`      | Required  | Same as above. |
@@ -781,19 +671,21 @@ section per kind with fields, execution semantics, and idempotency.
 
 **Execution algorithm:**
 
-1. Verify `source` exists. If missing, the Pass-2 Kado write step may not have
-   completed — surface the error; do not synthesize content.
-2. Move + rename `source` → `destination`. Atomic if possible (FS-level rename
-   within the vault).
-3. (Obsidian) Ensure the new path is linked by index — Obsidian picks up file
-   moves through its workspace watcher; no extra wiring needed.
+1. Fail when the file name of `destination` holds a character Obsidian
+   rejects.
+2. Check `source` and `destination`, see idempotency below. If both are
+   missing, fail: the upload in Pass 2 may not have completed.
+3. Create the folder of `destination` when it is missing, then rename
+   `source` → `destination` through Obsidian, so links follow.
+4. Remove Tomo's `tomo:` block from the frontmatter.
 
 **Idempotency:**
 
 - If `destination` already exists and `source` does not: action was applied
   previously. Skip.
-- If both `source` and `destination` exist: inconsistent state. Surface an
-  error rather than overwriting.
+- If both `source` and `destination` exist: `failed`; nothing is overwritten,
+  and the `link_to_moc` and `add_relationship` actions for this MOC are
+  withheld.
 
 ---
 
@@ -833,16 +725,17 @@ section per kind with fields, execution semantics, and idempotency.
 | `destination` | string | Target full path including filename (`.md`). Usually under `Atlas/202 Notes/`. |
 | `title` | string | Final note title — also the stem of `destination`. |
 | `rendered_file` | string | Basename of `source`. |
-| `source_inbox_item` | string \| null | Path of the original inbox item this note was derived from. **Cleanup is handled by the separate `delete_source` action** — do NOT delete this file as a side-effect of `move_note`. By default the renderer emits a paired `delete_source` for this source (see § `delete_source`); the user opts out via the suggestions doc's "Keep source" checkbox. |
+| `source_inbox_item` | string \| null | Path of the original inbox item this note was derived from. **Cleanup is handled by the separate `delete_source` action** — do NOT delete this file as a side-effect of `move_note`. By default the renderer emits a paired `delete_source` for this source (see § `delete_source`); the user opts out via the suggestions doc's "Keep source files" checkbox. |
 | `parent_mocs` | string[] | MOCs this note up-links to. Each is emitted as a separate `link_to_moc` action; these are metadata for display. |
 | `tags` | string[] | Tags in the rendered note body — already present, not something to apply. |
 
 **Execution algorithm:**
 
-1. Verify `source` exists.
-2. Move + rename `source` → `destination`.
+1. Fail when `source` or `destination` is not a note file, or when the file
+   name of `destination` holds a character Obsidian rejects.
+2. Then as for `create_moc`; the `tomo:` block is removed from `.md` files only.
 
-**Idempotency:** same shape as `create_moc`.
+**Idempotency:** same as `create_moc`.
 
 **Templater coexistence:** rendered atomic notes may contain `<% ... %>`
 Templater blocks that haven't yet resolved. Tomo's convention is that the
@@ -937,7 +830,7 @@ An entry that belongs under a heading of its own names it in `new_section`:
 
 | Field | Type | Notes |
 |---|---|---|
-| `target_moc` | string | MOC stem (no path, no `.md`) — the name Obsidian resolves by. |
+| `target_moc` | string | MOC stem (no path, no `.md`), for display. |
 | `target_moc_path` | string \| null | Resolved vault-relative full path. See "Resolution rules" below. |
 | `anchor` | object | `{type: "callout"\|"heading"\|"line"\|"block", value: string\|null}` — where in the MOC to find the insertion point. See "Anchor types" below. |
 | `placement` | string | `"inside"`, `"after"`, or `"before"` — where to write relative to the anchor. See "Placement modes". |
@@ -963,9 +856,9 @@ within that section.
 
 | Type | `value` shape | Match behaviour |
 |---|---|---|
-| `callout` | callout opening line content (e.g. `[!blocks] Key Concepts`) | Match the callout opening line in the MOC body. Hashi re-adds `> ` prefix when scanning. |
-| `heading` | heading text without leading `#` (e.g. `Sources`) | Match any `# Sources` / `## Sources` / etc. line. |
-| `line` | literal line content | Match the first line that contains `value`. |
+| `callout` | callout opening line content (e.g. `[!blocks] Key Concepts`) | Match the first callout with this type and title, ignoring case. A fold sign (`-`, `+`) belongs to the title, so `value` carries it as it stands in the note. |
+| `heading` | heading text without leading `#` (e.g. `Sources`) | Match the first heading with exactly this text, at any level. |
+| `line` | literal line content | Match the first line of the whole file that contains `value`. |
 | `block` | several lines joined by `\n` | Match the first run of whole lines that equal them, spaces at their ends ignored. Tomo names the end of a MOC so (its last lines), with `after`. |
 
 `anchor.value` is `null` at emission time when the renderer cannot
@@ -985,7 +878,7 @@ An anchor that arrives with a value is not touched.
 
 - **`inside`** — append `line_to_add` as the **last line of the matched
   anchor's content range**. Valid only when `anchor.type == "callout"`
-  (heading and line anchors have no defined "inside"). Hashi prepends
+  (on another anchor type the action fails). Hashi prepends
   `> ` to `line_to_add` before writing so the line lands in the callout
   body.
 - **`after`** — insert `line_to_add` immediately **after the matched
@@ -1012,50 +905,38 @@ explicitly. The renderer never elides it.
 **Resolution rules for `target_moc_path`:**
 
 - Non-null: use it directly.
-- Null: fall back to `target_moc` by name. Legitimate reasons for null:
-  1. Renderer couldn't find the MOC at Pass-2 time (Kado unreachable, no
-     name match, disambiguation needed).
-  2. Target is being created by a sibling `create_moc` in the same
-     instruction set — renderer synthesises from the sibling's
-     `destination` but may fail to resolve at emission time. Hashi
-     resolves at execute time.
+- Null: Hashi looks for a file at exactly `target_moc`. A bare stem is no
+  path, so the action is `failed` with "MOC target missing". Tomo sends null
+  only when it could not find the MOC in Pass 2 (no name match, several
+  matches, Kado not reachable). The path of a MOC the same set creates comes
+  from its `create_moc`.
 
 **Execution algorithm:**
 
-1. Open the target MOC file (using `target_moc_path` if set, else locate
-   by name).
-2. Locate `anchor`:
-   a. `callout`: scan for the line `> [!<type>][...] <title>` matching
-      `anchor.value` byte-for-byte (after stripping the `> ` prefix).
-   b. `heading`: scan for any `# <value>` / `## <value>` / etc. line.
-   c. `line`: scan for the first non-callout, non-heading body line
-      whose stripped content equals or contains `anchor.value`.
-3. Apply `placement`:
-   - `inside` (callout only): insert `line_to_add` (with `> ` prefix
-     added by Hashi) as the last line of the callout body — i.e. before
-     the next non-`>` line or end of file, whichever comes first.
-   - `after` (any anchor type): insert `line_to_add` verbatim
-     immediately after the anchor's terminal line.
+1. Open the target MOC. If it is missing, fail.
+2. With `new_section`, look for its heading first, see above. When it is
+   found, steps 3 and 4 do not apply.
+3. Find `anchor` as in the table of anchor types. Callouts and headings inside
+   frontmatter and code blocks do not count. If it is not found or its value
+   is null, fail.
+4. Insert at `placement`.
 
 **Idempotency:**
 
-- If the target section already contains an exact match for
-  `line_to_add` (byte-equal after trim), skip.
+- If the lines to write already stand anywhere in the MOC, exactly and one
+  after the other, skip. With `placement: "inside"` they are compared with
+  their `> ` prefix. With `new_section` only that section counts.
+- The same link in a line that reads differently does not count: the entry is
+  added.
 - `link_to_moc` only adds lines, so it carries no expectation.
-- Partial matches (the wikilink appears in a different bullet) are
-  intentional duplicates — Hashi skips rather than deduplicating
-  aggressively.
 
 **Writing inside callouts:**
 
 ```markdown
 > [!blocks]- Key Concepts
-> - [[Asahikawa — zweitgrößte Stadt Hokkaidos]]     ← line_to_add, prefixed with "> "
 > - [[previous existing line]]
+> - [[Asahikawa — zweitgrößte Stadt Hokkaidos]]     ← line_to_add, prefixed with "> "
 ```
-
-Preserve the callout's fold state suffix (`[!name]-` = collapsed,
-`[!name]+` = expanded). Don't change it on write.
 
 **Migration note (2026-04-30):** the previous `section_name` (string)
 field has been removed. Hashi handlers reading the old shape will
@@ -1082,8 +963,8 @@ flight instruction set after the contract lands.
 |---|---|---|
 | `target_moc` | string \| null | MOC stem for human-readable display (no path, no `.md`). |
 | `target_moc_path` | string | Resolved vault-relative full path of the target MOC. Required (no `target_moc` fallback). |
-| `marker` | string | Dataview inline-field marker that locates the line to replace, e.g. `up::` or `related::`. Hashi locates the first line whose stripped content (after optional `> ` callout prefix) starts with this marker. Must not be empty: an empty marker refuses the whole set. |
-| `line` | string | Pre-formatted full line content to write, e.g. `up:: [[Hobbies (MOC)]]` or `related:: [[A]], [[B]]`. Hashi replaces the located marker line with this verbatim, preserving the line's leading `> ` prefix if the marker was inside a callout. |
+| `marker` | string | Dataview inline-field marker that locates the line to replace, e.g. `up::` or `related::`. Hashi locates the first line in the whole note that starts with this marker after an optional `> ` callout prefix and an optional bullet. Must not be empty: an empty marker refuses the whole set. |
+| `line` | string | Pre-formatted full line content to write, e.g. `up:: [[Hobbies (MOC)]]` or `related:: [[A]], [[B]]`. Hashi replaces the located marker line with this verbatim; its callout prefix and its bullet stay. |
 | `expected_line` | string | **Required at `schema_version` "5"** (spec 052). The marker line as Tomo read it: without its callout prefix and bullet, trailing whitespace removed, the marker included. An empty field reads `up::`. If the line differs, the action is `failed` and the line stays as the user left it. |
 | `depends_on` | string[], optional | The `move_note` or `create_moc` this line needs, and for an `up::` line that moves the old parent the action that writes it to `related::`. See [Common invariants](#common-invariants). |
 | `source_note_title` | string \| null | Informational. |
@@ -1105,15 +986,12 @@ style, future markers) and Hashi's writing rule trivially small.
 
 **Execution algorithm:**
 
-1. Open the target MOC at `target_moc_path`.
-2. Locate the line whose stripped content (after optional `> `
-   callout-body prefix) starts with `marker`.
-3. Compare it with `expected_line`. If they differ, fail and write nothing.
-4. Replace that whole line with `line`. Preserve the line's leading
-   `> ` prefix if the marker was inside a callout — Hashi adds `> ` to
-   the replacement only when the original line was prefixed.
-5. **Hard fail** if no line starting with `marker` is found in the
-   target note. Hashi reports `target_moc_path` and `marker`.
+1. Open the note at `target_moc_path`. If it is missing, fail.
+2. Locate the marker line. If there is none, fail.
+3. If the line already reads as `line`, skip.
+4. Compare it with `expected_line`. If they differ, fail and write nothing.
+5. Replace the line with `line`. A callout prefix and a bullet stay, each
+   followed by one space.
 
 **A note without the line.** This kind replaces a line, it never creates one.
 When the note Tomo read has no such line, Tomo sends `insert_under_marker`
@@ -1128,8 +1006,7 @@ change out and names it in the `.md` peer.
 everything approved for that line in it. Despite its name, `target_moc_path` is the note that is
 changed, a MOC or not.
 
-**Idempotency:** if the located marker line is byte-equal to `line`
-(after trim), Hashi skips the write.
+**Idempotency:** a marker line that already reads as `line` is skipped.
 
 ---
 
@@ -1157,26 +1034,26 @@ changed, a MOC or not.
 | `date` | `YYYY-MM-DD` | Redundant with the filename; use for display/sanity checks. |
 | `field` | string | Tracker field name (e.g. `Sport`, `WaterIntake`). |
 | `value` | string \| number \| boolean | The value to set. For `checkbox`, Tomo sends `true` or `false` as a JSON boolean. For the other syntaxes the value is text, `"false"` included. String form is canonical for display; coerce as needed for your storage. |
-| `expected_value` | string | **Required at `schema_version` "5" unless `syntax` is `checkbox`** (spec 052). The tracker's value as Tomo read it, trimmed, as text; `""` means that it had none, while `"0"` and `"false"` are values. If the tracker holds something else, the action is `failed` and the value stays. A checkbox has no value to compare and carries none. |
+| `expected_value` | string | **Required at `schema_version` "5" unless `syntax` is `checkbox`** (spec 052). The tracker's value as Tomo read it, trimmed, as text; `""` means that it had none, while `"0"` and `"false"` are values. It is the value of the tracker that [the rules for `syntax`](#update_trackersyntax) find: for `inline_field` the first match in the whole note, for `callout_body` the one in `section`. If the tracker holds something else, the action is `failed` and the value stays. A checkbox has no value to compare and carries none. |
 | `syntax` | `inline_field` \| `callout_body` \| `checkbox` | How to write it. See below. |
-| `section` | string \| null | Hint for which section the tracker belongs under. |
+| `section` | string \| null | Read for `callout_body` only: the section to search; null means the section named like the field. For `inline_field` and `checkbox` it is not used, Hashi searches the whole note. |
 | `source_stem` | string \| null | Inbox item the tracker was inferred from — informational. |
 | `reason` | string \| null | LLM's classification reason — informational. |
 
 **Syntax semantics** — see
 [Format conventions § `update_tracker.syntax`](#update_trackersyntax) for
-the line-shape contract (token-anchored matching, double-colon only,
-bullet/indent preservation on overwrite).
+where each syntax is searched and what counts as the tracker.
 
 **Execution algorithm:**
 
 1. Open `daily_note_path`. If it is missing, fail; the user creates the daily
    note and applies the set again.
-2. Find `field` in `section`, according to `syntax`. If the section or the
-   field is missing, fail.
+2. Find `field`: for `inline_field` and `checkbox` in the whole note, for
+   `callout_body` in `section`. If the field, or that section, is missing,
+   fail.
 3. If the field already holds `value`, skip.
-4. Compare the current value with `expected_value`. If they differ, fail and
-   write nothing.
+4. Compare the current value with `expected_value` (not for `checkbox`). If
+   they differ, fail and write nothing.
 5. Write the value.
 
 ---
@@ -1203,8 +1080,8 @@ bullet/indent preservation on overwrite).
 |---|---|---|
 | `daily_note_path` | string | Full vault-relative path. |
 | `date` | `YYYY-MM-DD` | For display/consistency. |
-| `section` | string | Heading text (e.g. `Daily Log`) — without leading `#`. |
-| `heading_level` | integer (1–6) | Depth of the section heading. Combine with `section` to form the full marker (`## Daily Log`). |
+| `section` | string | Heading text (e.g. `Daily Log`) — without leading `#`. Hashi takes the first heading with exactly this text, at any level, else a callout with this title. |
+| `heading_level` | integer (1–6) | Depth of the section heading as configured. For display; Hashi does not use it to find the section. |
 | `position` | `after_last_line` \| `before_first_line` \| `at_time` | Placement within the section. |
 | `time` | `HH:MM` \| null | Required when `position == "at_time"`. |
 | `content` | string | **Bare prose** (no bullet, no time prefix). Hashi composes the inserted line — see [Format conventions § `update_log_entry`](#update_log_entry--content--position). |
@@ -1221,8 +1098,9 @@ comparable `- HH:MM: ` lines exist.
 **Execution algorithm:**
 
 1. Open `daily_note_path`. If it is missing, fail, as for `update_tracker`.
-2. Find `section` at `heading_level`. Create it if missing.
-3. Insert the composed line according to `position`.
+2. Find `section`. If it is missing, fail; Hashi never creates it.
+3. If the section already holds the composed line, skip.
+4. Insert the composed line according to `position`.
 
 **Idempotency:** exact-line deduplication. If the section already
 contains the composed line on its own line, skip.
@@ -1268,7 +1146,8 @@ The line Tomo Hashi writes is `- [[<target_stem>]]` (default) or
 `- HH:MM: [[<target_stem>]]` (when `position == "at_time"`) — see the
 [Format conventions](#format-conventions-per-syntax--position-mode)
 section for the canonical line shapes. All other fields mirror
-`update_log_entry` — same execution, same idempotency rules.
+`update_log_entry` — same execution, same idempotency rules, also when the
+daily note or the section is missing: the action fails.
 
 ---
 
@@ -1314,32 +1193,31 @@ be certain of; it names the note under "Not deleted" (`/inbox`) or says that it 
 
 **Execution algorithm:**
 
-- Move the file to Obsidian's trash (respects the user's trash-folder
-  setting). **Do not hard-delete.**
-- If the file is already gone: treat as a no-op (previous apply).
+1. If the file is already gone, skip (previous apply).
+2. With `expected_body_sha256`: read the file and compare. If it cannot be
+   read, or the body differs, fail; the file stays.
+3. Delete it through Obsidian, which follows the user's setting for deleted
+   files: system trash, `.trash` folder, or for good.
 
-**Emitted in three cases:**
+**Emitted in these cases**, told apart by `reason`:
 
-1. The user ticked `[ ] Delete source` on a SKIPPED atomic-note suggestion
-   — explicit intent on a non-accepted item.
-2. Daily-only inference: the source item's content landed entirely in a
-   daily note (tracker / log entry / log link) with no atomic note
-   created. The renderer infers deletion from `source_stem` cross-checks
-   between the suggestions doc's confirmed items and daily-update items.
-3. **Paired with `move_note`** (post-2026-04-30): for every confirmed
-   atomic note that emits a `move_note` action, the renderer emits a
-   paired `delete_source` for its `source_inbox_item` UNLESS the user
-   opted out via the suggestions doc's "Keep source" checkbox. The
-   reason field reads `"Origin consumed by move_note <id>."`. This
-   removes the inbox source after Tomo has transformed its content into
-   the rendered atomic note — without the user having to tick "Delete
-   source" twice.
+| Case | `reason` |
+|---|---|
+| The user ticked "Delete source" on an item without an approved note | `User marked source for deletion (no atomic note created).` |
+| The content went only into a daily note (tracker, log entry, log link) and no note was approved | `Content fully captured in daily note.` |
+| Every approved note of the source is filed by a `move_note`, and no item of it has "Keep source files" ticked | `Origin consumed by <N> atomic.`, for several `atomics`, with ` + daily` before the full stop when daily entries were made from it too |
+| The recording of a transcript whose deletion is in the set | `Audio peer of consumed origin.` |
+| The source went into an approved tag-handler group without "Keep source files" | `Source consolidated into <target path> by <handler> handler.` |
+| `/note` made a note from the source and the user did not keep it | `Replaced by a /note note` |
 
-The `reason` field distinguishes the three cases.
+A note of the source that could not be made holds the delete back. When a
+source fits two cases, one delete is sent and `depends_on` names the actions
+of both.
 
-**Default origin-delete contract:** confirmed atomic notes ALWAYS produce
-a paired delete unless the user explicitly checks "Keep origin" on that
-item in the suggestions doc. This is a behaviour change from the pre-
+**Default origin-delete contract:** confirmed atomic notes produce
+a paired delete unless the user ticks "Keep source files" on that
+item in the suggestions doc, or Tomo is not certain of the source's text
+(see above). This is a behaviour change from the pre-
 2026-04-30 contract where origins remained in the inbox by default — see
 the 2026-04-30 walk where 11 origins remained behind because no paired
 delete was emitted.
@@ -1380,8 +1258,8 @@ review. Hashi MUST treat them independently:
 | `source_path` | string \| null | Path of the source item the user chose to skip. |
 | `reason` | string \| null | Human-readable. |
 
-**Execution:** nothing. Tomo Hashi may still surface it in the UI as
-"skipped" for transparency, but it's not an executable action.
+**Execution:** nothing changes in the vault. Hashi reports the action as
+`applied` and marks it so, so that the set can be complete.
 
 ### `edit_note_text` — literal match/replace in a note body
 
@@ -1406,8 +1284,10 @@ removals.
 | `replace` | string | Replacement. Empty string removes the matched text (and the now-empty line when the match covered a whole line). |
 | `occurrence` | `"first"` \| `"all"` | Default `"first"`. |
 
-**Execution:** literal string replace — no regex, no normalization. On
-no-match: skip and report (no error, no partial write).
+**Execution:** literal string replace in the body, line by line — no regex, no
+normalization; a `match` with a line break finds nothing. No match in the note:
+`skipped-already`. A match only in the frontmatter: `failed`, because this kind
+never edits it. A missing note: `failed`.
 
 > **Note (2026-07-24):** garden-audit no longer emits `edit_note_text` — dead
 > links moved to the semantic `resolve_dead_link` (below), broken `up::` removal
@@ -1445,7 +1325,10 @@ bare `[[target]]`, aliased `[[target|display]]`, embed `![[target]]` — and:
 - `replace = "[[New]]"` → **repoint**, preserving any display
   (`[[t|Nice]]` → `[[New|Nice]]`, `[[t]]` → `[[New]]`).
 
-Replaces every occurrence. On no-match: skip and report — no error, no partial write.
+Replaces every occurrence in the body. The target must fill the whole link: a
+link with another path or with a `#heading` is another target. No match in the note:
+`skipped-already`. A match only in the frontmatter: `failed`, because this kind
+never edits it. A missing note: `failed`.
 
 ### `remove_up_link` — remove one link from the up:: line
 
@@ -1467,14 +1350,15 @@ silently no-opped on multi-link `up::` lines).
 | `path` | string | Vault-relative note whose `up::` line is edited (`.md`). |
 | `link` | string | Bare stem of the link to remove — no `[[ ]]`. |
 
-**Execution:** locate the `up::` line with the same marker regex used by
-`add_relationship`; remove the `[[link]]` occurrence on that line INCLUDING a
-dangling separator (`up:: [[A]], [[X]]` → `up:: [[A]]`). The `up::` **field is
+**Execution:** locate the first `up::` line as `add_relationship` does; the
+marker is always `up::`. Remove the first `[[link]]` or `[[link|name]]` on it
+with one comma beside it (`up:: [[A]], [[X]]` → `up:: [[A]]`); all other text on
+the line stays. The `up::` **field is
 preserved** — when the removed link was the only one, the line becomes an empty
 `up:: ` (`up:: [[X]]` → `up:: `), it is **not** deleted (`up::` is a required
 structural field; an emptied `up::` correctly resurfaces the note as unparented
-on the next scan). On no-match (no `up::` line, or the link is not on it): skip
-and report — no error, no partial write.
+on the next scan). No `up::` line, or the link is not on it: `skipped-already`.
+A missing note: `failed`.
 
 ### `edit_frontmatter` — set or remove a YAML frontmatter property
 
@@ -1524,14 +1408,16 @@ applies; Hashi must not infer it from context.
 
 **Execution algorithm:**
 
-1. Open `path`, read its frontmatter.
+1. Open `path`, read its frontmatter. If the note is missing or is no `.md`
+   file, or its frontmatter cannot be parsed, fail.
 2. Compare the current value at `property` against `expected`
    (`expected_absent: true` compares against "key does not exist" instead).
    **On mismatch: fail the action and write nothing** — a vault that
    changed between report generation and apply time is never silently
    clobbered.
 3. On match: `set` writes `value` at `property` (creating the key when the
-   guard was `expected_absent`); `remove` deletes `property`.
+   guard was `expected_absent`), or skips when it holds `value` already;
+   `remove` deletes `property`.
 
 **Cost — irreversible on success.** Writing through
 `processFrontMatter` re-serialises the whole frontmatter block, so a
@@ -1556,8 +1442,8 @@ permanently. This is disclosed to the user in the garden-audit report
 | Field | Type | Meaning |
 |---|---|---|
 | `target_path` | string | The existing note to modify, as a full vault-relative path. Modify-only: Tomo checks that the note exists before emitting. |
-| `anchor` | object | The shared `anchor` shape (see `link_to_moc`). `heading` matches the heading text without the `#` prefix; `callout` and `line` are also valid. |
-| `placement` | string | `inside` (for a heading: below the heading, above the next heading of the same or higher level), `before` or `after`. |
+| `anchor` | object | The shared `anchor` shape (see `link_to_moc`). `heading`, `callout`, `line` and `block` are valid. |
+| `placement` | string | `inside` (heading: at the end of its section, above the next heading of the same or a higher level; callout: as its last lines, each with `> ` in front; not for `line` and `block`), `before` or `after`. |
 | `content` | string | The block to insert verbatim; may contain `\n`. |
 | `expected_absent_marker` | string, optional | A marker such as `up::` that must have no line anywhere in the note, callout prefix and bullet ignored, frontmatter and code included (spec 052). Tomo sets it when the block adds the first such line. If the user added one meanwhile, the action is `failed` and no second line is written. A block that is already there is checked first and is `skipped-already`. Must not be empty. |
 | `depends_on` | string[], optional | The `move_note` or `create_moc` this insert needs (spec 052). See [Common invariants](#common-invariants). |
@@ -1565,6 +1451,11 @@ permanently. This is disclosed to the user in the garden-audit report
 `insert_under_marker` has **no** fingerprint guard: it adds lines and
 removes none, so a section the user edited since Tomo read it loses
 nothing.
+
+Outcomes: `applied`; `skipped-already` when the same lines already stand in the
+section they would land in; `failed` when the note is missing, the anchor is
+null, not found or an ambiguous heading, `inside` is used with a `line` or
+`block` anchor, or a line for `expected_absent_marker` exists.
 
 A missing relationship line, added to the callout that holds the others:
 
@@ -1613,6 +1504,11 @@ nothing is written, so the user's edit survives. Re-run the producer to
 get a set built from the current text. A CRLF note and its LF copy hash
 the same.
 
+Outcomes: `applied`; `skipped-already` when the section already reads as
+`content`, checked before the fingerprint; `failed` when the note is missing,
+the anchor is null, not found, no heading or an ambiguous one, or the
+fingerprint differs.
+
 v3 and v4 sets have no fingerprint and replace the section as before;
 from v5 on, a hand-written `replace_section` must carry it too.
 
@@ -1657,7 +1553,8 @@ byte. The `$def` mirrors Hashi's (Hashi #179) and has the final say.
 Outcomes: `applied`; `skipped-already` when the block already equals
 `content`; `failed` (target note missing, start marker not found or
 duplicated, end marker missing, duplicated or out of order, markers equal,
-scope heading not found, markers outside scope), writing nothing. Hashi's
+scope heading not found, markers outside scope, block changed since Tomo read
+it), writing nothing. Hashi's
 planner runs it after `insert_under_marker` and `replace_section`, whatever
 the action ids say.
 
@@ -1696,40 +1593,6 @@ A Pass-2 run with 9 confirmed items (8 atomic + 1 new MOC), 2 daily updates,
   ]
 }
 ```
-
----
-
-## Recommended Tomo Hashi implementation shape
-
-A minimal plugin maps 1:1 onto the action kinds:
-
-```ts
-// Pseudocode — adapt to your plugin's Obsidian API surface
-interface ExecResult { applied: boolean; skipped?: string; error?: Error }
-
-async function apply(action: Action, vault: Vault): Promise<ExecResult> {
-  switch (action.action) {
-    case "create_moc":
-    case "move_note":       return moveFile(action.source, action.destination, vault)
-    case "link_to_moc":     return appendLineToSection(action, vault)
-    case "update_tracker":  return writeTrackerField(action, vault)
-    case "update_log_entry":
-    case "update_log_link": return insertIntoDailyLog(action, vault)
-    case "delete_source":   return trashFile(action.source_path, vault)
-    case "skip":            return { applied: false, skipped: "no-op" }
-  }
-}
-```
-
-**Run loop:**
-
-1. Read `instructions.json` + `instructions.md` from the inbox.
-2. For each action in JSON order, check the corresponding `- [ ] Applied`
-   checkbox in the MD. If ticked, skip.
-3. Apply. On success, tick the checkbox (write back to the MD). On failure,
-   leave unchecked and report.
-4. When every action has been ticked, the set is complete — `/inbox`
-   cleanup will archive it on the next Tomo run.
 
 ---
 

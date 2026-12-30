@@ -39,9 +39,11 @@ ADDED = ("expected_line", "expected_value", "expected_block_sha256", "expected_b
 RUN = "2026-12-20-090000-ab12"
 COPY = f"{INBOX}{STAMP}_dimming-lamp.md"
 
-reducer, renderer, parser, triage, promoter, audit, captured = map(kit._load, (
+reducer, renderer, parser, triage, promoter, audit, captured, moc_parser = map(kit._load, (
     "suggestions-reducer", "suggestions-render", "suggestion-parser", "inbox-triage", "state-promoter",
-    "instructions-diff", "mark-captured"))
+    "instructions-diff", "mark-captured", "moc-proposal-parser"))
+BUCKETS = {"approved_suggestions": "suggestions", "approved_moc_proposals": "moc-proposal",
+           "approved_garden_audits": "garden-audit"}
 
 
 class InboxVault(Vault):
@@ -107,23 +109,27 @@ class Instance:
         """One /inbox: triage, and Pass 2 when triage says so. Returns what triage decided."""
         assert triage.main(list(flags), client_factory=self.vault) == 0
         plan = json.loads(self.read("tomo-tmp/routing-plan.json"))
-        for entry in plan["approved_suggestions"] if plan["action"] == "synthesize" else []:
-            self.synthesize(entry)
+        for bucket, doc_type in BUCKETS.items() if plan["action"] == "synthesize" else []:
+            for entry in plan[bucket]:
+                self.synthesize(entry, doc_type)
         self.bench.capsys.readouterr()
         return plan["action"]
 
-    def synthesize(self, entry: dict) -> None:
+    def synthesize(self, entry: dict, doc_type: str) -> None:
         main, parsed = self.bench.main, "tomo-tmp/parsed-suggestions.json"
-        self.write(parsed, main(parser, "--file", entry["cache_path"], "--suggestions-doc", "tomo-tmp/suggestions-doc.json"))
+        mod, more = {"suggestions": (parser, ["--suggestions-doc", "tomo-tmp/suggestions-doc.json"]),
+                     "moc-proposal": (moc_parser, []),
+                     "garden-audit": (kit.garden_parser, ["--wire", entry.get("wire_cache_path"), "--stamp-pushback"])}[doc_type]
+        self.write(parsed, main(mod, "--file", entry["cache_path"], *more))
         main(kit.render, "--suggestions", parsed, "--output-dir", "tomo-tmp/rendered", "--config",
-             "config/vault-config.yaml", "--upstream-type", "suggestions", "--upstream-path", entry["path"],
+             "config/vault-config.yaml", "--upstream-type", doc_type, "--upstream-path", entry["path"],
              "--upstream-body", entry["cache_path"], "--run-id", "2026-12-30-090000-cd34",
              "--cost-history", "state/inbox-cost-history.jsonl")
         main(audit, "--suggestions", parsed, "--instructions", "tomo-tmp/rendered/instructions.json",
              "--groups-dir", "tomo-tmp/tag-handler-groups")
         main(kit.upload, "--rendered-dir", "tomo-tmp/rendered", "--inbox", INBOX, "--upload-delay", "0")
-        assert promoter.main(["flip", entry["path"], "suggestions", "pending-approval", "approved", "r",
-                              entry["modified"]]) == 0
+        states = ("pending-approval", "approved") if doc_type == "suggestions" else ("pending-accept", "accepted")
+        assert promoter.main(["flip", entry["path"], doc_type, *states, "r", entry["modified"]]) == 0
 
     def from_before_the_update(self) -> None:
         """What an older Tomo left: no value read in the document, no new field in the set, both of an earlier day."""
@@ -136,11 +142,7 @@ class Instance:
         self.vault.files[DOC] = text
         self.vault.files[DAILY] = "# Day\n\n## Habit\nSleep::\n"      # the user fills it in later
         assert self.inbox() == "synthesize"
-        stamp = next(p for p in self.vault.files if p.endswith("_instructions.json"))[len(INBOX):][:len(STAMP)]
-        for path in [p for p in self.vault.files if p.startswith(f"{INBOX}{stamp}")]:
-            self.vault.files[path.replace(stamp, STAMP)] = self.vault.text(path).replace(stamp, STAMP)
-            del self.vault.files[path]
-        self.vault.modified = dict.fromkeys(self.vault.files, 1)
+        self.age()
         doc = json.loads(self.vault.text(OLD_JSON))
         [tracker] = [a for a in doc["actions"] if a["action"] == "update_tracker"]
         doc["actions"].append({"id": "I09", "action": "delete_source", "source_path": SLEEP, "applied": False,
@@ -149,6 +151,14 @@ class Instance:
             for field in ADDED:
                 action.pop(field, None)
         self.vault.files[OLD_JSON] = json.dumps(doc)
+
+    def age(self) -> None:
+        """The files of the set just built, as if it was built at ``STAMP``."""
+        stamp = next(p for p in self.vault.files if p.endswith("_instructions.json"))[len(INBOX):][:len(STAMP)]
+        for path in [p for p in self.vault.files if p.startswith(f"{INBOX}{stamp}")]:
+            self.vault.files[path.replace(stamp, STAMP)] = self.vault.text(path).replace(stamp, STAMP)
+            del self.vault.files[path]
+        self.vault.modified = dict.fromkeys(self.vault.files, 1)
 
     def sets(self) -> list[str]:
         return [p for p in self.vault.files if p.endswith("_instructions.json")]
@@ -171,6 +181,14 @@ def test_hashi_refuses_the_set_from_before_the_update(old):
     assert errors == ["'expected_body_sha256' is a required property"] * 2 + ["'expected_value' is a required property"]
     with pytest.raises(set_check.SetRefused):
         set_check.require_deliverable(json.loads(old.vault.text(OLD_JSON)), "test")
+
+
+@pytest.mark.parametrize("syntax, wanted", [("checkbox", []), ("inline_field", ["'expected_value' is a required property"])])
+def test_an_old_set_with_a_checkbox_tracker_alone_is_not_refused(syntax, wanted):
+    doc = {"schema_version": "5", "type": "tomo-instructions", "generated": "2026-12-20T09:00:00Z", "profile": "miyo", "actions": [{
+        "id": "I01", "action": "update_tracker", "daily_note_path": DAILY, "date": DAY, "field": "Walk", "value": True,
+        "syntax": syntax}]}
+    assert refused(doc) == wanted
 
 
 def test_the_steps_build_a_set_hashi_accepts(old):

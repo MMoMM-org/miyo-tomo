@@ -27,7 +27,7 @@ Build no new instruction set between steps 2 and 3. If you update Tomo first, yo
 
 ### Instruction sets from before the update
 
-Hashi 0.36.0 refuses a set from before the update as a whole when it deletes an inbox note, changes an `up::` or `related::` line, sets a tracker value, or replaces an earlier block of a `/review`. It says `This set predates the guard update — have Tomo rebuild it`. Nothing in your vault was changed.
+Hashi 0.36.0 refuses a set from before the update as a whole when it deletes an inbox note, changes an `up::` or `related::` line, sets a tracker value, or replaces an earlier block of a `/review`. A tracker that is a checkbox does not count: it has no value to compare. It says `This set predates the guard update — have Tomo rebuild it`. Nothing in your vault was changed.
 
 - A set without such a change is applied as usual.
 - A set that is older still, from a Tomo without `/amend`, is applied as before, without the new checks.
@@ -50,8 +50,9 @@ Update Tomo first, then follow the steps for the command that built the set. If 
 Tomo builds a set from such a document only once.
 
 1. Delete both files of the set, and the report or proposal with its `.json` file if it has one.
-2. Run `/garden-audit audit` or `/moc-propose` again.
-3. Tick what you want in the new document, approve it and run `/inbox`.
+2. Delete the new MOC of the old set, if there is one. It still waits in your inbox, and its name starts with the date and time of the old set.
+3. Run `/garden-audit audit` or `/moc-propose` again.
+4. Tick what you want in the new document, `Approved` in a report or `Accept` in a proposal included, and run `/inbox`.
 
 **A set from `/note`**
 

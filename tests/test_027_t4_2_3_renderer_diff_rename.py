@@ -283,7 +283,7 @@ class TestDiffMatchesSourceInboxItem:
                 "approved": True,
                 "keep_source": True,   # no delete_source expected — test stem matching only
                 "action": "create_atomic_note",
-                "suggested_title": "Test Note",
+                "title": "Test Note",
                 "template": "Atomic Note.md",
                 "location": "200 Notes/",
                 "parent_mocs": [],

@@ -18,7 +18,7 @@ import pytest
 import hashi_stand_in as hashi
 from inbox_run_checks import BODY, FAILED, IS, MOMENTS, NEEDS, WHOLE, drive, settled
 from inbox_run_kit import (
-    BLOCK, DAILY, DAYLOG, DOC, LATER_BLOCK, LOG, MOC, NOTES, OTHER, WANTED, WIRE, InboxRun, Stopped, note, of_day, tracker)
+    BLOCK, DAILY, DAYLOG, DOC, LATER_BLOCK, LOG, MOC, NOTES, OTHER, WANTED, WIRE, InboxRun, note, of_day, tracker)
 from producer_sweep_kit import INBOX, MOCS, Bench
 from test_052_end_to_end_places import CLAIMED
 
@@ -149,9 +149,6 @@ def not_filed(title: str) -> list[str]:
 INTO_IT = {"enter Morning walk", "enter Evening walk", "enter Hike"}
 OWN_MOC = {WALKING: "# mine\n\n> [!blocks] Key\n"}                    # with the place that the entries look for
 NOT_CREATED = "- ⚠️ **Not created:** [[Walking (MOC)]] — there is already a note at its place. Its entries and the links to it are left out too"
-BY_ITS_SOURCE = pytest.mark.xfail(raises=Stopped, strict=True, reason=(
-    "found here, older than spec 052: the coverage check looks a note that was left out up by its source and takes the first one, so it misses the "
-    "other and stops the run"))
 
 
 @pytest.mark.parametrize("edits, moment, skips, lacks, lines, left", [
@@ -160,7 +157,7 @@ BY_ITS_SOURCE = pytest.mark.xfail(raises=Stopped, strict=True, reason=(
     pytest.param(taken("Morning walk"), "between", (), {"file Morning walk", "enter Morning walk", "delete Walks"}, not_filed("Morning walk"), {},
                  id="the place of the first is taken-between"),
     pytest.param(taken("Evening walk"), "between", (), {"file Evening walk", "enter Evening walk", "delete Walks"}, not_filed("Evening walk"), {},
-                 id="the place of the second is taken-between", marks=BY_ITS_SOURCE),
+                 id="the place of the second is taken-between"),
     pytest.param(taken("Evening walk"), "after", (), set(), [], {"file Evening walk": FAILED, "enter Evening walk": NEEDS, "delete Walks": NEEDS},
                  id="the place of the second is taken-after"),
     pytest.param(OWN_MOC, "between", (), {"create Walking (MOC)", *INTO_IT}, [NOT_CREATED], {}, id="the user made the MOC-between"),

@@ -1,4 +1,4 @@
-# version: 0.4.0
+# version: 0.4.1
 """instructions_diff_report.py — the suggestions-mode coverage report.
 
 Extracted from instructions-diff.py (#216). `run_diff` derives both sides,
@@ -11,7 +11,7 @@ from __future__ import annotations
 from lib.instructions_diff_expected import derive_expected, links_per_item, summarize_actual
 from lib.instructions_diff_extensions import _reconcile_extensions
 from lib.instructions_diff_garden import _is_garden_parsed, run_diff_garden
-from lib.instructions_diff_keys import _keys_match, _moc_stem, _parse_supporting_items
+from lib.instructions_diff_keys import _keys_match, _moc_stem, _parse_supporting_items, _stem
 from lib.instructions_diff_left_out import (
     LeftOutRecords,
     lines_into_withheld_mocs,
@@ -148,9 +148,9 @@ def run_diff(
             found = any(a.get("title") == info["title"] for a in actual["create_mocs"])
         else:
             expected_key = info.get("item_key") or ""
-            found = bool(expected_key) and any(
-                _keys_match(expected_key, actual_key)
-                for actual_key in actual["move_by_key"]
+            found = any(
+                _keys_match(expected_key, actual_key) and (title is None or _stem(title) == _stem(info["title"]))
+                for actual_key, title in actual["moves"]
             )
         file_mark = "[OK]" if found else "[MISSING]"
         if not found:

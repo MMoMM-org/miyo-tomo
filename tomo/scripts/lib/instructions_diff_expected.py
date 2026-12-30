@@ -1,4 +1,4 @@
-# version: 0.3.2
+# version: 0.3.3
 """instructions_diff_expected.py — both sides of the Pass-2 coverage comparison.
 
 Extracted from instructions-diff.py (#216). `derive_expected` re-derives what
@@ -334,7 +334,7 @@ def summarize_actual(instrs: dict) -> dict:
     for a in actions:
         counts[a["action"]] = counts.get(a["action"], 0) + 1
 
-    move_by_key: dict[str, dict] = {}
+    moves: list[tuple[str, str | None]] = []      # (item_key of the source, title): a source can yield several notes
     create_mocs: list[dict] = []
     links_by_source: dict[str, list[str]] = {}
     links: list[dict] = []
@@ -351,7 +351,7 @@ def summarize_actual(instrs: dict) -> dict:
             # inbox-joined prefix.
             raw_origin = a.get("source_inbox_item") or a.get("rendered_file")
             key = _item_key(raw_origin) if raw_origin else ""
-            move_by_key[key] = a
+            moves.append((key, a.get("title")))
             made.append((kind, key, a.get("id")))
         elif kind == "create_moc":
             create_mocs.append(a)
@@ -376,7 +376,7 @@ def summarize_actual(instrs: dict) -> dict:
 
     return {
         "counts": counts,
-        "move_by_key": move_by_key,
+        "moves": moves,
         "create_mocs": create_mocs,
         "links_by_source": links_by_source,
         "links": links,

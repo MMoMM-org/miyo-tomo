@@ -20,6 +20,12 @@ WHY the entries of a withheld move or MOC are kept in `expected["withheld_links"
 with a record of its own although the move's entries were subtracted already.
 Without the list that record would use up the entry of a namesake that is filed.
 
+WHY a withheld move is looked up by source and title (`_withheld_note`, spec 052 T5.5): one source can yield several
+notes. By the source alone the check took the first of them. When the place of the second was taken, it still expected
+that one and no longer the first, so it stopped a correct set. The renderer copies the title from the approved item, so
+an exact comparison is enough. A record without a fitting title takes the first note, as before; the per-item lines then
+show whether that was the right one.
+
 `_unresolvable_link_notes` lives here, next to `_subtract_unresolvable_links`,
 because the garden mode and the suggestions report both use it.
 

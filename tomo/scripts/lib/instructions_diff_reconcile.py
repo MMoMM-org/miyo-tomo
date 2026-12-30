@@ -1,4 +1,4 @@
-# version: 0.2.1
+# version: 0.2.2
 """instructions_diff_reconcile.py — subtract deliberate withholdings from expected.
 
 Extracted from instructions-diff.py (#216). The renderer withholds some actions
@@ -64,6 +64,13 @@ def _subtract_withheld_moc(expected: dict, title: str) -> int:
     return 1
 
 
+def _withheld_note(by_item: dict, origin: str, title: str | None) -> str | None:
+    """The approved note a withheld move was to file: a source can yield several, so its title decides. None fits: the first."""
+    of_source = [item_id for item_id, info in by_item.items()
+                 if info.get("kind") == "move_note" and _keys_match(info.get("item_key") or "", origin)]
+    return next((item_id for item_id in of_source if by_item[item_id].get("title") == title), next(iter(of_source), None))
+
+
 def _subtract_withheld_moves(
     expected: dict, withholdings: list[dict], recorded_deletes: frozenset[str] = frozenset(),
 ) -> int:
@@ -106,7 +113,8 @@ def _subtract_withheld_moves(
     Two same-titled items under one MOC have an entry each. Dropping one
     subtracts 1 and leaves the other's entry; dropping both subtracts 2.
 
-    The move join is `_keys_match`, not set membership: a clash entry's
+    The move join is `_withheld_note`: by source and title. Its source part is
+    `_keys_match`, not set membership: a clash entry's
     `source_inbox_item` is the inbox-joined path a rendered action carries,
     while `by_item`'s key comes straight from `confirmed_items` and is never
     inbox-prefixed. Deletions are matched by the raw path first (an audio peer
@@ -124,19 +132,16 @@ def _subtract_withheld_moves(
             origin = dropped.get("source_inbox_item") or ""
             if not origin:
                 continue
-            for item_id, info in list(expected["by_item"].items()):
-                if info.get("kind") != "move_note":
-                    continue
-                if _keys_match(info.get("item_key") or "", origin):
-                    del expected["by_item"][item_id]
-                    expected["counts"]["move_note"] -= 1
-                    links = info.get("expected_links") or []
-                    expected["counts"]["link_to_moc"] -= len(links)
-                    expected.setdefault("withheld_links", []).extend(
-                        (moc, info.get("title")) for moc in links
-                    )
-                    removed += 1
-                    break
+            item_id = _withheld_note(expected["by_item"], origin, dropped.get("title"))
+            if item_id is not None:
+                info = expected["by_item"].pop(item_id)
+                expected["counts"]["move_note"] -= 1
+                links = info.get("expected_links") or []
+                expected["counts"]["link_to_moc"] -= len(links)
+                expected.setdefault("withheld_links", []).extend(
+                    (moc, info.get("title")) for moc in links
+                )
+                removed += 1
         for path in clash.get("withdrawn_deletes") or []:
             if path in recorded_deletes:
                 continue

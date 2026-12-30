@@ -1,5 +1,5 @@
 # left_out.py — the record of an action Tomo left out of a set or replaced by another kind.
-# version: 0.4.0
+# version: 0.5.0
 """One shape for "this approved change is not in the set, and here is why" (spec 052).
 
 ``instructions-diff`` stops a run when an approved item has no action. A deliberate gap must
@@ -24,7 +24,8 @@ NO_CHANGE = "no-change"                       # the note already is as approved
 MERGED = "merged"                             # another action of the set makes this change too
 DEPENDENCY_LEFT_OUT = "dependency-left-out"   # the note it needs is not filed or created
 PART_LEFT_OUT = "part-left-out"               # the same for some links of a line; the others are in the set
-_DONE = frozenset({NO_CHANGE, MERGED})
+DAILY_NOTE_MISSING = "daily-note-missing"     # there is no note for its day; the guard that saw it tells the user
+_NOT_TOLD = frozenset({NO_CHANGE, MERGED, DAILY_NOTE_MISSING})
 
 # Per kind that can be left out: the field with the note it changes, and the field with what it changes there.
 _CHANGES = {
@@ -90,5 +91,5 @@ def from_action(
 
 
 def concerns_user(entry: dict) -> bool:
-    """Whether the user has to be told: False when the note ends up as approved."""
-    return not entry.get("replaced_by") and entry.get("cause") not in _DONE
+    """Whether the user has to be told: False when the note ends up as approved, or when a guard told it."""
+    return not entry.get("replaced_by") and entry.get("cause") not in _NOT_TOLD

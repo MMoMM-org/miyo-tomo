@@ -1,5 +1,5 @@
 # review_instructions_deliver.py — the write side of review-instructions deliver: steps, resume, document mark.
-# version: 0.5.0
+# version: 0.6.0
 """Delivery of one ``Run`` (split out of ``review-instructions.py`` at spec 046 T6.4, constitution L2 file size).
 
 ``deliver_run`` decides between the resume with stored payloads, a refusal and a fresh delivery, then
@@ -8,7 +8,8 @@ The set this delivery landed itself, but could not record, is recognised first (
 wrote into it since, it is never written again. A stored set without the hash of a block it replaces is built again
 instead of uploaded (``_lacks_block_hash``). A set written over an earlier run's set goes through ``_overwrite_step``.
 A step Kado refused with a conflict stops with the conflict's name (``review_kado_conflict.conflict_name``) on
-``DeliveryStop.reason``, printed as ``conflict``. Once every step landed, the uploaded blocks are remembered (``review_block_edits``). The Kado client is the run's (``run.vault.client``); nothing here constructs one.
+``DeliveryStop.reason``, printed as ``conflict``. A set Hashi would refuse raises ``set_check.SetRefused`` before
+anything is written or stored. Once every step landed, the uploaded blocks are remembered (``review_block_edits``). The Kado client is the run's (``run.vault.client``); nothing here constructs one.
 
 Design notes: docs/tomo/scripts/lib/review_instructions_deliver.md
 """
@@ -24,6 +25,7 @@ from lib import review_delivery as rdl
 from lib import review_doc as rd
 from lib import review_kado_conflict as rkc
 from lib import review_state as rs
+from lib import set_check
 from lib.kado_client import KadoError
 from lib.landed_set import actions_of, without_hashi_marks
 from lib.review_doc_parse import APPROVED_MISSING
@@ -69,6 +71,12 @@ def _mark_document(run: Run, delivery: StagedDelivery) -> None:
 def _landed_already(run: Run, set_doc: dict) -> bool:
     """Whether the set at the path is the one this delivery writes, what Hashi wrote into it since aside."""
     return run.held is not None and without_hashi_marks(run.held.data) == without_hashi_marks(set_doc)
+
+
+def _check_set(run: Run, set_doc: dict) -> None:
+    """Raise when Hashi would refuse a set that still has to be written. One that landed is only finished."""
+    if rdl.SET_JSON not in run.meta.steps_done and not _landed_already(run, set_doc):
+        set_check.require_deliverable(set_doc, SCRIPT)
 
 
 def _overwrite_step(run: Run, delivery: StagedDelivery, step: str, payload: str) -> None:
@@ -160,7 +168,9 @@ def _resume_stored(run: Run, paths: Dict[str, str], payloads: Dict[str, str]) ->
     replaces_set = (run.meta.data.get(SET_REPLACED) is True
                     or (run.held is not None and rs.may_be_overwritten(run.held.data)))
     run.problems, run.notices = [], []
-    return write_steps(run, paths, payloads, json.loads(payloads[rdl.SET_JSON]), replaces_set, resumed=True)
+    set_doc = json.loads(payloads[rdl.SET_JSON])
+    _check_set(run, set_doc)
+    return write_steps(run, paths, payloads, set_doc, replaces_set, resumed=True)
 
 
 def _refusal_output(run: Run) -> Optional[dict]:
@@ -189,6 +199,7 @@ def deliver_run(run: Run) -> dict:
     paths = rdl.delivery_paths(run.paths, run.plan)
     set_doc = ra.build_review_instruction_set(run.plan, stem=run.stem, generated=run.meta.generated,
                                               profile=run.profile)
+    _check_set(run, set_doc)
     payloads = {rdl.SET_JSON: json.dumps(set_doc, indent=2, ensure_ascii=False) + "\n",
                 rdl.SET_MD: rdl.set_md(run.plan, run.meta, run.profile, run.setup.inbox)}
     if rdl.NOTE in paths:

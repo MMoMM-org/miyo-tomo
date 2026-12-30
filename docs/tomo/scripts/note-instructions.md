@@ -598,3 +598,7 @@ terminal for a long draft. `view.md` is the deterministic copy the
   kept draft runs `deliver`, which asks no approval question).
 - It is local instance state like `note.md`; nothing on stdout or stderr
   changes (CON-3), and the exit codes are unchanged.
+
+## WHY a Set Hashi Would Refuse Stops at `instructions_json` (spec 052 T3.6)
+
+See `lib/set_check.md`. The check runs before the note is written, unless the set has landed.

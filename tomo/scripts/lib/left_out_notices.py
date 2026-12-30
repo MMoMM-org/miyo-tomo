@@ -1,5 +1,5 @@
 # left_out_notices.py — the sentence the user reads for a change that is not in the set.
-# version: 0.3.2
+# version: 0.4.0
 """Turns the records of ``left_out`` into lines for the instruction document and the shell report (spec 052),
 and the reports of the guards into lines for the shell report: the document has a section of its own for each.
 
@@ -40,6 +40,7 @@ _REASONS = {
     "tracker-has-value": "the daily note has a value there that the suggestions did not show",
     "tracker-not-configured": "your vault configuration does not say how this tracker is written",
     "tracker-two-values": "another approved entry sets it to a different value",
+    "tracker-value-unusable": "the approved value is not a text, a number or a yes or no",
 }
 _NO_WORDS = "Tomo could not make this change safely"
 

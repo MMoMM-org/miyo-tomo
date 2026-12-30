@@ -1,5 +1,5 @@
 # render_dependents.py — take out what depends on an action that is not in the set.
-# version: 0.3.0
+# version: 0.4.0
 """The last withdrawal of a Pass 2 run: everything that needs an action left out before it (spec 052, 036).
 
 A guard or a producer leaves an action out for its own reason. What depends on that action must go too, or
@@ -12,7 +12,7 @@ Design notes: docs/tomo/scripts/lib/render_dependents.md
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 
 from lib import action_dependencies, left_out
 from lib.certain_deletions import CONTENT_LEFT_OUT, TRANSCRIPT_KEPT
@@ -57,10 +57,10 @@ def _follow_merges(actions: list[dict], left_out_changes: list[dict]) -> list[di
     ]
 
 
-def _settle_merges(actions: list[dict], left_out_changes: list[dict]) -> None:
+def _settle_merges(actions: list[dict], left_out_changes: list[dict], guard_causes: Mapping[str, str]) -> None:
     """A change whose surviving action is not in the set after all is left out like that one."""
     present = {a.get("id") for a in actions}
-    causes = {r["id"]: r["cause"] for r in left_out_changes if r.get("id") and not r.get("merged_into")}
+    causes = {**guard_causes, **{r["id"]: r["cause"] for r in left_out_changes if r.get("id") and not r.get("merged_into")}}
     for entry in left_out_changes:
         if entry.get("merged_into") and entry["merged_into"] not in present:
             entry["cause"] = causes.get(entry.pop("merged_into"), left_out.DEPENDENCY_LEFT_OUT)
@@ -68,7 +68,8 @@ def _settle_merges(actions: list[dict], left_out_changes: list[dict]) -> None:
 
 
 def withdraw_dependents(
-    actions: list[dict], dropped_ids: Iterable[str], left_out_changes: list[dict]
+    actions: list[dict], dropped_ids: Iterable[str], left_out_changes: list[dict],
+    guard_causes: Mapping[str, str] | None = None,
 ) -> tuple[list[dict], list[dict], dict[str, str]]:
     """Take out every action that depends on one that is not in the set, however indirectly.
 
@@ -78,7 +79,8 @@ def withdraw_dependents(
     guard reported. Every other withdrawn action gets its record in ``left_out_changes``.
 
     What depends on a merged action (``left_out.MERGED``) depends on the one named in its record from here on:
-    this is the one place that follows a merge.
+    this is the one place that follows a merge. ``guard_causes`` holds the cause per id of ``dropped_ids`` that a
+    change merged into it is recorded with; an id without one gives ``dependency-left-out``.
 
     Pure except for ``left_out_changes``, which it extends and whose merges it settles.
     """
@@ -103,7 +105,7 @@ def withdraw_dependents(
     # The deletions stay for the pass that also finds undeclared ones and names what is missing.
     taken = {id(a) for a in changes}
     kept, deletions = withdraw_unjustified_deletes([a for a in actions if id(a) not in taken])
-    _settle_merges(kept, left_out_changes)
+    _settle_merges(kept, left_out_changes, guard_causes or {})
     causes = dict.fromkeys([*recorded, *(a["id"] for a in changes if a.get("id"))], CONTENT_LEFT_OUT)
     causes.update((d["id"], TRANSCRIPT_KEPT) for d in deletions if d.get("id"))
     return kept, deletions, causes

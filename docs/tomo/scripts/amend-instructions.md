@@ -254,3 +254,7 @@ Every subcommand prints one JSON object with `status`:
 `problems` of `new` holds one or more of `in-inbox`, `anchor-templater` and
 `replace-unavailable` (all checked before any Kado call), or exactly one of
 `unreadable`, `anchor-missing`, `anchor-duplicate` and `marked-section`.
+
+## WHY a Set Hashi Would Refuse Stops at `instructions_json` (spec 052 T3.6)
+
+See `lib/set_check.md`. The check runs before `payloads.json` is written, so the draft is not frozen.

@@ -50,9 +50,9 @@ one wording function. `describe_withdrawal_cause` stayed technical for stderr;
 language sibling (no action id, no wire action name, no guard function name —
 ADR-11, "no executor internals in the rendered text"). The three
 `TestMarkdownSkippedSection` tests that asserted the OLD technical wording
-(`D1`, `delete_source`, `I05`, `filter_missing_daily_notes`) are rewritten
+(`I09`, `delete_source`, `I05`, `filter_missing_daily_notes`) are rewritten
 below to assert its ABSENCE instead, with a stable non-id anchor
-("a delete was withheld:") replacing the "withdrawn: `D1`" positional
+("a delete was withheld:") replacing the "withdrawn: `I09`" positional
 anchor. `instructions-diff.py` also gained `_subtract_withdrawn_deletes`
 (tested separately, tests/test_036_t4_4_withdrawn_delete_coverage.py) so a
 withdrawn delete no longer reads as a coverage mismatch, and
@@ -127,7 +127,7 @@ CFG = {"concepts.inbox": "100 Inbox/", "profile": "miyo"}
 
 
 def _withdrawal(
-    id_="D1",
+    id_="I09",
     source_path="100 Inbox/Origin.md",
     reason="Content fully captured in daily note.",
     missing=("I05",),
@@ -153,12 +153,14 @@ DAILY_ACTION = {
     "action": "update_log_entry",
     "daily_note_path": "Calendar/301 Daily/2026-09-17.md",
     "date": "2026-09-17",
+    "section": "Daily Log",
+    "position": "after_last_line",
     "content": "Logged in daily.",
     "applied": False,
 }
 
 WITHDRAWN_DELETE = {
-    "id": "D1",
+    "id": "I09",
     "action": "delete_source",
     "source_path": "100 Inbox/Origin.md",
     "reason": "Content fully captured in daily note.",
@@ -305,7 +307,7 @@ class TestWithdrawalDetailDeduplicatesIdenticalCauses:
 
     def test_two_causes_same_guard_render_the_reason_once(self):
         md = render_instructions_md([], _md_metadata(delete_withdrawals=[{
-            "id": "D1", "action": "delete_source",
+            "id": "I09", "action": "delete_source",
             "source_path": "100 Inbox/Origin.md",
             "reason": "Content fully captured in daily note.",
             "causes": [
@@ -320,7 +322,7 @@ class TestWithdrawalDetailDeduplicatesIdenticalCauses:
 
     def test_two_causes_different_guards_both_render(self):
         md = render_instructions_md([], _md_metadata(delete_withdrawals=[{
-            "id": "D1", "action": "delete_source",
+            "id": "I09", "action": "delete_source",
             "source_path": "100 Inbox/Origin.md",
             "reason": "Content fully captured in daily note.",
             "causes": [
@@ -343,7 +345,7 @@ class TestBuildDeleteWithdrawalReports:
         w = _withdrawal(reason="Origin consumed by 1 atomic.")
         reports = build_delete_withdrawal_reports([w], _empty_drop_sources())
         assert reports[0]["reason"] == "Origin consumed by 1 atomic."
-        assert reports[0]["id"] == "D1"
+        assert reports[0]["id"] == "I09"
         assert reports[0]["action"] == "delete_source"
         assert reports[0]["source_path"] == "100 Inbox/Origin.md"
 
@@ -461,7 +463,7 @@ class TestStderrReporting:
         assert _ir.main() == 0
         err = capsys.readouterr().err
         assert "1 delete_source action(s) withdrawn" in err
-        assert "D1" in err
+        assert "I09" in err
         assert "100 Inbox/Origin.md" in err
         assert "I05" in err
         assert "filter_missing_daily_notes" in err
@@ -492,7 +494,7 @@ class TestTomoBlockDeleteWithdrawals:
         withdrawals = doc["tomo"]["delete_withdrawals"]
         assert len(withdrawals) == 1
         w = withdrawals[0]
-        assert w["id"] == "D1"
+        assert w["id"] == "I09"
         assert w["source_path"] == "100 Inbox/Origin.md"
         assert w["causes"] == [{"missing_id": "I05", "guard": "filter_missing_daily_notes"}]
 
@@ -563,7 +565,7 @@ class TestMarkdownSkippedSection:
         only the heading count that must account for it.
         """
         delete_withdrawals = [{
-            "id": "D1", "action": "delete_source",
+            "id": "I09", "action": "delete_source",
             "source_path": "100 Inbox/Origin.md",
             "reason": "Content fully captured in daily note.",
             "causes": [{"missing_id": "I05", "guard": "filter_missing_daily_notes"}],
@@ -578,7 +580,7 @@ class TestMarkdownSkippedSection:
         assert "## Skipped — un-appliable actions" in md
         assert "## Source Deletions" in md
         assert md.count("\n## ") == 2
-        assert "D1" not in md
+        assert "I09" not in md
         assert "delete_source" not in md
         assert "I05" not in md
         assert "filter_missing_daily_notes" not in md
@@ -606,7 +608,7 @@ class TestMarkdownSkippedSection:
                 "error": "child-missing",
             }],
             delete_withdrawals=[{
-                "id": "D1", "action": "delete_source",
+                "id": "I09", "action": "delete_source",
                 "source_path": "100 Inbox/Origin.md",
                 "reason": "Content fully captured in daily note.",
                 "causes": [{"missing_id": "I05", "guard": "filter_missing_daily_notes"}],
@@ -656,7 +658,7 @@ class TestMarkdownSkippedSection:
                 },
             ],
             delete_withdrawals=[{
-                "id": "D1", "action": "delete_source",
+                "id": "I09", "action": "delete_source",
                 "source_path": "100 Inbox/Origin.md",
                 "reason": "Content fully captured in daily note.",
                 "causes": [
@@ -701,7 +703,7 @@ class TestMarkdownSkippedSection:
                 "daily_note_path": "Calendar/301 Daily/2026-09-17.md",
             }],
             delete_withdrawals=[{
-                "id": "D1", "action": "delete_source",
+                "id": "I09", "action": "delete_source",
                 "source_path": "100 Inbox/Origin.md",
                 "reason": "Content fully captured in daily note.",
                 "causes": [{"missing_id": "I05", "guard": "filter_missing_daily_notes"}],
@@ -775,7 +777,7 @@ class TestSourceDeletionsWithdrawalNotice:
         md = render_instructions_md(
             [_delete_action()],
             _md_metadata(delete_withdrawals=[{
-                "id": "D1", "action": "delete_source",
+                "id": "I09", "action": "delete_source",
                 "source_path": "100 Inbox/Origin.md",
                 "reason": "Content fully captured in daily note.",
                 "causes": [{"missing_id": "I05", "guard": "filter_missing_daily_notes"}],
@@ -795,7 +797,7 @@ class TestSourceDeletionsWithdrawalNotice:
         md = render_instructions_md(
             [],
             _md_metadata(delete_withdrawals=[{
-                "id": "D1", "action": "delete_source",
+                "id": "I09", "action": "delete_source",
                 "source_path": "100 Inbox/Origin.md",
                 "reason": "Content fully captured in daily note.",
                 "causes": [{"missing_id": "I05", "guard": "filter_missing_daily_notes"}],

@@ -25,8 +25,8 @@ reads the note where Hashi will write, each note once:
 A value equal to the proposed one is left out as well. The rule stays one sentence that way, and the only cost is
 that the source stays in the inbox.
 
-`needs_reading` decides whether a document without confirmed items needs a Kado client. Without that question,
-such a document could never learn a value. Kado being down does not stop it, as before.
+A document without confirmed items gets a Kado client as soon as it changes a daily note
+(`render_inbox_actions.has_accepted_change`). Kado being down does not stop it.
 
 ## WHY Two Values Leave Both Out
 
@@ -46,3 +46,9 @@ text.
 ## WHY a Checkbox Has No Expectation
 
 A box has two states: it shows the proposed one already, or it is unchanged. The schema asks for none.
+
+## WHY an Unusable Value Costs Only Its Own Change (v0.2.0, T3.6)
+
+The document and Hashi's editor give text. A wire file edited by hand can hold null, a list or a NaN, and Hashi would
+refuse the whole set for it. Such a proposal is taken out before the proposals are grouped, so that it does not make
+"two values" out of one good approval beside it.

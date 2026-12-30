@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """render_inbox_actions.py — move_note, move_asset and daily-update action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns the
@@ -8,6 +8,8 @@ the tracker / log-entry / log-link updates to daily notes. Each origin is
 addressed by its item_key (ADR-1), never by a path rebuilt from a stem.
 """
 from __future__ import annotations
+
+import re
 
 from lib.attachment_plan import AttachmentPlan
 from lib.render_emit import _inbox_join, _next_id, _origin_key
@@ -21,6 +23,8 @@ from lib.render_helpers import (
 from lib.tracker_expectations import settle_trackers
 from lib.tracker_proposals import tracker_place, wire_value
 from lib.vault_paths import _dest_join
+
+_TIME_RE = re.compile(r"([0-9]{1,2}):([0-9]{2})")
 
 
 def _build_move_note_actions(
@@ -146,6 +150,28 @@ def _resolve_daily_path(daily_path_cfg: str, date: str, daily_note_path: str | N
     return f"{base}/{date}.md"
 
 
+def has_accepted_change(daily_updates: list[dict]) -> bool:
+    """Whether the document changes a daily note, so that Pass 2 has to ask Kado for it."""
+    return any(
+        entry.get("accepted") for day in daily_updates
+        for bucket in ("trackers", "log_entries", "log_links") for entry in day.get(bucket) or []
+    )
+
+
+def _log_place(entry: dict) -> dict:
+    """The position and time of a log change, as the wire knows them.
+
+    The user can type the time, and Hashi refuses the whole set for `9:30`. What is no time goes to the
+    end of the log, as the document's parser decides (`daily_updates_doc._parse_time_position`).
+    """
+    given = entry.get("time") or None
+    position = entry.get("position") or "after_last_line"
+    typed = _TIME_RE.fullmatch(given.strip()) if isinstance(given, str) else None
+    if typed:
+        return {"position": position, "time": f"{typed[1]:0>2}:{typed[2]}"}
+    return {"position": "after_last_line" if given and position == "at_time" else position, "time": None}
+
+
 def _build_daily_update_actions(
     daily_updates: list[dict],
     cfg: dict,
@@ -217,8 +243,7 @@ def _build_daily_update_actions(
                 "date": date,
                 "section": heading,
                 "heading_level": heading_level,
-                "position": le.get("position") or "after_last_line",
-                "time": le.get("time") or None,
+                **_log_place(le),
                 "content": le.get("content", ""),
                 "source_stem": _stem(le.get("source_stem")) or None,
                 "reason": le.get("reason") or None,
@@ -235,8 +260,7 @@ def _build_daily_update_actions(
                 "date": date,
                 "section": heading,
                 "heading_level": heading_level,
-                "position": ll.get("position") or "after_last_line",
-                "time": ll.get("time") or None,
+                **_log_place(ll),
                 "target_stem": _stem(ll.get("target_stem")) or "",
                 "reason": ll.get("reason") or None,
             })

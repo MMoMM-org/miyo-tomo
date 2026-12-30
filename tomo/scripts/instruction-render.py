@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.75.0
+# version: 0.76.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -23,7 +23,7 @@ Usage:
 Exit codes:
   0 — all items rendered successfully
   1 — one or more items failed (partial output, both JSON+MD still written)
-  2 — fatal error (no output)
+  2 — fatal error, or a set Hashi would refuse (no instructions.json, no instructions.md)
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ from lib.basename_census import make_basename_census  # noqa: E402
 from lib.vault_folder_lookup import VaultFolderLookup  # noqa: E402
 from lib.profile_conventions import resolve_conventions  # noqa: E402
 from lib.certain_deletions import SourceStates, withhold_uncertain_deletes  # noqa: E402
-from lib import left_out  # noqa: E402
+from lib import left_out, set_check  # noqa: E402
 from lib.left_out_notices import dropped_source_notices, guard_notices, left_out_notices  # noqa: E402
 from lib.new_moc_parents import made_parents, mocs_not_created  # noqa: E402
 from lib.relationship_producers import relationships_of  # noqa: E402
@@ -96,6 +96,7 @@ from lib.render_helpers import (  # noqa: E402,F401
     describe_withdrawal_cause,
     resolve_source_path,
 )
+from lib.render_inbox_actions import has_accepted_change  # noqa: E402
 from lib.render_io import note_body, read_source, read_template  # noqa: E402,F401
 from lib.wire_version import wire_schema_version  # noqa: E402
 from lib.render_md import (  # noqa: E402,F401
@@ -125,7 +126,6 @@ from lib.render_resolve import (  # noqa: E402,F401
     resolve_target_moc_paths,
     unresolvable_link_reports,
 )
-from lib.tracker_expectations import needs_reading  # noqa: E402
 from lib.tracker_proposals import load_tracker_fields  # noqa: E402
 from lib.supporting_items import (  # noqa: E402
     parse_supporting_items as _parse_supporting_items,
@@ -405,14 +405,14 @@ def main() -> int:
         return 0
 
     client: KadoClient | None = None
-    if confirmed or needs_reading(daily_updates, cfg["daily_notes.tracker_fields"]):
+    if confirmed or has_accepted_change(daily_updates):
         try:
             client = KadoClient()
         except KadoError as exc:
             if confirmed:
                 print(f"FATAL: Cannot connect to Kado: {exc}", file=sys.stderr)
                 return 2
-            # Daily updates alone do not need the vault: a tracker value that
+            # Daily updates alone go on without the vault: a tracker value that
             # stays unknown is left out and named (spec 052).
             print(f"  [warn] Cannot connect to Kado: {exc}", file=sys.stderr)
 
@@ -916,6 +916,7 @@ def main() -> int:
         actions,
         [i for ids in drop_sources.values() for i in ids] + [d["id"] for d in uncertain_deletes],
         left_out_changes,
+        guard_causes={a["id"]: left_out.DAILY_NOTE_MISSING for a in skipped_daily},
     )
     if left_out_changes:
         print(f"  [skip] {len(left_out_changes)} change(s) left out or made another way:",
@@ -973,52 +974,6 @@ def main() -> int:
         for v in dangling_violations:
             print(f"  • {v}", file=sys.stderr)
         return 2
-
-    # ── Relay withheld-delete notices to the run-level file (Step 4's ────
-    # only source, replacing the v0.17.0 grep-and-remember relay — see
-    # docs/tomo/scripts/instruction-render.md). Same strings
-    # render_instructions_md below writes into "## Source Deletions" — this
-    # calls the same function a second time rather than re-deriving them, so
-    # the two surfaces cannot drift apart. Placed after both fatal-abort
-    # guards above (return 2), matching every other artifact write in this
-    # function: a run that aborts before this point writes nothing.
-    sync_notice_relay_file(
-        out_dir.parent / WITHHELD_DELETES_RELAY,
-        args.run_id,
-        withdrawn_delete_notices(delete_withdrawals) + left_out_notices(left_out_changes)
-        + dropped_source_notices(dropped_missing_source)
-        + guard_notices(
-            destination_clashes=destination_clashes,
-            attachment_suppressions=attachment_suppressions,
-            skipped_daily=skipped_daily, unresolvable_links=unresolvable_links,
-            withheld_extensions=withheld_extensions,
-        ),
-    )
-
-    # ── Relay withheld-attachment notices the same way (spec 038 T4.5) ────
-    # A withheld attachment was reported on the wire, in instructions.md and
-    # on stderr, and in none of the three places the owner reads first: a skip
-    # is not an error, so this script exits 0 and Step 4 reports plain success.
-    # Same strings render_instructions_md writes under "**Attachments still in
-    # the inbox**" — `_render_skipped_asset_notice` called a second time, never
-    # re-derived, so the two surfaces cannot drift apart. One line per withheld
-    # attachment, never a count. `skipped_assets` is final above
-    # (suppress_moves_for_unfiled_attachments takes it read-only), and this sits
-    # after both fatal-abort guards: a run that aborts before this point writes
-    # nothing.
-    # Spec 039 T5.1: the same file also carries one line per move whose target
-    # the vault did not answer for — the line its move block carries in
-    # instructions.md, read off the final `actions` so a move a guard withdrew
-    # is never reported.
-    attachment_reports = (
-        attachment_plan.reports_by_source() if attachment_plan is not None else {}
-    )
-    sync_notice_relay_file(
-        out_dir.parent / WITHHELD_ATTACHMENTS_RELAY,
-        args.run_id,
-        [_render_skipped_asset_notice(s) for s in skipped_assets]
-        + unchecked_target_notices(actions, attachment_reports),
-    )
 
     # ── Write instructions.json (T1.3) ───────────────────────────────────
     generated_iso = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -1192,6 +1147,58 @@ def main() -> int:
     markers = (relationships.parent_marker, relationships.peer_marker)
     if markers != (conventions.parent_marker, conventions.peer_marker):
         instructions_doc.setdefault("tomo", {})["relationship_markers"] = dict(zip(("parent", "peer"), markers))
+    # Hashi refuses a whole set for one wrong action (spec 052, PRD F7-AC1).
+    try:
+        set_check.require_deliverable(instructions_doc, "instruction-render")
+    except set_check.SetRefused:
+        return 2
+
+    # ── Relay withheld-delete notices to the run-level file (Step 4's ────
+    # only source, replacing the v0.17.0 grep-and-remember relay — see
+    # docs/tomo/scripts/instruction-render.md). Same strings
+    # render_instructions_md below writes into "## Source Deletions" — this
+    # calls the same function a second time rather than re-deriving them, so
+    # the two surfaces cannot drift apart. Placed after every fatal abort
+    # above (return 2), matching every other artifact write in this
+    # function: a run that aborts before this point writes nothing.
+    sync_notice_relay_file(
+        out_dir.parent / WITHHELD_DELETES_RELAY,
+        args.run_id,
+        withdrawn_delete_notices(delete_withdrawals) + left_out_notices(left_out_changes)
+        + dropped_source_notices(dropped_missing_source)
+        + guard_notices(
+            destination_clashes=destination_clashes,
+            attachment_suppressions=attachment_suppressions,
+            skipped_daily=skipped_daily, unresolvable_links=unresolvable_links,
+            withheld_extensions=withheld_extensions,
+        ),
+    )
+
+    # ── Relay withheld-attachment notices the same way (spec 038 T4.5) ────
+    # A withheld attachment was reported on the wire, in instructions.md and
+    # on stderr, and in none of the three places the owner reads first: a skip
+    # is not an error, so this script exits 0 and Step 4 reports plain success.
+    # Same strings render_instructions_md writes under "**Attachments still in
+    # the inbox**" — `_render_skipped_asset_notice` called a second time, never
+    # re-derived, so the two surfaces cannot drift apart. One line per withheld
+    # attachment, never a count. `skipped_assets` is final above
+    # (suppress_moves_for_unfiled_attachments takes it read-only), and this sits
+    # after every fatal abort: a run that aborts before this point writes
+    # nothing.
+    # Spec 039 T5.1: the same file also carries one line per move whose target
+    # the vault did not answer for — the line its move block carries in
+    # instructions.md, read off the final `actions` so a move a guard withdrew
+    # is never reported.
+    attachment_reports = (
+        attachment_plan.reports_by_source() if attachment_plan is not None else {}
+    )
+    sync_notice_relay_file(
+        out_dir.parent / WITHHELD_ATTACHMENTS_RELAY,
+        args.run_id,
+        [_render_skipped_asset_notice(s) for s in skipped_assets]
+        + unchecked_target_notices(actions, attachment_reports),
+    )
+
     instructions_json_path = out_dir / "instructions.json"
     instructions_json_path.write_text(
         json.dumps(instructions_doc, ensure_ascii=False, indent=2), encoding="utf-8"

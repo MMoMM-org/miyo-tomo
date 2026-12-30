@@ -79,6 +79,7 @@ def _run(actions: list[dict], tmp_path: Path, version=_DEFAULT_VERSION) -> tuple
     ``version`` sets ``schema_version``: left out, "3", the oldest version Hashi runs; None, no key at all.
     """
     doc = {
+        "type": "tomo-instructions",
         "generated": "2026-09-02T00:00:00Z",
         "profile": "miyo",
         "action_count": len(actions),

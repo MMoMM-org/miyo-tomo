@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-# version: 0.5.1
+# version: 0.6.0
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
-skill itself only writes draft.md. Run from the instance root (paths are
-relative to the working directory). Every subcommand first removes
-tomo-tmp/amend/view.md and tomo-tmp/note/view.md, so a view left by an
-interrupted /note never stands beside this draft.
+skill itself only writes draft.md. Run from the instance root. Every subcommand
+first removes tomo-tmp/amend/view.md and tomo-tmp/note/view.md, so a view left
+by an interrupted /note never stands beside this draft.
 
 Subcommands:
   drafts
@@ -16,12 +15,11 @@ Subcommands:
         Exit: 0
   new   --target <vault path .md> --anchor <heading> --kind insert|replace
         [--placement inside|before]
-        Checks the target (lib/amend_target.check_new: inbox, templater and
-        replace availability without Kado; one full Kado read; the heading as
-        Hashi resolves it; /review markers). On ok draws the stem, writes
-        meta.json and section.md (the section plus its neighbours). On a
-        refusal writes nothing. --placement defaults to inside for an insert;
-        a replace takes none.
+        Checks the target (lib/amend_target.check_new: inbox, templater, replace
+        availability without Kado; one full Kado read; the heading as Hashi
+        resolves it; /review markers). On ok draws the stem, writes meta.json and
+        section.md (the section plus its neighbours); on a refusal nothing.
+        --placement: inside by default for an insert, none for a replace.
         Output: {status: ok, stem, target, anchor, level, kind, placement,
                  section_file}
              or {status: refused, problems: [in-inbox | unreadable |
@@ -34,9 +32,8 @@ Subcommands:
   stage --stem S [--placement inside|before]
         Checks draft.md (lib/hashi_anchor.draft_findings) against section.md;
         no Kado call. A missing draft.md is a blank draft. Records the
-        draft's SHA-256 in meta.json. On a pass writes
-        tomo-tmp/amend/view.md (lib/amend_set.render_view). --placement
-        changes an insert's placement.
+        draft's SHA-256 in meta.json. On a pass writes the view
+        (lib/amend_set.render_view). --placement changes an insert's placement.
         Output: {status: ok|refused, check: {ok, findings: [{check, status,
                  detail, fix}]}, target, anchor, kind, placement}
         Exit: 0; 2 unknown stem, a placement on a replace, a frozen draft,
@@ -65,14 +62,14 @@ Subcommands:
                  instructions_md, stem}
              or {status: exists, step, exists_path, frozen, stem}
         stem: the draft's stem as the run ended (the new one after
-        --restem); later deliver and drop calls take it. frozen: whether a
-        step landed or may have (then only drop remains after changed).
-        Both steps landed but the stage cannot be removed: still delivered;
-        drafts lists the stage and a re-deliver counts both files as done.
-        A removal that fails partway, with meta.json gone, leaves a stale
-        stage that only drop cleans. A set that is gone from the
-        inbox is written again when the note is unchanged; when the note
-        changed, the answer is changed with frozen true: only drop is left.
+        --restem), for later deliver and drop calls. frozen: a step landed or
+        may have (then only drop remains after changed). Both steps landed but
+        the stage cannot be removed: still delivered; drafts lists the stage
+        and a re-deliver counts both files as done.
+        A removal that fails partway, with meta.json gone, leaves a stale stage
+        that only drop cleans. A set gone from the inbox is written again when
+        the note is unchanged, else the answer is changed with frozen true.
+        A set Hashi would refuse (lib/set_check): failed, nothing stored.
         Exit: 0 delivered, changed or refused; 1 failed or any Kado failure
               at the read (no JSON); 2 unknown stem, --restem or no usable
               payloads.json on a frozen draft, unusable stage; 3 exists
@@ -108,7 +105,7 @@ from lib.landed_set import worked_on, worked_through  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
 from lib.note_meta import KADO_CONFIG, mark_step_failed, staged_matches, staged_sha256  # noqa: E402
 from lib.note_paths import vault_note  # noqa: E402
-from lib.staged_delivery import DeliveryStop, StagedDelivery  # noqa: E402
+from lib.staged_delivery import DeliveryStop, StagedDelivery, check_set  # noqa: E402
 
 SCRIPT = "amend-instructions"
 DRAFT_CHANGED = {"check": "draft-changed", "status": "FAIL",
@@ -250,10 +247,11 @@ def cmd_stage(args: argparse.Namespace) -> int:
 
 
 def _built_payloads(stage: Path, meta: AmendMeta, draft: str, note_text: str) -> dict:
-    """Build both inbox texts and store them in payloads.json before the first upload."""
+    """Build both inbox texts, check the set and store them in payloads.json before the first upload."""
     doc = amend_set.build_set(meta, draft, note_text)
     payloads = {"instructions_json": json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
                 "instructions_md": amend_set.render_readable(meta, doc["actions"])}
+    check_set(payloads["instructions_json"], "instructions_json", SCRIPT)
     write_payloads(stage, payloads)
     return payloads
 
@@ -295,6 +293,8 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict:
         if restem:
             _, stage = restem_stage(Path.cwd(), meta)
         stored = _built_payloads(stage, meta, draft, read.content)
+    elif "instructions_json" not in meta.steps_done:
+        check_set(stored["instructions_json"], "instructions_json", SCRIPT)      # stored, maybe by an older Tomo
     delivery = StagedDelivery(client, AMEND_STEPS, step_targets(meta), meta,
                               lambda: write_meta(stage, meta), script=SCRIPT)
     # unchanged: a set that is gone was not applied

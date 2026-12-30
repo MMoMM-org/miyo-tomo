@@ -53,3 +53,10 @@ still changed, so "not changed" alone would be wrong.
 
 Two proposals for one tracker and day have the same note and field. PRD F2-AC8 wants both named, so their records
 carry the name of the inbox note each came from. The key is absent for every other change.
+
+## WHY `daily-note-missing` Is Not Told Again (v0.5.0)
+
+`filter_missing_daily_notes` takes the change out and its report has a line for the user. A second proposal that was
+merged into that change is left out for the same reason, on the same note and field. Its record keeps the coverage
+check right; a second line would tell the user nothing new. Before, it said that the change "needs a note that these
+instructions do not file or create", which is not what happened. Both sources keep their "Not deleted" line.

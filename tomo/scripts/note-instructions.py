@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.2
+# version: 0.7.0
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -54,6 +54,8 @@ Subcommands:
         No Kado URL or token: failed at step kado_config, recorded as
         failed_step, nothing written. Kado down: failed at step note.
         A failing check or stamp: failed with step "", nothing recorded.
+        A set Hashi would refuse (lib/set_check): failed at step
+        instructions_json before anything is written, nothing recorded.
         set-outdated (step instructions_json): the set in the inbox was built
         before the update, with a deletion Hashi now refuses, and an action
         of it is left to apply. Nothing is written on set-outdated and
@@ -132,7 +134,7 @@ from lib.render_withhold import (  # noqa: E402
     make_folder_listing, validate_destinations, withdraw_unjustified_deletes,
 )
 from lib.staged_delivery import (  # noqa: E402
-    DeliveryStop, StagedDelivery, stable_block,
+    DeliveryStop, StagedDelivery, check_set, stable_block,
 )
 from lib.template_syntax import (  # noqa: E402
     filled_note_check, resolve_tokens, source_link_value,
@@ -520,6 +522,12 @@ def _payloads(meta, note_text: str, actions: list[dict]) -> dict:
                 md, stable_block("instructions", "pending-apply", meta, sources=[]))}
 
 
+def _still_to_write(meta, state: str) -> bool:
+    """Whether this run writes the set. One that landed is only finished, not judged."""
+    return state == note_resume.DELETED or (
+        state != note_resume.WORKED_ON and note_resume.SET_STEP not in meta.steps_done)
+
+
 def _staged_delivery(client, stage: Path, meta) -> StagedDelivery:
     """The shared loop over /note's steps, persisting meta.json through write_meta."""
     return StagedDelivery(client, STEPS, _targets(meta), meta,
@@ -568,6 +576,8 @@ def _deliver_files(client, delivery: StagedDelivery, meta, note_text: str, state
     """Write the note, the set and its readable file, each unless it landed before; return what the output says of
     a set that was already there: nothing left to apply, the note moved."""
     payloads = _payloads(meta, note_text, _guarded_actions(meta, client, state))
+    if _still_to_write(meta, state):
+        check_set(payloads[note_resume.SET_STEP], note_resume.SET_STEP, "note-instructions")
     found = {}
     for step in INBOX_STEPS:
         rewrite = state == note_resume.DELETED and step in SET_STEPS

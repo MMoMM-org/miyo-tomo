@@ -1352,7 +1352,8 @@ WHY the guards' reports go into `withheld-deletes.md` as well: see `lib/left_out
 ## A Kado Client for Trackers Alone (spec 052 T3.3, v0.74.0)
 
 WHY a document without confirmed items can get a client: a tracker value the document does not know has to be read
-from the daily note. The client is made only when there is such a value. WHY a failed connection is a warning
+from the daily note, and a day without a daily note has to be found. The client is made when a change of a daily note
+is approved. WHY a failed connection is a warning
 there and fatal with confirmed items: the daily updates can still be written, and only the trackers of unknown
 value are left out. With the client, days without a daily note are skipped and told as in every other run.
 
@@ -1362,3 +1363,9 @@ WHY `load_config` reads the whole `relationships` block: a line needs its marker
 links. The profile's markers stand in for a missing block (`lib/relationship_producers.md`). `build_actions` still gets
 the profile's markers for callers without a `MemberLines`. The set names the markers only when they differ from the
 profile's, because the coverage check reads the profile.
+
+## A Set Hashi Would Refuse Is Not Written (spec 052 T3.6, v0.76.0)
+
+WHY exit 2: the conductor calls it fatal, stops there and uploads nothing. WHY both relay files are written after the
+check: the shell report shows them, and a run that delivers nothing must not report what it left out. The rest is in
+`lib/set_check.md`.

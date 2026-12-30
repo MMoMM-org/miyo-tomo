@@ -138,3 +138,9 @@ here and its reason recorded there.
 that sets it (the document mark, on Kado's refused guard) makes it non-`None`,
 so the output tests the field and the status gate is redundant. Behaviour is
 the same: `reason` reaches stdout for `doc-changed` only.
+
+## WHY `check_set` Stands Here (spec 052 T3.6)
+
+`/note` and `/amend` turn a refused set into the same stop. It is no part of `deliver_step`, because `/note` writes
+its note before the set: the question must come before the first step, and only the caller knows whether the set is
+still to be written. `/review` has its own answer for an internal failure and asks `set_check` directly.

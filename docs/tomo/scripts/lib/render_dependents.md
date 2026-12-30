@@ -67,3 +67,10 @@ one is withheld.
 
 An entry in the daily log (`update_log_link`) is not covered. It is written even when the note it names is not filed
 (solution.md, Implementation Gotchas; backlog entry in phase 4).
+
+## WHY the Guards' Causes Are Handed In (v0.4.0)
+
+A merged change takes the cause of the one it was merged into. When a guard took that one out, there is no record to
+take it from. `guard_causes` says it. The record is not rewritten earlier in `instruction-render.py`: it still has to
+say `merged`, or the deletion of the second source could not be moved to the surviving change and would lose its
+reason.

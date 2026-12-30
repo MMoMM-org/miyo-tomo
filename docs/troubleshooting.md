@@ -177,7 +177,8 @@ Tomo only owns the proxy and the lock file. For anything past the connection —
    ```bash
    python3 scripts/instructions-dryrun.py /path/to/YYYY-MM-DD_HHMM_instructions.json
    ```
-   This flags unknown action kinds, missing required fields, and prints a one-line summary per action. Exit 0 = ready for Tomo Hashi / manual apply.
+   This flags everything Tomo Hashi would refuse the set for, and prints a one-line summary per action. Exit 0 = ready for Tomo Hashi / manual apply.
+   Tomo runs the same check before it delivers a set. When it fails, nothing is delivered and the line `this is not a valid instruction set for Hashi` names the action and the field. That is a fault in Tomo, not in your notes: please report it with those lines.
 3. `instructions.json` should conform to `tomo/schemas/instructions.schema.json`. The `actions[]` array covers every action the human-readable `instructions.md` references.
 
 ### Tracker / Daily-Log Update Skipped for an Inbox Item

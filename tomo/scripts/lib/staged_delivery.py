@@ -1,5 +1,5 @@
 # staged_delivery.py — the staged, resumable deliver loop shared by /note and /review.
-# version: 0.5.0
+# version: 0.6.0
 """Write a set of vault files one step at a time, resumable without duplicates.
 
 ``note-instructions.py deliver`` and the /review delivery write their files in
@@ -32,6 +32,10 @@ whose ``updated_at`` is ``meta.generated``, so a rebuilt payload is
 byte-identical to the landed one; ``sources`` (``[{path}]``) is validated with
 the block, None omits the key.
 
+``check_set`` stops a delivery before its first write when Hashi would refuse the set
+(``set_check``): ``DeliveryStop("failed", step, 1)`` with nothing recorded, so the draft is
+not frozen. A caller does not ask it for a set that has landed.
+
 With ``rewrite`` an absent target is uploaded even when its step is recorded: the
 caller knows that the file was deleted and not applied.
 
@@ -46,6 +50,7 @@ import sys
 from collections.abc import Callable, Iterable, Mapping
 from typing import Optional
 
+from lib import set_check
 from lib.doc_frontmatter import build_tomo_block
 from lib.kado_client import KadoError
 from lib.landed_set import same_set
@@ -68,6 +73,14 @@ def stable_block(doc_type: str, state: str, meta, sources: Optional[list] = None
     block = build_tomo_block(doc_type, state, meta.run_id, sources=sources)
     block["updated_at"] = meta.generated
     return block
+
+
+def check_set(set_text: str, step: str, script: str) -> None:
+    """Raise the stop for ``step`` when Hashi would refuse the set in ``set_text``."""
+    try:
+        set_check.require_deliverable(set_text, script)
+    except set_check.SetRefused as exc:
+        raise DeliveryStop("failed", step, 1) from exc
 
 
 def _without_final_newline(text: str) -> str:

@@ -498,10 +498,10 @@ class TestAssertNoDanglingDependenciesIntegration:
 
     def test_healthy_run_through_real_unpatched_pipeline_exits_0_and_writes_file(self, monkeypatch, tmp_path):
         actions = [
-            _delete_action(id="D_INT03", depends_on=["M_INT03"]),
+            _delete_action(id="I92", depends_on=["I91"]),
             {
-                "id": "M_INT03", "action": "move_note", "destination": "200 Notes/x.md",
-                "source_path": "100 Inbox/x.md", "applied": False,
+                "id": "I91", "action": "move_note", "destination": "200 Notes/x.md",
+                "source": "100 Inbox/x.md", "title": "x", "applied": False,
             },
         ]
         out_dir = _stub_dangling_audit_pipeline(monkeypatch, tmp_path, actions)

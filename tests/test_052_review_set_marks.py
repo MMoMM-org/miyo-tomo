@@ -40,6 +40,7 @@ from review_state_helpers import (  # noqa: E402
 )
 from lib import landed_set as ls  # noqa: E402
 from lib import review_state as rs  # noqa: E402
+from lib import set_check  # noqa: E402
 
 __all__ = ["doc_mod", "ins", "instance"]            # fixtures, used by name
 
@@ -234,6 +235,7 @@ def test_a_resume_keeps_the_landed_set_with_a_replaced_expectation(doc_mod, ins,
 
 @pytest.mark.parametrize("field", NEVER_REPLACED)
 def test_a_resume_over_a_set_that_differs_elsewhere_is_name_taken(doc_mod, ins, instance, monkeypatch, capsys, field):
+    monkeypatch.setattr(set_check, "require_deliverable", lambda *_: None)   # "x" stands for any value
     cli, fake = _killed_at_set_json(doc_mod, ins, instance, monkeypatch, capsys, {field: "x"})
     doc = set_json_of(fake)
     doc["actions"][0].update({field: "y", "dropped": True})

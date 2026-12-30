@@ -24,7 +24,6 @@ from test_052_withdrawal_and_coverage import assert_only_the_record_lets_it_pass
 from lib import left_out  # noqa: E402
 from lib.kado_client import KadoConnectionError, KadoError  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402
-from lib.tracker_expectations import needs_reading  # noqa: E402
 from lib.tracker_proposals import load_tracker_fields  # noqa: E402
 
 OTHER = f"{INBOX}Nap.md"
@@ -34,6 +33,8 @@ NOT_CHANGED = "- ⚠️ **Not changed:** `{}` in [[2026-12-27]] (from [[{}]]) �
 HAS_VALUE = "the daily note has a value there that the suggestions did not show"
 TWO_VALUES = "another approved entry sets it to a different value"
 UNREADABLE = "Tomo could not read the note"
+UNUSABLE = "the approved value is not a text, a number or a yes or no"
+NO_DAILY_NOTE = "- ⚠️ **Not changed:** {} [[2026-12-27]] — there is no daily note for this day"
 NOT_CONFIGURED = "your vault configuration does not say how this tracker is written"
 ABSENT = object()
 
@@ -166,23 +167,46 @@ def test_a_value_tomo_could_not_read_is_not_blank(pass2, monkeypatch, broken):  
     assert result.audit.returncode == 0
 
 
-@pytest.mark.parametrize("one, needed", [
-    (entry(), True), (entry(current=None), True), (entry(current=7), True),
-    (entry(current=""), False), (entry(current="7"), False), (entry(accepted=False), False), (entry("Walk"), False)])
-def test_kado_is_asked_only_for_a_value_the_document_does_not_have(one, needed):
-    fields = {"Walk": {"syntax": "task_checkbox", "section": None}}
-    assert needs_reading([{"date": "2026-12-26", "log_entries": []}, day(one)], fields) is needed
-
-
 # ── No daily note ────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("confirmed, current", [([item()], ""), ([item()], ABSENT), ([], ABSENT)])
+@pytest.mark.parametrize("confirmed", [[], [item()]])
+@pytest.mark.parametrize("current", ["", "7", None, ABSENT])
 def test_a_day_that_still_has_no_note_is_told(pass2, confirmed, current):  # noqa: F811
     result = pass2(confirmed, [day(entry(current=current))], notes={DAILY: None})
     assert set_trackers(result) == [] and causes(result) == []
-    assert "- ⚠️ **Not changed:** `Sleep` in [[2026-12-27]] — there is no daily note for this day" in result.relay
+    assert NO_DAILY_NOTE.format("`Sleep` in") in result.relay
     assert result.audit.returncode == 0
+
+
+@pytest.mark.parametrize("bucket, words", [
+    ("log_entries", "the log entry in"), ("log_links", "the link to [[Walk]] in the log of")])
+def test_a_document_with_log_changes_only_asks_for_the_note_too(pass2, bucket, words):  # noqa: F811
+    """Without a client nobody asks, and Hashi can only fail what goes out."""
+    one = {"accepted": True, "content": "Slept", "target_stem": "Walk", "source_stem": "Sleep", "source_item_key": NOTE}
+    result = pass2([], [{"date": "2026-12-27", bucket: [one]}], notes={DAILY: None})
+    assert result.doc["actions"] == []
+    assert NO_DAILY_NOTE.format(words) in result.relay
+    assert result.audit.returncode == 0, result.audit.stdout
+
+
+def test_nothing_ticked_asks_kado_nothing(pass2, monkeypatch):  # noqa: F811
+    made = []
+    monkeypatch.setattr(kit.FakeKado, "__init__", lambda self, notes: made.append(self))
+    assert pass2([], [day(entry(accepted=False))]).rc == 0
+    assert made == []
+
+
+@pytest.mark.parametrize("current", ["", ABSENT])
+def test_two_sources_of_one_change_on_a_day_without_a_note(pass2, two_sources, current):  # noqa: F811
+    """The second line only said "it needs a note that these instructions do not file or create"."""
+    result = pass2([], [day(entry(current=current), entry(current=current, source=OTHER))], notes={DAILY: None})
+    assert causes(result) == [("Sleep", left_out.DAILY_NOTE_MISSING)]
+    assert sorted(result.relay) == sorted([
+        NO_DAILY_NOTE.format("`Sleep` in"),
+        *(f"- ⚠️ **Not deleted:** [[{name}]] — its daily note does not exist" for name in ("Sleep", "Nap"))])
+    assert result.md.count("**Not changed:**") == 0 and result.md.count("**Not deleted:**") == 2
+    assert result.audit.returncode == 0, result.audit.stdout
 
 
 def test_a_day_whose_note_was_made_since_expects_no_value(pass2):  # noqa: F811
@@ -224,7 +248,8 @@ def test_equal_values_that_cannot_be_written_are_both_left_out(pass2, two_source
 
 
 def test_one_field_on_two_days_is_two_changes(pass2):  # noqa: F811
-    result = pass2([], [day(entry(current="")), day(entry(value="8", current="7"), date="2026-12-26")])
+    result = pass2([], [day(entry(current="")), day(entry(value="8", current="7"), date="2026-12-26")],
+                   notes={"Calendar/301 Daily/2026-12-26.md": ""})
     assert [(a["date"], a["expected_value"]) for a in set_trackers(result)] == [("2026-12-27", ""), ("2026-12-26", "7")]
 
 
@@ -284,6 +309,37 @@ def test_only_numbers_become_text(tmp_path):
     path.write_text(json.dumps({"daily_notes": {"tracker_fields": [
         {"name": f"f{i}", "syntax": "callout_body", "section": s} for i, s in enumerate(sections)]}}), encoding="utf-8")
     assert [f["section"] for f in load_tracker_fields(path).values()] == ["2026", "1.5", "Habit", None, True, ["x"]]
+
+
+# ── A value the wire does not know ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize("value", [None, ["6"], {"a": 6}, float("nan"), float("inf")],
+                         ids=["null", "list", "object", "nan", "infinity"])
+@pytest.mark.parametrize("syntax", ["inline_field", "checkbox"])
+def test_a_value_hashi_would_refuse_costs_that_change_only(pass2, configured, two_sources, tmp_path,  # noqa: F811
+                                                           value, syntax):
+    """Only an edited wire file can hold one. Hashi would refuse the whole set."""
+    configured(Calm=(syntax, None))
+    result = pass2([], [day(entry("Calm", value, current="", source=OTHER), entry(current="7"))])
+    assert expected(result) == {"Sleep": "7"}
+    assert causes(result) == [("Calm", "tracker-value-unusable")]
+    assert_told(result, NOT_CHANGED.format("Calm", "Nap", UNUSABLE), NOT_DELETED.format("Nap"))
+    assert_only_the_record_lets_it_pass(tmp_path, result)
+
+
+@pytest.mark.parametrize("value", ["6", "", 0, 6, 1.5, True, False])
+def test_every_value_the_wire_knows_goes_on(pass2, value):  # noqa: F811
+    (change,) = set_trackers(pass2([], [day(entry(value=value, current=""))]))
+    assert change["value"] == value and type(change["value"]) is type(value)
+
+
+def test_an_unusable_value_does_not_take_the_other_approval_with_it(pass2, two_sources):  # noqa: F811
+    result = pass2([], [day(entry(value=["6"], current="7"), entry(value="6", current="7", source=OTHER))])
+    (change,) = set_trackers(result)
+    assert (change["value"], change["expected_value"]) == ("6", "7")
+    assert causes(result) == [("Sleep", "tracker-value-unusable")]
+    assert result.deleted == [OTHER]
 
 
 # ── From the suggestions to the set ──────────────────────────────────────────

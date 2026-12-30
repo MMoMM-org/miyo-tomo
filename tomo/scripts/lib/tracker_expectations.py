@@ -1,5 +1,5 @@
 # tracker_expectations.py — the value every tracker change of a set replaces, or why the change is left out.
-# version: 0.1.0
+# version: 0.2.0
 """Puts ``expected_value`` on the ``update_tracker`` actions of a Pass 2 run (spec 052, ADR-1 and ADR-5).
 
 The user approved replacing the value the suggestions document showed. That value is what Hashi must still
@@ -13,29 +13,22 @@ Design notes: docs/tomo/scripts/lib/tracker_expectations.md
 """
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import math
+from collections.abc import Mapping
 
 from lib import left_out, tracker_values
 from lib.relationship_lines import CAUSE_NOTE_UNREADABLE
 from lib.review_hashi_text import JS_WS
-from lib.tracker_proposals import proposal_text, read_daily_note, tracker_place
+from lib.tracker_proposals import proposal_text, read_daily_note
 from lib.vault_paths import path_key
 
 CAUSE_TWO_VALUES = "tracker-two-values"
 CAUSE_HAS_VALUE = "tracker-has-value"
 CAUSE_NOT_CONFIGURED = "tracker-not-configured"
+CAUSE_VALUE_UNUSABLE = "tracker-value-unusable"
 
 _CHECKBOX = "checkbox"
 _WIRE_SYNTAXES = ("inline_field", "callout_body", _CHECKBOX)  # no set: a broken configuration can hold a list
-
-
-def needs_reading(daily_updates: Iterable[dict], tracker_fields: Mapping[str, dict]) -> bool:
-    """Whether an accepted tracker's value is in the daily note only, so that Pass 2 needs Kado."""
-    return any(
-        entry.get("accepted") and not isinstance(entry.get("current_value"), str)
-        and tracker_place(tracker_fields, entry)[0] != _CHECKBOX
-        for day in daily_updates for entry in day.get("trackers") or []
-    )
 
 
 def settle_trackers(
@@ -47,11 +40,16 @@ def settle_trackers(
     its record in ``left_out_changes``; its id stays what a deletion depends on.
     """
     groups: dict[tuple, list[dict]] = {}
+    gone: set[str] = set()
     for action in actions:
-        if action["action"] == "update_tracker":
+        if action["action"] != "update_tracker":
+            continue
+        if not _is_value(action["value"]):
+            left_out_changes.append(left_out.from_action(action, CAUSE_VALUE_UNUSABLE, source=action.get("source_stem")))
+            gone.add(action["id"])
+        else:
             groups.setdefault((path_key(action["daily_note_path"]), action["field"]), []).append(action)
     notes: dict = {}
-    gone: set[str] = set()
     for group in groups.values():
         first, *others = group
         cause = _settle(group, shown, client, notes)
@@ -62,6 +60,11 @@ def settle_trackers(
             left_out_changes += [left_out.from_action(a, left_out.MERGED, merged_into=first["id"]) for a in others]
             gone.update(a["id"] for a in others)
     return [a for a in actions if a["id"] not in gone]
+
+
+def _is_value(value: object) -> bool:
+    """Whether the wire knows the value. Only a wire file edited by hand holds another one, or a NaN."""
+    return isinstance(value, (str, int)) or (isinstance(value, float) and math.isfinite(value))
 
 
 def _settle(group: list[dict], shown: Mapping[str, object], client, notes: dict) -> str | None:

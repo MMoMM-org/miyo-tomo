@@ -97,12 +97,14 @@ def _daily_action(id_="I05", date="2026-09-17"):
         "action": "update_log_entry",
         "daily_note_path": f"Calendar/301 Daily/{date}.md",
         "date": date,
+        "section": "Daily Log",
+        "position": "after_last_line",
         "content": "Logged in daily.",
         "applied": False,
     }
 
 
-def _withdrawn_delete(id_="D1", source_path="100 Inbox/Origin.md", depends_on=("I05",)):
+def _withdrawn_delete(id_="I09", source_path="100 Inbox/Origin.md", depends_on=("I05",)):
     return {
         "id": id_,
         "action": "delete_source",
@@ -193,7 +195,7 @@ class TestSingleEntryWritesSanitizedSentence:
         content = relay_path.read_text(encoding="utf-8")
         assert "⚠️ **Not deleted:** [[Origin]] — its daily note does not exist" in content
         # No executor internals (ADR-11) — same standard as instructions.md.
-        assert "D1" not in content
+        assert "I09" not in content
         assert "delete_source" not in content
         assert "I05" not in content
         assert "filter_missing_daily_notes" not in content
@@ -220,7 +222,7 @@ class TestTwoEntriesAppendAcrossTheSameRun:
         loses entry 1's notice once entry 2 renders. Must fail against
         `3c8170c` (no run-level file exists at all there)."""
         entry1_actions = [_daily_action(id_="I05"), _withdrawn_delete(
-            id_="D1", source_path="100 Inbox/Origin.md", depends_on=("I05",)
+            id_="I09", source_path="100 Inbox/Origin.md", depends_on=("I05",)
         )]
         _stub_pipeline(monkeypatch, tmp_path, entry1_actions, _client(note_exists=False), RUN_A)
         assert _ir.main() == 0

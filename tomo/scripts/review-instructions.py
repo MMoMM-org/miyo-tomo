@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-instructions.py — Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
-# version: 0.9.0
+# version: 0.9.1
 """Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
 
 ``preview`` builds the plan from the approved document and the target note as they are now and prints it; nothing is
@@ -77,7 +77,8 @@ Rules: a refusing problem means nothing is written; a second set for the stem is
 
 Exit codes:
     0 — output usable (every status)
-    1 — unexpected exception; stderr carries the exception class name only
+    1 — unexpected exception; stderr carries the exception class name only. SetRefused: Hashi would refuse the
+        set, nothing was written; the lines before it name position, kind and field (lib/set_check)
     2 — bad invocation (unknown subcommand or flag, missing argument, unsafe --stem)
 
 Design notes: docs/tomo/scripts/review-instructions.md

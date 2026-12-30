@@ -295,9 +295,9 @@ def test_a_new_section_never_goes_inside(dry):
 @pytest.mark.parametrize("version", ["3", "4", "5"])
 def test_a_dependency_that_runs_later_is_refused(dry, version):
     late = without(guarded("delete_source", 1), "expected_body_sha256") if version != "5" else guarded("delete_source")
-    code, _, err = dry(version, late, move(2, depends_on=["I01"]))
+    code, _, err = dry(version, late, link(2, depends_on=["I01"]))
     assert code == 1
-    assert "/actions/1 I02 (move_note) invalid: ['depends_on (I01 runs later)']" in err
+    assert "/actions/1 I02 (link_to_moc) invalid: ['depends_on (I01 runs later)']" in err
 
 
 def test_the_kind_counts_before_the_number(dry):

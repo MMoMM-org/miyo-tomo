@@ -912,3 +912,7 @@ target reads are `lib/review_target_read`'s, the flags
 One test follows the code to its new place: `test_review_skill_pass2`
 collects the `Refused` tokens of the setup lookups from
 `lib/review_instructions_run.py`. Nothing the script prints changed.
+
+## WHY `SetRefused` Ends With Exit 1 (spec 052 T3.6)
+
+See `lib/review_instructions_deliver.md` and `lib/set_check.md`.

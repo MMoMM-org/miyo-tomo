@@ -72,3 +72,9 @@ remembers nothing; its resume runs through the same place and remembers once. Sh
 mark and the log, the next run finds an unknown block and asks one unneeded question. Remembering earlier could
 record a set that never reached the inbox. A log that cannot be written costs the same question and never fails a
 delivery that has already happened.
+
+## WHY a Refused Set Is an Exception (spec 052 T3.6)
+
+It is a fault of Tomo, not a state the user can answer, so it ends like any other internal failure: exit 1. The
+question comes before `payloads.json` is stored; a later run builds the plan again instead of resuming the bad set.
+A stored set that has not landed is asked about too, because an older Tomo may have stored it. See `set_check.md`.

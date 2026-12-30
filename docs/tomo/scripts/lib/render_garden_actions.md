@@ -16,3 +16,7 @@ a client here, because a run with confirmed items stops without one. A caller wi
 record `note-unreadable`. The reasons for joining fixes are in `docs/tomo/scripts/lib/garden_relationship_lines.md`.
 The marker comes from the vault's configuration. The action no longer names a MOC to show (`target_moc`): the heading in
 the document now names the note that changes.
+
+WHY the new parent is read back from the line the parser passes (`up_line`): items parsed by an earlier version have
+nothing else, so a field with the name would only be a second way to read the same thing. A name that cannot be a link
+gives no link there. `GardenLines` leaves such a fix out (v0.3.1).

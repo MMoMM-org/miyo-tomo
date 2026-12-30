@@ -83,7 +83,8 @@ report names what was not written.)
 - **The new line does not say what it should.** It is read once more, as the next run will read it. Every new link
   must be a link, and every other link, comment, embed and piece of code must be what it was. An added link behind
   `[[` or a lone backtick, or a name with brackets, would be plain text, and the next run would add it again. A cut
-  can also join its neighbours: `%[[Old]]%` would open a comment.
+  can also join its neighbours: `%[[Old]]%` would open a comment. `is_link` asks this for one name before anything
+  is built (v0.3.0), so a producer can leave out the one change with a bad name and make the others of the line.
 
 ## WHY an Added Link Goes Before Comments and the Block Id
 

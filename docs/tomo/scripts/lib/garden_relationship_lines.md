@@ -15,6 +15,16 @@ stays. For this the parser also passes the broken link of a repoint (`link`).
 user wrote. A line written as a whole does: next to it, their change would be undone or make it refused. So they join
 it, and stay on their own when there is no such line or when it is left out.
 
+## WHY a Name That Cannot Be a Link Leaves the Fix Out (v0.2.0)
+
+The user can enter any text as the new parent, or pick a MOC called `Night [draft]`. In double brackets that is no link,
+and `#Harbour` names no other note. The broken parent was removed, nothing took its place, and the set did not say so:
+the fix counted as made, because no link of it was missing. Now it is left out as `no-usable-link`, the broken parent
+stays on the line for the next audit, and the user is told. The other fixes of the line are made.
+
+Filing a note under such a name goes the same way. No parent was lost there, but it took every other fix of the line
+along, and the reason was about the line instead of the name.
+
 ## WHY Another Marker Needs a Whole Line
 
 Hashi's `remove_up_link` knows `up::` only. Under any other marker it finds nothing and reports the change as done.

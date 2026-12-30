@@ -1,5 +1,5 @@
 # left_out_notices.py — the sentence the user reads for a change that is not in the set.
-# version: 0.3.0
+# version: 0.3.1
 """Turns the records of ``left_out`` into lines for the instruction document and the shell report (spec 052),
 and the reports of the guards into lines for the shell report: the document has a section of its own for each.
 
@@ -30,6 +30,8 @@ _REASONS = {
     "line-unclear": "Tomo cannot read the line with certainty",
     "line-without-link": "the line holds text but no link, so Tomo leaves it as it is",
     "no-certain-place": "the note has no such line, and no certain place for a new one",
+    "no-usable-link": "the name of the new parent cannot be linked, for example because it has brackets or starts "
+                      "with `#`",
     "note-unreadable": "Tomo could not read the note",
     "parent-cannot-move": "its present link would be lost, because Tomo cannot move it to another line",
     "property-exists": "the note already has this property",

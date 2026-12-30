@@ -1,5 +1,5 @@
 # relationship_lines.py — finds a relationship marker line as Hashi does and builds the one action for it.
-# version: 0.2.1
+# version: 0.3.0
 """One action per note and marker, carrying the line it was built from (spec 052 T1.3).
 
 Hashi replaces a whole ``up::`` / ``related::`` line, so two actions for one line overwrite each other, and
@@ -111,6 +111,11 @@ def links_on(content: str, marker: str) -> List[str]:
     if located is None or non_body_mask(lines)[located[0]]:
         return []
     return [token["inner"] for token in _TOKEN_RE.finditer(located[1][len(marker):]) if _is_link(token)]
+
+
+def is_link(name: str) -> bool:
+    """Whether ``[[name]]`` reads as a link to another note. ``build`` cannot add a name that does not."""
+    return links_on(f"[[{name}]]", "") == [name]
 
 
 def names_one_of(link: str, others: Iterable[str]) -> bool:

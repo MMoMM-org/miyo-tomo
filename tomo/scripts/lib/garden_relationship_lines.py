@@ -1,5 +1,5 @@
 # garden_relationship_lines.py — the garden-audit fixes that meet on one relationship line.
-# version: 0.1.1
+# version: 0.2.0
 """One action for everything approved on a note's parent line in a garden-audit report (spec 052 T3.2).
 
 A report can hold several findings for one line: a broken parent, a note without a MOC, a dead link. Hashi replaces
@@ -23,6 +23,7 @@ from lib.relationship_producers import LINE, NoteTexts, Relationships, account, 
 
 _HASHI_MARKER = "up::"                      # removeUpLink.ts knows no other
 CAUSE_OTHER_MARKER = "other-marker"         # made as add_relationship, because remove_up_link would find no line
+CAUSE_NO_USABLE_LINK = "no-usable-link"     # the name of the new parent cannot be a link
 
 
 @dataclass
@@ -44,14 +45,21 @@ class GardenLines:
         self._texts = NoteTexts(kado_client)
         self._rel = relationships
         self._notes: dict[str, _Note] = {}
+        self._without_link: list[dict] = []
 
     def _on(self, path: str) -> _Note:
         return self._notes.setdefault(path, _Note())
 
     def add_parents(self, action_id: str, path: str, links: list[str], broken: str = "") -> dict:
-        """Note new parents for the note at ``path``, in the place of ``broken`` if given. Returns a stand-in."""
+        """Note new parents for the note at ``path``, in the place of ``broken`` if given. Returns a stand-in.
+
+        When there is none in ``links``, or one that cannot be a link, the fix is left out and ``broken`` stays.
+        """
         stand_in = {"id": action_id, "action": LINE, "target_moc_path": path, "marker": self._rel.parent_marker}
-        self._on(path).parents.append((stand_in, links, broken))
+        if links and all(rl.is_link(link) for link in links):
+            self._on(path).parents.append((stand_in, links, broken))
+        else:
+            self._without_link.append(stand_in)
         return stand_in
 
     def note_removal(self, action: dict) -> None:
@@ -62,7 +70,8 @@ class GardenLines:
 
     def settle(self, actions: list[dict], left_out_changes: list[dict]) -> list[dict]:
         """``actions`` with the built lines in place of the stand-ins and of the fixes that joined them."""
-        ready: dict[str, dict | None] = {}
+        ready: dict[str, dict | None] = dict.fromkeys(s["id"] for s in self._without_link)
+        left_out_changes += [left_out.from_action(s, CAUSE_NO_USABLE_LINK) for s in self._without_link]
         for path, asked in self._notes.items():
             if asked.parents or (asked.removals and self._rel.parent_marker != _HASHI_MARKER):
                 ready.update(self._settle_note(path, asked, left_out_changes))

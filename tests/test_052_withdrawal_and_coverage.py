@@ -23,7 +23,10 @@ from baselines_kit import every_source_has_a_baseline
 import test_052_certain_deletions_pass2 as kit
 from test_052_certain_deletions_pass2 import AUDIO, INBOX, NOTE, SCRIPTS_DIR, TICKED, daily, ir, item, pass2  # noqa: F401
 
-from lib import action_dependencies, left_out, relationship_lines, relationship_producers, tracker_expectations  # noqa: E402
+from lib import (  # noqa: E402
+    action_dependencies, garden_relationship_lines, left_out, relationship_lines, relationship_producers,
+    tracker_expectations,
+)
 from lib.left_out_notices import _NO_WORDS, _REASONS, left_out_notices  # noqa: E402
 from lib.render_dependents import withdraw_dependents  # noqa: E402
 
@@ -426,7 +429,7 @@ def test_a_clash_does_not_use_up_the_deletion_of_a_namesake(pass2, monkeypatch):
 def test_every_cause_has_its_own_words():
     causes = {v for module in (relationship_lines, tracker_expectations) for k, v in vars(module).items()
               if k.startswith("CAUSE_")} - {left_out.NO_CHANGE}
-    causes.add(relationship_producers.CAUSE_PARENT_CANNOT_MOVE)
+    causes |= {relationship_producers.CAUSE_PARENT_CANNOT_MOVE, garden_relationship_lines.CAUSE_NO_USABLE_LINK}
     assert causes | {left_out.DEPENDENCY_LEFT_OUT, left_out.PART_LEFT_OUT, "child-missing", "non-markdown-asset"} == set(_REASONS)
     assert len(set(_REASONS.values())) == len(_REASONS)
 

@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.3.1
 """render_garden_actions.py — garden-audit action assembly (spec 030/032).
 
 Split out of render_actions.py (#216, Constitution L2 file size). Garden-audit
@@ -286,7 +286,7 @@ def build_garden_audit_actions(
             })
             lines.note_dead_link(out[-1])
         elif ga == "add_relationship":
-            # Any marker: only the links of the line the parser wrote count here.
+            # Any marker: only the links of the line the parser wrote count. A name that cannot be a link gives none.
             out.append(lines.add_parents(
                 _next_id(counter), c["path"], relationship_lines.links_on(c["up_line"], ""), c.get("link") or ""))
         elif ga == "file_note":

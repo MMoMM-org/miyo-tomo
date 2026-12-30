@@ -450,3 +450,9 @@ no lines, so the report leaves it out and `review-section-kept` says what happen
 either: a resume with the other one writes the same set.
 
 Single scenarios missed this pair of answers, so `tests/test_052_review_answers.py` follows every offered answer.
+
+## WHY a Finished Block Is Settled After Its Plan (spec 052 T5.0)
+
+`finished` comes from `review_landed` and is asked with the lines a block would get, so it needs the plan first. A
+finished section loses its stop as well: its heading may be missing or its block edited, but nothing is sent
+there, so there is nothing to ask. For "Tomo Review" the question comes before the one about edits, for the same reason.

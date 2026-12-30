@@ -248,3 +248,13 @@ forget it and silently get an unguarded list. The one live caller is
 `review_actions` emits no action when the place's anchor heading occurs more than once (Hashi would fail it),
 exactly as for `place-missing`. A plan with nothing to deliver must refuse, so the code joins the other place
 problems in `REFUSING`.
+
+## WHY `begin_again` and `nothing-left` (spec 052 T5.0)
+
+A complete delivery is closed: `second_set` refuses another one. When `review_state.delivers_again` allows it,
+`begin_again` clears the steps and the recorded plan, and everything after it, the resume included, works as for a first
+delivery. `built_again` stays in the record: the planners then leave out what is finished, also on a resume.
+`second_set` itself did not change, so no other path can write a second set.
+
+A plan in which everything is finished would be `nothing-to-deliver`, whose line says that nothing is ticked. That
+would be wrong here, so it has its own name, `nothing-left`, and its offer is Discard.

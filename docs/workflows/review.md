@@ -122,12 +122,15 @@ A review stays open until every change in its instruction set is applied or drop
 | State | What you can do |
 |---|---|
 | Not delivered yet | `Continue` where you left off, `Start over` with a new read, `Discard`, or `Abort` |
+| Delivered before, but its instruction set is partly applied or gone | The same choices. `Continue` builds a new set from your edited document with only what is missing in the note |
 | Delivery failed part-way | `Resume` the delivery, or `Drop` it |
 | Delivered | Nothing to do: the instruction set waits for Hashi, or for you to apply it by hand |
 | Target note gone, or the move was refused because the note already existed | You decide in Obsidian |
 | Finished | Tomo says every change was applied or dropped in Hashi |
 
 `Discard` marks the document `discarded` and leaves the file in the inbox for you to delete. Tomo no longer offers it.
+
+If Hashi refuses the whole instruction set, delete its two files, keep the review document and run `/review` again: nothing you approved or edited is lost. When an instruction set is gone, Tomo looks in your note to see whether it was applied. If it finds every block there unchanged, the review is finished and is not offered again. If you applied the set, changed a block and deleted the set before the next `/review`, Tomo cannot tell and offers the review once more: choose `Discard` when you are done with it.
 
 A bare `/review` starts no new period while a review is listed. Name a period, such as `/review 2026-W13`, to start one anyway.
 

@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, Agent
 argument-hint: "a period (2026-W13, W13, 2026-03, 2026-Q1), month, quarter, setup, an @-picked periodic note, or nothing"
 ---
 # Periodic Review
-# version: 0.5.2
+# version: 0.6.0
 
 Review one finished week, month or quarter with the user: Pass 1 writes a review document to the inbox, Pass 2 turns the edited document into an instruction set. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/review/confirmed-<kind>.json` yourself; the review agents of step 5 write their own files (the digests, `carryover.json`, `proposals.json`), and every other change goes through the scripts below.
 
@@ -44,6 +44,7 @@ Say one line per entry of `skipped_review_docs` with its `doc_path` and `reason`
 
 Handle every entry of `open_reviews` before the new request, in the order listed. Print each by `period`, `kind` and `state`, then branch on `state`:
 - `failed-delivery` → ask `1 Resume · 2 Drop`. Resume → step 8 with the entry's `stem`. Drop → step 9 with the entry's `stem`.
+- `open` with `delivered_before` → first say in one line that this review was delivered before, that its instruction set is partly applied or gone and Tomo does not find all of it in the target note, that Continue builds a new set from the document as it is now with only what is missing, and that Discard ends a review the user is done with; then the `open` line below that fits the entry.
 - `open` without `new_read` and without `read_staged` → ask `1 Continue · 2 Start over · 3 Discard · 4 Abort`. Continue → step 6 with the entry's `stem`. Start over → step 4 with the entry's `period` and `kind` (the `write` there refuses with `review-exists` and step 5 asks before replacing). Discard → the Discard line below. Abort → say in one line that the document stays as it is and end the run: no further entry, not the new request.
 - `open` with `new_read` → say that a newer read of the period is staged whose document was not written, and that replacing the document with it discards the user's edits in it; ask `1 Replace with the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`. Replace with the new read → Read `<language>` and `<section heading>` as step 5 defines them, then run `python3 scripts/review-doc.py replace --stem <stem> --confirm` with the entry's `stem` and branch on its `status` by the list of step 5's `write`, `replaced` as `written`. Continue, Start over, Discard and Abort → as for `open` without `new_read` and without `read_staged`.
 - `open` with `read_staged` → say in one line that a newer read of the period was interrupted before its document was written; ask `1 Resume the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort`. Resume the new read → step 4 with the entry's `period` and `kind`, without `--fresh`, then step 5 (its `write` refuses with `review-exists` and step 5 asks before replacing). Continue, Start over, Discard and Abort → as at an `open` entry without `new_read` and without `read_staged`.

@@ -1,11 +1,12 @@
 # review_instructions_run.py — the context of one review-instructions run: what it read and the plan built from it.
-# version: 0.3.0
+# version: 0.4.0
 """The ``Run`` of ``review-instructions.py`` and the builder that fills it (split out of the script at spec 046
 T6.4, constitution L2 file size).
 
 ``build_run`` takes the document read the script already made and reads, in this order, the set at the stem's path,
 then the target note and the template (the set before the note, so a set Hashi applies between the reads never meets
-an older note: spec 046 T6.2), builds the plan and classifies its problems. ``setup_of`` and ``config_and_profile``
+an older note: spec 046 T6.2), opens a complete delivery again when ``review_state.delivers_again`` says so (spec
+052 T5.0), builds the plan and classifies its problems. ``setup_of`` and ``config_and_profile``
 are the setup lookups ``drop`` and ``status`` share. ``Refused`` and ``NotFound`` are the two ways a subcommand
 ends early; the script's ``main`` turns them into output.
 
@@ -24,13 +25,14 @@ from lib import review_actions as ra
 from lib import review_block_edits as rbe
 from lib import review_config as rc
 from lib import review_delivery as rdl
+from lib import review_landed as rl
 from lib import review_state as rs
 from lib import review_target_read as rtr
 from lib.note_io import ConfigError, load_vault_config
 from lib.review_doc_read import DocRead
 from lib.review_vault import Vault
 
-SET_REPLACED = "set_replaced"                           # meta.json: this delivery writes over an earlier run's set
+SET_REPLACED = rdl.SET_REPLACED
 
 
 class Refused(Exception):
@@ -134,19 +136,24 @@ def build_run(args: argparse.Namespace, stage: Path, meta: rdl.ReviewMeta, vault
     setup, profile = setup_of(args, kind)
     paths = set_paths_of(setup, args.stem)
     held = rs.read_set(vault, paths[rdl.SET_JSON])     # before the note, never after it (T6.2)
+    again = rs.delivers_again(vault, front, meta.data, held.data if held is not None else None)
+    if again:
+        meta.begin_again()                                             # in memory: saved with the first step
     target = rtr.locate(vault, setup, str(period_name or ""))
     if target is None:
         raise Refused("setup-invalid", errors=[f"/naming/calendar_patterns/{rc.GRANULARITY[setup.kind]}"])
     template = rtr.template(vault, setup, target)
     anchor, choices = getattr(args, "place_anchor", None), getattr(args, "choices", None) or {}
     block_log = rbe.log_path(args.config)
+    finished = rl.finished(held.data if held is not None else None, target.text) if meta.built_again() else rl.nothing_finished
     plan = ra.build_review_plan(read.parsed.approved_review(), setup, target, template, anchor=anchor,
-                                choices=choices, edited=rbe.checker(block_log, target.path), run_id=meta.run_id,
-                                generated=meta.generated)
+                                choices=choices, edited=rbe.checker(block_log, target.path), finished=finished,
+                                run_id=meta.run_id, generated=meta.generated)
     extra, overwritable = _set_problems(held, meta)
     counts = read.parsed.section_counts()
     problems, notices = rdl.classify(plan, extra, counts, choices)
-    # the finished or partly applied set of an earlier run is written over; the flag outlives the first write for the resume
-    replaces_set = not problems and (overwritable or meta.data.get(SET_REPLACED) is True)
+    # the finished or partly applied set of an earlier run is written over, and the readable file of a deleted one; the
+    # flag outlives the first write for the resume
+    replaces_set = not problems and (overwritable or again or meta.data.get(SET_REPLACED) is True)
     return Run(args.stem, stage, meta, setup, profile, vault, read, paths, held, replaces_set, plan, problems, notices,
                anchor is not None, ra.pick_headings(setup, target, template), choices, counts, block_log)

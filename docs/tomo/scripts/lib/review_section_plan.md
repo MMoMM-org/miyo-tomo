@@ -364,3 +364,9 @@ the question about "Tomo Review" itself, and that has just been answered. The pr
 
 Stops where the block cannot be replaced at all (broken, inside "Tomo Review", off limits, ambiguous) come first
 and stay as they were.
+
+## WHY the Mode `done` (spec 052 T5.0)
+
+A review that was delivered before sends only what is missing. Dropping the finished sections from the plan would hide them
+from the preview, and `skip` or `keep` would say that their lines do not land. `done` has no action, no stop and no
+notice, and the skill has its own sentence for it.

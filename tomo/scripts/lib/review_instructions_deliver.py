@@ -1,5 +1,5 @@
 # review_instructions_deliver.py — the write side of review-instructions deliver: steps, resume, document mark.
-# version: 0.6.0
+# version: 0.7.0
 """Delivery of one ``Run`` (split out of ``review-instructions.py`` at spec 046 T6.4, constitution L2 file size).
 
 ``deliver_run`` decides between the resume with stored payloads, a refusal and a fresh delivery, then
@@ -8,7 +8,8 @@ The set this delivery landed itself, but could not record, is recognised first (
 wrote into it since, it is never written again. A stored set without the hash of a block it replaces is built again
 instead of uploaded (``_lacks_block_hash``). A set written over an earlier run's set goes through ``_overwrite_step``.
 A step Kado refused with a conflict stops with the conflict's name (``review_kado_conflict.conflict_name``) on
-``DeliveryStop.reason``, printed as ``conflict``. A set Hashi would refuse raises ``set_check.SetRefused`` before
+``DeliveryStop.reason``, printed as ``conflict``. Which blocks the set lands is recorded before the first step
+(``review_landed.remember``); a review delivered again replaces the new note it staged itself (``_replace_own_note``). A set Hashi would refuse raises ``set_check.SetRefused`` before
 anything is written or stored. Once every step landed, the uploaded blocks are remembered (``review_block_edits``). The Kado client is the run's (``run.vault.client``); nothing here constructs one.
 
 Design notes: docs/tomo/scripts/lib/review_instructions_deliver.md
@@ -24,9 +25,10 @@ from lib import review_block_edits as rbe
 from lib import review_delivery as rdl
 from lib import review_doc as rd
 from lib import review_kado_conflict as rkc
+from lib import review_landed as rl
 from lib import review_state as rs
 from lib import set_check
-from lib.kado_client import KadoError
+from lib.kado_client import KadoError, KadoNotFoundError
 from lib.landed_set import actions_of, without_hashi_marks
 from lib.review_doc_parse import APPROVED_MISSING
 from lib.review_instructions_run import SET_REPLACED, Run
@@ -95,6 +97,25 @@ def _overwrite_step(run: Run, delivery: StagedDelivery, step: str, payload: str)
     delivery.record(step)
 
 
+def _replace_own_note(run: Run, delivery: StagedDelivery, payload: str) -> bool:
+    """Write the new note over the one an earlier delivery of this review staged and the user left unchanged. False
+    when there is none: the usual step decides."""
+    path = delivery.targets[rdl.NOTE]
+    try:
+        staged = run.vault.client.read_note(path)
+        text = staged.get("content")
+        if not isinstance(text, str) or text == payload or not rl.own_note(run.meta.data, text):
+            return False
+        delivery.mark_in_flight(rdl.NOTE)
+        run.vault.client.write_note(path, payload, expected_modified=staged.get("modified"))
+    except KadoNotFoundError:
+        return False
+    except KadoError as exc:
+        raise _named(delivery.fail(rdl.NOTE, exc), exc) from exc
+    delivery.record(rdl.NOTE)
+    return True
+
+
 def _deliver_step(delivery: StagedDelivery, step: str, payload: str) -> None:
     """``StagedDelivery.deliver_step``; its stop carries the name of the conflict it was raised from."""
     try:
@@ -121,6 +142,7 @@ def _stop_output(run: Run, stop: DeliveryStop, paths: Dict[str, str]) -> dict:
 def write_steps(run: Run, paths: Dict[str, str], payloads: Dict[str, str], set_doc: dict, replaces_set: bool,
                 resumed: bool) -> dict:
     """Upload the undone steps of ``payloads`` in order, then mark the document; the output of the run."""
+    rl.remember(run.meta.data, set_doc, payloads.get(rdl.NOTE, ""))    # saved with the first step
     delivery = StagedDelivery(run.vault.client, rdl.STEPS, paths, run.meta,
                               lambda: rdl.save_meta(run.stage, run.meta), script=SCRIPT)
     try:
@@ -131,6 +153,8 @@ def write_steps(run: Run, paths: Dict[str, str], payloads: Dict[str, str], set_d
                 delivery.record(step)
             elif replaces_set and step != rdl.NOTE:
                 _overwrite_step(run, delivery, step, payloads[step])
+            elif step == rdl.NOTE and run.meta.built_again() and _replace_own_note(run, delivery, payloads[step]):
+                continue
             else:
                 _deliver_step(delivery, step, payloads[step])
         _mark_document(run, delivery)

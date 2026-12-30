@@ -1,5 +1,5 @@
 # review_section_plan.py — whether one mapped review section goes into an existing note, and where.
-# version: 0.10.0
+# version: 0.11.0
 """Plan one kept, mapped section of a ``/review`` delivery into a note's text (spec 046 T5.1; PRD
 F4-AC2, F4-AC3, F4-AC4, F5-AC1, F5-AC2, F5-AC3, F5-AC5; Rules 3, 4, 8, 9; SDD Runtime View /
 Complex Logic, ADR-4, ADR-10, ADR-12).
@@ -22,7 +22,8 @@ both read the note's headings after the frontmatter (``hashi_anchor.body_heading
 A block is only replaced when ``edited(start_marker, lines)`` says False: one Tomo delivered, unchanged. True and
 None (unknown) stop ``edited``, which ``keep`` and ``replace`` answer; for a moved block ``replace`` also confirms the
 place, ``confirm-moved`` alone does not cover the edits (spec 052 ADR-9). ``stop_without_place`` stops the sections
-the user sent to a "Tomo Review" the user also keeps: ``no-place``, items that would land nowhere.
+the user sent to a "Tomo Review" the user also keeps: ``no-place``, items that would land nowhere. ``settle`` turns a
+plan into ``done``: an earlier delivery of the review finished it (spec 052 T5.0).
 
 The delivery's sections as a set — every row planned, a new note's routing, the "Tomo Review"
 sub-parts, the splice and the composed actions — are ``review_section_set``'s (T5.4).
@@ -54,6 +55,7 @@ from lib import review_mapping
 from lib.review_mapping import HeadingKey, TemplateHeading, landing_off_limits, row_key
 
 INSERT, REPLACE, SKIP, REVIEW, KEEP = "insert", "replace", "skip", "review", "keep"
+DONE = "done"                                           # an earlier delivery of this review finished it: no action
 MISSING, AMBIGUOUS, BROKEN, MOVED, IN_REVIEW, OFF_LIMITS_LANDING, EDITED, NO_PLACE = (
     "missing", "ambiguous", "broken", "moved", "in-review", "landing-off-limits", "edited", "no-place")
 STOPS = {MISSING: "section-missing", AMBIGUOUS: "section-ambiguous", BROKEN: "section-broken",
@@ -220,6 +222,11 @@ def stops_edited(plan: SectionPlan, state: Optional[bool], choice: Optional[str]
     plan.edit_state = "edited" if state else "unknown"
     _stop(plan, EDITED, choice, (KEEP,), (KEEP, REPLACE))
     return True
+
+
+def settle(plan: SectionPlan) -> None:
+    """Take ``plan`` out of the delivery: its text is finished, so there is nothing to ask and nothing to write."""
+    plan.mode, plan.offers, plan.edit_state, plan.block_at, plan.notices = DONE, (), None, None, []
 
 
 def stop_without_place(plans: Sequence[SectionPlan], review: SectionPlan) -> bool:

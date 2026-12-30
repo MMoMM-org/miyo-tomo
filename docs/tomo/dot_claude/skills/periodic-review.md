@@ -109,6 +109,10 @@ never from files the model inspects:
 
 - `failed-delivery` → `1 Resume · 2 Drop`: resume reruns `review-instructions.py deliver` (steps already done are
   skipped, F5-AC10); drop runs `review-instructions.py drop` (see "Why drop Withdraws").
+- `open` with `delivered_before` → one sentence before the usual question (spec 052 T5.0). Without it the user meets a
+  review they delivered and does not know why it is back. It names both causes, a set partly applied or gone, because
+  the way on is the same. It says what Discard is for, because a review that was applied and changed in the note
+  before its set was deleted looks the same to Tomo.
 - `open` without `new_read` and without `read_staged` → `1 Continue · 2 Start over · 3 Discard · 4 Abort`: continue is Pass 2 (see "Why Pass 2
   Is parse, Then preview"); start over goes through `review-doc.py replace` (see "Why Start Over Asks Twice"); discard
   runs `review-doc.py discard` (see "Why an Open Review Offers Discard"); abort leaves the document as it is.
@@ -1405,3 +1409,10 @@ heading from the numbered list, or rename one of the twins in Obsidian. So the c
 than getting its own bullet; the sentence says what is wrong without naming the executor. The replace line's
 "an earlier heading of the same name" became "another heading in the note has the same name", because
 since T3.5 a later twin is a collision too.
+
+## WHY `nothing-left` Offers Discard and `done` Has a Sentence (spec 052 T5.0, pass2.md 0.5.0)
+
+`nothing-left` comes up when the rest of a set was carried out by hand. The review would stay listed for ever, and
+Start over would make a new one of a finished period, so the offer is Discard. A `done` section shows its lines like every
+other one; without the sentence the user would take them for text that is written a second time. `name-taken` on the new
+note says something else for a review delivered before: the note there is most likely Tomo's own with the user's edits.

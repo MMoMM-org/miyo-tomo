@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-instructions.py — Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
-# version: 0.9.1
+# version: 0.10.0
 """Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
 
 ``preview`` builds the plan from the approved document and the target note as they are now and prints it; nothing is
@@ -22,12 +22,13 @@ Output: one JSON object on stdout, ASCII-escaped.
     preview: status ok, stem, doc_path, mode insert|replace|new-note, target, target_moved?, duplicates?,
              target_appeared?, place {anchor, placement, level}, section_md, escaped_lines, templater_hint,
              variant_missing?, template_unmergeable?, unlanded?, problems [refusing], notices, headings?,
+             (mode done: an earlier delivery of this review finished it, nothing is sent),
              set_exists, set_finished (every action applied or dropped), resume; mapped: SECTIONS = sections [{key, mode, placement, notices, scope_level?, stop?,
              choices?, edit_state? edited|unknown, block_at?, lines (preview only)}], dropped [{key, added}], empty [key], choices_invalid?
     deliver: status delivered|resumed, stem, step "", paths {set_json, set_md, note?}, next hashi-or-by-hand,
              mode, target, place, notices, target_appeared?, SECTIONS
            | status refused, stem, problems [<refusing>|set-exists|set-withdrawn|replan-differs|anchor-needed|
-             choices-needed|name-taken], exists_path?, step?, headings? (anchor-needed only), SECTIONS?
+             choices-needed|name-taken|nothing-left], exists_path?, step?, headings? (anchor-needed only), SECTIONS?
            | status stopped, stem, step, failed_step, paths, problems [doc-changed|kado-write-failed],
              conflict? open-unsaved|changed-since-read|name-taken|guard-missing (always with doc-changed;
              with kado-write-failed only when a conflict refused the write)
@@ -40,7 +41,9 @@ Output: one JSON object on stdout, ASCII-escaped.
              setup-invalid|inbox-not-configured], errors? | status stopped, stem, error {kind, detail}
 
 Rules: a refusing problem means nothing is written; a second set for the stem is refused (set-exists) unless
-    an action of the set at the path is applied, or every one is applied or dropped — then deliver writes over it, the set JSON under the modified
+    an action of the set at the path is applied, or every one is applied or dropped, or the set is gone and was not
+    applied (lib/review_state.delivers_again) — a review delivered before then sends only what is not finished
+    (nothing-left when that is nothing) — then deliver writes over it, the set JSON under the modified
     the probe read, the MD under its own modified read just before it (a conflict on either is
     kado-write-failed, resumable); an emptied set on a begun delivery is
     a drop that did not finish (set-withdrawn, before set-exists) — drop completes it, deliver never resumes over

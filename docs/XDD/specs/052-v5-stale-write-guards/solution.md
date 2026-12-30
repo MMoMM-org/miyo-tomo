@@ -266,6 +266,7 @@ tomo/
 │       ├── set_check.py                                             # NEW
 │       ├── review_block_log.py        # NEW
 │       ├── review_block_edits.py      # NEW: the blocks of a delivery, and the question "edited?" for the planners
+│       ├── review_landed.py           # NEW: what of a delivered review is in the note already (T5.0)
 │       ├── guard_state.py             # NEW: load, save and damaged-file handling of the two state files
 │       ├── hashi_anchor.py            # MODIFY: public `non_body_mask`, `frontmatter_close`
 │       ├── daily_updates_doc.py       # MODIFY: parse the current value
@@ -290,7 +291,7 @@ tomo/
 ```
 docs/
 └── tomo/scripts/lib/                  # WHY pages for every new or changed file, among them
-    └── guard_text.md, guard_state.md, source_baselines.md, review_block_log.md, review_block_edits.md,
+    └── guard_text.md, guard_state.md, source_baselines.md, review_block_log.md, review_block_edits.md, review_landed.md,
         tracker_values.md,
         relationship_lines.md, action_dependencies.md, left_out.md  # NEW
 ```

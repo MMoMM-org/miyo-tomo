@@ -60,3 +60,9 @@ without repeating the planner's rules (docs/tomo/scripts/review-instructions.md,
 entry `tomo-review` carries no `lines`, because the preview prints the same text as `section_md`.
 A kept block reports its `edit_state` too: the stop `items-without-place` lists a "Tomo Review" the user chose to keep, and
 its edits still decide what `replace` would discard.
+
+## WHY a Choice for a `done` Section Counts as Taken (spec 052 T5.0)
+
+"Tomo Review" can become finished only through another answer: once a section is put into it, its text equals the one
+an earlier set applied. The choice given with that answer has nothing left to decide. Called invalid, it would send the
+skill back to the first question without end.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_release_notes.py — what docs/release-notes.md tells the user to do for the update (052 T4.3, PRD F7-AC5).
 
 The steps were tried on a vault in test_052_rebuild_inbox.py, _documents.py and _review.py; here the page is held to
@@ -59,14 +59,12 @@ PINS = [
     (REBUILD, "Tick what you want in the new document, `Approved` in a report or `Accept` in a proposal included, and run `/inbox`."),
     (REBUILD, "The new note is finished and waits in your inbox. Move it by hand to the place the readable instructions name, then delete the source note yourself."),
     (REBUILD, "Its property `tomo` stays when you move it yourself; you can remove it. Delete both files of the set afterwards."),
-    (REBUILD, "The review is made anew from your notes, so your edits in the old review document do not come along by themselves."),
+    (REBUILD, "Keep the review document: Tomo builds the new set from it, with your edits. What was applied already is not sent again."),
     (REBUILD, "Delete both files of the set. Their names start with the period, for example `2026-W13_review_instructions.json`."),
-    (REBUILD, "If you changed the review document, move it out of the inbox, so that you can copy your lines from it later."),
-    (REBUILD, "Run `/review` with the period, for example `/review 2026-W13`. A bare `/review` does not offer this review again."),
-    (REBUILD, "If the old document is still in the inbox, Tomo asks before it replaces it."),
-    (REBUILD, "Edit the new document, copy your own lines into it, tick `Approved` and run `/review` again."),
+    (REBUILD, "Run `/review`. Tomo offers this review again: choose `Continue`."),
     (REBUILD, "Tomo asks for each of its earlier blocks whether to keep or replace it, because it has no record of them yet."),
     (REBUILD, "Choose replace, unless you edited the block and want to keep it."),
+    (REBUILD, "Choose `Deliver` and apply the new set in Hashi."),
     (REBUILD, "A set from `/amend` is not refused for its age."),
     (READ_BEFORE, "Tomo has no record of the text it read in them. It deletes such a note only when a filed note holds the whole text."),
     (READ_BEFORE, "It keeps the others and names them under \"Not deleted\". Check them, then delete them yourself."),
@@ -86,10 +84,9 @@ STEPS = {
         ["`Approved`", "`Accept`", "run `/inbox`"]],
     "A delivered `/review`": [
         ["Delete both files of the set"],
-        ["move it out of the inbox"],
-        ["Run `/review` with the period"],
-        ["copy your own lines", "tick `Approved`", "run `/review` again"],
-        ["keep or replace", "Choose replace"]],
+        ["Run `/review`", "offers this review again", "`Continue`"],
+        ["keep or replace", "Choose replace"],
+        ["`Deliver`", "apply the new set"]],
 }
 # This one has no numbers: its sentences are the steps.
 UNNUMBERED = ("A set from `/note`", ["Move it by hand", "the readable instructions name", "delete the source note",

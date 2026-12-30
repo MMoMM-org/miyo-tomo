@@ -19,6 +19,29 @@ withdrawn meta as "step 3", the two probes as "step 5/6"); read them by their
 rule, not the number: the probes are now steps 7 and 8, the begun delivery is
 step 3 and the withdrawn meta is step 2 (#261).
 
+## The States as Implemented
+
+The first row that fits decides. "Complete" means that `doc_mark` is in `steps_done`.
+
+| Step | Document | Record (`meta.json`) | Set in the inbox | State |
+|---|---|---|---|---|
+| 2 | any | withdrawn | any | not listed |
+| 2/3 | any | begun or complete | emptied | `failed-delivery` |
+| 2/3 | any | none, or never began | emptied | not listed |
+| 3a | any | present, never began, not `applied_reported` | every action finished | `open` |
+| 3b | approved | complete, `applied_reported` | gone | not listed |
+| 3b | approved | complete | gone, and the note holds every block delivered | not listed |
+| 3b | approved | complete | gone, and the note does not | `open`, `delivered_before` |
+| 3 | any | begun, not complete | any | `failed-delivery` |
+| 3 | approved | none, or never began | gone | `failed-delivery` |
+| 4 | not approved | none, never began or complete | none | `open` |
+| 5 | approved | any | not readable | `delivered` |
+| 6 | approved | any | every action applied or dropped | `applied` |
+| 6a | approved | any | some applied, some waiting | `open`; `delivered_before` when complete |
+| 7 | approved | any | a waiting move, source and destination there | `move-refused` |
+| 8 | approved | any | a waiting section, target gone | `target-missing` |
+| 9 | approved | any | otherwise | `delivered` |
+
 ## WHY One Function Owns the States
 
 WHY: SDD Internal API Changes names six canonical states (`open`,
@@ -219,7 +242,41 @@ re-plan and its stops, and the delivery it would resume had finished
 `replace_between_markers` — so step 8 (`target-missing`) and the probe in
 `stem_state` treat a section's own action like the "Tomo Review" action.
 
-## WHY a Complete Delivery Whose Set Is Gone Is Finished, Not Failed (Phase 6, pre-live-walk)
+## WHY a Deleted Set Is Judged by the Note (spec 052 T5.0)
+
+WHY: the rule in the next section took every deleted set for an applied one. Hashi 0.36.0 refuses a set from before
+the update as a whole; the user deletes it, and the review vanished with everything they had edited in its document.
+A new review of the period was the only way on, and the edits had to be copied by hand.
+
+The rule now, for a complete delivery whose set is gone:
+
+1. The record says `applied_reported`: finished. `start` saw the set applied, or found the text in the note once.
+2. The target note holds every block of the delivery, unchanged ([review_landed.md](review_landed.md)): finished.
+   `start` records `applied_reported` for it without a word, through the `finished` list of `open_reviews`. The
+   note goes on living: without the record, a task ticked in the block a week later would bring the review back.
+3. Otherwise: `open`. The set was never applied, or only in part, or the user changed a block after applying it.
+
+Case 3 holds one doubt: applied, changed in the note, deleted, all before the next `/review`. Tomo cannot tell it
+from a refused set, so it offers the review once. Nothing can be lost there: the preview leaves out what the note
+holds and asks before it replaces an edited block. `Discard` ends the review.
+
+No new state was added. `open` has the offers the user needs, Continue and Discard among them; the entry's key
+`delivered_before` lets the skill say why the review is back. It is set for a partly applied set too, because the
+sentence and the way on are the same. The key is only present when true.
+
+This replaces the reading of 2026-11-12 that a deleted set is the user's abort. An abort now takes one `Discard`.
+
+### WHY `delivers_again` Is Asked by `deliver`
+
+WHY: a partly applied set read `open` (step 6a), but `deliver` looked at `doc_mark` alone and refused `set-exists`,
+so Continue led nowhere for the review's own set. `delivers_again` answers for `build_run` with the same
+classification the listing uses: complete, and listed `open`. Then the record is opened again
+(`ReviewMeta.begin_again`), in memory first, so a refused run leaves `meta.json` as it was. A set that waits
+untouched stays `delivered` and `set-exists`.
+
+## WHY a Complete Delivery Whose Set Is Gone Is Not Failed (Phase 6, pre-live-walk)
+
+"Finished" in this section holds since spec 052 only for a set that was applied; see the section above.
 
 WHY: owner decision 2026-11-12. The "approved document without a set →
 `failed-delivery`" clause was written for a lost record: the document says
@@ -278,7 +335,7 @@ code here changed; the three outcomes are pinned in
 |---|---|---|---|---|
 | gone | gone (full cleanup) | not listed | `not-found` | `write` finds no document, writes it and resets `meta.json`; `deliver` meets no set → re-run against the note |
 | gone | left (cleanup stopped after the sources, peer left or gone) | not listed | `not-found` | as above; the applied set is written over (`second_set` is False for an applied set) |
-| left | gone (the document trash warned, cleanup went on) | not listed (step 3b) | `state: null` | `write` refuses `review-exists`; `replace --confirm`, then delivers |
+| left | gone (the document trash warned, cleanup went on) | not listed (step 3b: the note holds the blocks) | `state: null` | `write` refuses `review-exists`; `replace --confirm`, then delivers |
 
 The listing is driven by the inbox's review documents: a stem whose document
 is gone is never classified, so it cannot read `failed-delivery`, whatever
@@ -366,7 +423,8 @@ executes — if the two disagreed, the set would be the one that failed.
 
 Kado calls of one listing: one `byFrontmatter` query, one frontmatter read
 per hit (T2.3), plus per approved document with an open meta one
-`read_file` of the set, plus for a set that waits one probe (insert or
+`read_file` of the set, plus one read of the target note for a complete delivery whose set is gone (and of the
+review document when the delivery kept no record), until `applied_reported` is written, plus for a set that waits one probe (insert or
 replace) or one to two (move). A closed meta (withdrawn) costs none.
 
 WHY `stem_state` checks `withdrawn` before the set read although
@@ -437,8 +495,8 @@ nothing more. A missing or unparsable `meta.json` therefore counts as
 absent, never as an error: an approved document with no meta and no set is
 `failed-delivery`, which offers resume or drop — the honest answer when the
 delivery's record is lost (a record that says `doc_mark` is the one case
-read as finished instead; "WHY a Complete Delivery Whose Set Is Gone Is
-Finished, Not Failed") — while an approved document with no meta but a
+read otherwise; "WHY a Complete Delivery Whose Set Is Gone Is
+Not Failed") — while an approved document with no meta but a
 set in the inbox is whatever the set says. A document whose frontmatter
 Kado cannot read or that carries no `review_period` is listed under
 `skipped_review_docs` with its reason rather than dropped.

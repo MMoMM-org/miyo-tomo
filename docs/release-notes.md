@@ -59,13 +59,12 @@ The new note is finished and waits in your inbox. Move it by hand to the place t
 
 **A delivered `/review`**
 
-The review is made anew from your notes, so your edits in the old review document do not come along by themselves.
+Keep the review document: Tomo builds the new set from it, with your edits. What was applied already is not sent again.
 
 1. Delete both files of the set. Their names start with the period, for example `2026-W13_review_instructions.json`.
-2. If you changed the review document, move it out of the inbox, so that you can copy your lines from it later.
-3. Run `/review` with the period, for example `/review 2026-W13`. A bare `/review` does not offer this review again. If the old document is still in the inbox, Tomo asks before it replaces it.
-4. Edit the new document, copy your own lines into it, tick `Approved` and run `/review` again.
-5. Tomo asks for each of its earlier blocks whether to keep or replace it, because it has no record of them yet. Choose replace, unless you edited the block and want to keep it.
+2. Run `/review`. Tomo offers this review again: choose `Continue`.
+3. Tomo asks for each of its earlier blocks whether to keep or replace it, because it has no record of them yet. Choose replace, unless you edited the block and want to keep it.
+4. Choose `Deliver` and apply the new set in Hashi.
 
 A set from `/amend` is not refused for its age.
 

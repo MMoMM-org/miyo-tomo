@@ -1,5 +1,5 @@
 # review_block_edits.py — ties the blocks of a /review delivery to the log of delivered blocks.
-# version: 0.1.0
+# version: 0.1.1
 """Which blocks a ``/review`` delivery puts into the periodic note, and whether the ones there were edited since
 (spec 052, ADR-9).
 
@@ -46,7 +46,8 @@ def unknown(start_marker: str, lines: Sequence[str]) -> Optional[bool]:
     return None
 
 
-def _without_blank_end(lines: Sequence[str]) -> List[str]:
+def without_blank_end(lines: Sequence[str]) -> List[str]:
+    """``lines`` as "Tomo Review" is hashed."""
     out = list(lines)
     while out and hashi_anchor.is_blank(out[-1]):
         out.pop()
@@ -56,7 +57,7 @@ def _without_blank_end(lines: Sequence[str]) -> List[str]:
 def review_lines(text: str, heading: hashi_anchor.Heading) -> List[str]:
     """The lines of the "Tomo Review" section under ``heading`` that count as its text."""
     start, end = hashi_anchor.section_span(text, heading)
-    return _without_blank_end(rht.split_lines(text)[0][start:end])
+    return without_blank_end(rht.split_lines(text)[0][start:end])
 
 
 def blocks_in(text: str) -> Iterator[Block]:
@@ -86,7 +87,7 @@ def delivered(set_doc: dict, note_text: str) -> Iterator[Tuple[str, str, List[st
                 blocks = [(action["start_marker"], content.split("\n"))]
             elif kind == "replace_section":
                 lines = content.split("\n")          # the section without its heading: the marker comes first
-                blocks = [(lines[0], _without_blank_end(lines))]
+                blocks = [(lines[0], without_blank_end(lines))]
             else:
                 blocks = list(blocks_in(content))
         for start_marker, lines in blocks:

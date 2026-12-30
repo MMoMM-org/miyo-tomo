@@ -78,3 +78,13 @@ delivery that has already happened.
 It is a fault of Tomo, not a state the user can answer, so it ends like any other internal failure: exit 1. The
 question comes before `payloads.json` is stored; a later run builds the plan again instead of resuming the bad set.
 A stored set that has not landed is asked about too, because an older Tomo may have stored it. See `set_check.md`.
+
+## WHY the Staged New Note May Be Written Over (spec 052 T5.0)
+
+A review delivered again for a periodic note that does not exist yet meets the note of its first delivery in the
+inbox. `deliver_step` takes any other text at the path for a foreign note and stops with `name-taken`.
+`_replace_own_note` runs before it for such a review: it replaces the note only when it is one this review staged,
+unchanged, under the `modified` it just read. Everything else goes the usual way.
+
+The readable file is written over too, although only the set JSON was deleted: it belongs to the same closed
+delivery, and a stop there would leave a set without its readable half.

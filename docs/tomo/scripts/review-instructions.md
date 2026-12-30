@@ -710,6 +710,13 @@ cannot tell a failed first write from a kill after it landed, and probing
 the note would read a denied path as absent (memory rule: an empty Kado
 answer hides a denial).
 
+### WHY a Review Can Be Delivered Again (spec 052 T5.0)
+
+WHY: `doc_mark` closed a delivery for good, so the review's own partly applied set, listed `open`, was refused as
+`set-exists`, and a set the user deleted because Hashi refused it could not be built again. `deliver` now asks
+`review_state.delivers_again`. The new set holds only what is not finished (`lib/review_landed`), a set that still waits is
+never written over, and the user has seen the preview before `deliver` runs.
+
 ### WHY `drop` Reads the Set First and Refuses on Any `applied` Action
 
 Coordinator decision 2026-11-12 (T4.4 fix round). A delivery that reached

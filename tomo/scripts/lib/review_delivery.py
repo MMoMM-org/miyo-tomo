@@ -1,5 +1,5 @@
 # review_delivery.py — what a /review delivery needs around the plan: problem classes, meta adapter, set paths, peers.
-# version: 0.7.1
+# version: 0.8.0
 """The delivery-side helpers of ``review-instructions.py`` (spec 045; ADR-11, ADR-13).
 
 ``classify(plan)`` splits a ``ReviewPlan``'s problems into ``(problems,
@@ -16,7 +16,7 @@ delivery begun with one — all listed among ``REFUSING`` so one pin covers
 every name. Spec 046 T5.5: the section stops, ``choice-invalid`` and
 ``choices-needed`` refuse, the section notices are notices
 (``review_section_report.names``); a plan with no refusing problem and no action
-is ``nothing-to-deliver``; ``section_report`` gives the fields of those names.
+is ``nothing-to-deliver``, or ``nothing-left`` when an earlier delivery finished some of it; ``section_report`` gives the fields of those names.
 ``STEPS`` is the delivery
 order ``note → set_json → set_md → doc_mark``. ``ReviewMeta`` lends the
 ``meta.json`` dict the attributes ``staged_delivery`` records into
@@ -24,7 +24,8 @@ order ``note → set_json → set_md → doc_mark``. ``ReviewMeta`` lends the
 ``second_set(set_exists, overwritable)`` says whether a delivery now would
 be a second set — a complete or withdrawn delivery always, a set this
 delivery did not write unless ``review_state.may_be_overwritten`` (a rerun
-writes over the finished or partly applied set of an earlier run); ``save_meta`` persists
+writes over the finished or partly applied set of an earlier run); ``begin_again`` opens a complete delivery for
+another one (spec 052 T5.0; ``review_state.delivers_again`` says when); ``save_meta`` persists
 the dict atomically. ``set_json_path`` names the set
 JSON from the inbox folder and the stem alone (what ``review_state`` has
 without a setup); ``set_paths`` gives both set paths through
@@ -79,11 +80,12 @@ ALREADY_APPLIED = "already-applied"
 REPLAN_DIFFERS = "replan-differs"
 ANCHOR_NEEDED = "anchor-needed"
 CHOICES_NEEDED, CHOICE_INVALID = "choices-needed", rsr.CHOICE_INVALID
+NOTHING_LEFT = "nothing-left"                           # what the document holds is in the note, or was decided
 SECTION_DROPPED, SECTION_EMPTY = rsr.SECTION_DROPPED, rsr.SECTION_EMPTY
 TEMPLATER_HINT, VARIANT_MISSING, TEMPLATE_UNMERGEABLE = "templater_hint", "variant_missing", "template_unmergeable"
 REFUSING = (ra.NOT_APPROVED, APPROVED_MISSING, SECTION_CHECKBOX_MISSING, ra.NOTHING_TO_DELIVER, ra.PLACE_MISSING,
             ra.PLACE_AMBIGUOUS, ra.PLACE_TOO_DEEP, ra.HEADING_COLLISION, SET_EXISTS, SET_WITHDRAWN, ALREADY_APPLIED,
-            REPLAN_DIFFERS, ANCHOR_NEEDED, *rsp.STOPS.values(), CHOICE_INVALID, CHOICES_NEEDED)
+            REPLAN_DIFFERS, ANCHOR_NEEDED, *rsp.STOPS.values(), CHOICE_INVALID, CHOICES_NEEDED, NOTHING_LEFT)
 NOTICES = (ra.HEADING_RENAMED, ra.UNLANDED_ITEMS, VARIANT_MISSING, TEMPLATER_HINT, TEMPLATE_UNMERGEABLE,
            rsp.BLOCK_REPLACED, rsp.BLOCK_MOVED_CONFIRMED, rsp.REVIEW_SECTION_KEPT, SECTION_DROPPED, SECTION_EMPTY)
 INSTRUCTIONS_SUFFIX = "_instructions"
@@ -92,6 +94,9 @@ ANCHOR_PICKED = "anchor_picked"                         # delivered_plan: --plac
 SECTIONS, CHOICES_GIVEN = "sections", "choices_given"   # delivered_plan: section keys + modes; choices were given
 PAYLOADS_FILE = "payloads.json"                         # stage: the first attempt's paths and payloads, while open
 UPLOADED = (NOTE, SET_JSON, SET_MD)                     # the steps that upload a payload
+SET_REPLACED = "set_replaced"                           # meta.json: this delivery writes over an earlier run's set
+BUILT_AGAIN = "built_again"                             # meta.json: this review was delivered before
+BLOCK_ACTIONS = ("insert_under_marker", "replace_section", "replace_between_markers")   # write into an existing note
 
 
 # --- the classification --------------------------------------------------------------
@@ -108,7 +113,8 @@ def classify(plan: ra.ReviewPlan, extra: Sequence[str] = (), counts: Optional[Di
         if name not in listed:
             listed.append(name)
     if not problems and not plan.actions:
-        problems.append(ra.NOTHING_TO_DELIVER)              # every section left out, nothing for "Tomo Review"
+        done = any(p.mode == rsp.DONE for p in plan.parts)  # else: every section left out, nothing for "Tomo Review"
+        problems.append(NOTHING_LEFT if done else ra.NOTHING_TO_DELIVER)
     for name, flag in ((TEMPLATER_HINT, plan.templater_hint), (VARIANT_MISSING, plan.variant_missing),
                        (TEMPLATE_UNMERGEABLE, plan.template_unmergeable)):
         if flag and name not in notices:
@@ -168,6 +174,17 @@ class ReviewMeta:
 
     def withdrawn(self) -> bool:
         return self.data.get("withdrawn") is True
+
+    def built_again(self) -> bool:
+        return self.data.get(BUILT_AGAIN) is True
+
+    def begin_again(self) -> None:
+        """Open a complete delivery for another one of the same review: nothing done yet, the document's path and
+        its Pass 1 record kept."""
+        self.data["steps_done"], self.failed_step = [], ""
+        self.data.pop(DELIVERED_PLAN, None)
+        self.data.pop(SET_REPLACED, None)
+        self.data[BUILT_AGAIN] = True
 
     def second_set(self, set_exists: bool, overwritable: bool = False) -> bool:
         """Whether a delivery now would be a second set: this one is complete or withdrawn, or a set

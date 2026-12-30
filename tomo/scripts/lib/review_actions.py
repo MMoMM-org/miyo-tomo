@@ -1,5 +1,5 @@
 # review_actions.py — the instruction set a /review delivery writes: where the section lands and what it holds.
-# version: 0.11.1
+# version: 0.12.0
 """Build the delivery plan of an approved review (spec 045; PRD F4-AC7, F5-AC3 to F5-AC7,
 F6-AC3; SDD "the review section and the heading-level rule", ADR-3, ADR-8, ADR-13).
 
@@ -58,7 +58,7 @@ Design notes: docs/tomo/scripts/lib/review_actions.md
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from lib import hashi_anchor
 from lib import review_block_edits as rbe
@@ -102,6 +102,7 @@ class _Mapped:
     choices: Dict[str, str]                    # the user's answers to section stops
     escaped: int                               # the groups' escapes: the base a re-plan starts from
     edited: rbe.Edited                         # whether a block in the note was edited since Tomo delivered it
+    finished: Callable[[str, Sequence[str]], bool]   # (start marker, lines) an earlier delivery finished
 
 
 @dataclass
@@ -282,15 +283,19 @@ def pick_headings(setup: rc.ReviewSetup, target: Target, template: Optional[rnn.
 
 def build_review_plan(review: dict, setup: rc.ReviewSetup, target: Target, template: Optional[rnn.Template] = None,
                       *, anchor: Optional[str] = None, choices: Optional[Dict[str, str]] = None,
-                      edited: rbe.Edited = rbe.unknown, run_id: str, generated: str) -> ReviewPlan:
-    """The plan for ``review`` into ``target``; ``anchor`` overrides the setup's (``--place-anchor``)."""
+                      edited: rbe.Edited = rbe.unknown,
+                      finished: Callable[[str, Sequence[str]], bool] = lambda marker, lines: False,
+                      run_id: str, generated: str) -> ReviewPlan:
+    """The plan for ``review`` into ``target``; ``anchor`` overrides the setup's (``--place-anchor``). A block that is
+    ``finished`` (``review_landed``) gets no action and no question."""
     anchor = anchor or setup.anchor
     plan = ReviewPlan(INSERT if target.text is not None else NEW_NOTE, target.path, target.moved,
                       list(target.duplicates), {"anchor": anchor, "placement": setup.placement})
     every, keys = review.get("groups") or {}, {str(r.get("id")) for r in setup.sections}
     groups, plan.escaped_lines, plan.unlanded = landed_groups({**review, "groups": {
         k: v for k, v in every.items() if k not in keys}})
-    mapped = _Mapped({k: v for k, v in every.items() if k in keys}, choices or {}, plan.escaped_lines, edited)
+    mapped = _Mapped({k: v for k, v in every.items() if k in keys}, choices or {}, plan.escaped_lines, edited,
+                     finished)
     sections_with_lines = [k for k, v in mapped.items.items() if rsp.block_lines(v)[0]]
     gate = _gate(review, groups or sections_with_lines)
     period = str(review.get("period") or "")
@@ -317,6 +322,9 @@ def _sectioned(plan: ReviewPlan, setup: rc.ReviewSetup, text: Optional[str], per
     else:
         plan.sections = rss.plan_existing(setup.sections, text, period, mapped.items, choices=mapped.choices,
                                           off_limits=setup.off_limits, review_at=review_at, edited=mapped.edited)
+        for section in plan.sections:
+            if section.lines and mapped.finished(section.start_marker, section.lines):
+                rsp.settle(section)
     parts, escaped = rss.review_parts(setup.sections, plan.sections, mapped.items)
     plan.escaped_lines = mapped.escaped + escaped + rss.landed_escapes(plan.sections, new_note)
     return parts + list(groups)
@@ -330,6 +338,16 @@ def _keeps_review(plan: ReviewPlan, mapped: _Mapped, period: str, current: Seque
         return False
     plan.review_part = rsp.SectionPlan(rsp.REVIEW_KEY, rsp.REPLACE, marker, "", lines=body.split("\n"))
     return rsp.stops_edited(plan.review_part, state, mapped.choices.get(rsp.REVIEW_KEY))
+
+
+def _review_finished(plan: ReviewPlan, mapped: _Mapped, target: str, period: str) -> bool:
+    """Whether the "Tomo Review" in ``plan.section_md`` is finished: then only the sections' actions are left."""
+    marker, lines = rht.marker_line(period), rbe.without_blank_end(plan.section_md.split("\n")[1:])
+    if not mapped.finished(marker, lines):
+        return False
+    plan.review_part = rsp.SectionPlan(rsp.REVIEW_KEY, rsp.DONE, marker, "", lines=lines)
+    plan.actions = rss.compose(plan.sections, target)
+    return True
 
 
 def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anchor: str, period: str,
@@ -360,6 +378,8 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
         if _level_or_refuse(plan, rc.BEFORE, level, headings) is None:
             return plan
         plan.section_md, body = render_section(text, level, period, groups)
+        if _review_finished(plan, mapped, target.path, period):
+            return plan
         if _keeps_review(plan, mapped, period, rbe.review_lines(target.text or "", above), body):
             if not rsp.stop_without_place(plan.sections, plan.review_part) and plan.review_part.mode == rsp.KEEP:
                 plan.notices.append(rsp.REVIEW_SECTION_KEPT)
@@ -385,6 +405,8 @@ def _existing_note(plan: ReviewPlan, setup: rc.ReviewSetup, target: Target, anch
     _sectioned(plan, setup, target.text, period, groups, mapped, False, review_at=at)
     plan.place = {"anchor": value, "placement": setup.placement, "level": level}
     plan.section_md, _ = render_section(setup.heading, level, period, groups)
+    if _review_finished(plan, mapped, target.path, period):
+        return plan
     plan.actions = rss.compose(plan.sections, target.path, {
         "action": "insert_under_marker", "target_path": target.path, "anchor": {"type": "heading", "value": value},
         "placement": setup.placement, "content": plan.section_md})

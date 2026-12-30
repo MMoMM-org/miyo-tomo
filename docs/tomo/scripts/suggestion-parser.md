@@ -1615,3 +1615,13 @@ the primary's id only. Without the fan's id the sources the fan read would be ju
 primary run read.
 
 The rules for a single id are in `lib/source_run_ids.md`.
+
+## Places and Members Go by the Shown Number (spec 052 T5.5, v0.47.0)
+
+WHY `anchor_map_from_doc` and `item_keys_by_section_id` both read `section_ids.by_heading`: the first went by
+`sections[].id`, the heading shows `suggestion_id`. See `docs/tomo/scripts/lib/section_ids.md`.
+
+WHY the members of a proposed MOC go by the suggestion, not by its source: they went from the number to the source's
+name and from there to whichever confirmed note of that name came last. A source with two notes put the wrong one into
+the MOC, on both paths, and the wire already had the right number. The rule is in
+`docs/tomo/scripts/lib/proposed_moc_block.md`.

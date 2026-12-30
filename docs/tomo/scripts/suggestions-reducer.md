@@ -2070,3 +2070,9 @@ The guard stays fail-open on a read it cannot interpret, as before.
 note on `target_unresolved` describes: a key that tallies correctly but never prints, because the summary
 names each key in its own f-string segment. `test_marker_ambiguous_tallied_and_logged` pins the printed
 segment.
+
+## `source_section` Names a Heading or Nothing (spec 052 T5.5, v1.72.1)
+
+WHY it is the first suggestion's number: the hint behind a tracker, `(S02)`, sends the user to a heading. It held the
+source's count, which stood for another note once the two had run apart. A source without a suggestion has no heading,
+so the field is null and the hint is left out.

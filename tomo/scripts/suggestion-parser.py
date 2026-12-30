@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.46.0
+# version: 0.47.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -27,7 +27,7 @@ import sys
 # Put the script dir on the path so `lib.*` resolves both when run as a
 # hyphenated top-level script and when loaded via spec_from_file_location.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E402
-from lib import source_run_ids  # noqa: E402
+from lib import section_ids, source_run_ids  # noqa: E402
 from lib.item_key import derive as derive_item_key  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
@@ -50,6 +50,7 @@ from lib.proposed_moc_block import (  # noqa: E402, F401 — D-08 re-export
     _load_json_doc,
     _parent_marker_from_doc,
     _topic_member_stems,
+    bind_members,
     parse_proposed_mocs,
     _merge_proposed_mocs_by_name,
     _MERGE_CASE_NOTE,
@@ -334,15 +335,9 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
     confirmed_items: list[dict] = []
     skipped_items: list[dict] = []
     pending_fan_resolutions: list[dict] = []
-    # id → item_key (ADR-1), not id → stem: proposed-MOC member_ids resolve
-    # through this map, and a bare stem binds a member to whichever same-named
-    # note was written into the join dict last.
-    id_to_item_key: dict[str, str] = {}
-
     for w in wire.get("suggestions", []):
         stem = w.get("stem")
         item_key = w.get("item_key") or stem
-        id_to_item_key[w.get("id")] = item_key
         # Suppressed light block promoted via Force Atomic → resolve subflow (#88).
         # Mirror the section-level pending_fan_resolutions shape (stem is the
         # lowercased source stem; Pass 2 verifies via kado-search).
@@ -408,8 +403,8 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
 
     total_sections = len(wire.get("suggestions", []))
 
-    # Proposed MOCs (approve) → create_moc confirmed items; member_ids resolve to
-    # source stems via id_to_stem, then to confirmed ids in the binding pass below.
+    # Proposed MOCs (approve) → create_moc confirmed items; the binding pass below
+    # keeps those of the member_ids whose note is made.
     wire_mocs: list[dict] = []
     for idx, pm in enumerate(wire.get("proposed_mocs", []), start=1):
         if pm.get("decision") != "approve":
@@ -418,11 +413,6 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
         if not name:
             continue
         parent = _wikilink_or_text(pm.get("parent", "") or "")
-        member_stems = [
-            id_to_item_key[mid]
-            for mid in pm.get("member_ids", [])
-            if mid in id_to_item_key
-        ]
         wire_mocs.append({
             "id": f"MOC{idx:02d}",
             "source_path": None,
@@ -440,28 +430,11 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
             "classification": None,
             "supporting_items": "",
             "topic": pm.get("topic", ""),
-            "member_stems": member_stems,
+            "member_stems": [(False, mid, "") for mid in pm.get("member_ids", [])],
         })
     confirmed_items.extend(_merge_proposed_mocs_by_name(wire_mocs))
 
-    # Bind member_stems → supporting_items ids (mirrors the markdown path's final
-    # pass), then strip the internal helper fields.
-    key_to_id = {
-        _item_key_of(c.get("item_key") or c.get("source_path")): c.get("id")
-        for c in confirmed_items
-        if (c.get("item_key") or c.get("source_path")) and c.get("id")
-    }
-    for c in confirmed_items:
-        if c.get("action") == "create_moc":
-            ids = [
-                key_to_id[_item_key_of(s)]
-                for s in (c.get("member_stems") or [])
-                if _item_key_of(s) in key_to_id
-            ]
-            if ids:
-                c["supporting_items"] = ", ".join(ids)
-        c.pop("member_stems", None)
-        c.pop("topic", None)
+    bind_members(confirmed_items)
     # Lifted at the same site the other internal fields are stripped: the
     # carrier must not reach a confirmed item, and the record must reach the
     # output dict below.
@@ -609,11 +582,11 @@ def _parse_attachments(value: str) -> list[str]:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def load_doc_anchor_map(doc_path: str) -> dict[str, dict[str, dict]]:
-    """Build ``{section_id → {moc_stem → anchor}}`` from a suggestions-doc JSON.
+    """Build ``{heading id → {moc_stem → anchor}}`` from a suggestions-doc JSON.
 
     The reducer persists ``candidate_mocs: [{path, anchor}]`` on each
     create_atomic_note action (spec 022/023). This map is the structured
-    apply-time DEFAULT anchor, indexed by section id (S##) and MOC stem so
+    apply-time DEFAULT anchor, indexed by heading id (S##) and MOC stem so
     parse_section can look up the anchor for each checked MOC. Returns an empty
     map when the doc is absent or unreadable (backward-compatible — Pass-2 then
     relies on the rendered **Placement:** line alone).
@@ -634,12 +607,9 @@ def anchor_map_from_doc(doc: dict) -> dict[str, dict[str, dict]]:
     read instead of three.
     """
     out: dict[str, dict[str, dict]] = {}
-    for section in (doc or {}).get("sections") or []:
-        sec_id = section.get("id")
-        if not sec_id:
-            continue
+    for sec_id, _section, actions in section_ids.by_heading(doc):
         per_moc: dict[str, dict] = {}
-        for action in section.get("actions") or []:
+        for action in actions:
             for cand in action.get("candidate_mocs") or []:
                 anchor = cand.get("anchor")
                 path = cand.get("path")
@@ -1067,38 +1037,12 @@ def item_keys_by_section_id(doc: dict) -> dict[str, tuple[str, str] | None]:
     note out of Elbsandstein's source, and it applies within each tier.
     """
     lookup: dict[str, tuple[str, str] | None] = {}
-    fallback: dict[str, tuple[str, str] | None] = {}
-
-    def _register(
-        target: dict[str, tuple[str, str] | None], sid: str | None, value: tuple[str, str]
-    ) -> None:
-        if not sid:
-            return
-        if sid in target and target[sid] != value:
-            target[sid] = None
-            return
-        target.setdefault(sid, value)
-
-    for section in (doc or {}).get("sections") or []:
+    for sid, section, _actions in section_ids.by_heading(doc):
         key = section.get("item_key")
         if not key:
             continue
         value = (key, section.get("stem") or "")
-        suggestion_ids = [
-            a.get("suggestion_id")
-            for a in (section.get("actions") or [])
-            if a.get("suggestion_id")
-        ]
-        if suggestion_ids:
-            for sid in suggestion_ids:
-                _register(lookup, sid, value)
-        else:
-            _register(fallback, section.get("id"), value)
-
-    # A fallback id never displaces a heading id, and never makes one
-    # ambiguous — the heading is what the document actually shows.
-    for sid, value in fallback.items():
-        lookup.setdefault(sid, value)
+        lookup[sid] = value if lookup.get(sid, value) == value else None
     return lookup
 
 
@@ -1396,10 +1340,10 @@ def main() -> int:
     resolve_anchor_map = anchor_map_from_doc(_resolve_doc)
 
     # Recover proposed-MOC members from the structured docs (the render drops
-    # the SNN members; we resolve topic → source-stems and bind them to the
+    # the SNN members; we resolve topic → members and bind them to the
     # create_moc below so the new MOC gets its child down-links).
     primary_members = _topic_member_stems(_load_json_doc(_own_doc_path))
-    fan_members = _topic_member_stems(_resolve_doc)
+    fan_members = _topic_member_stems(_resolve_doc, from_resolve=True)
     # Enrich member_stems INSIDE parse (before its internal same-name merge) so
     # a name merged from multiple topics keeps every topic's members.
     primary_pmocs = parse_proposed_mocs(
@@ -1431,7 +1375,7 @@ def main() -> int:
         )
 
     # ── Parse Daily Notes Updates ─────────────────────────────
-    daily_updates = parse_daily_updates(text)
+    daily_updates = parse_daily_updates(text, keep_links=True)
     # The rendered daily block carries only a display stem, so the identity of
     # each entry's source note is recovered from the structured doc it was
     # rendered from — Pass 2 emits a delete_source for daily-only items.
@@ -1559,6 +1503,7 @@ def main() -> int:
         }
         if from_resolve:
             entry["from_resolve"] = True
+            entry["resolve_id"] = sec["id"]
         return entry
 
     for stem, log_entry in force_atomic_stems:
@@ -1698,25 +1643,7 @@ def main() -> int:
 
     # Bind proposed-MOC members → supporting_items (down-links). Runs AFTER fan
     # reconciliation so a fan-promoted member (re-numbered id) is resolvable.
-    # member_stems were recovered from the structured docs; map them to the
-    # FINAL confirmed-item ids so _build_link_to_moc_actions emits the child
-    # links into the new MOC. Strip the internal helper fields afterwards.
-    _stem_to_id = {
-        _item_key_of(c.get("source_path")): c.get("id")
-        for c in confirmed_items
-        if c.get("source_path") and c.get("id")
-    }
-    for c in confirmed_items:
-        if c.get("action") == "create_moc":
-            ids = [
-                _stem_to_id[_item_key_of(s)]
-                for s in (c.get("member_stems") or [])
-                if _item_key_of(s) in _stem_to_id
-            ]
-            if ids:
-                c["supporting_items"] = ", ".join(ids)
-        c.pop("member_stems", None)
-        c.pop("topic", None)
+    bind_members(confirmed_items)
     # Lifted at the same site the other internal fields are stripped: the
     # carrier must not reach a confirmed item, and the record must reach the
     # output dict below.

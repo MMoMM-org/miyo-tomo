@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """proposed_moc_block.py — read the Proposed MOCs block of an approved suggestions document.
 
 Parses the `### Proposed MOC:` blocks into create_moc records, merges
@@ -10,6 +10,8 @@ Rationale: docs/tomo/scripts/lib/proposed_moc_block.md
 import json
 import re
 
+from lib import section_ids
+from lib.item_key import derive as derive_item_key
 from lib.supporting_items import union_supporting_items as _union_supporting_items
 from lib.vault_paths import path_key
 from lib.suggestion_md import (
@@ -53,25 +55,45 @@ def _parent_marker_from_doc(path: str) -> str:
     return "up::"
 
 
-def _topic_member_stems(doc: dict) -> dict[str, list[str]]:
-    """Map proposed-MOC topic → member source-stems from a structured doc.
+def _topic_member_stems(doc: dict, from_resolve: bool = False) -> dict[str, list[tuple]]:
+    """Map proposed-MOC topic → its members ``(from_resolve, shown id, source stem)`` from a structured doc.
 
-    The reducer records each proposed MOC's member SNN ids in ``items``; the
-    markdown render drops them (only ``note_titles`` survive). Recover them by
-    resolving each ``items`` SNN id to its section ``stem``.
+    The reducer records each proposed MOC's members in ``items``; the
+    markdown render drops them (only ``note_titles`` survive). ``from_resolve``
+    says which document the id belongs to: both begin at S01.
     """
-    id_to_stem: dict[str, str] = {}
-    for sec in doc.get("sections") or []:
-        sid, stem = sec.get("id"), sec.get("stem")
-        if sid and stem:
-            id_to_stem[sid] = stem
-    out: dict[str, list[str]] = {}
+    members = section_ids.by_cluster_key(doc)
+    out: dict[str, list[tuple]] = {}
     for pm in doc.get("proposed_mocs") or []:
         topic = (pm.get("topic") or "").strip()
-        stems = [id_to_stem[i] for i in (pm.get("items") or []) if i in id_to_stem]
-        if topic and stems:
-            out[topic] = stems
+        found = [(from_resolve, *members[i]) for i in (pm.get("items") or []) if i in members]
+        if topic and found:
+            out[topic] = found
     return out
+
+
+def bind_members(confirmed_items: list[dict]) -> None:
+    """Turn each new MOC's ``member_stems`` into ``supporting_items``, the ids of the notes that are made.
+
+    A member is the suggestion the MOC was proposed for, so another note of the same source does not stand in for
+    it. Only a note that comes from the other document does: it is the same proposal, made anew under Force Atomic Note.
+    """
+    exact: dict[tuple, str] = {}
+    by_stem: dict[tuple, str] = {}
+    for item in confirmed_items:
+        shown = item.pop("resolve_id", None)
+        if item.get("source_path") and item.get("id"):
+            from_resolve = shown is not None
+            exact[(from_resolve, shown or item["id"])] = item["id"]
+            by_stem[(from_resolve, derive_item_key(item["source_path"]))] = item["id"]
+    for item in confirmed_items:
+        if item.get("action") == "create_moc":
+            found = [exact.get((from_resolve, shown)) or by_stem.get((not from_resolve, derive_item_key(stem)))
+                     for from_resolve, shown, stem in item.get("member_stems") or []]
+            if ids := [one for one in dict.fromkeys(found) if one]:
+                item["supporting_items"] = ", ".join(ids)
+        item.pop("member_stems", None)
+        item.pop("topic", None)
 
 
 def parse_proposed_mocs(
@@ -81,7 +103,7 @@ def parse_proposed_mocs(
 
     Each approved Proposed MOC becomes a confirmed_item with action=create_moc.
 
-    ``topic_members`` (topic → member source-stems, from the structured doc)
+    ``topic_members`` (topic → members, from the structured doc)
     enriches each block's ``member_stems`` BEFORE the same-name merge, so a name
     merged from multiple topics keeps every topic's members.
     """
@@ -191,7 +213,7 @@ def parse_proposed_mocs(
             "supporting_items": items_str,
             # Internal (stripped before output by the binding pass): the topic
             # keys structured-doc member recovery; member_stems holds the
-            # recovered source-stems until they're mapped to confirmed ids.
+            # recovered members until bind_members maps them to confirmed ids.
             "topic": topic,
             "member_stems": list(topic_members.get(topic, [])),
         })

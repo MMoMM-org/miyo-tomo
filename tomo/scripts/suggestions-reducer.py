@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.72.0
+# version: 1.72.1
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -60,6 +60,7 @@ from lib.tracker_proposals import (  # noqa: E402 — I38 existence + spec 052 T
     load_tracker_fields,
     proposal_text,
 )
+from lib.section_ids import heading_of  # noqa: E402 — spec 052 T5.5
 from lib.link_members import LINK_MEMBER_MARKER  # noqa: E402 — spec 042 T2.2 link member suffix
 from lib.slugify import slugify  # noqa: E402 — F-43 T3.1 MOC proposal filename
 from lib.cost_history import (  # noqa: E402 — spec 034 T6.1
@@ -1082,7 +1083,8 @@ def render_daily_notes_updates_block(
             for t in trackers:
                 lines.append(f"- **{t['field']}** → `{proposal_text(t['value'])}`{current_suffix(t)}")
                 lines.append(f"  - Reason: {t['reason']}")
-                lines.append(f"  - Source: [[{_entry_link(t)}]] ({t['source_section']})")
+                heading = f" ({t['source_section']})" if t["source_section"] else ""
+                lines.append(f"  - Source: [[{_entry_link(t)}]]{heading}")
                 lines.append("  - [ ] Accept")
                 if _entry_key(t) in daily_only_keys:
                     deletable_sources.add(_entry_key(t))
@@ -2544,6 +2546,7 @@ def main() -> int:
         # order-independent: title_to_suggestion_id is fully populated
         # regardless of whether update_daily appears before or after the
         # atomics in actions[].
+        source_heading = heading_of(suggestion_counter + 1, actions)
         _pre_counter = suggestion_counter
         for _pre_action in actions:
             if _pre_action.get("kind") == "create_atomic_note":
@@ -2628,7 +2631,7 @@ def main() -> int:
                                 "reason": u.get("reason", ""),
                                 "source_stem": stem,
                                 "source_item_key": item_key,
-                                "source_section": section_id,
+                                "source_section": source_heading,
                             })
                         elif ukind == "log_entry":
                             daily_groups[daily_stem]["log_entries"].append({
@@ -2639,17 +2642,17 @@ def main() -> int:
                                 "reason": u.get("reason", ""),
                                 "source_stem": stem,
                                 "source_item_key": item_key,
-                                "source_section": section_id,
+                                "source_section": source_heading,
                             })
                         elif ukind == "log_link":
                             target = u.get("target_stem", stem)
                             # F-41 T1: source_section for atomic-derived log_links
                             # must reference the flat suggestion_id of the atomic,
-                            # not the per-source section_id.  title_to_suggestion_id
+                            # not that of the source's first one.  title_to_suggestion_id
                             # is pre-populated before this loop so the lookup is
                             # order-independent (W1).
                             log_link_source_section = title_to_suggestion_id.get(
-                                target, section_id
+                                target, source_heading
                             )
                             daily_groups[daily_stem]["log_links"].append({
                                 "target_stem": target,

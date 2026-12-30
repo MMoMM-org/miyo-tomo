@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """daily_updates_doc.py — read the Daily Notes Updates section of a suggestions document.
 
 Turns the owner's ticked tracker, log and log-link lines into daily-update
@@ -9,6 +9,7 @@ Rationale: docs/tomo/scripts/lib/daily_updates_doc.md
 import re
 
 from lib.suggestion_md import (
+    RE_WIKILINK_ALIASED,
     RE_CHECKED,
     RE_UNCHECKED,
     _extract_wikilink,
@@ -53,8 +54,11 @@ def _parse_time_position(raw: str) -> tuple[str | None, str]:
     return None, "after_last_line"
 
 
-def parse_daily_updates(text: str) -> list[dict]:
+def parse_daily_updates(text: str, keep_links: bool = False) -> list[dict]:
     """Parse the ## Daily Notes Updates section.
+
+    ``keep_links`` adds the target of each Source link as ``source_link``, for
+    enrich_daily_updates_with_item_keys, which takes it out again.
 
     Returns a list of daily update entries:
     [{date, trackers: [{field, value, reason, source_stem, accepted, current_value?}],
@@ -166,6 +170,8 @@ def parse_daily_updates(text: str) -> list[dict]:
             wl = _wikilink_display(stripped)
             if wl:
                 pending_item["source_stem"] = wl
+                if keep_links:
+                    pending_item["source_link"] = RE_WIKILINK_ALIASED.search(stripped).group(1).strip()
             continue
         if stripped.startswith("- Time:") and pending_item:
             pending_item["time"] = stripped.split(":", 1)[1].strip()
@@ -252,10 +258,11 @@ def enrich_daily_updates_with_item_keys(entries: list[dict], doc: dict) -> None:
     The structured `daily_notes_updates` block the markdown was rendered from
     still holds `source_item_key`, so the key is recovered by matching on the
     daily-note stem, the bucket, and the entry's own discriminating field
-    (tracker name / log content / link target). A discriminator that maps to
-    more than one distinct key is ambiguous and is left unset rather than
-    guessed — an absent key falls back to the inbox-root reconstruction, a
-    wrong one names the wrong note.
+    (tracker name / log content / link target). Two notes can say the same
+    about a day; then the Source line decides, by its path when it shows one
+    and by the name otherwise. What still fits more than one distinct key is
+    ambiguous and is left unset rather than guessed — an absent key falls back
+    to the inbox-root reconstruction, a wrong one names the wrong note.
 
     Mutates `entries` in place. A document without the field is untouched.
 
@@ -269,7 +276,7 @@ def enrich_daily_updates_with_item_keys(entries: list[dict], doc: dict) -> None:
     """
     if not entries or not isinstance(doc, dict):
         return
-    lookup: dict[tuple[str, str, str], str | None] = {}
+    lookup: dict[tuple[str, str, str], list[str]] = {}
     for day in doc.get("daily_notes_updates") or []:
         day_stem = day.get("daily_note_stem") or ""
         for bucket, field in _DAILY_DISCRIMINATOR.items():
@@ -277,21 +284,28 @@ def enrich_daily_updates_with_item_keys(entries: list[dict], doc: dict) -> None:
                 key = entry.get("source_item_key")
                 if not key:
                     continue
-                lookup_key = (day_stem, bucket, str(entry.get(field, "")))
-                if lookup_key in lookup and lookup[lookup_key] != key:
-                    lookup[lookup_key] = None  # ambiguous — never guess
-                else:
-                    lookup.setdefault(lookup_key, key)
+                keys = lookup.setdefault((day_stem, bucket, str(entry.get(field, ""))), [])
+                if key not in keys:
+                    keys.append(key)
 
-    if not lookup:
-        return
     for day in entries:
         day_stem = day.get("date") or ""
         for bucket, field in _DAILY_DISCRIMINATOR.items():
             for entry in day.get(bucket) or []:
-                key = lookup.get((day_stem, bucket, str(entry.get(field, ""))))
+                keys = lookup.get((day_stem, bucket, str(entry.get(field, "")))) or []
+                key = _the_one_meant(keys, entry.pop("source_link", None), entry.get("source_stem"))
                 if key:
                     entry["source_item_key"] = key
+
+
+def _the_one_meant(keys: list[str], link: str | None, stem: str | None) -> str | None:
+    """The key a daily entry was rendered from; None when more than one still fits."""
+    if len(keys) < 2:
+        return keys[0] if keys else None
+    paths = {key: key.removesuffix(".md") for key in keys}
+    by_path = [key for key, path in paths.items() if path == link]
+    by_name = [key for key, path in paths.items() if path.rsplit("/", 1)[-1] == stem]
+    return next((found[0] for found in (by_path, by_name) if len(found) == 1), None)
 
 
 # `_restore_daily_item_keys` (the wire-built-output recovery that used to sit

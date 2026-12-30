@@ -20,3 +20,12 @@ WHY the JSON-doc helpers (`_load_json_doc`, `_parent_marker_from_doc`,
 
 The rationale for the behaviour itself stays in `docs/tomo/scripts/suggestion-parser.md`:
 "`_merge_proposed_mocs_by_name` Folds Its Key", "The Merge Says What It Did".
+
+## A Member Is One Suggestion (spec 052 T5.5, v0.2.0)
+
+WHY `bind_members` looks for the suggestion itself first: the MOC was proposed for it, and the document names its title.
+Another note of the same source is no replacement, also when the user did not take the member.
+
+WHY it falls back to the name only across the two documents: a note taken from the Force Atomic document is the same
+proposal made anew, with a number of its own. Both documents begin at S01, so each member says which one it is from,
+and a promoted note keeps its number there in `resolve_id` until the members are bound.

@@ -123,7 +123,7 @@ def run(tmp_path, monkeypatch, capsys):
 def test_the_line_shows_what_the_note_holds(run, note, suffix, current):
     r = run({"a": [tracker("Sleep", 6)]}, note)
     assert (f"- **Sleep** → `6`{suffix}\n  - Reason: about Sleep\n"
-            "  - Source: [[a]] (S01)\n  - [ ] Accept\n") in r.md
+            "  - Source: [[a]]\n  - [ ] Accept\n") in r.md
     assert r.doc["daily_notes_updates"][0]["trackers"][0]["current_value"] == current
     (entry,) = parse_daily_updates(r.md)[0]["trackers"]
     assert (entry["value"], entry["current_value"], entry["accepted"]) == ("6", current, False)

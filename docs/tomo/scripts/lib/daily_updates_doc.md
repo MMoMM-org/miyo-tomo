@@ -22,3 +22,13 @@ WHY: a tracker line may end in what the daily note held, such as ``(currently `7
 `tracker_proposals.split_current` takes that suffix off before `RE_DAILY_TRACKER_LINE` reads the
 proposed value, so the value parses as it did before. An entry without a suffix gets no
 `current_value` key.
+
+## Two Notes That Say the Same About a Day (spec 052 T5.5, v0.3.0)
+
+WHY the Source line decides when a tracker's name fits several notes: two notes that set the same tracker on one day are
+ordinary. Both lost their identity, Pass 2 guessed `<inbox>/<name>.md`, and with a namesake in the inbox root it
+deleted that one although nobody had filed it.
+
+WHY by the link and not by position: the user may take rows out. The link holds the path as soon as two notes of a run
+share a name, and the name alone is enough otherwise. `keep_links` is asked for by the parser only, because the
+renderer puts the parsed entries into the wire as they are, and its schema allows no further field.

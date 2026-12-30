@@ -51,7 +51,7 @@ self-consistent — every `member_id` references one of its own `suggestions[].i
 The fan-resolve doc never drifted (its sources are all atomics, so
 section-space == flat-space), which is why only the primary wire showed the bug.
 Scope: this fixes the ADR-026 JSON wire (Hashi's active flow); the markdown Pass-2
-path resolves proposed-MOC members by note title, not by these raw ids.
+path maps the same keys in `section_ids.by_cluster_key` (spec 052).
 
 ## Attachment filing — wire projection + the preamble splat (spec 031)
 

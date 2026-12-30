@@ -1,5 +1,5 @@
 # action_dependencies.py — which action of a set needs a note the same set moves or creates.
-# version: 0.1.1
+# version: 0.2.0
 """Set and follow ``depends_on`` across an instruction set (spec 052 ADR-4).
 
 When Hashi cannot move a note or create a MOC, nothing may link to that note and nothing may be
@@ -16,7 +16,7 @@ Design notes: docs/tomo/scripts/lib/action_dependencies.md
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 from lib.render_helpers import _moc_stem
 from lib.vault_paths import path_key
@@ -102,39 +102,63 @@ def _authors_of_entry(found: list[dict], target_moc: str | None) -> list[dict]:
     return named or found
 
 
-def _needed(action: dict, by_place: dict[str, list[dict]], by_name: dict[str, list[dict]]) -> list[dict]:
-    path_field, text_field, before_field = _FIELDS[action["action"]]
+def _links_before(action: dict) -> set[str]:
+    before_field = _FIELDS[action["action"]][2]
+    return {_key(t) for t in _link_targets(action.get(before_field))} if before_field else set()
+
+
+def _changes_relationship(action: dict) -> bool:
+    """Whether the action writes a relationship line or property, in one of the kinds that can."""
+    return action.get("action") in ("add_relationship", "edit_frontmatter") or bool(action.get("expected_absent_marker"))
+
+
+def _needed(
+    action: dict, by_place: dict[str, list[dict]], by_name: dict[str, list[dict]], before: set[str],
+) -> list[dict]:
+    path_field, text_field, _before_field = _FIELDS[action["action"]]
     path = action.get(path_field)
     needed: list[dict] = []
     if path:
         needed += by_place.get(_key(path), [])
     elif action["action"] == "link_to_moc":
-        # Not resolved yet: until then the MOC is known by its title only.
-        needed += _linked(action.get("target_moc") or "", by_name)
-    before = {_key(t) for t in _link_targets(action.get(before_field))} if before_field else set()
+        # Not resolved yet. Only a new MOC is found by its title later; a filed note of that name is another note.
+        needed += [p for p in _linked(action.get("target_moc") or "", by_name) if p["action"] == "create_moc"]
+    declared = set(action.get("depends_on") or [])
     for target in _link_targets(action.get(text_field)):
         if _key(target) in before:
             continue
         found = _linked(target, by_name)
         if len(found) > 1 and action["action"] == "link_to_moc":
-            found = _authors_of_entry(found, action.get("target_moc"))
+            # The builder knows whose entry it is; only without its word the parents have to tell.
+            found = [p for p in found if p["id"] in declared] or _authors_of_entry(found, action.get("target_moc"))
         needed += found
     return needed
 
 
-def annotate(actions: list[dict]) -> None:
+def annotate(actions: list[dict], occupied: Iterable[str] = ()) -> None:
     """Add to ``depends_on`` the moves and new MOCs each action needs; ids already there stay.
+
+    ``occupied`` are destinations that hold a note already. What writes into that note does not need the move or MOC
+    that wants its place; what links to the new note still does.
 
     An action that needs none gets no field. ``delete_source`` is never touched: its builder
     declares its own reasons, and an empty list there means "delete unconditionally".
     """
     providers = [a for a in actions if a.get("action") in PROVIDER_KINDS and a.get("id")]
-    by_place, by_name = _index(providers, _place_keys), _index(providers, _name_keys)
+    held = {_key(place) for place in occupied}
+    by_place = _index([p for p in providers if _key(p.get("destination")) not in held], _place_keys)
+    by_name = _index(providers, _name_keys)
+    # Per note, not per action: an old parent moves from one relationship line to another and is no new link there.
+    before: dict[str, set[str]] = {}
+    for action in actions:
+        if action.get("action") in _FIELDS and _changes_relationship(action):
+            before.setdefault(_key(action.get(_FIELDS[action["action"]][0])), set()).update(_links_before(action))
     for action in actions:
         if action.get("action") not in _FIELDS:
             continue
         ids = list(action.get("depends_on") or [])
-        needed = {p["id"] for p in _needed(action, by_place, by_name)}
+        known = before.get(_key(action.get(_FIELDS[action["action"]][0])), set()) if _changes_relationship(action) else set()
+        needed = {p["id"] for p in _needed(action, by_place, by_name, known)}
         added = [p["id"] for p in providers if p["id"] in needed and p["id"] not in ids]
         if added:
             action["depends_on"] = ids + added

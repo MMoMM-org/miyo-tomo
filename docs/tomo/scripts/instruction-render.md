@@ -108,22 +108,24 @@ edit to ship to the Docker instance.
 
 ## link_to_moc internal-field lifetime
 
-WHY `new_section` / `fit_confidence` (and the defensive `alt_headings` guard)
-live on the action object only between two well-defined points:
+WHY `fit_confidence` (and the defensive `alt_headings` guard) lives on the
+action object only between two well-defined points:
 
 - They are LIFTED onto the action in `_build_link_to_moc_actions._emit` from the
   Pass-1 anchor. They are deliberately TOP-LEVEL action fields, not nested in
   `anchor` — the `instructions.schema.json` `anchor` object is
   `additionalProperties:false {type,value}`, so anything extra inside it would
   be rejected (anchor no-leak contract).
-- They are CONSUMED in-place by the pipeline: `_serialize_new_sections` bakes
-  `new_section` into `line_to_add`; `_emit_resolution_telemetry` reads
-  `fit_confidence` for per-placement scoring.
+- They are CONSUMED in-place by the pipeline: `_emit_resolution_telemetry`
+  reads `fit_confidence` for per-placement scoring.
 - They are REMOVED by `_strip_internal_link_fields`, which MUST run after
-  serialize + telemetry. They never reach Hashi — the link_to_moc wire schema
+  the telemetry. They never reach Hashi — the link_to_moc wire schema
   is also `additionalProperties:false`, and leaving them on makes Hashi's
   un-discriminated `oneOf` fall through to `move_note` with a misleading
   "must have required property source" error.
+
+`new_section` was internal too until spec 052. It is a wire field now and stays
+on the action; see `docs/tomo/scripts/lib/render_moc_actions.md`.
 
 The one-line comment at `_emit` records this lifetime at the lift site; this
 section is the full rationale. Parity-locked with the wire-hygiene contract
@@ -434,10 +436,8 @@ Two calls, deliberately far apart, because they need opposite timings:
 - `qualify_contested_moc_links(actions, contested_names)` after **both**
   guards — the path written into the MOC must belong to a move that survived.
 
-It sits before `resolve_target_moc_paths` and, critically, before
-`_merge_new_section_links` / `_serialize_new_sections`: those rewrite
-`line_to_add` into a multi-bullet block with a `## heading` prefix, and this
-pass reads one bare bullet. See `docs/tomo/scripts/lib/render_actions.md`, "A
+It reads one bare bullet, which `line_to_add` always is since spec 052. See
+`docs/tomo/scripts/lib/render_actions.md`, "A
 MOC Bullet Outlives the Run That Wrote It", for why the split exists at all.
 
 ## `merged_moc_proposals` Is Read AND Passed — Both, or It Is a No-Op (spec 034 T6.0c)
@@ -1342,9 +1342,9 @@ and is eval-gated. A third file would need a change there.
 
 ## Nothing Leads to a Note That Is Not Made (spec 052 T2.4, v0.73.0)
 
-WHY three calls instead of one: `made_parents` runs before the notes are rendered, because their text cannot be
-changed later. `MemberLines.withdraw` and `withdraw_linking_inserts` run after the last guard and before
-`withdraw_dependents`, which then follows their records. The reasons are in `lib/new_moc_parents.md`,
+WHY several calls instead of one: `made_parents` runs before the notes are rendered, because their text cannot be
+changed later. `declare_dependencies` runs before the first guard, while every move is still there to be named.
+`MemberLines.withdraw` runs after the last guard and before `withdraw_dependents`, which then follows its records. The reasons are in `lib/new_moc_parents.md`,
 `lib/render_member_lines.md` and `lib/render_dependents.md`.
 
 WHY the guards' reports go into `withheld-deletes.md` as well: see `lib/left_out_notices.md`.

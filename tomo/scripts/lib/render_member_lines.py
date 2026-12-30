@@ -1,5 +1,5 @@
 # render_member_lines.py — the relationship lines of the notes that new and extended MOCs list.
-# version: 0.3.1
+# version: 0.4.0
 """Collects what every MOC of a run asks of its members, and builds one action per note and marker (spec 052).
 
 A new or extended MOC becomes the parent of each member, and the old parents move to the peer line (rule 4.2), or it
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from lib import left_out
+from lib import action_dependencies, left_out
 from lib import relationship_lines as rl
 from lib.relationship_producers import (
     CAUSE_PARENT_CANNOT_MOVE,
@@ -187,6 +187,9 @@ class MemberLines:
                 needed = [*action.get("depends_on", []), *(
                     i for i in present.get(marker, {}).get("depends_on") or [] if i not in gone and i not in ids)]
                 action.update({"applied": False, **({"depends_on": needed} if needed else {})})
+            # A line can appear only now, for example when the peer line has room for the old parent again.
+            action_dependencies.annotate(
+                [a for a in actions if a.get("action") in action_dependencies.PROVIDER_KINDS] + list(now.actions.values()))
 
             replaced = {id(r) for r in before.records}
             left_out_changes[:] = [r for r in left_out_changes if id(r) not in replaced] + now.records

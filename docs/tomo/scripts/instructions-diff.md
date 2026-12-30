@@ -15,8 +15,8 @@ that holds each function changed.
 | Module | Holds |
 |---|---|
 | `instructions-diff.py` | CLI: argparse, `load_json` (exit 2), `_load_tag_handler_groups`, `main`, re-exports |
-| `lib/instructions_diff_keys.py` | identity and parsing helpers: `_stem`, `_moc_stem`, `_key_segments`, `_keys_match`, `_confirmed_key`, `_daily_key`, `_same_note_as_any`, `_unique_members`, `_parse_supporting_items`, `_bullet_titles` |
-| `lib/instructions_diff_expected.py` | `derive_expected`, `summarize_actual`, the `group_id` load from `tag-handler-group.py` |
+| `lib/instructions_diff_keys.py` | identity and parsing helpers: `_stem`, `_moc_stem`, `_key_segments`, `_keys_match`, `_confirmed_key`, `_daily_key`, `_same_note_as_any`, `_unique_members`, `_parse_supporting_items` |
+| `lib/instructions_diff_expected.py` | `derive_expected`, `summarize_actual`, `links_per_item`, the `group_id` load from `tag-handler-group.py` |
 | `lib/instructions_diff_left_out.py` | the `left_out` records, dropped sources, trackers and inserts by name (spec 052) |
 | `lib/instructions_diff_reconcile.py` | every `_subtract_*`, `_unresolvable_link_notes` |
 | `lib/instructions_diff_extensions.py` | `_reconcile_extensions` (extend_moc per-member check) |
@@ -224,6 +224,10 @@ because every fixture that reached this function built its items with
 shapes: drop one of two authors and 1 is subtracted while the shared bullet
 survives; drop both and 2 is subtracted while the bullet is withdrawn.
 
+Since spec 052 both sides count one entry per item: the emitter tells two notes
+of one title apart, and so does the check (`links_per_item`, see
+`docs/tomo/scripts/lib/instructions_diff_expected.md`).
+
 ## Withheld MOC Links: Subtract for All Three Causes, Observe Them Separately (spec 034 T6.0d)
 
 `_subtract_unresolvable_links` removes the links `filter_unresolvable_moc_links`
@@ -252,10 +256,9 @@ pointer to the itemised detail in `instructions.md`; these follow that template.
 The two "nothing was checked" causes keep **two** notes rather than one merged
 one, because merging them re-collapses the distinction the table exists to draw.
 
-WHY every matching expectation is subtracted rather than the first: the emitter
-dedups by `(target MOC, source title)` while `derive_expected` counts one per
-item, so two same-titled items under one MOC expect 2 and emit 1 — the same
-shared-bullet arithmetic `_subtract_withheld_moves` documents one function up.
+WHY every matching expectation is subtracted rather than the first: a missing MOC
+withholds the entries of all items with that title, and the record names only the
+title. A second record of the same title then finds nothing left to subtract.
 
 ### The Garden Audit Owes the Same Subtraction
 

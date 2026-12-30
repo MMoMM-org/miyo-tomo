@@ -16,7 +16,7 @@ unites both.
 
 | Kind | Writes into | Newly written text | Text that was there before |
 |---|---|---|---|
-| `link_to_moc` | `target_moc_path`; `target_moc` while the path is null | `line_to_add` | none |
+| `link_to_moc` | `target_moc_path`; while it is null, a new MOC by `target_moc` | `line_to_add` | none |
 | `add_relationship` | `target_moc_path` (the changed note, despite the name) | `line` | `expected_line` |
 | `insert_under_marker` | `target_path` | `content` | none |
 | `edit_frontmatter` | `path` | `value` (text, list or map) | `expected` |
@@ -30,7 +30,7 @@ unites both.
   sanitised form, so `Sleep: Basics` and `Sleep- Basics` are one note.
 - **Links that were there before do not count.** A `related::` line repeats the links it already
   had; they do not make the change depend on anything.
-- `source_note_title` is not used: it is display text, and is null on merged entries.
+- `source_note_title` is not used: it is display text.
 
 ## WHY Namesakes Are Told Apart by the Target MOC
 
@@ -68,3 +68,20 @@ Hashi runs `create_moc` and `move_note` before every other kind (`KIND_ORDER` in
 so a dependency on them can always be met. The test holds a copy of that order and fails when a
 provider or dependent kind added here breaks it; a change in Hashi has to be copied by hand. `update_log_link` can also link to a moved note, but
 the wire has no `depends_on` for it (SDD, Application Data Models).
+
+## WHY the Builder's Word Comes First (v0.2.0, spec 052 T3.5)
+
+Two notes of one name can go into the same MOC, and then their parents do not tell them apart. The builder of the entry
+knows the item, so it puts the move into `depends_on` itself, as the first id. `annotate` then adds no other note of
+that name. Without the builder's word the rule above applies.
+
+## WHY an Unresolved MOC Is Only Looked for Among New MOCs
+
+`resolve_target_moc_paths` later finds a new MOC by its title and every other one in the vault. A note that is filed
+under the name of an existing MOC is another note; an entry must not be lost with it.
+
+## WHY Links of the Whole Note Count as Old
+
+Rule 4.2 moves an old parent from `up::` to `related::`. On the `related::` line it is new, but the note linked to it
+before. If a new MOC of the same name is withheld, the old link still means the old note. So the lines and properties
+of one note share what stood there before. The text of a tag handler does not take part: it is no relationship.

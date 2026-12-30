@@ -1,4 +1,4 @@
-# version: 0.3.1
+# version: 0.4.0
 """instructions_diff_report.py — the suggestions-mode coverage report.
 
 Extracted from instructions-diff.py (#216). `run_diff` derives both sides,
@@ -8,7 +8,7 @@ the CLI hands back. Its printed text is the conductor's audit contract.
 """
 from __future__ import annotations
 
-from lib.instructions_diff_expected import derive_expected, summarize_actual
+from lib.instructions_diff_expected import derive_expected, links_per_item, summarize_actual
 from lib.instructions_diff_extensions import _reconcile_extensions
 from lib.instructions_diff_garden import _is_garden_parsed, run_diff_garden
 from lib.instructions_diff_keys import _keys_match, _moc_stem, _parse_supporting_items
@@ -142,6 +142,7 @@ def run_diff(
     # Per-item coverage
     lines.append("")
     lines.append("  per-item coverage (file-action + parent_mocs):")
+    links = links_per_item(expected, actual)
     for item_id, info in expected["by_item"].items():
         if info["kind"] == "create_moc":
             found = any(a.get("title") == info["title"] for a in actual["create_mocs"])
@@ -158,9 +159,7 @@ def run_diff(
         # Links: expected parent stems vs actual links from this item's source
         # For create_moc: links carry source_note_title == new MOC title.
         # For move_note: links carry source_note_title == item title.
-        source_key = info["title"]
-        actual_links = actual["links_by_source"].get(source_key, [])
-        expected_links = info["expected_links"]
+        expected_links, actual_links = links[item_id]
         if sorted(actual_links) == sorted(expected_links):
             link_mark = "[OK]"
         else:

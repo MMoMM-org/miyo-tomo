@@ -19,3 +19,8 @@ The decisions baked into this code are explained in `docs/tomo/scripts/lib/rende
 
 WHY: the module stood at 500 lines, and the pass now covers every kind that names a dependency. See
 `docs/tomo/scripts/lib/render_dependents.md`. The name is still importable from here.
+
+## An Entry Goes With the Move It Names (spec 052 T3.5, v0.4.0)
+
+WHY the id is checked before the title: of two notes with one title only one can be withheld, and each has its own
+entry. By title the entry of the unfiled one stayed. The title still decides for entries without a dependency.

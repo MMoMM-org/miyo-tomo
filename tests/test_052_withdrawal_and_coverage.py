@@ -322,18 +322,13 @@ def test_what_writes_into_the_unfiled_note_goes_too(pass2, producer, tmp_path): 
     assert_only_the_record_lets_it_pass(tmp_path, result)
 
 
-def test_an_entry_of_a_namesake_goes_by_its_own_dependency(pass2, producer):  # noqa: F811
-    """Two notes of one title, one entry each (T3.5): only the entry of the unfiled one goes."""
-    def own_entries(actions, _records):
-        moves = [a for a in actions if a["action"] == "move_note"]
-        entry = next(a for a in actions if a["action"] == "link_to_moc")
-        entry["depends_on"] = [moves[0]["id"]]
-        actions.insert(actions.index(entry) + 1, {**entry, "id": "I90", "anchor": dict(entry["anchor"]),
-                                                  "depends_on": [moves[1]["id"]]})
-    producer(own_entries)
+def test_an_entry_of_a_namesake_goes_by_its_own_dependency(pass2):  # noqa: F811
+    """Two notes of one title, one entry each: only the entry of the unfiled one goes."""
     twin = item("S02", destination="Atlas/Other/", **PARENT)
     result = pass2([item(**PARENT), twin], notes={MOC: "# Nights\n", **TAKEN})
-    assert [a["id"] for a in result.doc["actions"] if a["action"] == "link_to_moc"] == ["I90"]
+    (move,) = [a for a in result.doc["actions"] if a["action"] == "move_note"]
+    assert move["destination"] == "Atlas/Other/Sleep log.md"
+    assert [a["depends_on"] for a in result.doc["actions"] if a["action"] == "link_to_moc"] == [[move["id"]]]
     assert result.audit.returncode == 0, result.audit.stdout
 
 

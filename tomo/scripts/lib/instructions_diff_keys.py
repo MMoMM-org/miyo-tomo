@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """instructions_diff_keys.py — identity and parsing helpers for the coverage audit.
 
 Extracted from instructions-diff.py (#216). Every other instructions_diff_*
@@ -8,25 +8,7 @@ join rules (ADR-1) keeps the expected side and the actual side keyed alike.
 """
 from __future__ import annotations
 
-import re
-
 from lib.item_key import derive as _item_key
-
-# Wikilink bullet in a link_to_moc line_to_add, e.g. "- [[Note]]" or
-# "- [[safe-stem|Original Title]]". Used to credit each note in a #70-batched
-# link_to_moc (which merges several notes under one (target_moc, new_section)).
-_BULLET_RE = re.compile(r"^\s*-\s*\[\[(.+?)\]\]", re.MULTILINE)
-
-
-def _bullet_titles(line_to_add: str | None) -> list[str]:
-    """Note titles referenced by the bullets in a link_to_add block. For an
-    aliased link [[stem|Title]] the display Title is returned (it matches the
-    suggestion item title the coverage check keys on)."""
-    titles: list[str] = []
-    for m in _BULLET_RE.finditer(line_to_add or ""):
-        ref = m.group(1)
-        titles.append(ref.split("|", 1)[1] if "|" in ref else ref)
-    return titles
 
 
 def _stem(path: str | None) -> str:

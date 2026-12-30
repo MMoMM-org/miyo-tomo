@@ -1,4 +1,4 @@
-# version: 0.2.1
+# version: 0.3.0
 """instructions_diff_expected.py — both sides of the Pass-2 coverage comparison.
 
 Extracted from instructions-diff.py (#216). `derive_expected` re-derives what
@@ -14,9 +14,9 @@ import sys
 from pathlib import Path
 
 from lib.instructions_diff_keys import (
-    _bullet_titles,
     _confirmed_key,
     _daily_key,
+    _keys_match,
     _moc_stem,
     _parse_supporting_items,
     _same_note_as_any,
@@ -139,17 +139,14 @@ def derive_expected(parsed: dict, tag_handler_groups: list[dict] | None = None) 
 
     # Supporting_items down-links: each create_moc pulls its supporting items
     # as children. Mirror the renderer's dedupe so our expected count matches.
+    # By item: two notes with one title are two entries.
     link_keys: set[tuple[str, str]] = set()
     for item in confirmed:
         parents = item.get("parent_mocs") or []
         if not parents and item.get("parent_moc"):
             parents = [item["parent_moc"]]
-        if item.get("action") == "create_moc":
-            src_title = item.get("title", "")
-        else:
-            src_title = item.get("title") or _stem(item.get("source_path"))
         for p in parents:
-            link_keys.add((_moc_stem(p), src_title))
+            link_keys.add((_moc_stem(p), item.get("id", "?")))
     # Now supporting_items — these add NEW keys beyond parent_mocs.
     supporting_added = 0
     for item in confirmed:
@@ -163,7 +160,7 @@ def derive_expected(parsed: dict, tag_handler_groups: list[dict] | None = None) 
             sup_title = sup.get("title") or _stem(sup.get("source_path"))
             if not sup_title:
                 continue
-            key = (new_moc_title, sup_title)
+            key = (new_moc_title, sid)
             if key not in link_keys:
                 link_keys.add(key)
                 supporting_added += 1
@@ -327,8 +324,8 @@ def derive_expected(parsed: dict, tag_handler_groups: list[dict] | None = None) 
 def summarize_actual(instrs: dict) -> dict:
     """Flatten the actual action list into the same shape used for diff.
 
-    link_to_moc is counted as (note, MOC) pairs (one per bullet/source note),
-    not as raw action count, so #70-batched actions reconcile per merged note.
+    Each link_to_moc is the entry of one note, named by its source_note_title
+    (spec 052 ADR-4).
     """
     actions = instrs.get("actions") or []
     counts: dict[str, int] = {}
@@ -338,11 +335,9 @@ def summarize_actual(instrs: dict) -> dict:
     move_by_key: dict[str, dict] = {}
     create_mocs: list[dict] = []
     links_by_source: dict[str, list[str]] = {}
-    # link_to_moc COVERAGE is counted as (note, MOC) pairs, not raw actions: a
-    # #70-batched action merges several notes under one (target_moc, new_section),
-    # so it covers one pair per bullet. This keeps the count table reconciling
-    # with the expected pair count and credits each merged note in per-item.
-    link_pairs = 0
+    links: list[dict] = []
+    # What each entry can wait for: (kind, item_key of the source or title of the MOC, action id).
+    made: list[tuple[str, str, str | None]] = []
     for a in actions:
         kind = a["action"]
         if kind == "move_note":
@@ -355,23 +350,14 @@ def summarize_actual(instrs: dict) -> dict:
             raw_origin = a.get("source_inbox_item") or a.get("rendered_file")
             key = _item_key(raw_origin) if raw_origin else ""
             move_by_key[key] = a
+            made.append((kind, key, a.get("id")))
         elif kind == "create_moc":
             create_mocs.append(a)
+            made.append((kind, a.get("title") or "", a.get("id")))
         elif kind == "link_to_moc":
-            target = _moc_stem(a.get("target_moc"))
-            src = a.get("source_note_title")
-            if src:
-                links_by_source.setdefault(src, []).append(target)
-                link_pairs += 1
-            else:
-                bullets = _bullet_titles(a.get("line_to_add"))
-                for note_title in bullets:
-                    links_by_source.setdefault(note_title, []).append(target)
-                    link_pairs += 1
-                if not bullets:
-                    links_by_source.setdefault("", []).append(target)
-                    link_pairs += 1
-    counts["link_to_moc"] = link_pairs
+            links_by_source.setdefault(a.get("source_note_title") or "", []).append(_moc_stem(a.get("target_moc")))
+            links.append(a)
+    counts.setdefault("link_to_moc", 0)
 
     # Daily actions — bucket by kind
     daily_by_kind: dict[str, list[dict]] = {
@@ -391,7 +377,42 @@ def summarize_actual(instrs: dict) -> dict:
         "move_by_key": move_by_key,
         "create_mocs": create_mocs,
         "links_by_source": links_by_source,
+        "links": links,
+        "made": made,
         "daily_by_kind": daily_by_kind,
         "deletes": deletes,
         "skips": skips,
     }
+
+
+def links_per_item(expected: dict, actual: dict) -> dict[str, tuple[list[str], list[str]]]:
+    """Per approved item: the MOCs that should get its entry, and those that do.
+
+    An entry belongs to the item with its title. Where several items share one, it belongs to the item whose action it
+    names first in `depends_on`, because the renderer puts the note of the entry there. Items made by one action
+    cannot be told apart and are compared together.
+    """
+    by_title: dict[str, list[str]] = {}
+    for item_id, info in expected["by_item"].items():
+        by_title.setdefault(info["title"], []).append(item_id)
+
+    def made_by(info: dict) -> frozenset[str]:
+        return frozenset(
+            action_id for kind, name, action_id in actual["made"]
+            if action_id and kind == info["kind"]
+            and (name == info["title"] if kind == "create_moc" else _keys_match(info.get("item_key") or "", name)))
+
+    found: dict[str, tuple[list[str], list[str]]] = {}
+    for title, item_ids in by_title.items():
+        if len(item_ids) == 1:
+            found[item_ids[0]] = (
+                expected["by_item"][item_ids[0]]["expected_links"], actual["links_by_source"].get(title, []))
+            continue
+        makers = {item_id: made_by(expected["by_item"][item_id]) for item_id in item_ids}
+        for item_id, own in makers.items():
+            want = [moc for other in item_ids if makers[other] == own
+                    for moc in expected["by_item"][other]["expected_links"]]
+            got = [_moc_stem(link.get("target_moc")) for link in actual["links"]
+                   if (link.get("source_note_title") or "") == title and own.intersection((link.get("depends_on") or [])[:1])]
+            found[item_id] = (want, got)
+    return found

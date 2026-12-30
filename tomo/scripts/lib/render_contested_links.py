@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """render_contested_links.py — qualify MOC bullets for a filename two notes claim.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Finds the
@@ -56,8 +56,8 @@ def qualify_contested_moc_links(actions: list[dict], contested: set[str]) -> int
     from before those passes (`contested_note_names`) — the two halves need
     opposite timings, which is why this is a pass and not an emit-time choice.
 
-    Must run BEFORE `_merge_new_section_links` and `_serialize_new_sections`,
-    while `line_to_add` is still one bare bullet. The display text is taken
+    An entry that names its own move in `depends_on` gets that move's path; two
+    entries of one name must not lead to one note. The display text is taken
     from the bullet itself rather than from `source_note_title`, so a title
     that was sanitised keeps the original as its alias.
 
@@ -69,19 +69,24 @@ def qualify_contested_moc_links(actions: list[dict], contested: set[str]) -> int
     if not contested:
         return 0
     survivors: dict[str, str] = {}
+    by_id: dict[str, tuple[str, str]] = {}
     for action in actions:
         if action.get("action") not in ("move_note", "create_moc"):
             continue
         title, destination = action.get("title"), action.get("destination")
         if title and destination:
             survivors.setdefault(sanitize_stem(title), destination)
+            by_id[action.get("id")] = (sanitize_stem(title), destination)
 
     rewritten = 0
     for action in actions:
         if action.get("action") != "link_to_moc":
             continue
         name = action.get("source_note_stem") or ""
-        destination = survivors.get(name) if name in contested else None
+        if name not in contested:
+            continue
+        own = [by_id[i][1] for i in action.get("depends_on") or [] if by_id.get(i, ("",))[0] == name]
+        destination = own[0] if own else survivors.get(name)
         if not destination:
             continue
         match = _BULLET_LINK_RE.match(action.get("line_to_add") or "")

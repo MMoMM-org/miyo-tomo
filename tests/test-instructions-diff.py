@@ -296,10 +296,9 @@ def test_daily_only_delete_inference_reconciles():
     print("[PASS] daily-only delete inference reconciles on both sides")
 
 
-def test_batched_link_to_moc_reconciles():
-    """#70: two notes merged under one (MOC, new_section) \u2192 ONE batched
-    link_to_moc (source_note_title=None, multi-bullet) must still reconcile \u2014
-    the audit credits each note via its bullets and counts coverage as pairs."""
+def test_two_notes_in_one_new_section_reconcile():
+    """Two notes for one (MOC, new_section) are two link_to_moc, one per note
+    (spec 052 ADR-4), and the audit counts each."""
     def _item(sid, title, src):
         anchor = {"type": "callout", "value": "[!blocks] Key Concepts",
                   "placement": "before", "new_section": "Japanische St\u00e4dte"}
@@ -323,31 +322,25 @@ def test_batched_link_to_moc_reconciles():
                 _man("S02", "Sapporo \u2014 Hokkaido capital", "Sapporo.md", "2026-04-21_1200_sapporo.md")]
     parsed = {"confirmed_items": confirmed, "daily_updates": [], "skipped": []}
 
-    # Real producer path: build_actions, then the main() post-processing that
-    # applies the #70 merge + serialize + internal-field strip.
+    # Real producer path: build_actions, then main()'s internal-field strip.
     actions, _skipped_assets = build_actions_without_vault(manifest, confirmed, [], [], CFG)
-    merged = ir._merge_new_section_links(actions)
-    ir._serialize_new_sections(actions)
     ir._strip_internal_link_fields(actions)
     instrs = {"schema_version": "1", "type": "tomo-instructions",
               "action_count": len(actions), "actions": actions}
 
     links = [a for a in actions if a["action"] == "link_to_moc"]
-    _must(merged == 1, f"expected 1 merge, got {merged}")
-    _must(len(links) == 1, f"expected 1 batched link_to_moc, got {len(links)}")
-    _must(links[0].get("source_note_title") is None, "batched link must have source_note_title=None")
+    _must(len(links) == 2, f"expected 2 link_to_moc, got {len(links)}")
 
     rc, _, out = _run(parsed, instrs)
-    _must(rc == 0, f"batched link_to_moc must reconcile, got rc={rc}\n{out}")
+    _must(rc == 0, f"two entries must reconcile, got rc={rc}\n{out}")
     _must("link_to_moc" in out and "[DIFF]" not in out.split("per-item")[0],
           "count table must not flag link_to_moc as [DIFF]")
-    print("[PASS] #70 batched link_to_moc reconciles \u2192 exit 0")
+    print("[PASS] two entries of one new section reconcile \u2192 exit 0")
 
 
-def test_batched_link_to_moc_coverage_gap_fails():
-    """#70 failure case (review M13): a batched link_to_moc that drops one note's
-    bullet leaves that note's (note, MOC) pair uncovered — the coverage audit
-    must flag a hard fail (rc=1), not silently pass on the merged action count."""
+def test_a_lost_entry_of_a_new_section_fails():
+    """Review M13: a new section that lost one note's entry must be a hard fail
+    (rc=1), not pass on the other note's."""
     def _item(sid, title, src):
         anchor = {"type": "callout", "value": "[!blocks] Key Concepts",
                   "placement": "before", "new_section": "Japanische Städte"}
@@ -372,23 +365,16 @@ def test_batched_link_to_moc_coverage_gap_fails():
     parsed = {"confirmed_items": confirmed, "daily_updates": [], "skipped": []}
 
     actions, _skipped_assets = build_actions_without_vault(manifest, confirmed, [], [], CFG)
-    ir._merge_new_section_links(actions)
-    ir._serialize_new_sections(actions)
     ir._strip_internal_link_fields(actions)
-    # Tamper: drop the Sapporo (S02) bullet from the batched link_to_moc so its
-    # (note, MOC) pair is no longer covered.
-    for a in actions:
-        if a["action"] == "link_to_moc" and "Sapporo" in a.get("line_to_add", ""):
-            a["line_to_add"] = "\n".join(
-                ln for ln in a["line_to_add"].split("\n") if "Sapporo" not in ln
-            )
+    # Tamper: drop the entry of Sapporo (S02).
+    actions = [a for a in actions if not (a["action"] == "link_to_moc" and "Sapporo" in a["line_to_add"])]
     instrs = {"schema_version": "1", "type": "tomo-instructions",
               "action_count": len(actions), "actions": actions}
 
     rc, _, out = _run(parsed, instrs)
-    _must(rc == 1, f"dropped-bullet coverage gap must fail, got rc={rc}\n{out}")
+    _must(rc == 1, f"lost-entry coverage gap must fail, got rc={rc}\n{out}")
     _must("[DIFF]" in out, "output must contain [DIFF] marker")
-    print("[PASS] #70 batched link_to_moc coverage gap (dropped bullet) → rc=1")
+    print("[PASS] lost entry of a new section → rc=1")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -820,7 +806,7 @@ def main() -> int:
     test_supporting_items_expansion_reconciles()
     test_truly_empty_moc_warns()
     test_daily_only_delete_inference_reconciles()
-    test_batched_link_to_moc_reconciles()
+    test_two_notes_in_one_new_section_reconcile()
     test_edit_frontmatter_action_count_reconciles_with_total()
     test_edit_frontmatter_contributes_n_to_total()
     test_garden_diff_never_drops_unregistered_kind()

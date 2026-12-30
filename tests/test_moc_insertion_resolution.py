@@ -19,7 +19,7 @@ The tested contracts are based on the SDD algorithm:
   T4.2 (spec 023 Phase 4) — render-layer contracts:
     (a) _pick_anchor: footer-less MOC → {type:line, value:<last body line>, placement:after}
     (b) apply loop: null-value line anchor → resolved to last body line
-    (c) _serialize_new_sections: yields "## <section>\\n\\n- [[Note]]\\n" (AC-10)
+    (c) retired: Hashi writes the heading of a new section (spec 052 ADR-4)
     (d) telemetry: tier1_confident count + rejected_to_tier2 count, NO heading text in line
     (e) _emit: fit_confidence stripped from Pass-2 anchor (no-leak contract)
 
@@ -1095,7 +1095,7 @@ class TestTier2HasFooter:
 #
 # (a) _pick_anchor: footer-less MOC body → {type:line, value:<last body line>, placement:after}
 # (b) apply loop: null-value line anchor resolved to last body line
-# (c) _serialize_new_sections: correct spacing "## <s>\n\n- [[N]]\n" (AC-10)
+# (c) retired: Hashi writes the heading of a new section (spec 052 ADR-4)
 # (d) telemetry: tier1_confident + rejected_to_tier2 counts; NO heading text
 # (e) _emit: fit_confidence stripped from Pass-2 anchor (no-leak contract)
 # ===========================================================================
@@ -1341,63 +1341,6 @@ class TestApplyLoopLineAnchor:
         resolved = _ir.resolve_section_names([action], client, editable_callouts=["blocks"])
         assert resolved == 0  # already-set → skip
         assert action["anchor"]["value"] == existing_value  # unchanged
-
-
-# ── (c) _serialize_new_sections: correct spacing (AC-10) ────────────────────
-
-
-class TestSerializeNewSectionsSpacing:
-    """(c) _serialize_new_sections yields the correct spacing per AC-10.
-
-    Contract: "## <section>\\n\\n<bullet>\\n"
-    The blank line between the heading and the bullet ensures Hashi writes it
-    correctly (hashi#65). No flush-against-footer, no dangling section.
-    """
-
-    def test_new_section_spacing_format(self) -> None:
-        """_serialize_new_sections produces '## <s>\\n\\n- [[N]]\\n' (AC-10)."""
-        action = _make_link_to_moc_action(
-            anchor_type="line",
-            anchor_value="Last line of MOC.",
-            new_section="First Principles",
-            placement="after",
-        )
-        action["line_to_add"] = "- [[Source Note]]"
-        _ir._serialize_new_sections([action])
-        assert action["line_to_add"] == "## First Principles\n\n- [[Source Note]]\n"
-
-    def test_new_section_starts_with_h2(self) -> None:
-        """Serialized line_to_add starts with '## ' (two hashes + space)."""
-        action = _make_link_to_moc_action(new_section="Cognitive Patterns")
-        action["line_to_add"] = "- [[Note Title]]"
-        _ir._serialize_new_sections([action])
-        assert action["line_to_add"].startswith("## ")
-
-    def test_new_section_blank_line_between_heading_and_bullet(self) -> None:
-        """Serialized output has a blank line (\\n\\n) between heading and bullet."""
-        action = _make_link_to_moc_action(new_section="Systems")
-        action["line_to_add"] = "- [[A Note]]"
-        _ir._serialize_new_sections([action])
-        # The heading line ends with \n, then there's a blank line before the bullet
-        lines = action["line_to_add"].split("\n")
-        # lines[0] = "## Systems", lines[1] = "", lines[2] = "- [[A Note]]", lines[3] = ""
-        assert lines[1] == "", "Expected blank line between heading and bullet"
-
-    def test_new_section_trailing_newline(self) -> None:
-        """Serialized line_to_add ends with a trailing '\\n'."""
-        action = _make_link_to_moc_action(new_section="Learning")
-        action["line_to_add"] = "- [[My Note]]"
-        _ir._serialize_new_sections([action])
-        assert action["line_to_add"].endswith("\n")
-
-    def test_idempotency_guard_prevents_double_prepend(self) -> None:
-        """Calling _serialize_new_sections twice does NOT double-prepend '## '."""
-        action = _make_link_to_moc_action(new_section="Ethics")
-        action["line_to_add"] = "- [[Philosophy Note]]"
-        _ir._serialize_new_sections([action])
-        first = action["line_to_add"]
-        _ir._serialize_new_sections([action])
-        assert action["line_to_add"] == first  # unchanged on second call
 
 
 # ── (d) telemetry: tier1_confident + rejected_to_tier2 counts ───────────────

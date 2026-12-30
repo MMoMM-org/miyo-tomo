@@ -1,4 +1,4 @@
-# version: 0.6.0
+# version: 0.7.0
 """render_resolve.py — post-build resolution + filtering passes for the action list.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). These passes
@@ -54,10 +54,9 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
          "inside" for headings).
       3. Footer callout (#28 / F-36) — when neither exists, anchor on the first
          footer-marker callout with placement="before". No heading is injected
-         here (ADR-6, T5.2): the heuristic path emits a bare bullet. A fresh
-         "## <section>" heading is added only when the Pass-1 LLM anchor carried
-         a top-level new_section field, which _serialize_new_sections bakes into
-         line_to_add later in the pipeline.
+         here (ADR-6, T5.2): the heuristic path emits a bare bullet. Hashi adds
+         a fresh "## <section>" heading only when the action carries
+         new_section, which comes from the Pass-1 LLM anchor alone.
       4. Last body line (spec 023 AC-9) — when the MOC has no footer callout,
          anchor on the last non-blank, non-heading body line with type=line and
          placement="after". Returns None when no usable body line exists.
@@ -250,9 +249,6 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
             anchor["value"] = res["value"]
             if res.get("placement"):
                 a["placement"] = res["placement"]
-            # new_section serialization removed: _serialize_new_sections (T5.2)
-            # now handles this for ALL link_to_moc actions after this pass,
-            # covering both honored (Pass-1) and heuristic-resolved anchors.
             resolved += 1
     return resolved
 
@@ -301,7 +297,7 @@ def _emit_resolution_telemetry(actions: list[dict]) -> None:
         anchor_type = anchor.get("type")
         anchor_value = anchor.get("value")
         # fit_confidence is lifted to the top-level action field by _emit (it is
-        # stripped before the wire alongside new_section). Read it here so the
+        # stripped before the wire). Read it here so the
         # per-placement score is observable in the real pipeline, not only in
         # unit tests. Exclude bool explicitly: True/False are int subclasses.
         fit_conf = a.get("fit_confidence")
@@ -344,103 +340,6 @@ def _emit_resolution_telemetry(actions: list[dict]) -> None:
     )
 
 
-def _merge_new_section_links(actions: list[dict]) -> int:
-    """Merge link_to_moc actions targeting the same (target_moc, new_section)
-    into ONE action, so two notes assigned the same new section produce a single
-    heading with multiple bullets instead of duplicate `## <section>` headings (#70).
-
-    Must run BEFORE _serialize_new_sections: at this point each action's
-    line_to_add is still the bare "- [[Note]]" bullet, so merging is a simple
-    newline-join of bullets. The first action of each group is kept and
-    accumulates every member's bullet (emission order preserved); the rest are
-    removed in place. Only groups with a truthy new_section are merged —
-    anchor-based inserts (no new_section) are left untouched. A merged section
-    spans multiple source notes, so BOTH identity fields are cleared on the
-    survivor — leaving source_note_stem behind would keep a live join key on a
-    bullet that belongs to nobody, and the withholding passes would withdraw a
-    shared bullet on one member's account (spec 034 T6.4b).
-
-    Returns the count of actions removed.
-    """
-    heads: dict[tuple[str, str], dict] = {}
-    drop: set[int] = set()
-    for idx, a in enumerate(actions):
-        if a.get("action") != "link_to_moc":
-            continue
-        new_section = a.get("new_section")
-        if not new_section:
-            continue
-        key = (_moc_stem(a.get("target_moc") or ""), new_section)
-        head = heads.get(key)
-        if head is None:
-            heads[key] = a
-            continue
-        bullet = a.get("line_to_add", "")
-        head_line = head.get("line_to_add", "")
-        if bullet and bullet not in head_line.split("\n"):
-            head["line_to_add"] = f"{head_line}\n{bullet}" if head_line else bullet
-        head["source_note_title"] = None
-        head["source_note_stem"] = None
-        drop.add(idx)
-    if drop:
-        actions[:] = [a for i, a in enumerate(actions) if i not in drop]
-    return len(drop)
-
-
-def _rewrite_existing_section_anchors(actions: list[dict], client) -> int:
-    """#73: when a link_to_moc carries a top-level new_section whose heading
-    ALREADY exists in the target MOC, rewrite it to a heading anchor
-    (placement=after) and drop new_section — so apply lands the bullet(s) under
-    the existing section instead of creating a duplicate `## <name>` heading.
-
-    Producer-side only (no Hashi change). Runs AFTER _merge_new_section_links
-    (so a same-name group is already one multi-bullet action) and BEFORE
-    _serialize_new_sections (while new_section is still a live top-level field
-    and line_to_add is still the bare bullet block). Reads each distinct target
-    MOC once; offline/None client → no-op. Matches heading names
-    case-insensitively and anchors on the MOC's actual heading text.
-
-    Returns the count of actions rewritten.
-    """
-    if client is None:
-        return 0
-    # target_moc_path → {casefolded heading text: actual heading text}
-    heading_cache: dict[str, dict[str, str]] = {}
-
-    def _existing_headings(path: str) -> dict[str, str]:
-        if path in heading_cache:
-            return heading_cache[path]
-        try:
-            result = client.read_note(path)
-            content = result.get("content", "") or ""
-        except Exception:  # noqa: BLE001
-            heading_cache[path] = {}
-            return heading_cache[path]
-        inv = moc_structure.parse_moc_inventory(content, FOOTER_CALLOUTS, set())
-        names = {h["text"].casefold(): h["text"] for h in inv["headings"]}
-        heading_cache[path] = names
-        return names
-
-    rewritten = 0
-    for a in actions:
-        if a.get("action") != "link_to_moc":
-            continue
-        new_section = a.get("new_section")
-        if not new_section:
-            continue
-        path = a.get("target_moc_path")
-        if not path:
-            continue
-        actual = _existing_headings(path).get(new_section.casefold())
-        if actual is None:
-            continue
-        a["anchor"] = {"type": "heading", "value": actual}
-        a["placement"] = "after"
-        a["new_section"] = None
-        rewritten += 1
-    return rewritten
-
-
 def _strip_internal_link_fields(actions: list[dict]) -> int:
     """Remove Tomo-internal fields from link_to_moc AND move_note actions before the wire (#68/#64).
 
@@ -448,12 +347,12 @@ def _strip_internal_link_fields(actions: list[dict]) -> int:
     attaches it so _build_delete_source_actions can emit the paired audio
     delete_source; it is absent from Hashi's move_note schema
     (additionalProperties:false) and must be stripped here (see the move_note branch).
-    new_section is baked into line_to_add by _serialize_new_sections and
-    fit_confidence is consumed by telemetry; both are Tomo-internal and absent
-    from Hashi's link_to_moc schema (additionalProperties:false). Leaving them on
+    fit_confidence is consumed by telemetry; it is Tomo-internal and absent
+    from Hashi's link_to_moc schema (additionalProperties:false). Leaving it on
     makes Hashi reject every MOC link (the un-discriminated oneOf falls through to
     move_note and reports a misleading "must have required property source").
-    MUST run AFTER _serialize_new_sections and _emit_resolution_telemetry.
+    new_section stays: it is a wire field (spec 052 ADR-4).
+    MUST run AFTER _emit_resolution_telemetry.
 
     Returns the count of fields removed.
     """
@@ -481,55 +380,12 @@ def _strip_internal_link_fields(actions: list[dict]) -> int:
         # source_note_stem (spec 034 T6.4b) is the vault key the withholding
         # passes join on; source_note_title beside it is the display text and
         # DOES belong on the wire. Only the stem is stripped.
-        for field in ("new_section", "fit_confidence", "alt_headings",
+        for field in ("fit_confidence", "alt_headings",
                       "source_note_stem", UNRESOLVED_MOC_FIELD):
             if field in a:
                 del a[field]
                 stripped += 1
     return stripped
-
-
-def _serialize_new_sections(actions: list[dict]) -> int:
-    """Build line_to_add from the top-level new_section field for every link_to_moc action.
-
-    This is the SINGLE serialize site for new-section headings (ADR-3, spec 022
-    T5.2). It runs AFTER resolve_section_names so it covers both:
-      - Honored Pass-1 anchors (value already set → skipped by resolver).
-      - Heuristic-resolved anchors: new_section is NOT set by the resolver;
-        only Pass-1 LLM anchors produce a non-None top-level new_section field.
-
-    Contract (AC-6): the serialized shape is exactly
-        "## <section>\\n\\n<bullet>\\n"
-    where <bullet> is the current line_to_add (the "- [[Note]]" line) and the
-    trailing \\n ensures Hashi writes the blank-line gap between the new heading
-    and whatever follows. Hashi writes line_to_add VERBATIM (hashi#65).
-
-    Idempotency guard: if line_to_add already starts with "## ", the action is
-    skipped to prevent double-prepending when the function is called more than
-    once on the same action list.
-
-    Returns the count of actions whose line_to_add was mutated.
-    """
-    mutated = 0
-    for a in actions:
-        if a.get("action") != "link_to_moc":
-            continue
-        # new_section is a TOP-LEVEL field on link_to_moc (instructions schema),
-        # not nested inside anchor. Read from the action, not from anchor dict.
-        new_section = a.get("new_section")
-        if not new_section:
-            continue
-        # Collapse a (possibly hallucinated) multi-line LLM value to one line so
-        # a single heading is written into the MOC, never two.
-        new_section = new_section.split("\n", 1)[0].strip()
-        if not new_section:
-            continue
-        bullet = a.get("line_to_add", "")
-        if bullet.startswith("## "):
-            continue  # idempotency guard
-        a["line_to_add"] = f"## {new_section}\n\n{bullet}\n"
-        mutated += 1
-    return mutated
 
 
 # Why a link_to_moc's `target_moc_path` stayed null (spec 034 T6.0d). Recorded

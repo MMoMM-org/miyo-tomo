@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.26.0
+# version: 0.27.0
 """instructions-diff.py — Reconcile parsed-suggestions.json with instructions.json.
 
 Pass-2 coverage audit: every approved suggestion should produce a
@@ -11,9 +11,8 @@ cross-checks the two JSONs item-by-item and surfaces:
     actual in instructions.json).
   - Per-confirmed-item coverage: each atomic/create_moc item should have
     exactly one file action (move_note or create_moc) plus one
-    link_to_moc per parent_moc. link_to_moc coverage is counted as
-    (note, MOC) pairs so a #70-batched action (several notes merged under
-    one target_moc + new_section) credits each note via its bullets.
+    link_to_moc per parent_moc. Items that share a title are told apart by
+    the action their entry names in depends_on.
   - Daily-update coverage: each accepted tracker/log_entry/log_link in
     parsed-suggestions should produce one matching action.
   - Skip / delete coverage: explicit skipped[] entries and daily-only
@@ -55,8 +54,6 @@ sys.path.insert(0, str(SCRIPT_DIR))
 # callers that load this script by path keep reaching it here.
 from lib.item_key import derive as _item_key  # noqa: F401
 from lib.instructions_diff_keys import (  # noqa: F401
-    _BULLET_RE,
-    _bullet_titles,
     _confirmed_key,
     _daily_key,
     _key_segments,
@@ -70,6 +67,7 @@ from lib.instructions_diff_keys import (  # noqa: F401
 from lib.instructions_diff_expected import (  # noqa: F401
     derive_expected,
     group_id,
+    links_per_item,
     summarize_actual,
 )
 from lib.instructions_diff_reconcile import (  # noqa: F401

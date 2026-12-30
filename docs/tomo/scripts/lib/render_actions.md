@@ -23,7 +23,7 @@ import X` keeps working for every caller and test.
 | `render_inbox_actions.py` | `_build_move_note_actions`, `_build_move_asset_actions`, `_resolve_daily_path`, `_build_daily_update_actions` |
 | `render_source_actions.py` | `group_id` loader, `_tag_handler_group_has_resolvable_target`, insert_under_marker and delete_source builders |
 | `render_withhold.py` | `validate_destinations` and its clash helpers, the shared withdrawal machinery |
-| `render_dependents.py` | `withdraw_dependents`, `withdraw_unjustified_deletes`, `insert_links`, `withdraw_linking_inserts` (spec 052) |
+| `render_dependents.py` | `declare_dependencies`, `withdraw_dependents`, `withdraw_unjustified_deletes` (spec 052) |
 | `render_member_lines.py` | `MemberLines`: the relationship lines of the notes MOCs list, one action per note and marker (spec 052) |
 | `garden_relationship_lines.py` | `GardenLines`: the garden-audit fixes that meet on one parent line (spec 052) |
 | `relationship_producers.py` | Configuration, note reads and records both of them share (spec 052) |
@@ -718,8 +718,8 @@ which is why it is a pass and not a choice made at emit time:
   guaranteed would not exist, which is worse than the bare link it replaced. A
   test caught that before it shipped.
 
-It must also run before `_merge_new_section_links` and `_serialize_new_sections`
-(#70 / ADR-3), while `line_to_add` is still one bare bullet.
+Since spec 052 each entry names its own move in `depends_on`, and its path is
+taken from there. Before, the first surviving namesake gave the path to all.
 
 ### WHY the Display Text Comes From the Bullet, Not From `source_note_title`
 
@@ -1030,11 +1030,9 @@ filter must not silently start shipping a Tomo-internal field.
 ### The Filter Runs Beside the Resolver, Not Beside the Other Two Filters
 
 WHY it is called immediately after `resolve_target_moc_paths` rather than next to
-`filter_missing_daily_notes` and `filter_unappliable_relationships`: four passes
-sit between those two points and all four read `link_to_moc` — anchor resolution
-(a Kado read per target MOC), the `#70` same-section merge, the existing-heading
-rewrite, and new-section serialization. A withheld action must not be merged into
-a surviving one, and spending a Kado read on a MOC nobody will open is waste.
+`filter_missing_daily_notes` and `filter_unappliable_relationships`: the anchor
+resolution sits between those two points and reads every `link_to_moc` (a Kado
+read per target MOC). Spending one on a MOC nobody will open is waste.
 
 ## `source_note_title` Is Display Text, `source_note_stem` Is the Vault Key
 
@@ -1071,10 +1069,8 @@ the same shape ADR-2 gave `item_key` and `stem` one layer up.
 
 ### Its Lifetime, and Why the Garden Branch Does Not Carry It
 
-`source_note_stem` is emitted by `_emit`, read by the three passes above, cleared
-alongside `source_note_title` when `_merge_new_section_links` folds a section
-that spans several notes, and removed by `_strip_internal_link_fields` before the
-wire. Identical to `new_section`'s lifetime.
+`source_note_stem` is emitted by `_emit`, read by the three passes above,
+and removed by `_strip_internal_link_fields` before the wire.
 
 **WHY `_build_garden_audit_actions`' `file_note` branch deliberately omits it**,
 even though it emits `link_to_moc`: `scripts/gen-garden-audit-hashi-example.py`

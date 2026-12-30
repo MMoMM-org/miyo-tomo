@@ -29,3 +29,13 @@ attachment dedup, extend_moc members) is in
 WHY: the check looks for the MOC in the line it was approved for, and only the
 approved item knows which one that is. An item without the choice makes the MOC
 the parent, as in `lib/render_moc_actions.py`.
+
+## Why Two Items With One Title Are Compared by Action (v0.3.0, spec 052 T3.5)
+
+WHY: every note has an entry of its own, and an entry carries only the title. Compared by title, two notes of one name
+would each show the entries of both, and an entry that stands twice for one of them would hide that the other has
+none. The entry's first `depends_on` is the note's own action (`lib/render_moc_actions.py`), and that action names the
+source of the item. Other ids do not count: an entry in a new MOC waits for the MOC too, which can have the same title.
+
+WHY an entry counts for its `source_note_title` alone: joined entries are gone, so nothing has to be read from the text.
+An action that joins two notes is one entry and leaves the second one missing.

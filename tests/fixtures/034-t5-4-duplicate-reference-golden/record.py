@@ -23,9 +23,10 @@ from pathlib import Path
 
 FIXTURE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = FIXTURE_DIR.parents[2]
-sys.path.insert(0, str(REPO_ROOT / "tomo" / "scripts"))
+sys.path[:0] = [str(REPO_ROOT / "tomo" / "scripts"), str(REPO_ROOT / "tests")]
 
-from lib.render_actions import build_actions  # noqa: E402
+# The input carries attachments, for which build_actions requires a plan (spec 039 T4.3).
+from attachment_plan_fakes import build_actions_without_vault as build_actions  # noqa: E402
 
 data = json.loads((FIXTURE_DIR / "input.json").read_text(encoding="utf-8"))
 actions, skipped_assets = build_actions(

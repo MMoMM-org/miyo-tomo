@@ -1129,3 +1129,7 @@ prints. The records of missing up-link children are not repeated there; their bl
 
 WHY `proposal_text`: a checkbox tracker carries a JSON boolean, and Python would print it as `True`. The user
 approved `true`, so the document shows that word.
+
+## Entries of a New Section Stand Under One Heading (spec 052 T3.5, v0.41.0)
+
+WHY: see `docs/tomo/scripts/lib/render_new_sections.md`.

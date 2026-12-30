@@ -34,14 +34,6 @@ names. This pass has no reason of its own. A withdrawn change gets the cause `de
 `left_out` record. A deletion gets `content-left-out`, or `transcript-kept` when only another deletion is
 missing.
 
-## The MOC Entry of a Withdrawn Move, Until T3.5
-
-`action_dependencies.annotate` does not run in the renderer yet, because `_merge_new_section_links` keeps only
-the first `depends_on` of the entries it joins. Until then a MOC entry goes with its move by title, in
-`render_withhold._drop_moves_with_paired_deletes`, as before. An entry that does declare `depends_on` goes
-here as well, so the two rules can stand side by side while T3.5 changes over. `instructions-diff` accepts
-the record of an entry whose move it has already subtracted.
-
 ## WHY a Merge Is Followed Here (v0.2.0)
 
 When two approved changes end in one action, whatever waited for the merged one must wait for the other. A producer
@@ -50,14 +42,28 @@ record (`merged_into`, required), and this pass moves the dependency. If the sur
 the end, the merged change is left out too: its record gets the same cause, or the coverage check would look for an
 action that is rightly missing.
 
-## WHY Inserts Are Checked by Their Text Only
+## WHY the Dependencies Are Declared First (v0.3.0, T3.5)
 
-`insert_links` asks `annotate` which moves and new MOCs the text of a tag-handler insert links to, without writing
-`depends_on` on the action: that field comes with phase 3. The place does not count here. The handler's note was
-there before the run, also when a move wants the same place. MOC entries go by title (above), the lines of members
-by `render_member_lines`. The lines of an extension link to a MOC that was found in the vault. An insert that stands for a missing relationship line is not checked either: `MemberLines` builds
-it again without the MOC, under an id that may be the same. When T3.5 runs
-`annotate` in the renderer, `insert_links` and `withdraw_linking_inserts` can go; decide then about the place.
+`declare_dependencies` runs on the complete list, before the first guard. Afterwards a withheld move is no longer in
+the list, and nothing could name it. It replaced `insert_links` and `withdraw_linking_inserts`, which asked the same
+question for tag-handler inserts only, while a merge of MOC entries still kept just the first `depends_on`.
+
+## WHY an Occupied Place Is No Dependency
+
+A move whose place is taken is withheld. A handler that writes into the note at that place needs nothing from the
+move: the note was there before. So such a place counts only for links to the new note. The run's folder listing says
+which places are taken; it is the cached one the destination guard asks next, so no extra call is made. Without Kado
+there is no listing, and the guard withholds nothing for this reason either.
+
+A new MOC at a taken place still loses its entries: `render_withhold` takes them out by the MOC's title.
+
+## WHY a Parent Line Has a Cause of Its Own
+
+The `up::` line waits for the `related::` line that takes the old parent. When that one is taken out, "it needs a note
+that these instructions do not file or create" would be false for the `up::` line. The cause `parent-cannot-move`
+already says what happened. The two are told apart by what is missing: a move or a new MOC never has a `left_out`
+record, a change of a line does. With today's producers it needs two new MOCs of one name in two folders, of which
+one is withheld.
 
 An entry in the daily log (`update_log_link`) is not covered. It is written even when the note it names is not filed
 (solution.md, Implementation Gotchas; backlog entry in phase 4).

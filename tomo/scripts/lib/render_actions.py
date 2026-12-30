@@ -1,4 +1,4 @@
-# version: 0.37.0
+# version: 0.38.0
 """render_actions.py — instruction-set action builders (public facade).
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -59,6 +59,7 @@ from lib.render_moc_actions import (  # noqa: F401 — re-exported (#216)
     _link_key,
     _link_to_moc_action,
     _moc_linked_members,
+    authors_by_item,
 )
 from lib.render_garden_actions import (  # noqa: F401 — re-exported (#216)
     UnsupportedShapeError,
@@ -96,9 +97,8 @@ from lib.render_withhold import (  # noqa: F401 — re-exported (#216)
     withdraw_unjustified_deletes,
 )
 from lib.render_dependents import (  # noqa: F401 — re-exported (052)
-    insert_links,
+    declare_dependencies,
     withdraw_dependents,
-    withdraw_linking_inserts,
 )
 from lib.render_attachment_withhold import (  # noqa: F401 — re-exported (#216)
     _attachment_suppression_reason,
@@ -348,7 +348,8 @@ def build_actions(
     # bare cfg dict without the key (as most existing tests do) still works.
     asset_folder = cfg.get("concepts.asset", DEFAULT_ASSET_FOLDER)
     out: list[dict] = []
-    out.extend(_build_create_moc_actions(manifest, inbox_path, counter))
+    create_mocs = _build_create_moc_actions(manifest, inbox_path, counter)
+    out.extend(create_mocs)
     out.extend(_build_up_preservation_actions(
         manifest, kado_client, counter, member_lines,
     ))
@@ -373,7 +374,9 @@ def build_actions(
     )
     attachment_plan.move_ids_by_origin = move_ids_by_origin
     out.extend(move_assets)
-    out.extend(_build_link_to_moc_actions(confirmed, counter))
+    out.extend(_build_link_to_moc_actions(
+        confirmed, counter, authors_by_item(manifest, create_mocs, move_notes),
+    ))
     daily_actions, daily_action_ids_by_origin = _build_daily_update_actions(
         daily_updates, cfg, counter, inbox_path, kado_client, left_out_changes,
     )

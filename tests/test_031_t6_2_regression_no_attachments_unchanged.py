@@ -245,7 +245,9 @@ def _voice_confirmed_item() -> dict:
 #   before the wire.
 #   depends_on — spec 036 T1.1: every delete_source now names the move_note
 #   ids it must not outlive (empty list for a delete with no partner action).
-#   Since spec 052 T2.3 the audio peer's delete also names its transcript's.
+#   Since spec 052 T2.3 the audio peer's delete also names its transcript's,
+#   since T3.5 a link_to_moc names the move of its note, and an entry without a
+#   new section carries no new_section instead of a null.
 _POST_031_ADDED_FIELDS = {"source_note_stem", "depends_on"}
 
 
@@ -267,9 +269,8 @@ def _assert_identical_but_for_later_fields(new_actions, old_actions):
             f"{new.get('id')}: spec 031 must add no field to an "
             f"attachment-free item; unexpected {added - _POST_031_ADDED_FIELDS}"
         )
-        assert set(old) - set(new) == set(), (
-            f"{new.get('id')}: a field was removed: {set(old) - set(new)}"
-        )
+        removed = {k for k in set(old) - set(new) if (k, old[k]) != ("new_section", None)}
+        assert removed == set(), f"{new.get('id')}: a field was removed: {removed}"
         for key in set(new) & set(old):
             assert new[key] == old[key], (
                 f"{new.get('id')}.{key}: {old[key]!r} -> {new[key]!r}"
@@ -278,6 +279,8 @@ def _assert_identical_but_for_later_fields(new_actions, old_actions):
             assert new["source_note_stem"] == sanitize_stem(
                 new.get("source_note_title") or ""
             ), new
+        if new.get("action") == "link_to_moc":
+            assert new["depends_on"] == new_move_note_ids, new
         if new.get("action") == "delete_source":
             assert "depends_on" in new, f"{new.get('id')}: delete_source missing depends_on"
             is_note = new["source_path"].endswith(".md")

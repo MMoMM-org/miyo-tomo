@@ -1,4 +1,4 @@
-# version: 0.40.1
+# version: 0.41.0
 """render_md.py — deterministic markdown rendering for the instruction set.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -30,6 +30,7 @@ from lib.render_helpers import (
     describe_withdrawal_cause_for_user,
     fence_for,
 )
+from lib.render_new_sections import section_entry_md, with_section_headings
 from lib.source_link import colliding_names, qualified_target
 from lib.supporting_items import parse_supporting_items as _parse_supporting_items
 from lib.tracker_proposals import proposal_text
@@ -205,6 +206,9 @@ def _render_action_md(
         if action.get("supporting_items"):
             lines.append(f"- **Supporting items:** {action['supporting_items']} (each one will get a separate link_to_moc action below)")
         return "\n".join(lines)
+
+    if kind == "link_to_moc" and action.get("new_section"):
+        return section_entry_md(action, heading_prefix)
 
     if kind == "link_to_moc":
         moc = action.get("target_moc", "")
@@ -1171,10 +1175,11 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
             continue
         body_parts.append(f"## {title}")
         body_parts.append("")
-        for a in bucket:
+        for part in with_section_headings(bucket):
             body_parts.append(
-                _render_action_md(a, cfg, ambiguous_sources, ignored_conflict_sources,
-                                  attachment_reports)
+                part if isinstance(part, str)
+                else _render_action_md(part, cfg, ambiguous_sources, ignored_conflict_sources,
+                                       attachment_reports)
             )
             body_parts.append("")
         body_parts.extend(withdrawn_delete_notices(withdrawn_here))

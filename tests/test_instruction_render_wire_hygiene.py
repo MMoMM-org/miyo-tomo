@@ -4,15 +4,16 @@
 Covers the producer-side hygiene that makes a Tomo instruction set appliable by
 Hashi without hand-patching:
 
-  #68 — new_section is stripped from link_to_moc before the wire (Hashi's
-        link_to_moc schema is additionalProperties:false and rejects it).
-  #64 — fit_confidence is lifted to a top-level action field (for telemetry) and
-        likewise stripped before the wire.
+  #68/#64 — fit_confidence is lifted to a top-level action field (for telemetry)
+        and stripped from link_to_moc before the wire (Hashi's link_to_moc schema
+        is additionalProperties:false and rejects it). new_section is a wire
+        field since spec 052 and stays.
   #69 — forbidden filename chars (\\ / : * ? " < > |) in a suggested title are
         sanitised in the destination basename AND in every wikilink that targets
         the renamed note (alias preserves the original title for display).
-  #70 — two notes assigned the same (target_moc, new_section) merge into ONE
-        heading with multiple bullets instead of duplicate `## <section>` blocks.
+
+#70 (two notes in one new section get one heading) is Hashi's since spec 052
+ADR-4: `tests/test_052_one_entry_per_note.py` pins what Tomo sends for it.
 
 Plus a cross-repo parity guard: Tomo's link_to_moc/move_note allowed-properties
 must match Hashi's schema (MiYo Constitution L2 — coordinated public interface).
@@ -76,7 +77,6 @@ def _link_action(**over) -> dict:
         "placement": "after",
         "line_to_add": "- [[Note]]",
         "source_note_title": "Note",
-        "new_section": None,
         "fit_confidence": None,
         "applied": False,
     }
@@ -84,15 +84,15 @@ def _link_action(**over) -> dict:
     return base
 
 
-# ── #68 — new_section / fit_confidence no-leak ──────────────────────────────
+# ── #68/#64 — fit_confidence no-leak ──────────────────────────────
 
 
 class TestInternalFieldStrip:
-    def test_strip_removes_new_section_and_fit_confidence(self):
+    def test_strip_removes_fit_confidence_and_keeps_new_section(self):
         actions = [_link_action(new_section="Hokkaido", fit_confidence=0.82)]
         removed = _ir._strip_internal_link_fields(actions)
-        assert removed == 2
-        assert "new_section" not in actions[0]
+        assert removed == 1
+        assert actions[0]["new_section"] == "Hokkaido"
         assert "fit_confidence" not in actions[0]
 
     def test_strip_is_idempotent(self):
@@ -101,21 +101,13 @@ class TestInternalFieldStrip:
         assert _ir._strip_internal_link_fields(actions) == 0
 
     def test_strip_ignores_non_link_actions(self):
-        actions = [{"action": "move_note", "new_section": "leftover"}]
+        actions = [{"action": "move_note", "fit_confidence": 0.5}]
         assert _ir._strip_internal_link_fields(actions) == 0
-        assert actions[0]["new_section"] == "leftover"
-
-    def test_serialize_then_strip_bakes_heading_and_drops_field(self):
-        actions = [_link_action(new_section="Hokkaido", line_to_add="- [[Furano]]")]
-        _ir._serialize_new_sections(actions)
-        _ir._strip_internal_link_fields(actions)
-        assert actions[0]["line_to_add"] == "## Hokkaido\n\n- [[Furano]]\n"
-        assert "new_section" not in actions[0]
+        assert actions[0]["fit_confidence"] == 0.5
 
     def test_stripped_link_validates_against_tomo_schema(self, instructions_schema):
         action = _link_action(new_section="Hokkaido", fit_confidence=0.9,
                               line_to_add="- [[Furano]]")
-        _ir._serialize_new_sections([action])
         _ir._strip_internal_link_fields([action])
         doc = {
             "schema_version": "5",
@@ -132,7 +124,6 @@ class TestInternalFieldStrip:
         is a wire field since spec 052."""
         from jsonschema import ValidationError
         action = _link_action(fit_confidence=0.9)
-        del action["new_section"]
         # type MUST be the valid const "tomo-instructions" AND the correct
         # schema_version so the ValidationError fires on the unstripped
         # fit_confidence (additionalProperties:false), NOT on a top-level mismatch —
@@ -188,20 +179,6 @@ class TestInstructionsJsonTomoBlock:
             "upstream_body_path": None, "run_id": None,
         })
         assert block is None
-
-    def test_strip_before_serialize_drops_heading(self):
-        """Order regression (review M15): _serialize_new_sections MUST run before
-        _strip_internal_link_fields. If strip runs first it consumes new_section
-        and serialize has nothing to bake → the `## <section>` heading is silently
-        omitted from line_to_add."""
-        action = _link_action(new_section="Hokkaido", line_to_add="- [[Furano]]")
-        # Wrong order: strip first, then serialize.
-        _ir._strip_internal_link_fields([action])
-        _ir._serialize_new_sections([action])
-        assert not action["line_to_add"].startswith("## "), (
-            "strip-before-serialize must NOT produce a heading (proves the "
-            "ordering dependency)"
-        )
 
 
 # ── FOOTER_CALLOUTS cross-file sync (review M8) ─────────────────────────────
@@ -270,71 +247,6 @@ class TestFilenameSanitisation:
         assert link["source_note_title"] == COLON_TITLE
         from lib.obsidian_filename import is_obsidian_safe
         assert is_obsidian_safe(link["source_note_stem"])
-
-
-# ── #70 — same-section merge ────────────────────────────────────────────────
-
-
-class TestNewSectionMerge:
-    def test_two_notes_same_section_merge_into_one(self):
-        actions = [
-            _link_action(id="I01", new_section="Hokkaido", line_to_add="- [[Furano]]"),
-            _link_action(id="I02", new_section="Hokkaido", line_to_add="- [[Hakodate]]"),
-        ]
-        removed = _ir._merge_new_section_links(actions)
-        assert removed == 1
-        links = [a for a in actions if a["action"] == "link_to_moc"]
-        assert len(links) == 1
-        assert links[0]["line_to_add"] == "- [[Furano]]\n- [[Hakodate]]"
-
-    def test_distinct_sections_not_merged(self):
-        actions = [
-            _link_action(id="I01", new_section="Hokkaido", line_to_add="- [[Furano]]"),
-            _link_action(id="I02", new_section="Kansai", line_to_add="- [[Osaka]]"),
-        ]
-        assert _ir._merge_new_section_links(actions) == 0
-        assert len([a for a in actions if a["action"] == "link_to_moc"]) == 2
-
-    def test_same_moc_different_reference_form_merges(self):
-        """Review M9: two actions targeting the SAME MOC by different reference
-        forms (bare stem vs full path) and the same new_section must merge — the
-        merge key normalises target_moc through _moc_stem()."""
-        actions = [
-            _link_action(id="I01", target_moc="Japan (MOC)", new_section="Hokkaido",
-                         line_to_add="- [[Furano]]"),
-            _link_action(id="I02", target_moc="Atlas/200 Maps/Japan (MOC).md",
-                         new_section="Hokkaido", line_to_add="- [[Hakodate]]"),
-        ]
-        assert _ir._merge_new_section_links(actions) == 1
-        links = [a for a in actions if a["action"] == "link_to_moc"]
-        assert len(links) == 1
-        assert links[0]["line_to_add"] == "- [[Furano]]\n- [[Hakodate]]"
-
-    def test_same_section_different_moc_not_merged(self):
-        actions = [
-            _link_action(id="I01", target_moc="Japan (MOC)", new_section="Maps",
-                         line_to_add="- [[A]]"),
-            _link_action(id="I02", target_moc="Europe (MOC)", new_section="Maps",
-                         line_to_add="- [[B]]"),
-        ]
-        assert _ir._merge_new_section_links(actions) == 0
-
-    def test_links_without_new_section_untouched(self):
-        actions = [
-            _link_action(id="I01", line_to_add="- [[A]]"),
-            _link_action(id="I02", line_to_add="- [[B]]"),
-        ]
-        assert _ir._merge_new_section_links(actions) == 0
-
-    def test_merged_then_serialized_is_one_section(self):
-        actions = [
-            _link_action(id="I01", new_section="Hokkaido", line_to_add="- [[Furano]]"),
-            _link_action(id="I02", new_section="Hokkaido", line_to_add="- [[Hakodate]]"),
-        ]
-        _ir._merge_new_section_links(actions)
-        _ir._serialize_new_sections(actions)
-        links = [a for a in actions if a["action"] == "link_to_moc"]
-        assert links[0]["line_to_add"] == "## Hokkaido\n\n- [[Furano]]\n- [[Hakodate]]\n"
 
 
 # ── #64 — individual fit_confidence telemetry ───────────────────────────────

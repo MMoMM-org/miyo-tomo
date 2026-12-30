@@ -1,49 +1,39 @@
 # render_dependents.py — take out what depends on an action that is not in the set.
-# version: 0.2.1
+# version: 0.3.0
 """The last withdrawal of a Pass 2 run: everything that needs an action left out before it (spec 052, 036).
 
 A guard or a producer leaves an action out for its own reason. What depends on that action must go too, or
 Hashi would link to a note that was never filed, or delete a source whose content is nowhere.
-``withdraw_dependents`` does this for every kind that declares ``depends_on``.
+``declare_dependencies`` names what each action needs, ``withdraw_dependents`` applies it for every kind.
 
-Pure: no Kado, no clock, no file I/O.
+Pure apart from the run's cached folder listing: no clock, no file I/O.
 
 Design notes: docs/tomo/scripts/lib/render_dependents.md
 """
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from lib import action_dependencies, left_out
 from lib.certain_deletions import CONTENT_LEFT_OUT, TRANSCRIPT_KEPT
+from lib.relationship_producers import CAUSE_PARENT_CANNOT_MOVE
+from lib.vault_paths import path_key
 
 
-def insert_links(actions: list[dict]) -> dict[str, list[str]]:
-    """Per insert: the ids of the moves and new MOCs its text links to. Call it before the guards.
+def declare_dependencies(actions: list[dict], folder_listing: Callable[[str], dict[str, str]] | None = None) -> None:
+    """Name on each action the moves and new MOCs it needs. Call it on the complete list, before any guard.
 
-    The place it writes into does not count: a handler's note was there before the run. An insert that stands for a
-    missing relationship line does not count either: ``MemberLines`` builds it again without the MOC. The other kinds have
-    rules of their own (docs/tomo/scripts/lib/render_dependents.md).
+    ``folder_listing`` is the run's cached view of the vault, the one the destination guard asks: a note that holds a
+    wanted place was there before, and what is written into it stays when the guard withholds the move.
     """
-    probe = [
-        {**a, "target_path": None, "depends_on": None} if a.get("action") == "insert_under_marker" else a
-        for a in actions
-        if not a.get("expected_absent_marker") and a.get("action") in (*action_dependencies.PROVIDER_KINDS, "insert_under_marker")
-    ]
-    action_dependencies.annotate(probe)
-    return {a["id"]: a["depends_on"] for a in probe
-            if a["action"] == "insert_under_marker" and a.get("depends_on")}
-
-
-def withdraw_linking_inserts(
-    actions: list[dict], links: dict[str, list[str]], left_out_changes: list[dict]
-) -> list[dict]:
-    """``actions`` without the inserts that link to a move or new MOC which is not in it; each gets its record."""
-    present = {a.get("id") for a in actions}
-    gone = [a for a in actions if not present.issuperset(links.get(a.get("id"), []))]
-    left_out_changes += [left_out.from_action(a, left_out.DEPENDENCY_LEFT_OUT) for a in gone]
-    taken = {id(a) for a in gone}
-    return [a for a in actions if id(a) not in taken]
+    occupied = []
+    for action in actions:
+        place = action.get("destination")
+        if folder_listing is None or not place or action.get("action") not in action_dependencies.PROVIDER_KINDS:
+            continue
+        if folder_listing(place.rsplit("/", 1)[0] if "/" in place else "").get(path_key(place)):
+            occupied.append(place)
+    action_dependencies.annotate(actions, occupied)
 
 
 def _follow_merges(actions: list[dict], left_out_changes: list[dict]) -> list[dict]:
@@ -101,7 +91,15 @@ def withdraw_dependents(
         a for a in action_dependencies.withdraw(remaining, {*dropped_ids, *recorded})
         if a.get("action") != "delete_source"
     ]
-    left_out_changes += [left_out.from_action(a, left_out.DEPENDENCY_LEFT_OUT) for a in changes]
+    # A move or new MOC has no record, so an id of these is a change of a note. Only a parent line waits for one.
+    unmade = {*recorded, *(a["id"] for a in changes if a.get("id"))}
+    kept_ids = {a.get("id") for a in remaining}
+
+    def cause_of(action: dict) -> str:
+        only_lines = action["action"] == "add_relationship" and unmade.issuperset(set(action["depends_on"]) - kept_ids)
+        return CAUSE_PARENT_CANNOT_MOVE if only_lines else left_out.DEPENDENCY_LEFT_OUT
+
+    left_out_changes += [left_out.from_action(a, cause_of(a)) for a in changes]
     # The deletions stay for the pass that also finds undeclared ones and names what is missing.
     taken = {id(a) for a in changes}
     kept, deletions = withdraw_unjustified_deletes([a for a in actions if id(a) not in taken])

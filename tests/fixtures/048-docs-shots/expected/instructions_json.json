@@ -52,6 +52,9 @@
       "placement": "after",
       "line_to_add": "- [[Feeding ratio for a rye starter]]",
       "source_note_title": "Feeding ratio for a rye starter",
+      "depends_on": [
+        "I01"
+      ],
       "applied": false
     },
     {
@@ -66,6 +69,9 @@
       "placement": "after",
       "line_to_add": "- [[Pinching out tomato side shoots]]",
       "source_note_title": "Pinching out tomato side shoots",
+      "depends_on": [
+        "I02"
+      ],
       "applied": false
     },
     {

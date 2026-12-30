@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.2.1
 """instructions_diff_reconcile.py — subtract deliberate withholdings from expected.
 
 Extracted from instructions-diff.py (#216). The renderer withholds some actions
@@ -103,12 +103,8 @@ def _subtract_withheld_moves(
     whole job is to derive what should have been emitted from the suggestions
     document rather than to accept the emitter's account of itself.
 
-    That derivation also lands on the right count when a bullet is *shared*.
-    `_build_link_to_moc_actions` dedups by (target MOC, title) while
-    `derive_expected` counts one per item, so two same-titled items under one
-    MOC expect 2 and emit 1. Dropping one of them subtracts 1 and the emitted
-    bullet survives (the other item still authors it); dropping both subtracts
-    2 and the bullet is withdrawn. Either way both sides agree.
+    Two same-titled items under one MOC have an entry each. Dropping one
+    subtracts 1 and leaves the other's entry; dropping both subtracts 2.
 
     The move join is `_keys_match`, not set membership: a clash entry's
     `source_inbox_item` is the inbox-joined path a rendered action carries,
@@ -230,11 +226,10 @@ def _subtract_unresolvable_links(expected: dict, records: list[dict]) -> int:
     two of them unsubtracted turns a deliberate withholding into a hard fail,
     which is the wrong answer for all of them.
 
-    One withheld action can cover several expected entries: the emitter dedups
-    by (target MOC, source title) while `derive_expected` counts one per item,
-    so two same-titled items under one MOC expect 2 and emit 1. Every matching
-    expectation is therefore subtracted, not just the first — the same
-    shared-bullet arithmetic `_subtract_withheld_moves` documents.
+    A record names the entry by title only, and a missing MOC withholds the
+    entries of every item with that title. Every matching expectation is
+    therefore subtracted, not just the first; a second record of the same
+    title then finds none left.
 
     Returns the number of expected entries removed.
     """

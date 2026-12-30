@@ -24,10 +24,10 @@ from test_052_relationship_producers import (  # noqa: F401
 )
 from test_052_withdrawal_and_coverage import MOC, VaultKado, audit, producer, vault  # noqa: F401
 
-from lib import action_dependencies, left_out  # noqa: E402
+from lib import left_out  # noqa: E402
 from lib import relationship_lines as rl  # noqa: E402
 from lib.kado_client import KadoClient  # noqa: E402
-from lib.relationship_producers import relationships_of  # noqa: E402
+from lib.relationship_producers import CAUSE_PARENT_CANNOT_MOVE, relationships_of  # noqa: E402
 from lib.render_member_lines import MemberLines  # noqa: E402
 from lib.vault_paths import path_key  # noqa: E402
 
@@ -317,11 +317,17 @@ def test_a_separator_that_is_no_text_is_the_usual_one(run, configured, separator
 # ── The parent line waits for the line that takes the old parent ─────────────
 
 
+def lines_needed(result, action):
+    """What ``action`` waits for besides the new MOCs it names (`test_052_one_entry_per_note.py`)."""
+    created = {a["id"] for a in result.doc["actions"] if a["action"] == "create_moc"}
+    return [i for i in action.get("depends_on") or [] if i not in created]
+
+
 def assert_waits(result, tmp_path, kind="add_relationship", peer="related::"):
     """`up::` depends on the peer action, which runs before it."""
     found = on_walk(result)
-    assert found[peer]["action"] == kind and found["up::"]["depends_on"] == [found[peer]["id"]]
-    assert "depends_on" not in found[peer]
+    assert found[peer]["action"] == kind and lines_needed(result, found["up::"]) == [found[peer]["id"]]
+    assert lines_needed(result, found[peer]) == []
     checked = dryrun(tmp_path, result.doc)
     assert checked.returncode == 0, checked.stdout + checked.stderr
     return found
@@ -359,8 +365,9 @@ def test_a_peer_line_that_is_not_there_yet_comes_first_too(run, configured, tmp_
     ([FILE, REPOINT, REMOVE], "up:: [[Gone]], [[Old]]\nrelated::\n"),
 ])
 def test_without_a_displaced_parent_nothing_waits(run, items, text):  # noqa: F811
-    found = on_walk(run(items, text))
-    assert "up::" in found and not any("depends_on" in a for a in found.values())
+    result = run(items, text)
+    found = on_walk(result)
+    assert "up::" in found and not any(lines_needed(result, a) for a in found.values())
 
 
 @pytest.mark.parametrize("first", [True, False])
@@ -379,9 +386,7 @@ def test_nothing_waits_any_more_when_no_parent_is_displaced_after_all(run):  # n
     assert list(found) == ["related::"] and found["related::"]["line"] == "related:: [[Runs]]"
 
 
-def test_what_a_line_needs_besides_stays_when_it_is_built_again(run, producer, tmp_path):  # noqa: F811
-    """`annotate` stands in for T3.5, which runs it in the renderer."""
-    producer(lambda actions, _records: action_dependencies.annotate(actions))
+def test_what_a_line_needs_besides_stays_when_it_is_built_again(run, tmp_path):  # noqa: F811
     result = run([new_moc(), new_moc("Runs", id_="S08")], "up:: [[Old]]\nrelated::\n", **REST_TAKEN)
     created = next(a["id"] for a in result.doc["actions"] if a["action"] == "create_moc")
     found = on_walk(result)
@@ -397,7 +402,7 @@ def test_the_parent_stays_when_its_peer_line_is_taken_out(run, producer):  # noq
     producer(change)
     result = run([new_moc()], "up:: [[Old]]\nrelated::\n")
     assert changes(result) == []
-    assert ("add_relationship", "up::", left_out.DEPENDENCY_LEFT_OUT) in causes(result)
+    assert ("add_relationship", "up::", CAUSE_PARENT_CANNOT_MOVE) in causes(result)
 
 
 # ── A heading or block link is not the dead link ─────────────────────────────

@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.4.0
 """render_withhold.py — the destination guard.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Post-pass
@@ -106,10 +106,9 @@ def _paired_delete_candidates(move: dict, withdrawn_paths: set[str]) -> list[str
 def _orphaned_link_titles(actions: list[dict], dropped_ids: set[str]) -> set[str]:
     """The `source_note_title` values whose every author is being dropped.
 
-    A `link_to_moc` bullet is addressed by title, not by path, because title is
-    the key it was minted under: `_emit` dedups by (target MOC, source title),
-    so one bullet can have several authors and there is no single origin to
-    join on. The rule is therefore "withdraw only when *no* surviving action
+    For the bullets that name no move in `depends_on` (spec 052 T3.5): the
+    title is all they have, so one bullet can have several authors and there is
+    no single origin to join on. The rule is "withdraw only when *no* surviving action
     would still write that bullet" — the dropped titles minus the titles the
     kept `move_note` and `create_moc` actions still put in the vault.
 
@@ -257,15 +256,18 @@ def _drop_moves_with_paired_deletes(
             # docs/tomo/scripts/lib/render_actions.md.
             removed_deletes.add(action.get("source_path"))
         if action.get("action") == "link_to_moc" and (
-            (action.get("source_note_stem") or "") in orphaned_titles
+            not dropped_ids.isdisjoint(action.get("depends_on") or [])
+            or (action.get("source_note_stem") or "") in orphaned_titles
             or sanitize_stem(action.get("target_moc") or "") in orphaned_targets
         ):
-            # Join on the stem (what the vault resolves by), report the title
+            # The id first: two notes of one name have an entry each, and each
+            # names its own move (spec 052 T3.5).
+            # Then join on the stem (what the vault resolves by), report the title
             # (what the user reads) — spec 034 T6.4b. The record carries the
             # display title only: it is serialised into instructions.json's
             # `tomo` block, and `_links_for` derives the key from it the same
             # way the dropped side does, so both halves agree by construction.
-            # The second disjunct is spec 036 T2.2: `target_moc` is the raw
+            # The last disjunct is spec 036 T2.2: `target_moc` is the raw
             # title the user approved, not a stem, so it is sanitised here to
             # meet `orphaned_targets` on the same basis.
             removed_moc_links.append({

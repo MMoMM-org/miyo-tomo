@@ -46,7 +46,7 @@ already there under that name. The member would lose its real parent to an unrel
 
 `depends_on` finds the `up::` line, because it names the MOC. It does not find the `related::` line of rule 4.2,
 which names the old parent. A field on the action would have to be stripped before the wire. So `MemberLines`
-remembers who asked for what. This stays needed after T3.5 runs `annotate`.
+remembers who asked for what.
 
 ## WHY by the Place of the MOC
 
@@ -61,7 +61,10 @@ same text with the remaining MOCs gives exactly the line a run without the missi
 in the set is not the one that was built, a later step changed it. Nothing certain can be said about it, so the lines
 of this note go as a whole and the user is told.
 
-A new line keeps the `depends_on` of the old one, without the MOC that is gone and the note's other old line.
+A new line keeps the `depends_on` of the old one, without the MOC that is gone and the note's other old line. A line can
+also appear only now (v0.4.0): with two MOCs a peer line for one link had no room for the old parent, so the parent
+line was not written; without one of them it is. It was not there when the dependencies were declared, so they are
+declared for the new lines again.
 
 ## WHY the Record of a Part Has No Id
 

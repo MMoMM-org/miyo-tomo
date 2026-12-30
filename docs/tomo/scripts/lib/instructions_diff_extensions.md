@@ -48,3 +48,5 @@ member, or it would excuse a new MOC that was lost.
 
 Known limit: because a record does not name its MOC, another one's `single-link-only` or `no-change` on the same line
 still excuses this one, and a new MOC is also excused by a record of the other line.
+
+The member's entry is found by `source_note_title` alone (v0.4.0, spec 052 T3.5): one action holds one entry.

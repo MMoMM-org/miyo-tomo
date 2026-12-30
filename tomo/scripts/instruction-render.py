@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.74.0
+# version: 0.75.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -77,9 +77,9 @@ from lib.render_actions import (  # noqa: E402,F401
     build_actions,
     build_garden_audit_actions,
     contested_note_names,
+    declare_dependencies,
     emit_up_preservation_actions,
     group_id,
-    insert_links,
     claimed_rendered_files,
     make_folder_listing,
     manifest_without_withheld_staging,
@@ -87,7 +87,6 @@ from lib.render_actions import (  # noqa: E402,F401
     suppress_moves_for_unfiled_attachments,
     validate_destinations,
     withdraw_dependents,
-    withdraw_linking_inserts,
 )
 from lib.render_helpers import (  # noqa: E402,F401
     WITHDRAWAL_GUARDS,
@@ -116,9 +115,6 @@ from lib.render_md import (  # noqa: E402,F401
 from lib.render_resolve import (  # noqa: E402,F401
     FOOTER_CALLOUTS,
     _emit_resolution_telemetry,
-    _merge_new_section_links,
-    _rewrite_existing_section_anchors,
-    _serialize_new_sections,
     _strip_internal_link_fields,
     filter_missing_daily_notes,
     filter_missing_extension_targets,
@@ -700,7 +696,10 @@ def main() -> int:
             left_out_changes=left_out_changes,
             member_lines=member_lines,
         )
-    linked_by_insert = insert_links(actions)
+    # ── Name what each action needs (spec 052 ADR-4) ─────────────────────
+    # On the complete list and before every pass that takes an action out:
+    # afterwards the move an entry needs could no longer be named.
+    declare_dependencies(actions, folder_lookup.notes if folder_lookup is not None else None)
 
     # ── Keep every source whose text is not certain (spec 052) ───────────
     # Before the guards below: they report the deletes a withheld move takes
@@ -779,8 +778,7 @@ def main() -> int:
     # ── Name a contested note by path in its MOC bullet (spec 034 T5.5) ──
     # The bullet outlives the run inside a MOC, so it must not resolve by a
     # filename this run claims twice. Runs over the guards' output, so the path
-    # it writes belongs to the move that survived; before the #70 merge, while
-    # line_to_add is still one bare bullet.
+    # it writes belongs to the move that survived.
     qualified_links = qualify_contested_moc_links(actions, contested_names)
     if qualified_links:
         print(
@@ -802,10 +800,8 @@ def main() -> int:
     # validation, the dryrun and the audit and reaches the user as an ordinary
     # `- [ ] Applied` checkbox telling them to open a MOC that will never
     # exist. Filtered HERE rather than beside the other two filters below: the
-    # four passes in between (anchor resolution, same-section merge, heading
-    # rewrite, new-section serialization) all read link_to_moc, and a
-    # withheld action should not be merged into a surviving one or spend a
-    # Kado read on a MOC nobody is going to open.
+    # anchor resolution in between reads link_to_moc, and a withheld action
+    # should not spend a Kado read on a MOC nobody is going to open.
     actions, unresolvable_links = filter_unresolvable_moc_links(actions)
     unresolvable_links = unresolvable_link_reports(unresolvable_links)
     if unresolvable_links:
@@ -830,33 +826,6 @@ def main() -> int:
     resolved_sections = resolve_section_names(actions, client, cfg["callouts.editable"])
     if resolved_sections:
         print(f"  [resolve] anchor.value populated for {resolved_sections} link_to_moc action(s)",
-              file=sys.stderr)
-
-    # ── Merge same-section links (#70) ───────────────────────────────────
-    # Collapse link_to_moc actions sharing (target_moc, new_section) into one
-    # bullet list BEFORE serialization, so two notes in the same new section
-    # yield one heading, not duplicate `## <section>` headings.
-    merged_sections = _merge_new_section_links(actions)
-    if merged_sections:
-        print(f"  [render] {merged_sections} duplicate new-section link(s) merged",
-              file=sys.stderr)
-
-    # ── Rewrite new_section → existing-heading anchor (#73) ───────────────
-    # Before serializing a fresh `## <name>`, check the live MOC: if a heading
-    # with that name already exists (re-run, cross-run, or LLM proposing an
-    # existing name), anchor under it instead of emitting a duplicate heading.
-    rewritten_sections = _rewrite_existing_section_anchors(actions, client)
-    if rewritten_sections:
-        print(f"  [render] {rewritten_sections} new-section link(s) rewritten to existing heading",
-              file=sys.stderr)
-
-    # ── Serialize new-section headings (T5.2 / ADR-3) ────────────────────
-    # Build line_to_add from anchor.new_section for ALL link_to_moc actions
-    # (both honored Pass-1 anchors and heuristic-resolved ones). Runs here so
-    # both paths are covered exactly once before the JSON/MD writes.
-    serialized_sections = _serialize_new_sections(actions)
-    if serialized_sections:
-        print(f"  [render] new-section heading serialized for {serialized_sections} link_to_moc action(s)",
               file=sys.stderr)
 
     # ── T7.1: Metadata-only four-tier resolution telemetry ───────────────
@@ -943,7 +912,6 @@ def main() -> int:
     )
     left_out_changes += [left_out.from_action(a, a["error"]) for a in skipped_rel]
     actions = member_lines.withdraw(actions, left_out_changes)
-    actions = withdraw_linking_inserts(actions, linked_by_insert, left_out_changes)
     actions, withdrawn_deletes, other_causes = withdraw_dependents(
         actions,
         [i for ids in drop_sources.values() for i in ids] + [d["id"] for d in uncertain_deletes],

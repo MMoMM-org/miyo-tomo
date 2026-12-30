@@ -1,7 +1,7 @@
 ---
 title: "Applying a set never overwrites what the user changed since"
 status: approved
-version: "1.2"
+version: "1.3"
 ---
 
 # Solution Design Document
@@ -223,7 +223,12 @@ graph LR
 | `lib/guard_state.py` | new | Loads and saves the two state files; tells unreadable from damaged |
 | `lib/review_block_log.py` | new | Remembers the hash of every block and "Tomo Review" section that `/review` delivered |
 | Existing producers | modified | Call the libraries; keep their own logic |
-| `instructions-dryrun.py` | modified | Rejects a v5 set without the required expectations |
+| `lib/tracker_expectations.py`, `lib/tracker_proposals.py` | new | The value a tracker change replaces; two proposals for one field and day; the tracker configuration for both passes |
+| `lib/relationship_producers.py`, `lib/garden_relationship_lines.py` | new | Markers with defaults, one read per note, records; the garden's changes to one line |
+| `lib/new_section_place.py`, `lib/render_new_sections.py` | new | A place for a new section where no existing entry changes its heading; one heading for its entries in the readable file |
+| `lib/landed_set.py`, `lib/note_resume.py` | new | Whether a set in the inbox is the draft's own, ignoring what Hashi writes; how a `/note` draft goes on after it |
+| `lib/set_check.py` | new | Checks a set against Hashi's vendored schema and the rules it cannot express. Every delivery path asks it before writing |
+| `instructions-dryrun.py` | modified | The same check by hand, on any set |
 
 ### Directory Map
 
@@ -252,6 +257,11 @@ tomo/
 │       ├── render_member_lines.py     # NEW: takes back the lines built for a new MOC that is not created
 │       ├── new_moc_parents.py         # NEW: which new MOCs will not be created, asked before rendering
 │       ├── instructions_diff_left_out.py  # NEW: settles each record against one approved change
+│       ├── tracker_expectations.py, tracker_proposals.py            # NEW
+│       ├── relationship_producers.py, garden_relationship_lines.py  # NEW
+│       ├── new_section_place.py, render_new_sections.py             # NEW
+│       ├── landed_set.py, note_resume.py                            # NEW
+│       ├── set_check.py                                             # NEW
 │       ├── review_block_log.py        # NEW
 │       ├── review_block_edits.py      # NEW: the blocks of a delivery, and the question "edited?" for the planners
 │       ├── guard_state.py             # NEW: load, save and damaged-file handling of the two state files
@@ -334,7 +344,7 @@ def current_value(content: str, field: str, syntax: str, section: str | None) ->
 
 # lib/relationship_lines.py
 def find_line(content: str, marker: str) -> str | None        # without callout prefix and bullet, right-trimmed
-def build(content, path, marker, *, add=(), remove=(), replace_all=None, config, next_id) -> tuple[dict | None, str | None]
+def build(content, path, marker, *, add=(), remove=(), replace_all=None, resolve=None, config, next_id) -> tuple[dict | None, str | None]
     # (action, cause when left out). `add` appends, `remove` cuts one link each, `replace_all` sets the links.
 
 # lib/action_dependencies.py
@@ -519,6 +529,8 @@ The baseline is recorded before the analysts start. An edit made while they work
 
 Two new parents approved for one note: with several parents allowed, both are written. With `relationships.parent.multi: false`, the first is written and the other reported; this counts newly approved links only.
 
+**A displaced parent is never lost (2026-12-29).** The `up::` action depends on the action that writes the old parent to `related::`. When `related::` has no certain place or takes no further link, the `up::` change is left out as well (`parent-cannot-move`).
+
 **Deletion after a mixed source.** When a source fed a note and a daily entry, its deletion depends on the moves, the assets **and** the daily actions. Today the daily ones are missing. The audio file of a transcript depends on the transcript's deletion, so both stay or both go.
 
 ## Deployment View
@@ -565,7 +577,7 @@ Unknown values read `(current value unknown)`. Without a current value there is 
 ### System-Wide Patterns
 
 - **Security and privacy:** the registry holds no text. The reducer reads tracker values by script; they reach the model only if it opens the suggestions document. `PRIVACY.md` names the new reads and values.
-- **Logging:** new log lines name path, kind and field. `instructions-dryrun.py` does not print expectations.
+- **Logging:** new log lines name path, kind and field. The checks this spec adds to `instructions-dryrun.py` print no expectation; the older lines for `edit_frontmatter` and `replace_section` keep their form (specs 032, 051).
 - **Performance:** one more full read per source and per daily note in Pass 1, one per relationship target in `/garden-audit` sets. Kado's limit of 20 calls per 5 seconds applies; the client's retry handles it.
 
 ## Architecture Decisions
@@ -648,7 +660,7 @@ Every PRD criterion has one owner. "Hashi" criteria are proven by its tests; Tom
 | F5-AC4, F5-AC5 | Hashi | `new_section` with one action per note |
 | F5-AC6 | Hashi | ADR-3 |
 | F6-AC1 to F6-AC7 | Hashi | ADR-6, `dropped`, the consumer contract |
-| F7-AC1 | `instructions-dryrun` | required fields per kind |
+| F7-AC1 | `lib/set_check.py` | required fields per kind, asked before every write of a set |
 | F7-AC2 to F7-AC4 | Hashi | schema rule for `"5"`; closed schema in 0.35.0 |
 | F7-AC5 | release notes | both repos; wording pinned by a test in Tomo |
 | F8-AC1 to F8-AC3 | documentation | `docs/workflows/`, `docs/troubleshooting.md`, `PRIVACY.md` |

@@ -29,8 +29,10 @@ phase: 4
 - T4.1: resolve the alias `task_checkbox` before the call; an unknown syntax raises.
 
 **State of T4.1 (2026-12-28)**: built and reviewed (cd9577ca, b16ddd8c), except the wire field, so the box stays open.
+- **Done in T3.3 (829776c1):** the wire field. What follows is the state before it.
 - Open: `current_value` on the suggestions wire, once Hashi has released it. Remove `without_current_values` in `suggestions-render.py`, extend the wire schema, turn round `test_the_wire_has_no_current_value`. Until then Hashi's editor shows neither the current value nor the block "Already in the daily note (nothing to do)".
 - The docs picture fixture holds no tracker line, so nothing was regenerated.
+- T4.2/T4.3 (from phase 3): `docs/instructions-json.md` still describes `link_to_moc` without `new_section` and `depends_on` (about lines 865, 878 to 883, 896 to 901), `add_relationship` and `update_tracker` without their expectations, "Tomo's intent wins" for trackers (about 480), and that Hashi ignores unknown fields. `README.md` and that file name Hashi 0.35.0. `PRIVACY.md`: `/garden-audit` reads notes in Pass 2.
 - T4.2: `PRIVACY.md` needs the full read of daily notes and the values shown in the document.
 
 ---

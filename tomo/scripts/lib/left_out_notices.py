@@ -1,5 +1,5 @@
 # left_out_notices.py — the sentence the user reads for a change that is not in the set.
-# version: 0.4.1
+# version: 0.4.2
 """Turns the records of ``left_out`` into lines for the instruction document and the shell report (spec 052),
 and the reports of the guards into lines for the shell report: the document has a section of its own for each.
 
@@ -38,6 +38,7 @@ _REASONS = {
     "property-exists": "the note already has this property",
     "relationship-not-configured": "your vault configuration does not say clearly how this line is written",
     "single-link-only": "the line takes only one new link, and another one was chosen",
+    "source-unclear": "several notes in the inbox have that name, and Tomo cannot tell for which one you ticked it",
     "tracker-has-value": "the daily note has a value there that the suggestions did not show",
     "tracker-not-configured": "your vault configuration does not say how this tracker is written",
     "tracker-two-values": "another approved entry sets it to a different value",
@@ -49,6 +50,8 @@ _NO_WORDS = "Tomo could not make this change safely"
 def _subject(entry: dict) -> str:
     note, field = f"[[{_stem(entry['note'])}]]", entry.get("field")
     kind = entry["kind"]
+    if kind == left_out.FORCE_ATOMIC:
+        return f"no note of its own was made from {note}"
     if kind == "link_to_moc":
         return f"the entry for [[{field}]] in {note}" if field else f"an entry in {note}"
     if kind in ("remove_up_link", "resolve_dead_link"):

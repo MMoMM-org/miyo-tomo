@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.77.1
+# version: 0.77.2
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -677,6 +677,9 @@ def main() -> int:
     left_out_changes: list[dict] = [
         left_out.record("link_to_moc", one["moc"], one["note"], "member-unclear", None)
         for one in suggestions.get("unclear_members") or []
+    ] + [
+        left_out.record(left_out.FORCE_ATOMIC, name, None, "source-unclear", None)
+        for name in suggestions.get("unclear_sources") or []
     ]
     relationships = relationships_of(
         cfg.get("relationships"), conventions.parent_marker, conventions.peer_marker)

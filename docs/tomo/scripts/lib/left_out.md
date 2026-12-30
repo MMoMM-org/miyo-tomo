@@ -60,3 +60,8 @@ carry the name of the inbox note each came from. The key is absent for every oth
 merged into that change is left out for the same reason, on the same note and field. Its record keeps the coverage
 check right; a second line would tell the user nothing new. Before, it said that the change "needs a note that these
 instructions do not file or create", which is not what happened. Both sources keep their "Not deleted" line.
+
+## `force_atomic_note` Is a Kind Without an Action (spec 052 T5.5)
+
+The user ticked a box and gets nothing for it, so it is told and checked like a change that was left out. No action of
+that name exists; the record has no id, and nothing can depend on it.

@@ -1625,3 +1625,15 @@ WHY the members of a proposed MOC go by the suggestion, not by its source: they 
 name and from there to whichever confirmed note of that name came last. A source with two notes put the wrong one into
 the MOC, on both paths, and the wire already had the right number. The rule is in
 `docs/tomo/scripts/lib/proposed_moc_block.md`.
+
+## Force Atomic Note Goes by the Source (spec 052 T5.5, v0.49.0)
+
+WHY every step of the reconciliation compares `Sources.of`: see `docs/tomo/scripts/lib/source_identity.md`. The
+earlier "one derivation for both paths" (#165) still holds: there is one function, it only takes the path now.
+
+WHY a proposal of an unclear source stops its name: it can be the one that was asked for. Parking the tick would ask for
+the same proposal again on every run.
+
+WHY two edited wires keep an approved main note unless the companion has an approved one of the same source: the
+companion's version replaces a deferred note. Dropped without a replacement, the main note was not filed, and its
+accepted daily entry counted as all there was of the source and deleted it.

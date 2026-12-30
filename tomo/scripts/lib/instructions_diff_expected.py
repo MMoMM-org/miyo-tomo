@@ -1,4 +1,4 @@
-# version: 0.3.1
+# version: 0.3.2
 """instructions_diff_expected.py — both sides of the Pass-2 coverage comparison.
 
 Extracted from instructions-diff.py (#216). `derive_expected` re-derives what
@@ -315,6 +315,7 @@ def derive_expected(parsed: dict, tag_handler_groups: list[dict] | None = None) 
         "expected_skips": expected_skips,
         "extensions": extensions,
         "unclear_members": [(one["moc"], one["note"]) for one in parsed.get("unclear_members") or []],
+        "unclear_sources": list(parsed.get("unclear_sources") or []),
     }
 
 

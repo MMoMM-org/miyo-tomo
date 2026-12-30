@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.48.0
+# version: 0.49.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -45,6 +45,7 @@ from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
     _wikilink_display,
     _parse_tags,
 )
+from lib.source_identity import Sources, name_of  # noqa: E402
 from lib.suggestions_doc_source import structured_doc  # noqa: E402
 from lib.proposed_moc_block import (  # noqa: E402, F401 — D-08 re-export
     RE_PROPOSED_MOC_HEADER,
@@ -513,9 +514,11 @@ def build_from_wire_companion(
 
     - The fan's ids are re-namespaced (S## → F-S##, M## → F-M##; member_ids fixed)
       so they never clash with the primary's.
-    - The primary's deferred suggestions (the force-atomic'd stems the fan resolves)
+    - The primary's deferred suggestions (the force-atomic'd sources the fan resolves)
       are DROPPED and replaced by the fan's resolved (un-suppressed) versions — so
-      there are no leftover pending_fan_resolutions.
+      there are no leftover pending_fan_resolutions. An approved one stays unless the
+      fan has an approved note of its source: dropped, its accepted daily entry would
+      delete the source without the note (spec 052).
     - proposed_mocs are concatenated (build_from_wire merges same-name across both);
       daily_updates + tag_handler_groups come from the primary (the fan has none).
     """
@@ -531,11 +534,14 @@ def build_from_wire_companion(
             pm["id"] = f"F-{pm['id']}"
         pm["member_ids"] = [id_map.get(m, m) for m in (pm.get("member_ids") or [])]
 
-    fan_stems = {s.get("stem") for s in (fan.get("suggestions") or [])}
     combined = copy.deepcopy(primary_wire)
+    resolved = [_wire_source(s) for s in fan.get("suggestions") or []]
+    sources = Sources([*map(_wire_source, combined.get("suggestions") or []), *resolved])
+    offered = {sources.of(s) for s in resolved} - {None}
+    taken = {sources.of(s) for s in resolved if s["decision"] == "approve"} - {None}
     combined["suggestions"] = [
         s for s in (combined.get("suggestions") or [])
-        if s.get("stem") not in fan_stems
+        if sources.of(_wire_source(s)) not in (taken if s.get("decision") == "approve" else offered)
     ] + (fan.get("suggestions") or [])
     combined["proposed_mocs"] = (
         (combined.get("proposed_mocs") or []) + (fan.get("proposed_mocs") or [])
@@ -543,6 +549,12 @@ def build_from_wire_companion(
     out = build_from_wire(combined, moc_template)
     out["source_run_ids"] = source_run_ids.from_wires(primary_wire, fan_wire)
     return out
+
+
+def _wire_source(suggestion: dict) -> dict:
+    """A wire suggestion as `Sources` reads it."""
+    return {"item_key": suggestion.get("item_key"), "source_path": suggestion.get("stem"),
+            "decision": suggestion.get("decision")}
 
 
 def _load_moc_template() -> str:
@@ -851,6 +863,9 @@ def parse_section(
                     for target, alias in RE_WIKILINK_ALIASED.findall(val)
                 ]
                 result["source_path"] = wikilinks[0] if wikilinks else val
+                shown = RE_WIKILINK_ALIASED.search(val)
+                if shown and "/" in shown.group(1):
+                    result["source_link"] = shown.group(1).strip()
                 result["audio_peer"] = wikilinks[1] if len(wikilinks) >= 2 else None
 
         elif key == "type":
@@ -1220,12 +1235,9 @@ def main() -> int:
     skipped_items: list[dict] = []
     total_sections = len(raw_sections)
 
-    # Keep parsed sections by item key (`_item_key_of`, module-level) so the
-    # Force-Atomic reconciliation pass can promote unapproved items later. A
-    # single rendered section can carry N atomic blocks (F-41), so the map is
-    # item_key → list of per-block items.
+    # Keep parsed sections so the Force-Atomic reconciliation pass can promote
+    # unapproved items later.
     parsed_sections: list[dict] = []
-    sections_by_stem: dict[str, list[dict]] = {}
 
     # spec 022/023: load the structured Pass-1 anchor map (section id → moc
     # stem → anchor) from the structured doc this markdown was rendered from
@@ -1270,9 +1282,6 @@ def main() -> int:
 
         bind_section_item_key(item, doc_item_keys)
         parsed_sections.append(item)
-        stem_key = _item_key_of(item.get("source_path"))
-        if stem_key:
-            sections_by_stem.setdefault(stem_key, []).append(item)
 
         if item["approved"]:
             confirmed_items.append({
@@ -1381,6 +1390,7 @@ def main() -> int:
     # The rendered daily block carries only a display stem, so the identity of
     # each entry's source note is recovered from the structured doc it was
     # rendered from — Pass 2 emits a delete_source for daily-only items.
+    _entry_links = {id(le): le.get("source_link") for d in daily_updates for le in d.get("log_entries", [])}
     enrich_daily_updates_with_item_keys(daily_updates, _own_doc)
     if daily_updates:
         accepted_count = sum(
@@ -1397,11 +1407,11 @@ def main() -> int:
     # When the user approved a <date>_suggestions-fan.md in addition to
     # the primary doc, its approved atomic sections carry the proposals
     # generated by the force_atomic=true Pass-2 subflow. Parse them into
-    # a {stem → section} map so the reconciliation pass below can pick
+    # a list so the reconciliation pass below can pick
     # them up for FAN log_entries that had no primary-doc section.
-    # F-41 (T4.2): resolve-doc is list-valued — a single SNN heading can carry
+    # F-41 (T4.2): a single SNN heading can carry
     # N atomic blocks (same multi-block render layout as the primary doc).
-    resolve_sections_by_stem: dict[str, list[dict]] = {}
+    resolve_sections: list[dict] = []
     if args.fan_resolve_file and resolve_text.strip():
         for section_id, lines in itertools.chain.from_iterable(
             split_section_into_blocks(sid, lns)
@@ -1426,13 +1436,7 @@ def main() -> int:
             # section, so a resolve atomic that never binds one addresses its
             # note by display stem and a subfolder note cannot be filed.
             bind_section_item_key(item, resolve_item_keys)
-            # Only approved atomic sections count. Unchecked = user
-            # hasn't accepted the proposal yet.
-            if not item.get("approved"):
-                continue
-            stem_key = _item_key_of(item.get("source_path"))
-            if stem_key:
-                resolve_sections_by_stem.setdefault(stem_key, []).append(item)
+            resolve_sections.append(item)
 
     # ── Reconcile Force Atomic Note promotions ─────────────────
     # When the user ticks [x] Force Atomic Note on a log_entry, they're
@@ -1442,18 +1446,36 @@ def main() -> int:
     #   (b) resolve-doc atomic section (XDD 012 new path)
     #   (c) neither → pending_fan_resolutions[] (Pass 2 will trigger the
     #       resolve subflow to generate (b) for next run)
-    force_atomic_stems: list[tuple[str, dict]] = []  # preserve order + log_entry ref
-    for d in daily_updates:
-        for le in d.get("log_entries", []):
-            if le.get("force_atomic_note"):
-                stem = _item_key_of(le.get("source_stem"))
-                if stem:
-                    force_atomic_stems.append((stem, le))
+    # All of it is joined over the source note, never over its name: two inbox
+    # notes can share one, and the other would be filed unasked (spec 052).
+    asked = [
+        {**le, "source_link": _entry_links.get(id(le))}
+        for d in daily_updates for le in d.get("log_entries", [])
+        if le.get("force_atomic_note") and le.get("source_stem")
+    ]
+    entries = [le for d in daily_updates for bucket in ("trackers", "log_entries", "log_links") for le in d.get(bucket) or []]
+    sources = Sources([*parsed_sections, *resolve_sections, *entries, *asked], (_own_doc, _resolve_doc))
+    source_by_section = {s["id"]: sources.of(s) for s in parsed_sections}
+    # Only approved atomic sections of the resolve doc count. Unchecked = user
+    # hasn't accepted the proposal yet.
+    resolve_sections = [s for s in resolve_sections if s.get("approved")]
+    # Names for which it cannot be told which note was asked for: nothing is
+    # promoted, and instruction-render tells the user.
+    unclear_sources: list[str] = []
+
+    def _is_unclear(item: dict, source: str | None) -> bool:
+        """True, and remembered, when the source of `item` or of a proposal of its name cannot be told."""
+        nameless = [s for s in resolve_sections if name_of(s) == name_of(item) and sources.of(s) is None]
+        if source is not None and not nameless:
+            return False
+        if name_of(item) not in unclear_sources:
+            unclear_sources.append(name_of(item))
+        return True
 
     promoted = 0
     from_resolve = 0
     pending_fan_resolutions: list[dict] = []
-    already_in = {_item_key_of(c.get("source_path")) for c in confirmed_items}
+    already_in = {source_by_section.get(c.get("id")) for c in confirmed_items} - {None}
     # Track per-block confirmations by id so a stem with N atomic blocks can
     # have some user-approved and the rest FAN-promoted without duplication.
     confirmed_ids = {c.get("id") for c in confirmed_items}
@@ -1506,12 +1528,15 @@ def main() -> int:
             entry["resolve_id"] = sec["id"]
         return entry
 
-    for stem, log_entry in force_atomic_stems:
+    for log_entry in asked:
+        source, stem = sources.of(log_entry), _item_key_of(log_entry.get("source_stem"))
+        if source is None and _is_unclear(log_entry, source):
+            continue
         # Branch (a): primary-doc per-item section(s). A stem may carry N
         # atomic blocks (F-41) — promote every block not already confirmed.
         primary_secs = [
-            s for s in sections_by_stem.get(stem, [])
-            if s.get("id") not in confirmed_ids
+            s for s in parsed_sections
+            if sources.of(s) == source and s.get("id") not in confirmed_ids
         ]
         if primary_secs:
             for sec in primary_secs:
@@ -1519,21 +1544,20 @@ def main() -> int:
                 confirmed_items.append(entry)
                 confirmed_ids.add(entry["id"])
                 promoted += 1
-            already_in.add(stem)
+            already_in.add(source)
             skipped_items[:] = [
-                s for s in skipped_items
-                if _item_key_of(s.get("source_path")) != stem
+                s for s in skipped_items if source_by_section.get(s.get("id")) != source
             ]
             continue
 
-        if stem in already_in:
+        if source in already_in:
             continue  # user already checked per-item Approve — Force is a no-op
 
         # Branch (b): resolve-doc atomic section(s). A stem may carry N
         # blocks (F-41 T4.2) — promote every block not already confirmed.
         resolve_secs = [
-            s for s in resolve_sections_by_stem.get(stem, [])
-            if s.get("id") not in resolve_promoted_ids
+            s for s in resolve_sections
+            if sources.of(s) == source and s.get("id") not in resolve_promoted_ids
         ]
         if resolve_secs:
             for sec in resolve_secs:
@@ -1543,18 +1567,17 @@ def main() -> int:
                 from_resolve += 1
                 confirmed_items.append(entry)
                 confirmed_ids.add(entry["id"])
-            already_in.add(stem)
+            already_in.add(source)
             # Drop the matching skipped entry (if any) so counts stay clean.
             skipped_items[:] = [
-                s for s in skipped_items
-                if _item_key_of(s.get("source_path")) != stem
+                s for s in skipped_items if source_by_section.get(s.get("id")) != source
             ]
-        else:
+        elif not _is_unclear(log_entry, source):
             # Branch (c): no matching section anywhere. Record the item so
             # Pass 2 can trigger the resolve subflow next.
-            if stem in seen_pending:
+            if source in seen_pending:
                 continue
-            seen_pending.add(stem)
+            seen_pending.add(source)
             # Pull a short summary from the log entry content (first 140
             # chars) for the resolve-doc writer to display.
             summary = (log_entry.get("content") or "").strip()
@@ -1584,14 +1607,16 @@ def main() -> int:
     for sec in parsed_sections:
         if not sec.get("force_atomic"):
             continue
-        stem = _item_key_of(sec.get("source_path"))
-        if not stem or stem in already_in or stem in seen_pending:
+        source, stem = sources.of(sec), _item_key_of(sec.get("source_path"))
+        if not stem or source in already_in or source in seen_pending:
+            continue
+        if source is None and _is_unclear(sec, source):
             continue
 
         # (b) resolve-doc atomic section(s) — a stem may carry N blocks (F-41).
         resolve_secs = [
-            s for s in resolve_sections_by_stem.get(stem, [])
-            if s.get("id") not in resolve_promoted_ids
+            s for s in resolve_sections
+            if sources.of(s) == source and s.get("id") not in resolve_promoted_ids
         ]
         if resolve_secs:
             for rsec in resolve_secs:
@@ -1601,15 +1626,16 @@ def main() -> int:
                 from_resolve += 1
                 confirmed_items.append(entry)
                 confirmed_ids.add(entry["id"])
-            already_in.add(stem)
+            already_in.add(source)
             skipped_items[:] = [
-                s for s in skipped_items
-                if _item_key_of(s.get("source_path")) != stem
+                s for s in skipped_items if source_by_section.get(s.get("id")) != source
             ]
+            continue
+        if _is_unclear(sec, source):
             continue
 
         # (c) no proposal yet — park so Pass 2 generates one.
-        seen_pending.add(stem)
+        seen_pending.add(source)
         summary = (sec.get("summary") or sec.get("title") or "").strip()
         if len(summary) > 140:
             summary = summary[:137] + "…"
@@ -1620,7 +1646,7 @@ def main() -> int:
         })
         # Remove from skipped (it's being force-atomic'd, not skipped).
         skipped_items[:] = [
-            s for s in skipped_items if _item_key_of(s.get("source_path")) != stem
+            s for s in skipped_items if source_by_section.get(s.get("id")) != source
         ]
 
     if promoted:
@@ -1667,6 +1693,8 @@ def main() -> int:
         # Members of a new MOC of which it is not clear which note is meant:
         # instruction-render tells the user (spec 052).
         **({"unclear_members": unclear_members} if unclear_members else {}),
+        # The same for a ticked Force Atomic Note: nothing was promoted.
+        **({"unclear_sources": unclear_sources} if unclear_sources else {}),
         "daily_updates": daily_updates,
         "skipped": skipped_items,
         # XDD 012: items with FAN-without-section that Pass 2 must

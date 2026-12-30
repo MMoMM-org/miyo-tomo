@@ -1,4 +1,4 @@
-# version: 0.3.7
+# version: 0.3.8
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -172,6 +172,9 @@ def subtract_left_out(expected: dict, records: LeftOutRecords) -> None:
     for moc, title in expected.get("unclear_members") or []:
         if not records.take("link_to_moc", same_name(moc), title):
             records.problems.append(f"link_to_moc {moc}: a member that was not clear has no record")
+    for name in expected.get("unclear_sources") or []:
+        if not records.take(left_out.FORCE_ATOMIC, same_name(name)):
+            records.problems.append(f"Force Atomic Note for {name}: a source that was not clear has no record")
     for info in expected["by_item"].values():
         for moc in list(info["expected_links"]):
             if records.take("link_to_moc", same_name(moc), info["title"]):

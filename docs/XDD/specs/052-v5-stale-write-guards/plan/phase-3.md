@@ -108,7 +108,7 @@ This phase puts the expectations on the wire, for every producer in one step.
   4. **Validate:** RED by joining two entries; golden files are regenerated from a real render and their diff is read line by line.
   5. **Success:** one failed note costs one entry `[ref: PRD/F5-AC3 to F5-AC5]`
 
-- [ ] **T3.6 Producer sweep** `[activity: backend-api]`
+- [x] **T3.6 Producer sweep** `[activity: backend-api]`
 
   1. **Prime:** every place that builds an action (`rg` for the action names, no cut-off). `[ref: SDD/Quality Requirements]`
   2. **Test:** one parametrised test builds a set with each producer (`/inbox`, tag handler, `/moc-propose` new and extended, `/garden-audit`, `/review`, `/note`, `/amend`) and checks it against both schemas and the dry-run.

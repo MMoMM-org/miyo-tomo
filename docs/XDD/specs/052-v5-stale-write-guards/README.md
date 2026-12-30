@@ -82,6 +82,7 @@
 | 2026-12-30 | T5.5 added: faults found by the end-to-end run are fixed on this branch | Owner. A note without a Placement line behind a daily-only note got its neighbour's MOC section (specs 016 and 022). The wording "claimed by another approved item" stays for the eval run before the merge. |
 | 2026-12-30 | Model escalation: T5.1 opus → opus@max | Trigger: second review FAIL in a row (one mark covered both a fixed fault and an accepted gap; the test on Kado's error text missed three places) |
 | 2026-12-30 | T5.5 widened: no deletion without a look at the top of the note; two more wrong bindings fixed | The SDD's source-state table demands the first. The others came up while tracing the numbering: a source could be guessed by name and another note of that name deleted, and a new MOC could get the wrong note of a source (#324). |
+| 2026-12-30 | Model escalation: T5.5 opus → opus@max | Trigger: second review FAIL in a row (an older document approved after a newer Pass 1 inserted the newer run's tag-handler text) |
 
 ## Context
 

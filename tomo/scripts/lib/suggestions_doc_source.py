@@ -1,5 +1,5 @@
 # suggestions_doc_source.py — the structured document a rendered suggestions document was made from.
-# version: 0.1.0
+# version: 0.2.0
 """Finds what tells an approved suggestions document's notes apart (spec 052).
 
 The rendered text names a note by its display name. Which note that is stands in ``suggestions-doc.json``, and every
@@ -43,4 +43,5 @@ def _from_wire(wire: dict) -> dict:
         "proposed_mocs": [{"topic": moc.get("topic"), "items": moc.get("member_ids") or []}
                           for moc in wire.get("proposed_mocs") or []],
         "daily_notes_updates": [{**day, "daily_note_stem": day.get("date")} for day in wire.get("daily_updates") or []],
+        "attachment_conflicts": wire.get("attachment_conflicts") or [],
     }

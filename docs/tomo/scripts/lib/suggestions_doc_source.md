@@ -14,6 +14,15 @@ It stands beside the document in the vault, is made from the same data, and hold
 the members. A wire of another schema version is not read, as everywhere in the parser. So an older document keeps everything it had, its deletions included. The structured document comes first
 because it is what the text was rendered from, and a vault without the wire is as before.
 
+## WHY the Attachment Conflicts Come From It Too (v0.2.0)
+
+The parser read them from `suggestions-doc.json` without asking for the run. An approved rename of an older document had
+no record there, so the file stayed in the inbox with its note, and the user read that the name was not available any
+more, also when they had typed it. The wire holds the occupied place and the free name.
+
+420 random documents, each decided alone and after a later run that had analysed every note again in other words, now
+lead to the same set and the same reports.
+
 ## WHY a Text Without a Run Id Takes the Document
 
 It cannot be compared; Tomo always writes the id. Without one there is no baseline either (`source_run_ids`), so a source

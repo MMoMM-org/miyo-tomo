@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.50.0
+# version: 0.50.1
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -1686,12 +1686,12 @@ def main() -> int:
 
     # spec 037 T3.0: the owner's Attachment-Conflicts remedy, joined to its
     # proposed rename basename from the structured doc already loaded above
-    # (_own_doc_path). Empty list when the document carries no ## Attachment
+    # (_own_doc). Empty list when the document carries no ## Attachment
     # Conflicts section — instruction-render.py forwards this key to
     # build_actions -> _build_move_asset_actions, which for now accepts it
     # and ignores it (T3.1 consumes it).
     attachment_conflict_remedies = _join_attachment_conflict_remedies(
-        parse_attachment_conflict_remedies(text), _load_json_doc(_own_doc_path)
+        parse_attachment_conflict_remedies(text), _own_doc
     )
 
     output = {

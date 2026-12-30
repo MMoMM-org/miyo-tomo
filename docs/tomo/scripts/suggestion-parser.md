@@ -1646,3 +1646,6 @@ whenever a group is approved. See `docs/tomo/scripts/lib/approved_groups.md`.
 
 WHY `main` adds it and not `build_from_wire`: neither the wire nor the document holds the place of a group, and
 `build_from_wire` gets the wire alone.
+
+WHY the attachment remedies use the same document as everything else (v0.50.1): they read `suggestions-doc.json` whatever
+run it was from. See `docs/tomo/scripts/lib/suggestions_doc_source.md`.

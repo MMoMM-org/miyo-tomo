@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.73.0
+# version: 1.74.0
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -1321,23 +1321,28 @@ def render_tag_handler_group(group: dict) -> str:
     return "\n".join(lines)
 
 
-def collect_tag_handler_groups(groups_dir: "Path | None") -> list[dict]:
-    """Load and return all tag-handler group-result JSONs from `groups_dir`.
+def collect_tag_handler_groups(groups_dir: "Path | None", plan_path: "Path | None" = None) -> list[dict]:
+    """Load and return this run's tag-handler group-result JSONs from `groups_dir`.
 
     Returns [] when the dir argument is None, missing, or empty — additive
-    safety: an absent registry leaves the suggestions doc unchanged.
+    safety: an absent registry leaves the suggestions doc unchanged. Which
+    files are of this run is decided against the routing plan at `plan_path`
+    (`approved_groups.of_this_run`); without one, all of them.
     """
     if groups_dir is None:
         return []
     p = Path(groups_dir)
     if not p.exists() or not p.is_dir():
         return []
-    groups: list[dict] = []
+    files: list[tuple[int, dict]] = []
     for f in sorted(p.glob("*.json")):
         try:
-            groups.append(json.loads(f.read_text(encoding="utf-8")))
+            files.append((f.stat().st_mtime_ns, json.loads(f.read_text(encoding="utf-8"))))
         except (json.JSONDecodeError, OSError):
             continue
+    groups = approved_groups.of_this_run(files, plan_path)
+    if len(groups) < len(files):
+        print(f"[reducer] {len(files) - len(groups)} tag-handler group file(s) of an earlier run left out", file=sys.stderr)
     return groups
 
 
@@ -2823,7 +2828,11 @@ def main() -> int:
     tag_handler_groups_dir = (
         Path(args.tag_handler_groups_dir) if args.tag_handler_groups_dir else None
     )
-    tag_handler_updates = collect_tag_handler_groups(tag_handler_groups_dir)
+    routing_plan_path = (
+        Path(args.routing_plan) if args.routing_plan
+        else Path(args.output).parent / "routing-plan.json"
+    )
+    tag_handler_updates = collect_tag_handler_groups(tag_handler_groups_dir, routing_plan_path)
     # Defense-in-depth against stale staging: drop any group whose sources are
     # all gone (unappliable leftover from a prior run — groups carry no run_id).
     tag_handler_updates, stale_dropped = filter_stale_tag_handler_groups(
@@ -2936,10 +2945,6 @@ def main() -> int:
     # "a history accumulates without anyone remembering to record it".
     # inbox-triage.py deliberately writes no entry for these two actions — the
     # folder counts below do not exist when it finishes.
-    routing_plan_path = (
-        Path(args.routing_plan) if args.routing_plan
-        else out_path.parent / "routing-plan.json"
-    )
     record_run(
         run_id=args.run_id,
         routing_plan_path=routing_plan_path,

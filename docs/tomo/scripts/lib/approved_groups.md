@@ -16,6 +16,22 @@ made of handler and note. Two things went wrong in Pass 2:
 
 The coverage check read the same files and said OK.
 
+The numbers from 0 had a third effect, already in Pass 1: when the user had kept the notes of an applied document, the
+files that stayed behind stood in the next one, ticked, beside the new text for the same note. Hashi has one switch for
+both, because their id is the same.
+
+## WHICH Files Are of This Run (v0.3.0)
+
+`of_this_run` compares them with the routing plan, which triage writes at the start of every `/inbox`. A file written
+since then counts. An older one counts only when this run has just its notes for just its target, and nothing newer is
+there for it.
+
+WHY not by age alone: the files are written by the model. It has to read a file that is there before it can write it,
+and may leave one that already says the right thing. The group would then be missing in the document without a word.
+
+WHY the folder is not emptied: a run without tag-handler notes skips the whole step, so nothing there could do it. In
+triage it would also hit a look at the plan by hand, in the middle of a run.
+
 ## WHY a Record per Run
 
 The document and the wire show text, note, heading and sources of a group, but not where at that heading the text goes:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_files_of_another_run.py — the files another run left in tomo-tmp/ decide nothing (spec 052 T5.5).
 
 Every run writes its files under the names of the last one. What a document is about, and what is delivered for it, may only come
@@ -8,6 +8,7 @@ from its own. The text of a tag-handler group has a file of its own, `test_052_a
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -15,7 +16,7 @@ import producer_sweep_kit as kit
 from inbox_run_checks import settled, swap
 from inbox_run_kit import ASSETS, DOC, PICTURE, InboxRun, note
 from producer_sweep_kit import INBOX, NOTES, Bench
-from tagged_notes_kit import A, C, LOG, ONE, SWIM, TWO, WALK, Inbox
+from tagged_notes_kit import A, B, C, FIRST, LOG, ONE, ROWS, SWIM, TWO, WALK, Inbox, reducer
 
 from lib.kado_client import KadoError  # noqa: E402
 
@@ -122,3 +123,73 @@ def test_a_run_that_ends_without_a_set_leaves_none_of_the_last_document(inbox, h
     before = dict(inbox.vault.files)
     inbox.upload(code=2)
     assert inbox.vault.files == before
+
+
+# ── The groups of an earlier run ─────────────────────────────────────────────
+
+@pytest.mark.parametrize("still_tagged, shown", [((B,), 1), ((), 0)], ids=["fewer groups", "none"])
+def test_a_document_shows_no_group_of_an_earlier_run(inbox, still_tagged, shown):
+    """The files are numbered from 0, so a run with fewer groups leaves some of the last one. With their notes kept by the user the
+    old text stood in the new document, ticked, beside the new one with the same id. In Hashi the two have one switch."""
+    first = inbox.suggest(ONE, FIRST)
+    inbox.approve(first, keep=True)
+    assert set(inbox.synthesize().inserted) == {LOG, ROWS}
+    for path in {A, B} - set(still_tagged):
+        inbox.edit(path, "MiYo/", "done/")
+    text = inbox.vault.text(inbox.suggest(TWO, {SWIM: ""}))
+    assert text.count("**Group:** ") == shown and "told by aaaaaa" not in text
+    assert len(list((inbox.root / "tomo-tmp/tag-handler-groups").glob("*.json"))) == 2, "the file of the first run is still there"
+
+
+PLAN = [{"handler": "h", "target_path": "Log.md", "path": "a.md"}, {"handler": "h", "target_path": "Log.md", "path": "b.md"},
+        {"handler": "h", "target_path": None, "path": "c.md"}]
+BEFORE, NOW = 1_000, 2_000
+
+
+def group(target="Log.md", sources=("a.md", "b.md"), handler="h") -> dict:
+    return {"handler": handler, "target_path": target, "source_paths": list(sources)}
+
+
+FILES = {
+    "written since the plan": ([(NOW, group("Other.md", ["x.md"]))], [0]),
+    "older, and just what this run has": ([(BEFORE, group())], [0]),
+    "its notes in another order": ([(BEFORE, group(sources=["b.md", "a.md"]))], [0]),
+    "without a target": ([(BEFORE, group(None, ["c.md"]))], [0]),
+    "older than a new one for the target": ([(BEFORE, group()), (NOW, group())], [1]),
+    "the older of two": ([(BEFORE, group()), (BEFORE - 1, group())], [0]),
+    "a note fewer": ([(BEFORE, group(sources=["a.md"]))], []),
+    "a note more": ([(BEFORE, group(sources=["a.md", "b.md", "x.md"]))], []),
+    "another target": ([(BEFORE, group("Other.md"))], []),
+    "another handler": ([(BEFORE, group(handler="i"))], []),
+    "no notes at all": ([(BEFORE, group("Other.md", []))], []),
+    "damaged": ([(BEFORE, {"handler": "h", "target_path": "Log.md", "source_paths": 7}), (BEFORE, []), (BEFORE, {"handler": ["h"]}),
+                 (NOW, {"handler": "h", "target_path": {}})], [3]),
+}
+
+
+@pytest.mark.parametrize("files, count", FILES.values(), ids=FILES)
+def test_an_older_file_counts_only_for_what_this_run_has(tmp_path, capsys, files, count):
+    """A model that finds its text there already may leave the file as it is, so its age alone does not decide."""
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"handled": PLAN}), encoding="utf-8")
+    os.utime(plan, ns=(NOW, NOW))
+    folder = tmp_path / "groups"
+    folder.mkdir()
+    for at, (written, content) in enumerate(files):
+        (folder / f"{at}.json").write_text(json.dumps(content), encoding="utf-8")
+        os.utime(folder / f"{at}.json", ns=(written, written))
+    assert reducer.collect_tag_handler_groups(folder, plan) == [files[at][1] for at in count]
+    left = len(files) - len(count)
+    assert capsys.readouterr().err == (f"[reducer] {left} tag-handler group file(s) of an earlier run left out\n" if left else "")
+
+
+@pytest.mark.parametrize("plan", [None, "", "[]", '{"handled": 7}'], ids=["none", "empty", "a list", "damaged"])
+def test_without_a_plan_every_file_counts(tmp_path, plan):
+    """The reducer by hand, as before."""
+    if plan is not None:
+        (tmp_path / "plan.json").write_text(plan, encoding="utf-8")
+    folder = tmp_path / "groups"
+    folder.mkdir()
+    (folder / "0.json").write_text(json.dumps(group()), encoding="utf-8")
+    os.utime(folder / "0.json", ns=(1, 1))
+    assert reducer.collect_tag_handler_groups(folder, tmp_path / "plan.json") == [group()] == reducer.collect_tag_handler_groups(folder)

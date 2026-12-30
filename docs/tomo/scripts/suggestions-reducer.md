@@ -336,6 +336,13 @@ so `suggestions-render._wire_note` mirrors it into the wire (`summary`), giving 
 Hashi editor the same preview. Optional field — legacy items without it render and
 validate unchanged (schema_version stays "1").
 
+## The group files of this run (spec 052 T5.5, v1.74.0)
+
+`collect_tag_handler_groups` gets the routing plan and leaves out what an earlier run left in the folder. The filter
+below asks only whether all notes of a group are gone; notes the user keeps are still there, and an applied text was
+offered a second time. The rule and its reasons are in `docs/tomo/scripts/lib/approved_groups.md`. A line on stderr has the
+number of files, no path.
+
 ## Stale tag-handler group drop — `filter_stale_tag_handler_groups` (B)
 
 WHY the reducer drops tag-handler groups whose `source_paths` are ALL missing

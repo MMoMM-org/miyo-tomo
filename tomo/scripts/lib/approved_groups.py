@@ -1,5 +1,5 @@
 # approved_groups.py — the tag-handler groups an approved suggestions document showed.
-# version: 0.2.0
+# version: 0.3.0
 """Finds the text and the place of each approved tag-handler group (spec 052).
 
 The document shows a group's text, and so does the wire beside it, but not where in the note the text goes. Both stand in
@@ -12,6 +12,7 @@ Design notes: docs/tomo/scripts/lib/approved_groups.md
 """
 from __future__ import annotations
 
+import json
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +25,35 @@ from lib.render_source_actions import _load_tag_handler_groups, group_id
 # Beside suggestions-doc.json. It holds the composed texts, so it is no file for state/.
 _STORE = "tag-handler-runs.json"
 _SECTION = "runs"
+
+
+def of_this_run(files: list[tuple[int, dict]], plan_path: Path | None) -> list[dict]:
+    """The groups of this Pass 1, from ``files`` as (time written in ns, content), without those an earlier run left there.
+
+    What was written since the routing plan is of this run. An older file counts only when this run has just its notes for
+    just its target and nothing newer is there for it: a model that finds its text there already may leave the file as it is.
+    Without a readable plan every file counts.
+    """
+    try:
+        since = Path(plan_path).stat().st_mtime_ns
+        handled = json.loads(Path(plan_path).read_text(encoding="utf-8")).get("handled") or []
+        notes: dict[tuple, list[str]] = {}
+        for item in handled:
+            notes.setdefault(_target(item), []).append(item["path"])
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return [group for _, group in files]
+    newest: dict[tuple | None, int] = {}
+    for written, group in files:
+        newest[_target(group)] = max(written, newest.get(_target(group), 0))
+
+    def still_true(written: int, group: dict) -> bool:
+        wanted = notes.get(_target(group)) if _target(group) else None
+        if wanted is None or written < newest[_target(group)]:
+            return False
+        sources = group.get("source_paths")
+        return isinstance(sources, list) and sorted(map(str, sources)) == sorted(wanted)
+
+    return [group for written, group in files if written >= since or still_true(written, group)]
 
 
 def remember(folder: Path, run_id: str, groups: list[dict]) -> None:
@@ -58,6 +88,12 @@ def of_parsed(parsed: dict, groups_dir: str | None) -> list[dict]:
     """The groups Pass 2 works with. The folder counts only for a caller whose parsed file names none of its groups."""
     found = parsed.get("tag_handler_groups")
     return _load_tag_handler_groups(groups_dir) if found is None else found
+
+
+def _target(group: dict) -> tuple | None:
+    """Handler and note: a run has one group for each. None for a damaged file."""
+    handler, note = (group.get("handler"), group.get("target_path") or None) if isinstance(group, dict) else (None, None)
+    return (handler, note) if isinstance(handler, str) and isinstance(note, (str, type(None))) else None
 
 
 def _places(shown: list[dict], offered: list[dict]) -> list[int | None]:

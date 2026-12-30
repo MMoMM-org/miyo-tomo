@@ -1,0 +1,43 @@
+# WHY: lib/hashi_link.py
+
+> Rationale for decisions in `tomo/scripts/lib/hashi_link.py` (spec 052 T3.5, ADR-4, consumer contract 5).
+> What Hashi 0.36.0 makes of a MOC when it applies one `link_to_moc` action. No Kado, no clock, no file I/O.
+
+## WHY Tomo Applies the Actions Itself
+
+Tomo names an anchor; Hashi finds it again when it writes, and takes the first match. By then the earlier actions of the
+same set have changed the note. A place that is right in the note Tomo read can be another place then:
+
+- `## Sleep` is written before `# B`, and the line anchor `- ` of the next entry now matches a line of the new section.
+- An entry and a section both go after the last line. Which one stands above depends on which one runs first.
+- A section goes before the footer callout, and an entry goes below that callout: into the section.
+
+Each of these was once a rule in the resolver, and each rule knew one kind of entry. Two review rounds found a set that
+fell between two rules. `apply` replaces them by the thing itself: `moc_entry_place` applies the whole set as Hashi
+would and looks at the result.
+
+## WHAT Is Mirrored
+
+`linkToMoc.ts` with `anchorResolver.ts`, `sectionPlacement.ts` and `blockInsert.ts` at bd029b2, on a text:
+
+- The four anchors: a callout by type and title without regard to case, outside code and the properties; a heading by
+  its exact text at any level; a line by a part of it; a block by whole lines without the spaces at their end. Always
+  the first match.
+- `new_section`: the first heading with that text (trimmed, closing `#` removed, lower case) takes the entry after its
+  last list item; without one `## <text>`, a blank line, the entry and a blank line go to the anchor.
+- "Already there" for an entry, in the whole note or in its section; `inside` only for a callout, never with a new
+  heading; Windows line ends.
+
+Headings and code come from `hashi_anchor`, which /amend already checks against Hashi. ECMAScript's `\s`, `\w` and `.`
+are spelled out, because Python's differ.
+
+WHY `apply` says where it wrote and where it found the anchor: the check must tell the lines of the note from the lines
+of each entry, and must know that the anchor was found at the line Tomo meant, not at another one with the same text.
+
+## HOW It Is Kept True
+
+`tests/fixtures/052-guard-vectors/link-to-moc-applied.json` holds 50 cases with the result of Hashi's own code, and
+`tests/test_052_hashi_link.py` runs them. The file is plain JSON, so Hashi's tests can run it too. The comparison over
+40,000 random sets (T3.5) found no difference.
+
+Not mirrored: whether the MOC exists (`vault.exists`), and the reasons Hashi gives for a failure.

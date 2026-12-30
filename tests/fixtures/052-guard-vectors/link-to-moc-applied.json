@@ -1,0 +1,1344 @@
+{
+ "about": "What Hashi 0.36.0 (bd029b2) makes of a MOC when it applies link_to_moc actions one after the other: linkToMoc.ts with anchorResolver.ts, sectionPlacement.ts and blockInsert.ts, run on each case. `moc` is the note before, `expected.text` the note after all `actions`, `expected.kinds` the outcome of each: applied, skipped-already or failed. Tomo's mirror lib/hashi_link.py must give the same.",
+ "cases": [
+  {
+   "name": "callout, after",
+   "moc": "# N\n\n> [!blocks] Key Concepts\n> - [[Old]]\n\ntext\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\n> [!blocks] Key Concepts\n> - [[Old]]\n- [[New]]\n\ntext\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "callout, inside",
+   "moc": "# N\n\n> [!blocks] Key Concepts\n> - [[Old]]\n\ntext\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "inside",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\n> [!blocks] Key Concepts\n> - [[Old]]\n> - [[New]]\n\ntext\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "callout, before",
+   "moc": "# N\n\n> [!blocks] Key Concepts\n> - [[Old]]\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "before",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\n- [[New]]\n> [!blocks] Key Concepts\n> - [[Old]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "callout, other letters and spaces",
+   "moc": "> [!BLOCKS]   key concepts  \n> x\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "> [!BLOCKS]   key concepts  \n> x\n- [[New]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "callout, the first of two",
+   "moc": "> [!blocks] Key Concepts\n\n> [!blocks] Key Concepts\n> x\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "> [!blocks] Key Concepts\n- [[New]]\n\n> [!blocks] Key Concepts\n> x\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "callout, in code and below",
+   "moc": "```\n> [!blocks] Key Concepts\n```\n\n> [!blocks] Key Concepts\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "```\n> [!blocks] Key Concepts\n```\n\n> [!blocks] Key Concepts\n- [[New]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "callout, only in the properties",
+   "moc": "---\na: |\n> [!blocks] Key Concepts\n---\n\ntext\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "---\na: |\n> [!blocks] Key Concepts\n---\n\ntext\n",
+    "kinds": [
+     "failed"
+    ]
+   }
+  },
+  {
+   "name": "callout, a type with a hyphen",
+   "moc": "> [!multi-column] x\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!multi-column] x"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "> [!multi-column] x\n",
+    "kinds": [
+     "failed"
+    ]
+   }
+  },
+  {
+   "name": "callout, folded",
+   "moc": "> [!calendar]- Recent Updates\n> x\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!calendar]- Recent Updates"
+     },
+     "placement": "before",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "- [[New]]\n> [!calendar]- Recent Updates\n> x\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "callout, no title",
+   "moc": "> [!note]\n> x\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!note]"
+     },
+     "placement": "inside",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "> [!note]\n> x\n> - [[New]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "heading, after",
+   "moc": "# N\n\n## Notes\n\n- [[Old]]\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Notes"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\n## Notes\n- [[New]]\n\n- [[Old]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "heading, the first of a text at any level",
+   "moc": "# Notes\n\n## Notes\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Notes"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "# Notes\n- [[New]]\n\n## Notes\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "heading, case counts",
+   "moc": "## notes\n\n## Notes\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Notes"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "## notes\n\n## Notes\n- [[New]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "heading, closing marks stay",
+   "moc": "## Notes ##\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Notes"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "## Notes ##\n",
+    "kinds": [
+     "failed"
+    ]
+   }
+  },
+  {
+   "name": "heading, in code",
+   "moc": "```\n## Notes\n```\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Notes"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "```\n## Notes\n```\n",
+    "kinds": [
+     "failed"
+    ]
+   }
+  },
+  {
+   "name": "heading, inside is refused",
+   "moc": "## Notes\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Notes"
+     },
+     "placement": "inside",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "## Notes\n",
+    "kinds": [
+     "failed"
+    ]
+   }
+  },
+  {
+   "name": "line, a part of the first line that has it",
+   "moc": "- [[Old]] and more\n\n- [[Old]]\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "- [[Old]] and more\n- [[New]]\n\n- [[Old]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "line, before",
+   "moc": "a\nb\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "b"
+     },
+     "placement": "before",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "a\n- [[New]]\nb\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "line, no final line break",
+   "moc": "a\nb",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "b"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "a\nb\n- [[New]]",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "block, whole lines",
+   "moc": "- [[Old]] and more\n\n- [[Old]]\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "- [[Old]] and more\n\n- [[Old]]\n- [[New]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "block, several lines, spaces at the end",
+   "moc": "x  \n\n---\nx\n\n---  \n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "x\n\n---"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "x  \n\n---\n- [[New]]\nx\n\n---  \n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "block, in the properties",
+   "moc": "---\ntags:\n  - a\n---\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "  - a\n---"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "---\ntags:\n  - a\n---\n- [[New]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "anchor missing",
+   "moc": "# N\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "gone"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n",
+    "kinds": [
+     "failed"
+    ]
+   }
+  },
+  {
+   "name": "anchor without a value",
+   "moc": "# N\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": null
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n",
+    "kinds": [
+     "failed"
+    ]
+   }
+  },
+  {
+   "name": "already there",
+   "moc": "# N\n- [[New]]\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "N"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n- [[New]]\n",
+    "kinds": [
+     "skipped-already"
+    ]
+   }
+  },
+  {
+   "name": "already there, inside",
+   "moc": "> [!blocks] Key Concepts\n> - [[New]]\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "inside",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "> [!blocks] Key Concepts\n> - [[New]]\n",
+    "kinds": [
+     "skipped-already"
+    ]
+   }
+  },
+  {
+   "name": "windows line ends",
+   "moc": "# N\r\n\r\n> [!blocks] Key Concepts\r\n> x\r\n\r\ntext\r\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "N"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Two]]"
+    },
+    {
+     "id": "I03",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "text"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Three]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "# N\r\n- [[Two]]\r\n\r\n> [!blocks] Key Concepts\r\n> x\r\n- [[New]]\r\n\r\ntext\r\n## Sleep\r\n\r\n- [[Three]]\r\n\r\n",
+    "kinds": [
+     "applied",
+     "applied",
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "two entries after one line",
+   "moc": "# N\n\ntext\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "text"
+     },
+     "placement": "after",
+     "line_to_add": "- [[One]]"
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "text"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Two]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\ntext\n- [[Two]]\n- [[One]]\n",
+    "kinds": [
+     "applied",
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "two entries before one callout",
+   "moc": "text\n\n> [!compass] Way\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!compass] Way"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]"
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!compass] Way"
+     },
+     "placement": "before",
+     "line_to_add": "- [[Two]]"
+    }
+   ],
+   "expected": {
+    "text": "text\n\n- [[One]]\n- [[Two]]\n> [!compass] Way\n",
+    "kinds": [
+     "applied",
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, written before a callout",
+   "moc": "text\n\n> [!compass] Way\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!compass] Way"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "text\n\n## Sleep\n\n- [[One]]\n\n> [!compass] Way\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, the second entry joins it",
+   "moc": "text\n\n> [!compass] Way\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!compass] Way"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!compass] Way"
+     },
+     "placement": "before",
+     "line_to_add": "- [[Two]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "text\n\n## Sleep\n\n- [[One]]\n- [[Two]]\n\n> [!compass] Way\n",
+    "kinds": [
+     "applied",
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, after the last line, then an entry there",
+   "moc": "# N\n\ntext\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "text"
+     },
+     "placement": "after",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "text"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Two]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\ntext\n- [[Two]]\n## Sleep\n\n- [[One]]\n\n",
+    "kinds": [
+     "applied",
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, two names after one line",
+   "moc": "# N\n\ntext\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "text"
+     },
+     "placement": "after",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "text"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Two]]",
+     "new_section": "Food"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\ntext\n## Food\n\n- [[Two]]\n\n## Sleep\n\n- [[One]]\n\n",
+    "kinds": [
+     "applied",
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, an existing heading at any level and case",
+   "moc": "# N\n\n### SLEEP ##\n\ntext\n\n- a\n  more\n- b\n\n> [!note] x\n\n- c\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": null
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\n### SLEEP ##\n\ntext\n\n- a\n  more\n- b\n- [[One]]\n\n> [!note] x\n\n- c\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, an existing heading without a list",
+   "moc": "## Sleep\ntext\n\n## B\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "B"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "sleep"
+    }
+   ],
+   "expected": {
+    "text": "## Sleep\n- [[One]]\ntext\n\n## B\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, the entry is there already",
+   "moc": "## Sleep\n- [[One]]\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Sleep"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "## Sleep\n- [[One]]\n",
+    "kinds": [
+     "skipped-already"
+    ]
+   }
+  },
+  {
+   "name": "section, the entry is under another heading",
+   "moc": "## A\n- [[One]]\n\n## Sleep\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "A"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "## A\n- [[One]]\n\n## Sleep\n- [[One]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, inside is refused when the heading is missing",
+   "moc": "> [!blocks] Key Concepts\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key Concepts"
+     },
+     "placement": "inside",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "> [!blocks] Key Concepts\n",
+    "kinds": [
+     "failed"
+    ]
+   }
+  },
+  {
+   "name": "section, no anchor value and no heading",
+   "moc": "# N\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": null
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "# N\n",
+    "kinds": [
+     "failed"
+    ]
+   }
+  },
+  {
+   "name": "section, closing marks in its name",
+   "moc": "# N\n\n## Learning C #\n- a\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "N"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Learning C #"
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "N"
+     },
+     "placement": "before",
+     "line_to_add": "- [[Two]]",
+     "new_section": "Learning C"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\n## Learning C #\n- a\n- [[One]]\n- [[Two]]\n",
+    "kinds": [
+     "applied",
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, written before a heading, then an entry whose line stands in it",
+   "moc": "# N\n\ntext\n\n# B\n\n- \n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "B"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- "
+     },
+     "placement": "after",
+     "line_to_add": "- [[Two]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n\ntext\n\n## Sleep\n\n- [[One]]\n- [[Two]]\n\n# B\n\n- \n",
+    "kinds": [
+     "applied",
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, the entry is there in a sub-section",
+   "moc": "## Sleep\n- a\n### Sub\n- [[One]]\n\n## B\n- [[One]]\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "B"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "## Sleep\n- a\n### Sub\n- [[One]]\n\n## B\n- [[One]]\n",
+    "kinds": [
+     "skipped-already"
+    ]
+   }
+  },
+  {
+   "name": "section, the entry is only in the next section",
+   "moc": "## Sleep\n- a\n### Sub\n\n## B\n- [[One]]\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "B"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "## Sleep\n- a\n- [[One]]\n### Sub\n\n## B\n- [[One]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, indented lines stay with the last item",
+   "moc": "## Sleep\n- a\n  more\n\tand more\n\ntext\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Sleep"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "## Sleep\n- a\n  more\n\tand more\n- [[One]]\n\ntext\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, an item in code is none",
+   "moc": "## Sleep\n- a\n```\n- no item\n```\ntext\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Sleep"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "## Sleep\n- a\n- [[One]]\n```\n- no item\n```\ntext\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, a sub-heading and a callout end its list",
+   "moc": "## Sleep\n- a\n### Sub\n- b\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Sleep"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "## Sleep\n- a\n- [[One]]\n### Sub\n- b\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "section, numbered items and code",
+   "moc": "## Sleep\n1. a\n```\n- no item\n```\n2) b\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Sleep"
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "## Sleep\n1. a\n```\n- no item\n```\n2) b\n- [[One]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "a line with several lines to add",
+   "moc": "# N\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "N"
+     },
+     "placement": "after",
+     "line_to_add": "- [[One]]\n  - [[Two]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\n- [[One]]\n  - [[Two]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "a line of one non-breaking space is no blank line of a block",
+   "moc": "x\n\u00a0\n",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "x\n"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "x\n\u00a0\n- [[New]]\n",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "empty note",
+   "moc": "",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": ""
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "\n- [[New]]",
+    "kinds": [
+     "applied"
+    ]
+   }
+  }
+ ]
+}

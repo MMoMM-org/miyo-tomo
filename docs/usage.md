@@ -94,7 +94,7 @@ Tomo's contract is **proposal-first and write-bounded**: Tomo only writes to the
 - Frontmatter or body of any existing note outside the inbox.
 - Any other file outside the inbox folder.
 
-When you approve a suggestions doc and Tomo runs Pass 2, the result is an **instruction set** — a markdown document with concrete actions, such as moving a new note into its folder, adding a link to a MOC or setting a tracker. You apply those actions one of two ways: by hand in Obsidian (make the change, tick `[x] Applied`) or via [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi)'s instruction-set executor with your chosen preview mode. Either way, the applied set and its suggestions doc **stay where they are**. Tomo does not delete or archive them. Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default. Otherwise removing them is yours to do, whenever you want to.
+When you approve a suggestions doc and Tomo runs Pass 2, the result is an **instruction set** — a markdown document with concrete actions, such as moving a new note into its folder, adding a link to a MOC or setting a tracker. You apply those actions one of two ways: by hand in Obsidian (make the change, tick `[x] Applied`) or via [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi)'s instruction-set executor, in the **Execution mode** you set there. Either way, the applied set and its suggestions doc **stay where they are**. Tomo does not delete or archive them. Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default. Otherwise removing them is yours to do, whenever you want to.
 
 ### Success markers per workflow
 

@@ -13,15 +13,15 @@ This is the day-to-day loop. When new items have landed in your inbox folder (vo
 
     ![The suggestions document in Obsidian: the Approved box at the top, a summary of three items, then suggestions S01 and S02, each with its source, proposed name, template, location, MOC link, new tags, an Approve checkbox and a Keep source files checkbox.](../images/inbox-suggestions.png)
 
-3. **Pass 2 — Instructions.** Tomo expands the approved suggestions into a concrete instruction set with file-level actions (write_file, link, tag, archive). It runs automatically when `/inbox` next sees an approved suggestions doc — or force it with `/inbox --pass2`.
+3. **Pass 2 — Instructions.** Tomo expands the approved suggestions into a concrete instruction set, one action per change, such as moving a new note into its folder or adding a link to a MOC. It runs automatically when `/inbox` next sees an approved suggestions doc — or force it with `/inbox --pass2`.
 
     ![The instruction set in Obsidian: under New Files, MOC Links and Source Deletions, numbered actions I01 to I06, each with an Applied checkbox and the paths, link target or line it needs.](../images/inbox-instructions.png)
 
 4. **Apply the actions.** Tomo doesn't write outside the inbox; this step is yours. Two paths:
-    - **Manually**: open the instruction set in Obsidian, perform each action yourself (write note, add link, set tag), tick `[x] Applied` per action.
-    - **Via Tomo Hashi**: run the instruction-set executor in [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi) on the file. Choose preview mode — `Preview on` (approve each action), `Preview off` (visible apply), or `No confirmation` (background).
+    - **Manually**: open the instruction set in Obsidian, perform each action yourself (move the note, add the link, set the tracker), tick `[x] Applied` per action.
+    - **Via Tomo Hashi**: run the instruction-set executor in [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi) on the file. One run carries out all actions: you approved them in step 2, so Hashi does not ask for each one. Its setting **Execution mode** decides what you see. **Confirm before run**, the default, lists the actions and waits for **Execute**. **Auto-run with preview** starts at once and shows the progress. **Silent** only shows a notice at the end.
 
-    ![Tomo Hashi's preview of the same instruction set: one file with seven actions, each row a checkbox, the action number, its kind (move_note, link_to_moc, delete_source, skip) and its target, above the Execute and Cancel buttons.](../images/inbox-hashi-preview.png)
+    ![Tomo Hashi's preview of the same instruction set: one file with seven actions, each row a status symbol, the action number, its kind (move_note, link_to_moc, delete_source, skip) and its target, above the line that the preview is informational and the Execute and Cancel buttons.](../images/inbox-hashi-preview.png)
 
 5. **Clean up when you're ready.** An applied instruction set and the suggestions doc it came from **stay in your inbox**, and so do abandoned ones you never approved. Tomo never removes them. Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default. Nothing re-processes them in the meantime: re-running `/inbox` reports `idle` with the reason *"All approved items already covered by existing instructions"*.
 

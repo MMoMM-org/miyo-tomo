@@ -31,7 +31,7 @@ def applied(moc, actions):
     """The MOC after Hashi applied ``actions`` in id order; a missing anchor raises."""
     for action in actions:
         lines, anchor, section = moc.split("\n"), action["anchor"], action.get("new_section")
-        found = hashi_anchor.headings(moc)
+        found, masked = hashi_anchor.headings(moc), hashi_anchor.non_body_mask(lines)
         at = next((h for h in found if section and h[2].lower() == section.lower()), None)
         if at:
             end = next((h[0] for h in found if h[0] > at[0]), len(lines))
@@ -40,7 +40,8 @@ def applied(moc, actions):
         else:
             matches = {"line": lambda i: anchor["value"] in lines[i],
                        "heading": lambda i: any(h[0] == i and h[2] == anchor["value"] for h in found),
-                       "callout": lambda i: lines[i].startswith("> " + anchor["value"])}[anchor["type"]]
+                       "callout": lambda i: not masked[i] and lines[i].rstrip().lower() == f"> {anchor['value']}".lower()
+                       }[anchor["type"]]
             index = next(i for i in range(len(lines)) if matches(i))
             if action["placement"] == "after":
                 index += 1
@@ -53,12 +54,13 @@ def applied(moc, actions):
 
 
 def homes(moc):
-    """Per entry and heading of the note: the headings above it, outermost first."""
-    path, found, heads = [], {}, {h[0]: h for h in hashi_anchor.headings(moc)}
+    """Per line with text outside the callouts: the headings above it, outermost first."""
+    path, found, callout, heads = [], {}, False, {h[0]: h for h in hashi_anchor.headings(moc)}
     for index, line in enumerate(moc.split("\n")):
+        callout = line.startswith(">") and (callout or line.startswith("> [!"))
         if index in heads:
             path = [h for h in path if h[1] < heads[index][1]] + [heads[index]]
-        elif ENTRY.match(line) or line.startswith("|"):
+        elif not callout and line.strip(" -"):
             found.setdefault(line, []).append([h[2] for h in path])
     return found
 
@@ -83,6 +85,30 @@ MOCS = {
     "footer above the entries": (f"# Nights\n\n> {FOOTER}\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
     "footer in code": (f"# Nights\n\n## A\n\n- [[Old]]\n\n```\n> {FOOTER}\n```\n\nText\n", ("line", "Text", "after")),
     "windows line ends": ("# Nights\r\n\r\n## A\r\n\r\n- [[Old]]\r\n", ("line", "- [[Old]]", "after")),
+
+    # A callout is the footer when only callouts, blank lines and rules follow it.
+    "footer, rule, callout": (f"## A\n\n- [[Old]]\n\n> {FOOTER}\n> [[Home]]\n\n---\n\n> [!puzzle] Topics\n", ("callout", FOOTER, "before")),
+    "table after the footer": (f"## A\n\n> {FOOTER}\n\n| Note |\n|---|\n| [[Old]] |\n", ("line", "| [[Old]] |", "after")),
+    "text after the footer": (f"## A\n\n> {FOOTER}\n\nText\n", ("line", "Text", "after")),
+    "navigation of a footer type": (f"# N\n\n> {FOOTER}\n> up:: [[Home]]\n\n## Key\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
+    # It must be the one Hashi finds, and nobody sees a section in a comment.
+    "footer twice": (f"> {FOOTER}\n\n- [[Old]]\n\n## B\n\n- [[New]]\n\n> {FOOTER}\n", ("heading", "B", "before")),
+    "footer above in other letters": (f"> [!Compass] WAY\n\n- [[Old]]\n\n> {FOOTER}\n", ("line", f"> {FOOTER}", "after")),
+    "footer also in code": (f"```\n> {FOOTER}\n```\n\n- [[Old]]\n\n> {FOOTER}\n", ("callout", FOOTER, "before")),
+    "footer in open code": (f"## A\n\n- [[Old]]\n\n```\n> {FOOTER}\n", ("heading", "A", "before")),
+    "footer in a comment": (f"## A\n\n- [[Old]]\n\n%%\n> {FOOTER}\n> [[Home]]\n%%\n", ("heading", "A", "before")),
+    "footer in an open comment": (f"## A\n\n- [[Old]]\n\n%%\n> {FOOTER}\n> [[Home]]\n", ("heading", "A", "before")),
+    # Marks that hide nothing below them.
+    "mark in inline code": ("Use `%%` to comment.\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
+    "other marks in inline code": ("Use `<!--` to comment, `$$` to compute.\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
+    "marks in prose": ("100 %% sure, with $$ and <!-- too.\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
+    "arrow in prose": ("A --> B\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
+    "html comment above": ("<!-- a -->\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
+    "heading with a comment": ("## A %% fold %%\n\n- [[Old]]\n\n---\n", ("heading", "A %% fold %%", "before")),
+    # Marks that hide all below them.
+    "open html comment": ("## A\n\n- [[Old]]\n\n<!-- a\n\n- [[New]]\n", ("heading", "A", "before")),
+    "open formula": ("## A\n\n- [[Old]]\n\n$$\nx = 1\n", ("heading", "A", "before")),
+    "mark in prose, then an open comment": ("## A\n\nSure, 100 %%\n\n%%\n- [[Old]]\n", ("heading", "A", "before")),
 }
 
 
@@ -152,3 +178,33 @@ def test_the_one_rule(kind, placement, expected):
 @pytest.mark.parametrize("line", ["{{body}}", "<% tp.date.now() %>", "$$x$$", "- ", "* * *"])
 def test_a_line_that_is_no_firm_text_is_no_place(line):
     assert section_place(f"## A\n\n- x\n\n{line}\n", set())["type"] == "heading"
+
+
+@pytest.mark.parametrize("end,is_footer", [
+    ("F\n> x", True), ("F\n---", True), ("F\n\n* * *", True), ("F\n\n> [!multi-column]\n>\n> x", True),
+    ("F\nx", False), ("F\n\n> x", False), ("F\n\n> [![x](a.png)](b)", False), ("F\n\n- ", False), ("F\n\n## B", False),
+    ("F\n\n%%\nx\n%%", False), ("F\n\n```\nx\n```", False), ("> x\nF", False), ("> [!note] x", False)])
+def test_which_callout_is_the_footer(end, is_footer):
+    """``end`` is the end of the note, F the callout."""
+    place = section_place(f"## A\n\n- x\n\n{end}\n".replace("F", f"> {FOOTER}"), {"compass"})
+    assert (place["type"] == "callout") is is_footer
+
+
+def test_a_note_can_be_nothing_but_a_footer():
+    assert section_place(f"> {FOOTER}\n> x\n", {"compass"}) == {"type": "callout", "value": FOOTER, "placement": "before"}
+
+
+# Whether Obsidian 1.15.0 hides an entry below such lines, measured with its own parser.
+HIDES = {
+    "%%": True, "%% x": True, "  %% x": True, "x %%\n\n%%": True, "%%\nx\n%%\n\n%%": True, "<!-- x": True, "$$": True,
+    "$$ x": True, "$$\nx $$ y": True, "$$\nx\n\n$$y$$": True,
+    "%% x %%": False, "%%\nx %%": False, "%% 5 % x": False, "    %% x": False, "> %% x": False, "```\n%%\n```": False,
+    "x\n<!-- y\nz --> x": False, "$$x$$": False, "$$\nx $$": False, "$$ 5$ x": False,
+}
+
+
+@pytest.mark.parametrize("above,hides", HIDES.items())
+def test_a_mark_hides_what_it_hides_in_obsidian(above, hides):
+    """A last entry that nobody sees is no place for a section."""
+    place = section_place(f"## A\n\n{above}\n\n- [[Old]]\n", set())
+    assert place["type"] == ("heading" if hides else "line")

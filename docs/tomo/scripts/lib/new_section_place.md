@@ -12,13 +12,46 @@ builder applies it to what the document says, the resolver to what it leaves in 
 
 ## WHY This Order
 
-1. Before the footer callout, as the suggestions document says. Not when list entries follow the callout under the same
-   heading: they would move to the section. Then the next footer callout is tried.
+1. Before the footer callout, as the suggestions document says.
 2. At the end of the note, which is what the document says without a footer.
 3. Before the last heading of level one or two. A heading further down would be nested under the section, so it is only
    used when there is no other. The note's title is no candidate.
 
 An editable callout still comes first, in the resolver, as for every entry.
+
+## WHICH Callout Is the Footer
+
+- **Only callouts, blank lines and rules follow it, up to the end of the note.** An entry, a table row or a text below it
+  would stand under the new section. A callout of a footer type at the top of a MOC is navigation (`up::`), so what
+  follows must be looked at to the end, not only to the next heading. Every type counts as a callout, as in Obsidian; a
+  plain quote is a text.
+- **Hashi finds it first.** Hashi compares type and title without regard to case and takes the first one outside code.
+  Of two equal callouts it would write at the upper one, whatever was checked here.
+- **It stands in no comment.** Hashi does not know comments, and nobody would see the entry.
+
+If one of these fails, the next place decides. With a heading between the footer callouts (`## Related` in the LYT
+layout) only those below it are the footer, and the section goes below that heading.
+
+## WHAT a Comment or a Formula Hides
+
+Obsidian 1.15.0's own parser (`worker.js`, run in Node), which makes the reading view and the index, says:
+
+| In the note | What it hides below its line |
+|---|---|
+| `%%`, `<!--` or `$$` begins a line, after three spaces at most | Everything up to its closing mark. Never closed: everything to the end of the note, headings too |
+| The same with a further `%` or `$` on that line | Nothing |
+| A mark within a line: in prose, inline code, a list item or a callout | Nothing |
+| `-->` alone | Nothing |
+
+So a mark counts only when it begins a line, and inline code needs no rule of its own. A comment that is open to the end
+never takes the section. A formula ends only at a line whose first `$` is its closing `$$`.
+
+The editor is stricter: it greys everything after an odd `%%`, also after one in prose. The text stays readable there and
+the reading view shows it, so the place is kept.
+
+Known limit: a comment inside a list item ends with the item. Lists are not read here, so such a mark counts as open,
+which is the careful side. Only if a second comment further down is never closed either, its mark is taken for the
+closing one.
 
 ## WHEN the Last Line Is Firm Enough
 

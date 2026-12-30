@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.41.1
+# version: 0.41.2
 """inbox-triage.py — Deterministic inbox triage for /inbox routing.
 
 Replaces inbox-discovery.py. Scans inbox state via Kado, reads approval
@@ -1873,7 +1873,7 @@ def main(
             registry_dir=args.registry_dir,
         )
     except KadoError as exc:
-        print(f"ERROR: Triage failed: {error_text(exc)}", file=sys.stderr)
+        print(f"ERROR: Triage of {inbox_path!r} failed: {error_text(exc)}", file=sys.stderr)
         raise SystemExit(1)
 
     t_discover = time.perf_counter()

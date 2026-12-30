@@ -141,7 +141,7 @@ independent of whether that owner uses Hashi at all — was missed. Before this 
 non-NOT_FOUND `KadoError` there (a transient `KadoConnectionError`, a `KadoToolError`) had
 no catch anywhere above it: it propagated out of `read_approval_state`, out of the
 unguarded `discover()` call, into `main()`'s `except KadoError` handler —
-`ERROR: Triage failed: ...` + `SystemExit(1)`, aborting the run for every pending document
+`ERROR: Triage of '<inbox>' failed: ...` + `SystemExit(1)`, aborting the run for every pending document
 in the inbox, not just the one garden-audit doc that hit the error. That is reachable by a
 plain markdown-only user with no Hashi editor, and it contradicts the owner's 2026-10-10
 ruling above — per document: warn, record a drift indicator, skip that one doc — rather

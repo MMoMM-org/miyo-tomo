@@ -143,7 +143,7 @@ CALLS = {
     "render": ("instruction-render", ["--suggestions", "tomo-tmp/parsed.json", "--output-dir", "tomo-tmp/out",
                                       "--config", "config/vault-config.yaml", "--run-id", "r"], None),
     "upload": ("upload-rendered", ["--rendered-dir", "tomo-tmp/rendered", "--inbox", "100 Inbox", "--upload-delay", "0"], f"{INBOX}a.md"),
-    "triage": ("inbox-triage", ["--inbox-path", INBOX, "--output-dir", "tomo-tmp"], "Triage failed"),
+    "triage": ("inbox-triage", ["--inbox-path", INBOX, "--output-dir", "tomo-tmp"], f"Triage of {INBOX!r} failed"),
     "check a tick": ("state-promoter", ["check-tick", SLEEP, "suggestions"], SLEEP),
     "flip the state": ("state-promoter", ["flip", SLEEP, "suggestions", "pending-approval", "approved", "r"], None),
     "mark as captured": ("mark-captured", ["--state", "tomo-tmp/inbox-state.jsonl", "--run-id", "r"], SLEEP),

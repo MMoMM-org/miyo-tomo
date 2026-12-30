@@ -69,6 +69,10 @@
 | 2026-12-30 | Every delivery path checks its set before writing it (`lib/set_check.py`) | F7-AC1: nothing in the runtime called the dry-run. The gate uses Hashi's vendored schema and the dry-run's rules. |
 | 2026-12-30 | Model escalation: T3.5 opus → opus@max | Trigger: second quality review FAIL in a row (place of a new section) |
 | 2026-12-29 | The new parent is written only after the old one stands in `related::` | Added to T3.2: `up::` depends on the `related::` action. Otherwise an edit of `related::` before applying would lose the old parent. Without a certain place for `related::`, the parent change is left out and named. |
+| 2026-12-30 | Fable consent: T3.5 | Asked at escalation; user agreed |
+| 2026-12-30 | Model escalation: T3.5 opus@max → fable | Trigger: second review FAIL (a new section took over ordinary entries of its own set) |
+| 2026-12-30 | Ordinary MOC entries get a safe place too, on this branch | Owner's choice. An older fault (spec 023, also on main): without callout, heading and footer the entry went after the last line whatever it was, so it could land inside the properties, a query or a comment. |
+| 2026-12-30 | In MOCs from the shipped template a new section goes before `[!video] Action Items` | Owner's choice. Until now it went below `## Related`, before `[!puzzle]`. A heading without text below it may follow the footer. |
 
 ## Context
 

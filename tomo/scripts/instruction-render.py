@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.76.1
+# version: 0.76.2
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -820,10 +820,8 @@ def main() -> int:
     # ── Resolve anchor.value by reading each target MOC ─────────────────
     # For each link_to_moc with a resolved target_moc_path, open the MOC via
     # Kado and capture the full first line of its first editable callout.
-    # Actions targeting not-yet-existing MOCs (tier-1 in-set) stay null —
-    # the create_moc template provides its own callout, which Tomo Hashi
-    # can discover at execute time.
-    resolved_sections = resolve_section_names(actions, client, cfg["callouts.editable"])
+    # A MOC the set creates is read as its template and as rendered in out_dir.
+    resolved_sections = resolve_section_names(actions, client, cfg["callouts.editable"], out_dir)
     if resolved_sections:
         print(f"  [resolve] anchor.value populated for {resolved_sections} link_to_moc action(s)",
               file=sys.stderr)

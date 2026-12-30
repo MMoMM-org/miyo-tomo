@@ -66,3 +66,21 @@ have one since v0.10.0.
 
 WHY the entries are sorted by the number in their id: that is Hashi's order (`compareId`), and the check must run them
 as Hashi does.
+
+## A New MOC Is Also Read as It Was Rendered (spec 052 T4.5, v0.11.0)
+
+WHY: a template line with a placeholder names no place, because rendering replaces it. In a template of `# {{title}}`
+and `{{body}}` every line is one, so an entry into that MOC had no anchor and Hashi reported it. The MOC that
+`create_moc` puts into the vault is already rendered at this point (`rendered_dir`), and there `# Rest` is a line like any
+other.
+
+WHY only for what the template leaves open: an entry that has a place from the template keeps it, to the letter.
+
+WHY still `template=True`: Templater code is in the rendered text too, and Templater can replace it once the MOC exists.
+
+WHY `without_tomo_block`: the rendered file carries Tomo's own properties until Hashi has moved it
+(`stripTomoFrontmatter`). An anchor on one of these lines would be gone. The function does what Hashi's does, also the
+two fences it leaves in a note without other properties.
+
+Known limit: a place from the template is not checked against the rendered text. When the MOC's title is the same text
+as a heading or the last line of the template, Hashi finds the title first and writes below it.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_moc_entries_by_hand.py — instructions.md followed by hand gives the MOC Hashi makes (052 T3.5).
 
 SDD ADR-4; PRD F5-AC4. Hashi runs the MOC entries of a set by id and finds each anchor in the note the earlier ones
@@ -16,16 +16,17 @@ import re
 
 import pytest
 
-from test_052_certain_deletions_pass2 import pass2  # noqa: F401
+from test_052_certain_deletions_pass2 import CFG, pass2  # noqa: F401
 from test_052_new_section_mixed import after
 from test_052_one_entry_per_note import SECTION, build, entries, note  # noqa: F401
 from test_052_relationship_producers import extension
-from test_052_withdrawal_and_coverage import vault  # noqa: F401
+from test_052_withdrawal_and_coverage import MOC_ITEM, vault  # noqa: F401
 
 from lib.render_new_sections import entry_at_lines, with_section_headings  # noqa: E402
 
-ABOVE = "above anything this set has already added there"
-ENDED = "that ended the MOC before this set"
+ABOVE = "above anything earlier steps have already added there"
+ENDED = "that ended the MOC before the steps in this file added anything to it"
+BELOW_ITEM = "after the last list item directly under that heading (and after any indented lines right below that item), or right under the heading "
 SPAN = re.compile(r"(`+)(.+?)(?<!`)\1(?!`)")
 HEADING = re.compile(r"(#{1,6})\s+(.*)")
 ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
@@ -100,10 +101,14 @@ class Hand:
         code = self.code()
         heads = [i for i, text in enumerate(self.lines) if not code[i] and HEADING.fullmatch(text)]
         at = next((i for i in heads if comparable(HEADING.fullmatch(self.lines[i]).group(2)) == comparable(name)), None)
-        if at is not None:          # "after the last list item directly under that heading, or right under the heading"
+        if at is not None:
+            assert "after the last list item directly under that heading" in intro, f"no rule for: {intro}"
             end = next((i for i in range(at + 1, len(self.lines)) if i in heads or self.lines[i].startswith(">")), len(self.lines))
-            items = [i for i in range(at + 1, end) if ITEM.match(self.lines[i])]
-            return self.put(items[-1] + 1 if items else at + 1, [line])
+            items = [i for i in range(at + 1, end) if not code[i] and ITEM.match(self.lines[i])]
+            behind = items[-1] + 1 if items else at + 1
+            while items and BELOW_ITEM in intro and behind < end and re.match(r"[ \t]+\S", self.lines[behind]):
+                behind += 1
+            return self.put(behind, [line])
         found = re.search(rf"\*\*If it has none\*\*, write {re.escape('`## ' + name + '`')} (.*), then a blank line, the lines below, "
                           r"and another blank line\.$", intro, re.M)
         assert found, f"no rule for: {intro}"
@@ -136,7 +141,7 @@ def by_hand(md, moc):
         if found := re.fullmatch(r"### Section (`.*`) in \[\[.*\]\]", head):
             intros[spans(found.group(1))[0]] = block
         elif " — Add link to [[" in head:
-            (line,) = re.findall(r"^- \*\*Add this line:\*\* `(.*)`$", block, re.M)
+            ((line,),) = [spans(text) for text in re.findall(r"^- \*\*Add this line:\*\* (`.*`)$", block, re.M)]
             if section := re.search(r"^- \*\*Section:\*\* (`.*`) in \[\[", block, re.M):
                 name = spans(section.group(1))[0]
                 hand.section_entry(name, intros[name], line)
@@ -156,6 +161,14 @@ MOCS = {
     "headings": "# Nights\n\n## Notes\n\n- [[E1]]\n\n## More\n\ntext\n",
     "the footer also in code": "```\n> [!compass] Way\n```\n\n- [[E1]]\n\n> [!compass] Way\n",
     "windows line ends": "# Nights\r\n\r\n## A\r\n\r\n- [[E1]]\r\n",
+    "backticks in the last line (line)": "# Nights\n\n- run `make` and ``a`b``\n",
+    "backticks around the last line (line)": "# Nights\n\n`make`\n",
+    "backticks in a heading": "# Nights\n\n## Notes on `make`\n\n- [[E1]]\n",
+    "backticks in a callout": "# Nights\n\n> [!blocks] The `make` tool\n> - [[E1]]\n",
+    "the section with an indented text below its last item": "# Nights\n\n## Sleep\n\n- [[E1]]\n- [[E2]]\n  more about it\n\tand more\n\ntext\n\n## More\n",
+    "the section with an indented text below a blank line": "# Nights\n\n## Sleep\n\n- [[E1]]\n\n  a paragraph of the item\n",
+    "the section with a list in the list": "# Nights\n\n## Sleep\n\n1. [[E1]]\n   - [[E2]]\n     more\n",
+    "the section with no list and an indented text": "# Nights\n\n## Sleep\n  text\n\nmore\n",
 }
 FOOD = {**SECTION, "new_section": "Food"}
 SETS = {
@@ -164,6 +177,7 @@ SETS = {
     "two sections": lambda: [note("S01", "Dreams"), note("S02", "Yawns", anchor=FOOD)],
     "two ordinary entries": lambda: [note("S01", "Walks", anchor=None), note("S02", "Runs", anchor=None)],
     "a section and an extension entry": lambda: [note("S01", "Dreams"), extension()],
+    "titles with backticks": lambda: [note("S01", "The `make` tool"), note("S02", "Runs of ``a`b``", anchor=None)],
     "two sections of two entries, an extension entry and an ordinary one": lambda: [
         note("S01", "Dreams"), note("S02", "Yawns", anchor=FOOD), note("S03", "Naps"), note("S04", "Soups", anchor=FOOD),
         note("S06", "Walks", anchor=None), extension()],
@@ -177,6 +191,43 @@ def test_the_readable_file_followed_by_hand_gives_what_hashi_writes(build, moc, 
     found = entries(result)
     assert all(a["anchor"]["value"] for a in found)
     assert by_hand(result.md, moc) == after(moc, found)
+
+
+# ── A MOC that the set creates ───────────────────────────────────────────────
+
+NEW_MOCS = {
+    "placeholder at the end": ("# {{title}}\n\n{{body}}\n", ("block", "# Rest", "after")),
+    "placeholder below properties": ("---\ntags: [map]\n---\n\n# {{title}}\n\n{{body}}\n", ("block", "# Rest", "after")),
+    "placeholder in the last line": ("# {{title}}\n\nAll about {{title}}\n", ("line", "All about Rest", "after")),
+    "nothing but the placeholder": ("{{body}}\n", ("block", "---\n\n---", "after")),
+    "properties and the placeholder": ("---\ntags: [map]\n---\n{{body}}\n", ("block", "tags: [map]\n---", "after")),
+    "only heading with a placeholder": ("# T\n\n## About {{title}}\n\n{{body}}\n", ("heading", "About Rest", "after")),
+    # What the template alone can tell stays as it was.
+    "callout": ("# {{title}}\n\n> [!blocks] Key Concepts\n\n{{body}}\n", ("callout", "[!blocks] Key Concepts", "after")),
+    "heading": ("# {{title}}\n\n## About {{title}}\n\n## More\n\n{{body}}\n", ("heading", "More", "after")),
+    # Templater can still replace this, so the user decides.
+    "templater code at the end": ("# T\n\n<% tp.date.now() %>\n", None),
+}
+
+
+@pytest.mark.parametrize("template,place", NEW_MOCS.values(), ids=NEW_MOCS)
+def test_an_entry_into_a_new_moc_is_anchored_on_what_that_moc_holds(build, monkeypatch, tmp_path, template, place):  # noqa: F811
+    monkeypatch.setitem(CFG, "callouts.editable", ["blocks"])
+    items = [{**MOC_ITEM, "supporting_items": "S01, S02"}, *(note(i, t, mocs=("Rest",), anchor=None) for i, t in (("S01", "Dreams"), ("S02", "Walks")))]
+    result = build(items, template=template)
+    found = entries(result)
+    assert [a["target_moc"] for a in found] == ["Rest", "Rest"]
+    if place is None:
+        assert [a["anchor"]["value"] for a in found] == [None, None]
+        return
+    assert [(a["anchor"]["type"], a["anchor"]["value"], a["placement"]) for a in found] == [place] * 2
+    (create,) = [a for a in result.doc["actions"] if a["action"] == "create_moc"]
+    staged = (tmp_path / "tomo-tmp" / "rendered" / create["rendered_file"]).read_text(encoding="utf-8")
+    moc = re.sub(r"^tomo:\n(?:[ \t].*\n)+", "" if "tags:" in staged else "\n", staged, count=1, flags=re.M)      # Hashi takes the block out
+    assert "tomo:" not in moc and "{{" not in moc
+    made = after(moc, found)
+    assert "- [[Dreams]]" in made and "- [[Walks]]" in made
+    assert by_hand(result.md, moc) == made
 
 
 def said(md, title):

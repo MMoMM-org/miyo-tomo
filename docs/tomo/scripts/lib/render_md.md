@@ -1146,6 +1146,22 @@ the MOC", were replaced in v0.41.2.
 WHY: the sentence for a `block` anchor was "Open the MOC and go to its end". A user who follows the file from the top
 has just written the new section at that end, and added the entry under `## Sleep`. Hashi finds the anchor lines again
 and writes right after them, above the section. The two lines for a `line` and a `block` anchor now come from
-`render_new_sections.entry_at_lines`: they name the lines to find, and say that the entry goes above anything the set
-has already added there. The sentences for a callout and a heading are unchanged. See
+`render_new_sections.entry_at_lines`: they name the lines to find, and say that the entry goes above anything
+earlier steps have already added there. The sentences for a callout and a heading are unchanged. See
 `docs/tomo/scripts/lib/render_new_sections.md`, WHY the Lines Are Named and Not the End.
+
+## A Tracker Names the Value It Replaces (spec 052 T4.5, v0.42.0)
+
+WHY: "Add to tracker section" over `Sleep:: 6` reads as a second line beside `Sleep:: 7`; Hashi changes the one line.
+With an `expected_value` the file says "Replace in tracker section" and names that value, so the user also sees when the
+note holds another one by now. An empty `expected_value` is a tracker without a value, and keeps "Add to". A checkbox
+carries no expectation, so nothing is known to name.
+
+## Note Text Goes Through `code_span` (spec 052 T4.5, v0.42.0)
+
+WHY: file names, lines, values and headings can hold backticks, and a single pair around them ends too early. Every place
+in this file that puts such a text into code uses `code_span`. A text without a backtick looks as before.
+
+## The Notes of a New MOC (spec 052 T4.5, v0.42.0)
+
+WHY: see `docs/tomo/scripts/lib/render_new_sections.md`, WHY a New MOC Names Its Notes From the Set.

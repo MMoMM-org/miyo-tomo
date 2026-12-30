@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_052_new_section_mixed.py — all entries of one set find their places in one MOC together (052 T3.5).
 
 SDD ADR-4, consumer contract 5. A set can write section entries, ordinary entries and the entries of an extended MOC
@@ -142,7 +142,7 @@ def test_an_ordinary_entry_goes_to_a_safe_end_of_the_note(build, moc, place, tex
     assert after(moc, [found]) == text
     assert "unresolved=0" in result.stderr
     first, *rest = place[1].split("\n")
-    words = {"line": f"`{place[1]}`", "block": f"the line{'s' if rest else ''} {' to '.join(map(code_span, [first, *rest[-1:]]))} that ended the MOC before this set"}
+    words = {"line": f"`{place[1]}`", "block": f"the line{'s' if rest else ''} {' to '.join(map(code_span, [first, *rest[-1:]]))} that ended the MOC before the steps in this file added anything to it"}
     assert f"- **Anchor:** {words[place[0]]} ({place[0]}, placement: after)\n- **Open the MOC and " in result.md
 
 

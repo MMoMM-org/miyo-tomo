@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """test_052_new_section_place.py — a new section never takes entries from an existing heading (052 T3.5).
 
 SDD ADR-4, consumer contract 5. The sets come from the real `instruction-render.py` (only Kado is a fake) and pass
@@ -155,7 +155,7 @@ def test_no_entry_changes_its_heading(build, monkeypatch, moc, place, anchor, ed
     assert "moc-insertion resolution — heading=0 new_section=2 callout=0 line=0 unresolved=0" in result.stderr
     words = "line" if place[0] == "block" else f"{place[0]} `{place[1]}`"
     assert f"write `## Sleep` immediately {place[2]} the {words}" in result.md
-    assert (" that ended the MOC before this set, above anything this set has already added there, then" in result.md) is (place[0] == "block")
+    assert (" that ended the MOC before the steps in this file added anything to it, above anything earlier steps have already added there, then" in result.md) is (place[0] == "block")
 
 
 @pytest.mark.parametrize("placement", ["after", "inside"])

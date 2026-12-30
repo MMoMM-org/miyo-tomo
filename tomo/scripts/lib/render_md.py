@@ -1,4 +1,4 @@
-# version: 0.41.2
+# version: 0.42.0
 """render_md.py — deterministic markdown rendering for the instruction set.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
@@ -30,7 +31,7 @@ from lib.render_helpers import (
     describe_withdrawal_cause_for_user,
     fence_for,
 )
-from lib.render_new_sections import entry_at_lines, section_entry_md, with_section_headings
+from lib.render_new_sections import entry_at_lines, section_entry_md, supporting_items_lines, with_section_headings
 from lib.source_link import colliding_names, qualified_target
 from lib.supporting_items import parse_supporting_items as _parse_supporting_items
 from lib.tracker_proposals import proposal_text
@@ -103,6 +104,7 @@ def _render_action_md(
     action: dict, cfg: dict, ambiguous_sources: set[str] | None = None,
     ignored_conflict_sources: set[str] | None = None,
     attachment_reports: dict[str, dict] | None = None,
+    moc_links: Sequence[dict] = (),
 ) -> str:
     """Render a single action as an H3 block with a checkbox + structured fields.
 
@@ -110,6 +112,8 @@ def _render_action_md(
     attachment plan learned about it (`AttachmentPlan.reports_by_source`): a
     folder that will be created, a target the vault did not answer for, an
     embed written with the full path. Each is reported in the move's own block.
+
+    `moc_links` are the MOC entries of the set; a new MOC names its own among them.
 
     `ignored_conflict_sources` names the attachments whose Pass-1 destination
     conflict the owner resolved with `ignore` (owner request 2026-09-28). Such
@@ -133,9 +137,9 @@ def _render_action_md(
         if rendered:
             lines.append(f"- **Rendered file:** [[{_stem(rendered)}]]")
         if action.get("source"):
-            lines.append(f"- **From:** `{action['source']}`")
+            lines.append(f"- **From:** {code_span(action['source'])}")
         if action.get("destination"):
-            lines.append(f"- **To:** `{action['destination']}`")
+            lines.append(f"- **To:** {code_span(action['destination'])}")
         if action.get("source_inbox_item"):
             link = _source_wikilink(action["source_inbox_item"], ambiguous_sources)
             lines.append(f"- **Source (reference):** {link}")
@@ -147,9 +151,9 @@ def _render_action_md(
         name = (action.get("source") or "").rsplit("/", 1)[-1] or "(unnamed)"
         lines = [f"{heading_prefix}Move attachment: {name}", "- [ ] Applied"]
         if action.get("source"):
-            lines.append(f"- **From:** `{action['source']}`")
+            lines.append(f"- **From:** {code_span(action['source'])}")
         if action.get("destination"):
-            lines.append(f"- **To:** `{action['destination']}`")
+            lines.append(f"- **To:** {code_span(action['destination'])}")
         report = (attachment_reports or {}).get(action.get("source"))
         if report:
             lines.extend(_attachment_report_lines(action["source"], report))
@@ -198,13 +202,12 @@ def _render_action_md(
         if rendered:
             lines.append(f"- **Rendered file:** [[{_stem(rendered)}]]")
         if action.get("source"):
-            lines.append(f"- **From:** `{action['source']}`")
+            lines.append(f"- **From:** {code_span(action['source'])}")
         if action.get("destination"):
-            lines.append(f"- **To:** `{action['destination']}`")
+            lines.append(f"- **To:** {code_span(action['destination'])}")
         if action.get("parent_moc"):
             lines.append(f"- **Parent MOC:** [[{action['parent_moc']}]]")
-        if action.get("supporting_items"):
-            lines.append(f"- **Supporting items:** {action['supporting_items']} (each one will get a separate link_to_moc action below)")
+        lines.extend(supporting_items_lines(action, moc_links))
         return "\n".join(lines)
 
     if kind == "link_to_moc" and action.get("new_section"):
@@ -216,7 +219,7 @@ def _render_action_md(
         lines = [f"{heading_prefix}Add link to [[{moc}]] — {src}", "- [ ] Applied"]
         lines.append(f"- **Target:** [[{moc}]]")
         if action.get("target_moc_path"):
-            lines.append(f"- **Path:** `{action['target_moc_path']}`")
+            lines.append(f"- **Path:** {code_span(action['target_moc_path'])}")
         anchor = action.get("anchor") or {}
         anchor_type = anchor.get("type") or "callout"
         anchor_value = anchor.get("value")
@@ -224,7 +227,7 @@ def _render_action_md(
         if anchor_value and anchor_type in ("block", "line"):
             lines.extend(entry_at_lines(anchor, placement))
         elif anchor_value:
-            lines.append(f"- **Anchor:** `{anchor_value}` ({anchor_type}, placement: {placement})")
+            lines.append(f"- **Anchor:** {code_span(anchor_value)} ({anchor_type}, placement: {placement})")
             if anchor_type == "callout" and placement == "inside":
                 lines.append("- **Open the MOC and find that callout**, then add the line below as the last line of its body.")
             elif placement == "after":
@@ -232,7 +235,7 @@ def _render_action_md(
         else:
             lines.append(f"- **Anchor:** (unresolved {anchor_type}, placement: {placement})")
             lines.append("- **Open the MOC**, find the first editable callout (e.g. `> [!blocks]`) or the matching section.")
-        lines.append(f"- **Add this line:** `{action.get('line_to_add', '')}`")
+        lines.append(f"- **Add this line:** {code_span(action.get('line_to_add', ''))}")
         return "\n".join(lines)
 
     if kind == "add_relationship":
@@ -241,9 +244,9 @@ def _render_action_md(
         line = action.get("line", "")
         lines = [f"{heading_prefix}Update {marker} on [[{moc}]]", "- [ ] Applied"]
         if action.get("target_moc_path"):
-            lines.append(f"- **Path:** `{action['target_moc_path']}`")
-        lines.append(f"- **Marker:** `{marker}`")
-        lines.append(f"- **Replace marker line with:** `{line}`")
+            lines.append(f"- **Path:** {code_span(action['target_moc_path'])}")
+        lines.append(f"- **Marker:** {code_span(marker)}")
+        lines.append(f"- **Replace marker line with:** {code_span(line)}")
         return "\n".join(lines)
 
     if kind == "update_tracker":
@@ -251,9 +254,13 @@ def _render_action_md(
         daily_stem = date or _stem(action.get("daily_note_path"))
         lines = [f"{heading_prefix}Daily update: [[{daily_stem}]]", "- [ ] Applied"]
         lines.append(f"- **Open:** [[{daily_stem}]]")
-        value = proposal_text(action.get("value", ""))
-        lines.append("- **Add to tracker section:**")
-        lines.append(f"  `{action.get('field', '')}:: {value}`")
+        field, value = action.get("field", ""), proposal_text(action.get("value", ""))
+        if action.get("expected_value"):
+            lines.append(f"- **Replace in tracker section:** the value {code_span(action['expected_value'])} is there now. "
+                         "Change the line to:")
+        else:
+            lines.append("- **Add to tracker section:**")
+        lines.append(f"  {code_span(f'{field}:: {value}')}")
         return "\n".join(lines)
 
     if kind == "update_log_entry":
@@ -271,7 +278,7 @@ def _render_action_md(
             pos_desc = f"Add after the last line in section {hashes} {section}"
         lines = [f"{heading_prefix}Add log entry to [[{daily_stem}]]", "- [ ] Applied"]
         lines.append(f"- **Daily note:** [[{daily_stem}]]")
-        lines.append(f"- **Section:** `{hashes} {section}`")
+        lines.append(f"- **Section:** {code_span(f'{hashes} {section}')}")
         lines.append(f"- **Position:** {pos_desc}")
         lines.append("- **Content to add:**")
         lines.append(f"  > {action.get('content', '')}")
@@ -293,9 +300,9 @@ def _render_action_md(
         target = action.get("target_stem", "")
         lines = [f"{heading_prefix}Add log link to [[{daily_stem}]] → [[{target}]]", "- [ ] Applied"]
         lines.append(f"- **Daily note:** [[{daily_stem}]]")
-        lines.append(f"- **Section:** `{hashes} {section}`")
+        lines.append(f"- **Section:** {code_span(f'{hashes} {section}')}")
         lines.append(f"- **Position:** {pos_desc}")
-        lines.append(f"- **Link to add:** `- [[{target}]]`")
+        lines.append(f"- **Link to add:** {code_span(f'- [[{target}]]')}")
         return "\n".join(lines)
 
     if kind == "delete_source":
@@ -401,9 +408,9 @@ def _render_action_md(
         verb = "Replace" if replace else "Remove"
         lines = [f"{heading_prefix}{verb} text in [[{_stem(target)}]]", "- [ ] Applied"]
         lines.append(f"- **Note:** [[{_stem(target)}]]")
-        lines.append(f"- **Match:** `{action.get('match', '')}` ({occurrence} occurrence)")
+        lines.append(f"- **Match:** {code_span(action.get('match', ''))} ({occurrence} occurrence)")
         if replace:
-            lines.append(f"- **Replace with:** `{replace}`")
+            lines.append(f"- **Replace with:** {code_span(replace)}")
         else:
             lines.append("- **Replace with:** (removed)")
         return "\n".join(lines)
@@ -416,7 +423,7 @@ def _render_action_md(
             "- [ ] Applied",
         ]
         lines.append(f"- **Note:** [[{_stem(target)}]]")
-        lines.append(f"- **Link to remove:** `[[{link}]]` (from the up:: line; the up:: field is kept — emptied if this was the last link)")
+        lines.append(f"- **Link to remove:** {code_span(f'[[{link}]]')} (from the up:: line; the up:: field is kept — emptied if this was the last link)")
         return "\n".join(lines)
 
     if kind == "resolve_dead_link":
@@ -427,9 +434,9 @@ def _render_action_md(
         lines = [f"{heading_prefix}{verb} dead link [[{tgt}]] in [[{_stem(note)}]]", "- [ ] Applied"]
         lines.append(f"- **Note:** [[{_stem(note)}]]")
         if replace:
-            lines.append(f"- **Repoint to:** `{replace}` (display preserved; all forms incl. aliased/embed)")
+            lines.append(f"- **Repoint to:** {code_span(replace)} (display preserved; all forms incl. aliased/embed)")
         else:
-            lines.append(f"- **Unlink:** drop the `[[ ]]` from `[[{tgt}]]`, keep the display text (all forms incl. aliased/embed)")
+            lines.append(f"- **Unlink:** drop the `[[ ]]` from {code_span(f'[[{tgt}]]')}, keep the display text (all forms incl. aliased/embed)")
         return "\n".join(lines)
 
     if kind == "edit_frontmatter":
@@ -440,17 +447,17 @@ def _render_action_md(
         # whatever is actually there in the artefact's own vocabulary
         # (null/[]/"" not None/[]/''), never normalises/unwraps/str()s it.
         verb = "Remove" if op == "remove" else "Set"
-        lines = [f"{heading_prefix}{verb} `{prop}` in [[{_stem(target)}]]", "- [ ] Applied"]
+        lines = [f"{heading_prefix}{verb} {code_span(prop)} in [[{_stem(target)}]]", "- [ ] Applied"]
         lines.append(f"- **Note:** [[{_stem(target)}]]")
-        lines.append(f"- **Property:** `{prop}`")
+        lines.append(f"- **Property:** {code_span(prop)}")
         if op == "remove":
             lines.append("- **Change:** remove this property")
         else:
-            lines.append(f"- **Change:** set to `{json.dumps(action.get('value'))}`")
+            lines.append(f"- **Change:** set to {code_span(json.dumps(action.get('value')))}")
         if "expected_absent" in action:
             lines.append("- **Guard:** property must currently be absent")
         else:
-            lines.append(f"- **Guard:** current value must equal `{json.dumps(action.get('expected'))}`")
+            lines.append(f"- **Guard:** current value must equal {code_span(json.dumps(action.get('expected')))}")
         return "\n".join(lines)
 
     # Fallback — unknown action type
@@ -840,7 +847,7 @@ def _render_unchecked_target_notice(source: str, target: str) -> str:
     the instruction document and the run-level shell relay. Both call this.
     """
     return (
-        f"- ⚠️ **Target not checked:** `{source}` — "
+        f"- ⚠️ **Target not checked:** {code_span(source)} — "
         f"{unchecked_target_sentence(target)}."
     )
 
@@ -918,9 +925,9 @@ def _render_unresolved_conflict_bullet(entry: dict) -> str:
     destination = entry.get("destination") or "?"
     detail = (
         f"it was not filed over the occupied destination "
-        f"`{destination}`, so it stays unmoved"
+        f"{code_span(destination)}, so it stays unmoved"
     )
-    return f"- ⚠️ **Conflict remains:** `{source}` — {detail}"
+    return f"- ⚠️ **Conflict remains:** {code_span(source)} — {detail}"
 
 
 def _render_withdrawn_delete_notice(withdrawal: dict) -> str:
@@ -985,7 +992,7 @@ def _render_skipped_asset_notice(entry: dict) -> str:
         # reason would quietly inherit the wrong instruction. Loud
         # on purpose, in the document and in the shell report.
         remedy = f"(No remedy defined for skip kind {kind!r} — check render_md.py)"
-    return f"- ⚠️ **Attachment not filed:** `{source}` — {reason}. {remedy}."
+    return f"- ⚠️ **Attachment not filed:** {code_span(source)} — {reason}. {remedy}."
 
 
 _WITHHELD_EXTENSION_REMEDIES = {
@@ -1006,7 +1013,7 @@ def _render_withheld_extension(w: dict) -> str:
     reason = w.get("reason") or "?"
     paths = w.get("paths") or []
     if paths:
-        reason += " (" + ", ".join(f"`{p}`" for p in paths) + ")"
+        reason += " (" + ", ".join(code_span(p) for p in paths) + ")"
     remedy = _WITHHELD_EXTENSION_REMEDIES.get(
         w.get("kind"), f"(no remedy defined for kind {w.get('kind')!r} — check render_md.py)"
     )
@@ -1085,7 +1092,7 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
         )
         body_parts.append("")
         for clash in destination_clashes:
-            body_parts.append(f"- `{clash.get('destination')}` — {clash.get('reason')}")
+            body_parts.append(f"- {code_span(str(clash.get('destination')))} — {clash.get('reason')}")
             for d in clash.get("dropped") or []:
                 # The kind-scoped mapping (source_inbox_item for a move_note,
                 # source for a create_moc — spec 036 T2.2) is resolved once,
@@ -1094,7 +1101,7 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
                 origin = d.get("origin") or "?"
                 body_parts.append(
                     f"    - `{d.get('id')}` **{d.get('title')}** "
-                    f"— source note `{origin}`"
+                    f"— source note {code_span(origin)}"
                 )
         body_parts.append("")
 
@@ -1119,7 +1126,7 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
         )
         body_parts.append("")
         for record in merged_moc_proposals:
-            body_parts.append(f"- `{record.get('name')}` — {record.get('reason')}")
+            body_parts.append(f"- {code_span(str(record.get('name')))} — {record.get('reason')}")
             for absorbed in record.get("absorbed") or []:
                 body_parts.append(f"    - also approved as **{absorbed}**")
         body_parts.append("")
@@ -1150,7 +1157,7 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
                 origin = d.get("source_inbox_item") or "?"
                 body_parts.append(
                     f"    - `{d.get('id')}` **{d.get('title')}** "
-                    f"— source note `{origin}`"
+                    f"— source note {code_span(origin)}"
                 )
         body_parts.append("")
 
@@ -1181,7 +1188,7 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
             body_parts.append(
                 part if isinstance(part, str)
                 else _render_action_md(part, cfg, ambiguous_sources, ignored_conflict_sources,
-                                       attachment_reports)
+                                       attachment_reports, by_section.get("moc_links") or [])
             )
             body_parts.append("")
         body_parts.extend(withdrawn_delete_notices(withdrawn_here))
@@ -1301,7 +1308,7 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
                 target = a.get("target_moc_path") or "?"
                 error = a.get("error") or "?"
                 line = a.get("line") or ""
-                body_parts.append(f"- `add_relationship` → `{target}` [{error}] — {line}".rstrip(" —"))
+                body_parts.append(f"- `add_relationship` → {code_span(target)} [{error}] — {line}".rstrip(" —"))
                 for w in withdrawals_by_id.get(a.get("id")) or []:
                     body_parts.append(_render_withdrawal_bullet(w, indent="    "))
             body_parts.append("")
@@ -1348,7 +1355,7 @@ def render_instructions_md(actions: list[dict], metadata: dict, cfg: dict) -> st
                     # the remedies above — misdiagnosing the cause is the whole
                     # failure this section was rewritten to stop.
                     remedy = f"(no remedy defined for drop kind {kind!r} — check render_md.py)"
-                body_parts.append(f"- {name} → probed `{probed}` — {reason}; {remedy}.")
+                body_parts.append(f"- {name} → probed {code_span(probed)} — {reason}; {remedy}.")
             body_parts.append("")
         if unresolvable_links:
             body_parts.append(

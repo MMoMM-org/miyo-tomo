@@ -1,5 +1,5 @@
 # render_new_sections.py — the MOC entries of one new section, under one heading in the readable file.
-# version: 0.4.0
+# version: 0.5.0
 """Shows a new section once and its entries below it, as they stand in the MOC afterwards (spec 052 ADR-4).
 
 Every note has an action of its own, and Hashi finds or writes the heading for each. A user who works through
@@ -18,8 +18,10 @@ Design notes: docs/tomo/scripts/lib/render_new_sections.md
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from lib.render_helpers import code_span
+from lib.supporting_items import parse_supporting_items
 from lib.vault_paths import path_key
 
 _CLOSING_MARKS_RE = re.compile(r"\s+#+$")
@@ -31,20 +33,20 @@ def _section_key(action: dict) -> tuple[str, str]:
     return path_key(action.get("target_moc_path") or action.get("target_moc") or ""), text
 
 
-ABOVE_ADDED = "above anything this set has already added there"
+ABOVE_ADDED = "above anything earlier steps have already added there"
 
 
 def end_of_moc(anchor: dict) -> str:
     """The words for a `block` anchor. `new_section_place` names the end of the MOC so, and nothing else does."""
     first, *rest = map(code_span, anchor["value"].split("\n"))
-    return f"the line{'s' if rest else ''} {' to '.join([first, *rest[-1:]])} that ended the MOC before this set"
+    return f"the line{'s' if rest else ''} {' to '.join([first, *rest[-1:]])} that ended the MOC before the steps in this file added anything to it"
 
 
 def entry_at_lines(anchor: dict, placement: str) -> list[str]:
     """The lines of the readable file that say where an entry without a section goes at a `line` or `block` anchor."""
     block = anchor["type"] == "block"
     those, them = ("those lines", "them") if block and "\n" in anchor["value"] else ("that line", "it")
-    found = [f"- **Anchor:** {end_of_moc(anchor) if block else '`' + anchor['value'] + '`'} ({anchor['type']}, placement: {placement})"]
+    found = [f"- **Anchor:** {end_of_moc(anchor) if block else code_span(anchor['value'])} ({anchor['type']}, placement: {placement})"]
     if placement == "after":
         found.append(f"- **Open the MOC and find {those}**, then add the line below immediately after {them}, {ABOVE_ADDED}.")
     return found
@@ -64,10 +66,11 @@ def _section_heading(first: dict) -> str:
     moc, section = first.get("target_moc") or "", first["new_section"]
     lines = [f"### Section {code_span(section)} in [[{moc}]]", f"- **Target:** [[{moc}]]"]
     if first.get("target_moc_path"):
-        lines.append(f"- **Path:** `{first['target_moc_path']}`")
+        lines.append(f"- **Path:** {code_span(first['target_moc_path'])}")
     lines += [
         f"- **If the MOC has a heading {code_span(section)}** (any level, upper or lower case), use it: add each line "
-        "below after the last list item directly under that heading, or right under the heading when there is no list.",
+        "below after the last list item directly under that heading (and after any indented lines right below that item), "
+        "or right under the heading when there is no list.",
         f"- **If it has none**, write {code_span('## ' + section)} {_place(first)}, then a blank line, the lines below, "
         "and another blank line.",
     ]
@@ -95,5 +98,22 @@ def section_entry_md(action: dict, heading_prefix: str) -> str:
         f"{heading_prefix}Add link to [[{action.get('target_moc', '')}]] — {action.get('source_note_title', '')}",
         "- [ ] Applied",
         f"- **Section:** {code_span(action['new_section'])} in [[{action.get('target_moc', '')}]], as described above",
-        f"- **Add this line:** `{action.get('line_to_add', '')}`",
+        f"- **Add this line:** {code_span(action.get('line_to_add', ''))}",
     ])
+
+
+def supporting_items_lines(create_moc: dict, moc_links: Sequence[dict]) -> list[str]:
+    """The line of a new MOC that names its notes, or none.
+
+    A list holds the members of a proposed MOC by name, and its text links them already. A text holds the ids of
+    suggestions, which say nothing to a reader: the notes are those the set really enters into this MOC.
+    """
+    members = create_moc.get("supporting_items")
+    if isinstance(members, list):
+        links, promise = [f"[[{name}]]" for name in parse_supporting_items(members)], ""
+    else:
+        home = path_key(create_moc.get("destination") or "")
+        links = [a["line_to_add"].removeprefix("- ") for a in moc_links if members and a["action"] == "link_to_moc"
+                 and a.get("target_moc_path") and path_key(a["target_moc_path"]) == home]
+        promise = " (a step below adds the link to each of them)"
+    return [f"- **Supporting items:** {', '.join(dict.fromkeys(links))}{promise}"] if links else []

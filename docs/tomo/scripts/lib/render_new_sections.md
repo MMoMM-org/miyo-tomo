@@ -42,11 +42,15 @@ above the earlier one. A user who takes "the end" by its word puts it below:
 
 So the words are now:
 
-- for a `block` anchor: "the line `# N` that ended the MOC before this set", or "the lines `a` to `b` that ended the MOC
-  before this set". The user finds the lines, and knows that what the set wrote below them does not count.
-- after any place with the placement `after`, for a section: "above anything this set has already added there".
+- for a `block` anchor: "the line `# N` that ended the MOC before the steps in this file added anything to it", or "the
+  lines `a` to `b` that ended" it. The user finds the lines, and knows that what the set wrote below them does not count.
+- after any place with the placement `after`, for a section: "above anything earlier steps have already added there".
 - for an entry without a section at a `line` or `block` anchor (`entry_at_lines`): "Open the MOC and find that line,
-  then add the line below immediately after it, above anything this set has already added there."
+  then add the line below immediately after it, above anything earlier steps have already added there."
+
+The words are those of v0.5.0. Until then they were "before this set" and "this set has already added", and nobody but
+Tomo and Hashi calls the file a set. WHY not "before the steps above" for the end of the MOC: one of these steps can
+create the MOC, so there was none before them.
 
 WHY not for `before`: Hashi writes right before the anchor, so the later one stands below the earlier one, which is
 what "immediately before" says to a user who works from the top.
@@ -65,3 +69,32 @@ sentence fails there.
 Those Hashi puts under one heading: same MOC, same text without closing `#`, trimmed and in lower case. The first one
 gives the spelling and the place, because in Hashi it writes the heading. Entries move up to the first of their
 section; everything else keeps its order.
+
+## WHY the Indented Lines Below an Item Are Named (v0.5.0)
+
+An entry for a heading that exists goes after its last list item. Taken by its word, that is right below the item's
+first line, and the item's own continuation (`  more about it`) would then belong to the new entry. Hashi
+(`sectionPlacement.ts`) goes on over the indented lines that follow without a blank line, so the sentence says so.
+
+Known limit: the file puts the entries of a section together, while Hashi runs them by id. When the MOC has the heading
+`## Sleep`, nothing but an indented text right below it, and ends there, two entries for Sleep and one for a new section
+come out in another order by hand: the new heading goes between that text and the second entry. Nothing is lost, but
+that entry stands under the other heading.
+
+Known limit: Hashi takes an indented code block below an item for code and puts the entry between the two. The user puts
+it below the code block, which is the better place.
+
+## WHY Note Text Goes Through `code_span` (v0.5.0)
+
+A line such as ``- run `make` `` between two single backticks ends the span at the first backtick of the text, and the
+user reads another line than the one to look for or to add.
+
+## WHY a New MOC Names Its Notes From the Set (v0.5.0)
+
+`supporting_items` of a `create_moc` has two forms. From `/inbox` it holds the ids of suggestions (`S01, S02`), which
+say nothing to a reader, and one of these notes may not be filed. So `supporting_items_lines` names the notes that the
+set really enters into this MOC, and only for them it promises a step. From `/moc-propose` it holds names, and
+the template writes their links into the MOC (`{{children}}`): the names are listed without a promise. Until then the
+file printed the value as it was, a Python list for the second form, and promised a `link_to_moc` action for each.
+
+The function stands here because it is about the MOC entries of the readable file, and `render_md.py` only gets calls.

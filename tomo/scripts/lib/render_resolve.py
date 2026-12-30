@@ -1,4 +1,4 @@
-# version: 0.10.0
+# version: 0.11.0
 """render_resolve.py — post-build resolution + filtering passes for the action list.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). These passes
@@ -11,7 +11,9 @@ render_md, keeping the module graph a DAG.
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
+from lib.doc_frontmatter import without_tomo_block
 from lib.moc_entry_place import place_entries
 from lib.render_helpers import _moc_stem, _stem, exact_stem_paths, resolve_source_path
 from lib.render_io import read_template
@@ -30,7 +32,19 @@ def _run_order(action: dict) -> float:
     return int(digits) if digits.isdigit() else float("inf")
 
 
-def resolve_section_names(actions: list[dict], client, editable_callouts: list[str]) -> int:
+def _new_moc_text(create_moc: dict, rendered_dir: Path | None) -> str | None:
+    """The text of the MOC ``create_moc`` makes, once Hashi has put it at its place. None when there is none to read."""
+    if rendered_dir is None or not create_moc.get("rendered_file"):
+        return None
+    try:
+        return without_tomo_block((rendered_dir / create_moc["rendered_file"]).read_bytes().decode("utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def resolve_section_names(
+    actions: list[dict], client, editable_callouts: list[str], rendered_dir: Path | None = None,
+) -> int:
     """Best-effort: give every link_to_moc action without an anchor value its place in the target MOC.
 
     All entries of the set for one MOC are placed together (`moc_entry_place.place_entries`), in the order Hashi runs
@@ -46,7 +60,8 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
     places come from `new_section_place.section_places`, and it gets the first one at which no line of the MOC and no
     other entry of the set ends up under the new heading.
 
-    The live MOC is read first, then (for a MOC the set creates) the create_moc's `template`.
+    The live MOC is read first, then (for a MOC the set creates) the create_moc's `template`, then the text rendered
+    from it in `rendered_dir`: a template line with a placeholder names no place, the line it became can.
 
     Function name retained for import stability. Leaves an anchor as it is when:
       - client is None (offline / test mode) or editable_callouts is empty
@@ -65,8 +80,8 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
     # consumer of `_build_create_moc_actions`' `by_dest`, which keys the same way.
     # Keying one without the other lets a link_to_moc miss the create_moc that
     # will actually land at its target and lose its anchor.
-    templates = {path_key(a["destination"]): a.get("template")
-                 for a in actions if a.get("action") == "create_moc" and a.get("destination")}
+    new_mocs = {path_key(a["destination"]): a
+                for a in actions if a.get("action") == "create_moc" and a.get("destination")}
     # Templates are usually shared by many create_moc actions: read each at most once.
     template_bodies: dict[str, str | None] = {}
     by_moc: dict[str, list[dict]] = {}
@@ -86,12 +101,17 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
         if body is not None:
             resolved += place_entries(body, entries, FOOTER_CALLOUTS, editable)
         # The MOC does not exist yet when the set creates it: what is still open is placed in its template.
-        template = templates.get(key)
+        new_moc = new_mocs.get(key) or {}
+        template = new_moc.get("template")
         if template:
             if template not in template_bodies:
                 template_bodies[template] = read_template(client, template)
             if template_bodies[template] is not None:
                 resolved += place_entries(template_bodies[template], entries, FOOTER_CALLOUTS, editable, template=True)
+        # Still read as a template: Templater can replace its own code after the MOC is created.
+        text = _new_moc_text(new_moc, rendered_dir)
+        if text is not None:
+            resolved += place_entries(text, entries, FOOTER_CALLOUTS, editable, template=True)
     return resolved
 
 

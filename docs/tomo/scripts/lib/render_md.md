@@ -1137,5 +1137,15 @@ WHY: see `docs/tomo/scripts/lib/render_new_sections.md`.
 ## An Entry at the End of the MOC Is Described in Words (spec 052 T3.5, v0.41.1)
 
 WHY: an entry without a section can be anchored on the last lines of the MOC (`block`). The line `- **Anchor:**` put
-the value into one code span, which cannot hold several lines. It now says "the last lines of the MOC" with the first
-and the last of them, as for a new section (`docs/tomo/scripts/lib/render_new_sections.md`).
+the value into one code span, which cannot hold several lines. Since then it names the first and the last of them in
+words, as for a new section (`docs/tomo/scripts/lib/render_new_sections.md`). The words of v0.41.1, "the last lines of
+the MOC", were replaced in v0.41.2.
+
+## An Entry After a Line Goes Above What the Set Added There (spec 052 T3.5, v0.41.2)
+
+WHY: the sentence for a `block` anchor was "Open the MOC and go to its end". A user who follows the file from the top
+has just written the new section at that end, and added the entry under `## Sleep`. Hashi finds the anchor lines again
+and writes right after them, above the section. The two lines for a `line` and a `block` anchor now come from
+`render_new_sections.entry_at_lines`: they name the lines to find, and say that the entry goes above anything the set
+has already added there. The sentences for a callout and a heading are unchanged. See
+`docs/tomo/scripts/lib/render_new_sections.md`, WHY the Lines Are Named and Not the End.

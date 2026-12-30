@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_new_section_readable.py — a new section is described once in instructions.md (052 T3.5).
 
 PRD F5-AC4; SDD ADR-4. Each entry keeps its `### <id>` heading and its checkbox, because Hashi's
@@ -68,12 +68,12 @@ def test_sections_of_two_mocs_and_two_names_stay_apart():
 
 
 @pytest.mark.parametrize("anchor,placement,words", [
-    ({"type": "callout", "value": FOOTER}, "before", f"immediately before the callout `{FOOTER}`"),
-    ({"type": "line", "value": "Last line."}, "after", "immediately after the line `Last line.`"),
-    ({"type": "block", "value": "# A"}, "after", "`## Sleep` immediately after the last line of the MOC (`# A`), then a blank line"),
-    ({"type": "block", "value": "- a\n\n- b"}, "after", "immediately after the last lines of the MOC (`- a` to `- b`), then"),
-    ({"type": "block", "value": "LIST\n```"}, "after", "immediately after the last lines of the MOC (`LIST` to ```` ``` ````), then"),
-    ({"type": "block", "value": "- a\n- a"}, "after", "immediately after the last lines of the MOC (`- a` to `- a`), then"),
+    ({"type": "callout", "value": FOOTER}, "before", f"`## Sleep` immediately before the callout `{FOOTER}`, then a blank line"),
+    ({"type": "line", "value": "Last line."}, "after", "immediately after the line `Last line.`, above anything this set has already added there, then a blank line"),
+    ({"type": "block", "value": "# A"}, "after", "`## Sleep` immediately after the line `# A` that ended the MOC before this set, above anything this set has already added there, then a blank line"),
+    ({"type": "block", "value": "- a\n\n- b"}, "after", "immediately after the lines `- a` to `- b` that ended the MOC before this set, above"),
+    ({"type": "block", "value": "LIST\n```"}, "after", "immediately after the lines `LIST` to ```` ``` ```` that ended the MOC before this set, above"),
+    ({"type": "block", "value": "- a\n- a"}, "after", "immediately after the lines `- a` to `- a` that ended the MOC before this set, above"),
     ({"type": "callout", "value": None}, "before", "where it fits")])
 def test_the_readable_file_says_where_a_new_heading_goes(anchor, placement, words):
     intro = with_section_headings([{"id": "I1", "action": "link_to_moc", "target_moc": "A", "target_moc_path": None,

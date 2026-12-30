@@ -1,11 +1,15 @@
 # render_new_sections.py — the MOC entries of one new section, under one heading in the readable file.
-# version: 0.3.0
+# version: 0.4.0
 """Shows a new section once and its entries below it, as they stand in the MOC afterwards (spec 052 ADR-4).
 
 Every note has an action of its own, and Hashi finds or writes the heading for each. A user who works through
 ``instructions.md`` by hand needs the place described once, and the lines to add below it. Hashi ticks an action
 between its ``### <id>`` heading and the next heading of level three or deeper, so every entry keeps both, and the
 section's own heading carries no checkbox.
+
+Hashi finds each anchor in the note the earlier entries of the set left, and writes right at it. Two things written
+after one line therefore stand in the reverse order. The words for such a place say so, and name the line itself:
+"the end of the MOC" is another line once the set has added something there.
 
 Pure: no Kado, no clock, no file I/O.
 
@@ -27,10 +31,23 @@ def _section_key(action: dict) -> tuple[str, str]:
     return path_key(action.get("target_moc_path") or action.get("target_moc") or ""), text
 
 
+ABOVE_ADDED = "above anything this set has already added there"
+
+
 def end_of_moc(anchor: dict) -> str:
     """The words for a `block` anchor. `new_section_place` names the end of the MOC so, and nothing else does."""
     first, *rest = map(code_span, anchor["value"].split("\n"))
-    return f"the last line{'s' if rest else ''} of the MOC ({' to '.join([first, *rest[-1:]])})"
+    return f"the line{'s' if rest else ''} {' to '.join([first, *rest[-1:]])} that ended the MOC before this set"
+
+
+def entry_at_lines(anchor: dict, placement: str) -> list[str]:
+    """The lines of the readable file that say where an entry without a section goes at a `line` or `block` anchor."""
+    block = anchor["type"] == "block"
+    those, them = ("those lines", "them") if block and "\n" in anchor["value"] else ("that line", "it")
+    found = [f"- **Anchor:** {end_of_moc(anchor) if block else '`' + anchor['value'] + '`'} ({anchor['type']}, placement: {placement})"]
+    if placement == "after":
+        found.append(f"- **Open the MOC and find {those}**, then add the line below immediately after {them}, {ABOVE_ADDED}.")
+    return found
 
 
 def _place(action: dict) -> str:
@@ -38,9 +55,8 @@ def _place(action: dict) -> str:
     if not anchor.get("value"):
         return "where it fits"
     side = "before" if action.get("placement") == "before" else "after"
-    if anchor.get("type") == "block":
-        return f"immediately {side} {end_of_moc(anchor)}"
-    return f"immediately {side} the {anchor.get('type') or 'callout'} {code_span(anchor['value'])}"
+    named = end_of_moc(anchor) if anchor.get("type") == "block" else f"the {anchor.get('type') or 'callout'} {code_span(anchor['value'])}"
+    return f"immediately {side} {named}{', ' + ABOVE_ADDED if side == 'after' else ''}"
 
 
 def _section_heading(first: dict) -> str:

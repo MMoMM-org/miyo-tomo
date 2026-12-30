@@ -1339,6 +1339,141 @@
      "applied"
     ]
    }
+  },
+  {
+   "name": "windows line ends, no final line break",
+   "moc": "# N\r\n\r\n### Head",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Head"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "# N\r\n\r\n### Head\r\n- [[New]]",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "windows line ends, no final line break, a section joins and one is written",
+   "moc": "# N\r\n\r\n### Head",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": null
+     },
+     "placement": "before",
+     "line_to_add": "- [[One]]",
+     "new_section": "head"
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "- [[One]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Two]]",
+     "new_section": "Sleep"
+    }
+   ],
+   "expected": {
+    "text": "# N\r\n\r\n### Head\r\n- [[One]]\r\n## Sleep\r\n\r\n- [[Two]]\r\n",
+    "kinds": [
+     "applied",
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "windows line ends, an entry that brings its own",
+   "moc": "a\r\nb",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "b"
+     },
+     "placement": "after",
+     "line_to_add": "- [[One]]\r\n  more"
+    }
+   ],
+   "expected": {
+    "text": "a\r\nb\r\n- [[One]]\r\n  more",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "mixed line ends stay as they are",
+   "moc": "a\r\nb\nc",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "c"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "a\r\nb\nc\n- [[New]]\r",
+    "kinds": [
+     "applied"
+    ]
+   }
+  },
+  {
+   "name": "a doubled return keeps the note out of the windows reading",
+   "moc": "a\r\r\nb",
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "b"
+     },
+     "placement": "after",
+     "line_to_add": "- [[New]]"
+    }
+   ],
+   "expected": {
+    "text": "a\r\r\nb\n- [[New]]\r",
+    "kinds": [
+     "applied"
+    ]
+   }
   }
  ]
 }

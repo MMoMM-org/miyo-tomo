@@ -1,11 +1,11 @@
 # hashi_link.py — what Hashi 0.36.0 makes of a MOC when it applies one link_to_moc action.
-# version: 0.1.0
+# version: 0.2.0
 """The Hashi mirror the places of MOC entries are checked through (spec 052 ADR-4, consumer contract 5).
 
 Tomo names an anchor and Hashi finds it again while it writes, in a note the earlier actions of the same set have
 changed. Whether an entry lands where Tomo meant can therefore only be told by doing what Hashi does, one action after
-the other. ``apply`` is its ``linkToMoc.ts`` with ``anchorResolver.ts``, ``sectionPlacement.ts`` and ``blockInsert.ts``
-(bd029b2), on a text instead of a vault. Headings and code come from ``hashi_anchor``.
+the other. ``apply`` is its ``linkToMoc.ts`` with ``processResolved.ts``, ``anchorResolver.ts``, ``sectionPlacement.ts``
+and ``blockInsert.ts`` (bd029b2), on a text instead of a vault. Headings and code come from ``hashi_anchor``.
 
 No Kado, no clock, no file I/O.
 
@@ -26,6 +26,8 @@ _CALLOUT_RE = re.compile(rf"^>{_S}*\[!([A-Za-z0-9_]+)\]{_S}*{_REST}")        # C
 _CLOSING_HASHES_RE = re.compile(rf"{_S}+#+\Z")
 _LIST_ITEM_RE = re.compile(rf"^{_S}*(?:[-*+]|[0-9]+[.)])(?:{_S}|\Z)")
 _INDENTED_TEXT_RE = re.compile(rf"^{_S}+[^{re.escape(JS_WS)}]")
+_BARE_LF_RE = re.compile(r"(?:\A|[^\r])\n")
+_LINE_END_RE = re.compile(r"\r?\n")
 
 APPLIED, SKIPPED, FAILED = "applied", "skipped-already", "failed"
 
@@ -123,7 +125,20 @@ def _splice(text: str, at: int, new: List[str], kind_anchor: Optional[int]) -> A
 
 
 def apply(text: str, action: dict) -> Applied:
-    """``text`` after Hashi applied the link_to_moc ``action`` to it. The note is taken to exist."""
+    """``text`` after Hashi applied the link_to_moc ``action`` to it. The note is taken to exist.
+
+    As ``processResolved``: a note with Windows line ends throughout is edited with plain ones and gets its own back,
+    so its last line gets one too when something is written below it. The lines keep their numbers.
+    """
+    windows = "\r\n" in text and not _BARE_LF_RE.search(text) and "\r\r\n" not in text
+    if not windows:
+        return _edit(text, action)
+    done = _edit(text.replace("\r\n", "\n"), action)
+    return done._replace(text=_LINE_END_RE.sub("\r\n", done.text))
+
+
+def _edit(text: str, action: dict) -> Applied:
+    """``linkToMoc`` on the text ``processResolved`` hands over."""
     lines = text.split("\n")
     crlf = "\r\n" in text
 

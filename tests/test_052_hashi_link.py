@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_hashi_link.py — Tomo applies a link_to_moc action to a text as Hashi does (052 T3.5).
 
 SDD ADR-4, consumer contract 5. The places of MOC entries are checked on what `hashi_link.apply` makes of the MOC, so
@@ -25,7 +25,7 @@ CASES = {case["name"]: case for case in VECTORS["cases"]}
 
 
 def test_the_fixture_names_every_case_once_and_covers_every_outcome():
-    assert len(CASES) == len(VECTORS["cases"]) >= 40 and VECTORS["about"]
+    assert len(CASES) == len(VECTORS["cases"]) >= 55 and VECTORS["about"]
     assert {kind for case in CASES.values() for kind in case["expected"]["kinds"]} == {"applied", "skipped-already", "failed"}
     assert {a["anchor"]["type"] for case in CASES.values() for a in case["actions"]} == {"callout", "heading", "line", "block"}
 
@@ -37,8 +37,8 @@ def test_the_mirror_writes_what_hashi_writes(case):
         done = hashi_link.apply(text, action)
         kinds.append(done.kind)
         if done.kind == hashi_link.APPLIED:
-            written = done.text.split("\n")[done.at:done.at + done.count]
-            assert text.split("\n")[:done.at] + written + text.split("\n")[done.at:] == done.text.split("\n")
+            before, after = ([line.removesuffix("\r") for line in note.split("\n")] for note in (text, done.text))
+            assert before[:done.at] + after[done.at:done.at + done.count] + before[done.at:] == after
         else:
             assert done.text == text
         text = done.text

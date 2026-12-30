@@ -18,7 +18,8 @@ would and looks at the result.
 
 ## WHAT Is Mirrored
 
-`linkToMoc.ts` with `anchorResolver.ts`, `sectionPlacement.ts` and `blockInsert.ts` at bd029b2, on a text:
+`linkToMoc.ts` with `processResolved.ts`, `anchorResolver.ts`, `sectionPlacement.ts` and `blockInsert.ts` at bd029b2, on
+a text:
 
 - The four anchors: a callout by type and title without regard to case, outside code and the properties; a heading by
   its exact text at any level; a line by a part of it; a block by whole lines without the spaces at their end. Always
@@ -26,7 +27,17 @@ would and looks at the result.
 - `new_section`: the first heading with that text (trimmed, closing `#` removed, lower case) takes the entry after its
   last list item; without one `## <text>`, a blank line, the entry and a blank line go to the anchor.
 - "Already there" for an entry, in the whole note or in its section; `inside` only for a callout, never with a new
-  heading; Windows line ends.
+  heading.
+- Windows line ends, as `processResolved.ts` handles them for every handler (since v0.2.0). A note that has them
+  throughout is edited with plain line ends and gets its own back afterwards. So its last line gets one too when
+  something is written below it, and an entry that brings `\r\n` itself keeps one `\r`. "Throughout" is Hashi's test:
+  the note has `\r\n`, no line feed without a return, and no `\r\r\n`. Any other note is edited as it is, and each
+  new line gets a `\r` when the note has `\r\n` anywhere (`matchLineEndings`).
+
+WHY v0.1.0 was wrong here: it added the `\r` to the new lines only, in every note with `\r\n`. For a note that ends
+without a line break that is not what Hashi writes. `# N\r\n\r\n### Head` with an entry after `Head` became
+`…### Head\n- [[New]]\r`; Hashi writes `…### Head\r\n- [[New]]`. The line numbers were the same, so no place was
+chosen wrongly by it, but the text was another one.
 
 Headings and code come from `hashi_anchor`, which /amend already checks against Hashi. ECMAScript's `\s`, `\w` and `.`
 are spelled out, because Python's differ.
@@ -36,8 +47,13 @@ of each entry, and must know that the anchor was found at the line Tomo meant, n
 
 ## HOW It Is Kept True
 
-`tests/fixtures/052-guard-vectors/link-to-moc-applied.json` holds 50 cases with the result of Hashi's own code, and
-`tests/test_052_hashi_link.py` runs them. The file is plain JSON, so Hashi's tests can run it too. The comparison over
-40,000 random sets (T3.5) found no difference.
+`tests/fixtures/052-guard-vectors/link-to-moc-applied.json` holds 55 cases with the result of Hashi's own code, and
+`tests/test_052_hashi_link.py` runs them. The file is plain JSON, so Hashi's tests can run it too. Five of the cases are
+for the line ends: Windows ends without a final line break (an entry, and a section that is joined and one that is
+written), an entry with its own `\r\n`, mixed ends, and a doubled return.
+
+The first comparison over 40,000 random sets was reported as without a difference. That was wrong: a later one found
+38 differences in 6,000 sets, all of them notes with Windows line ends and no final line break. With v0.2.0 a
+comparison over 37,000 random sets, 517 of them such notes, found none.
 
 Not mirrored: whether the MOC exists (`vault.exists`), and the reasons Hashi gives for a failure.

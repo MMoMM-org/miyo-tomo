@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_new_section_place.py — a new section never takes entries from an existing heading (052 T3.5).
 
 SDD ADR-4, consumer contract 5. The sets come from the real `instruction-render.py` (only Kado is a fake) and pass
@@ -23,7 +23,8 @@ from test_052_withdrawal_and_coverage import vault  # noqa: F401
 
 from lib import hashi_anchor  # noqa: E402
 from lib.kado_client import KadoError  # noqa: E402
-from lib.new_section_place import placement_for, section_place  # noqa: E402
+from lib.moc_entry_place import section_place  # noqa: E402
+from lib.new_section_place import placement_for  # noqa: E402
 from lib.render_moc_actions import _build_link_to_moc_actions  # noqa: E402
 from lib.render_resolve import resolve_section_names  # noqa: E402
 
@@ -129,7 +130,7 @@ MOCS = {
     # A callout for entries is no place for a section: the entries below it would be the section's.
     "entries below an editable callout": (f"# Nights\n\n> {KEY}\n\n- [[Old]]\n- [[Older]]\n\n> {FOOTER}\n", ("callout", FOOTER, "before")),
     "editable callout at the top": (f"> {WAY}\n> up:: [[Home]]\n\nText\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
-    "shipped template": (TEMPLATE, ("callout", "[!puzzle] Related Topics", "before")),
+    "shipped template": (TEMPLATE, ("callout", "[!video] Action Items", "before")),
     # No heading but the title, and no firm last line: the last lines name the end of the note together.
     "callout with an empty last line": (f"# Nights\n\n> {WAY}\n> up:: [[Home]]\n\n> {KEY}\n> \n", ("block", f"> {KEY}\n>", "after")),
     "rule below the last callout": (f"# Nights\n\n- [[Old]]\n\n> {KEY}\n> - [[Older]]\n\n---\n", ("block", "> - [[Older]]\n\n---", "after")),
@@ -272,10 +273,10 @@ def test_a_place_brings_its_own_placement():
     assert (action["anchor"], action["placement"]) == ({"type": "line", "value": f"> {KEY}"}, "after")
 
 
-def test_the_lowest_heading_is_the_last_choice():
-    """A smaller heading below a section stands under it, so the end of the note is better, if a section can be seen there."""
+def test_a_smaller_heading_is_no_place():
+    """It would go under the section with all it holds, so only the end of the note is left, if a section can be seen there."""
     assert section_place("# N\n\n### A\n\n### B\n\n---\n", set()) == {"type": "block", "value": "### B\n\n---", "placement": "after"}
-    assert section_place("# N\n\n### A\n\n### B\n\n<br>\n", set()) == {"type": "heading", "value": "B", "placement": "before"}
+    assert section_place("# N\n\n### A\n\n### B\n\n<br>\n", set()) is None
 
 
 @pytest.mark.parametrize("kind,placement,expected", [
@@ -330,7 +331,8 @@ def test_a_callout_is_named_only_when_hashi_finds_its_type(kind, named):
 
 @pytest.mark.parametrize("end,is_footer", [
     ("F\n> x", True), ("F\n---", True), ("F\n\n* * *", True), ("F\n\n> [!multi-column]\n>\n> x", True),
-    ("F\nx", False), ("F\n\n> x", False), ("F\n\n> [![x](a.png)](b)", False), ("F\n\n- ", False), ("F\n\n## B", False),
+    ("F\nx", False), ("F\n\n> x", False), ("F\n\n> [![x](a.png)](b)", False), ("F\n\n- ", False), ("F\n\n### B", False),
+    ("F\n\n## B", True), ("F\n\n# B\n> [!note] x\n\n---", True), ("F\n\n## B\nx", False), ("F\n\n## B\n\n- [[y]]", False),
     ("F\n\n%%\nx\n%%", False), ("F\n\n```\nx\n```", False), ("> x\nF", False), ("> [!note] x", False)])
 def test_which_callout_is_the_footer(end, is_footer):
     """``end`` is the end of the note, F the callout."""
@@ -346,6 +348,10 @@ def test_a_note_can_be_nothing_but_a_footer():
 HIDES = {
     "%%": True, "%% x": True, "  %% x": True, "x %%\n\n%%": True, "%%\nx\n%%\n\n%%": True, "<!-- x": True, "$$": True,
     "$$ x": True, "$$\nx $$ y": True, "$$\nx\n\n$$y$$": True,
+    # A tag right below a text is no HTML, so the mark below it counts; a formula right below a list item is none.
+    "x\n<br>\n%%": True, "x\n<br>\n$$": True, "x\n<br>\n```": True, "- x\n$$\n\n$$": True, "- x\n$$\ny\n$$\n\n$$": True,
+    "<b>x\n%%": True, "<div>\n---\n%%": True, "<pre>\n\nx": True,
+    "<pre>\n\nx\n</pre>": False, "x\n$$\ny\n$$": False, "x\n<br>\n\ny": False, "<div>\nx": False,
     "%% x %%": False, "%%\nx %%": False, "%% 5 % x": False, "    %% x": False, "> %% x": False, "```\n%%\n```": False,
     "x\n<!-- y\nz --> x": False, "$$x$$": False, "$$\nx $$": False, "$$ 5$ x": False, "```x```\n\n```y```": False,
 }
@@ -364,7 +370,7 @@ SHOWS = {
     "%%\nx\n%%": True, "%% x %%": True, "$$\nx\n$$": True, "$$x$$": True, "<!-- x -->": True, "<!-- x\ny\n-->": True,
     "<https://example.com>": True, "< 5 x": True, "x <br>": True, "<div>\n\nx": True, "> <div>\n> x": True, "x\n---": True,
     "```\nx": False, "````\n```\nx": False, "```\n~~~\nx": False, "~~~\n```\nx": False, "%%\nx": False, "$$\nx": False, "<!-- x": False,
-    "<br>": False, "<div": False, "<div>\nx": False, "<div>\nx\n</div>": False, "</details>": False, "<img src=\"a.png\">": False, "<div\nclass=\"x\">": False,
+    "<div>\n\u00a0\nx": False, "<br>": False, "<div": False, "<div>\nx": False, "<div>\nx\n</div>": False, "</details>": False, "<img src=\"a.png\">": False, "<div\nclass=\"x\">": False,
 }
 
 

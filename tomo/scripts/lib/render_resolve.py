@@ -1,4 +1,4 @@
-# version: 0.9.1
+# version: 0.10.0
 """render_resolve.py — post-build resolution + filtering passes for the action list.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). These passes
@@ -10,19 +10,12 @@ render_md, keeping the module graph a DAG.
 """
 from __future__ import annotations
 
-import re
 import sys
 
-import lib.moc_structure as moc_structure
-from lib.new_section_place import section_place
+from lib.moc_entry_place import place_entries
 from lib.render_helpers import _moc_stem, _stem, exact_stem_paths, resolve_source_path
 from lib.render_io import read_template
 from lib.vault_paths import path_key
-
-# Editable-callout name regex: captures the callout keyword from a callout header
-# line, e.g. "[!blocks] Key Concepts" → "blocks". Used by resolve_section_names
-# to score the list returned by moc_structure.parse_editable_callouts.
-_EDITABLE_NAME_RE = re.compile(r"^\[!([A-Za-z][A-Za-z0-9_-]*)\]")
 
 # Footer-marker callouts: content sections live BEFORE the first of these.
 # Used to anchor a new section ahead of the MOC footer (#28 / F-36). Mirrors
@@ -31,234 +24,74 @@ _EDITABLE_NAME_RE = re.compile(r"^\[!([A-Za-z][A-Za-z0-9_-]*)\]")
 FOOTER_CALLOUTS = {"video", "calendar", "puzzle", "compass"}
 
 
+def _run_order(action: dict) -> float:
+    """Hashi runs the actions of one kind by the number in their id."""
+    digits = str(action.get("id") or "")[1:]
+    return int(digits) if digits.isdigit() else float("inf")
+
+
 def resolve_section_names(actions: list[dict], client, editable_callouts: list[str]) -> int:
-    """Best-effort: resolve the insertion anchor on callout- or line-typed
-    link_to_moc actions by reading the target MOC.
+    """Best-effort: give every link_to_moc action without an anchor value its place in the target MOC.
 
-    NOTE on "tier" — three independent concepts share the word elsewhere in
-    this module; this docstring's tiers are ONLY the fourth:
-      - Pass-1 LLM confidence tier (fit_confidence threshold, upstream).
-      - Pass-2 source fallback (live MOC body first, then the create_moc's
-        `template` body for not-yet-existing in-set MOCs) — see _resolve_from_moc
-        / _resolve_from_template below.
-      - The Pass-2 resolver fallback tier described here: _pick_anchor's
-        four-way anchor selection, first match wins, applied to whichever body
-        the source fallback supplied.
+    All entries of the set for one MOC are placed together (`moc_entry_place.place_entries`), in the order Hashi runs
+    them. An entry without a section takes the first of these that Hashi finds and Obsidian shows:
 
-    _pick_anchor four-way anchor selection (first match wins):
+      1. Editable callout: the highest-priority one (blocks > other > connect). The entry keeps its placement.
+      2. Content heading (#29 / F-30): an H2-H6 heading before the footer, one named like a content section first.
+         Placement "after" (Hashi has no "inside" for headings).
+      3. Footer callout (#28 / F-36), placement "before". No heading is written (ADR-6, T5.2).
+      4. The end of the note: its last line, or its last lines as a `block` when one line is not enough to find it.
 
-      1. Editable callout — the highest-priority editable callout (config-driven,
-         scored blocks > other > connect). Anchor stays type=callout.
-      2. Content heading (#29 / F-30) — when the MOC has no editable callout,
-         fall back to a content H2–H6 heading before the footer. Rewrites
-         anchor.type to "heading" and placement to "after" (Hashi has no
-         "inside" for headings).
-      3. Footer callout (#28 / F-36) — when neither exists, anchor on the first
-         footer-marker callout with placement="before". No heading is injected
-         here (ADR-6, T5.2): the heuristic path emits a bare bullet. Hashi adds
-         a fresh "## <section>" heading only when the action carries
-         new_section, which comes from the Pass-1 LLM anchor alone.
-      4. Last body line (spec 023 AC-9) — when the MOC has no footer callout,
-         anchor on the last non-blank, non-heading body line with type=line and
-         placement="after". Returns None when no usable body line exists.
+    An action with new_section takes none of these: a heading written there would take over the entries below it. Its
+    places come from `new_section_place.section_places`, and it gets the first one at which no line of the MOC and no
+    other entry of the set ends up under the new heading.
 
-    An action with new_section takes none of the four. Its place is always
-    `new_section_place.section_place`: a heading written at an entry's anchor
-    would take over the entries below it. Entries are resolved first, because a
-    section must not take in an entry of its own set either. In the set they
-    come after it (`render_moc_actions`).
+    The live MOC is read first, then (for a MOC the set creates) the create_moc's `template`.
 
-    Both selections run against the live MOC body first, then (for
-    not-yet-existing in-set MOCs) against the create_moc's `template` body —
-    same selection rules apply.
-
-    Function name retained for import stability. Leaves the anchor unresolved
-    (action emitted as-is) when:
+    Function name retained for import stability. Leaves an anchor as it is when:
       - client is None (offline / test mode) or editable_callouts is empty
       - target_moc_path is null
-      - neither the MOC nor its template yields a callout, heading, footer, or
-        usable body line, or, for a new section, a place where no entry changes
-        its heading. An editable callout is no substitute then.
-      - Kado read fails for both the MOC and (where applicable) the template
+      - it has a value, or a type other than callout or line (set upstream)
+      - no place in the MOC or its template is safe; an editable callout is no substitute for a section's place
+      - the Kado read fails for both the MOC and (where applicable) the template
 
     Returns the count of actions resolved.
     """
     if client is None or not editable_callouts:
         return 0
-    editable_set = {name for name in editable_callouts if name}
+    editable = {name for name in editable_callouts if name}
 
-    # `connect` is conventionally the navigation callout (up:: / related::),
-    # not where content-note bullets belong. Drop it to the back of the line:
-    # prefer `blocks` (Key Concepts) → any other editable → connect as last
-    # resort.
-    def _score(name: str) -> int:
-        if name == "blocks":
-            return 3
-        if name == "connect":
-            return 1
-        return 2
-
-    def _pick_editable_callout(editable_lines: list[str]) -> str | None:
-        """Return the highest-priority editable callout's full first line (sans
-        leading `> `) from a pre-parsed list, or None. Same scoring rules apply
-        to live MOC bodies and template bodies (ADR-4)."""
-        if not editable_lines:
-            return None
-
-        def _line_name(line: str) -> str:
-            m = _EDITABLE_NAME_RE.match(line)
-            return m.group(1) if m else ""
-
-        # Highest score wins; ties resolved by first occurrence (stable sort
-        # key: -i). _line_name extracts the callout type for _score.
-        best = max(
-            enumerate(editable_lines),
-            key=lambda iv: (_score(_line_name(iv[1])), -iv[0]),
-        )
-        return best[1]
-
-    def _pick_content_heading(headings: list[dict]) -> str | None:
-        """First content H2–H6 heading (from a pre-parsed list) before the
-        footer; prefer one that reads like a content section. Returns the
-        heading text (sans leading #)."""
-        texts = [h["text"] for h in headings]
-        if not texts:
-            return None
-        preferred = {"key concepts", "concepts", "notes"}
-        for h in texts:
-            if h.lower() in preferred:
-                return h
-        return texts[0]
-
-    def _find_footer_callout(lines: list[str]) -> str | None:
-        """Full first line (sans `> `) of the first footer-marker callout."""
-        idx = moc_structure.footer_index(lines, FOOTER_CALLOUTS)
-        if idx >= len(lines):
-            return None
-        return moc_structure.strip_gt_prefix(lines[idx].rstrip())
-
-    def _pick_anchor(content: str) -> dict | None:
-        """Four-tier anchor resolution. Returns the anchor decision as a dict
-        (type/value plus optional placement), or None when nothing is anchorable.
-        new_section is no longer injected here (ADR-6, T5.2); it comes from
-        the Pass-1 LLM anchor and lives at the top-level action field."""
-        # Single split of the body (M5): one inventory covers editable callouts,
-        # headings, and footer presence; `lines` is reused for the footer-line
-        # lookup and the tier-4 body-line scan.
-        lines = content.splitlines()
-        inventory = moc_structure.parse_moc_inventory(
-            content, FOOTER_CALLOUTS, editable_set
-        )
-        callout = _pick_editable_callout(inventory["editable_callouts"])
-        if callout:
-            return {"type": "callout", "value": callout}
-        heading = _pick_content_heading(inventory["headings"])
-        if heading:
-            return {"type": "heading", "value": heading, "placement": "after"}
-        if inventory["has_footer"]:
-            footer = _find_footer_callout(lines)
-            if footer:
-                # ADR-6 (spec 022 T5.2): no hardcoded section name here.
-                # new_section must come from the Pass-1 LLM anchor; the heuristic
-                # path produces a bare bullet (placement=before, no heading prefix).
-                return {
-                    "type": "callout", "value": footer, "placement": "before",
-                }
-        # Tier 4 (spec 023 AC-9): no footer callout → last body line.
-        # placement stays "after" (bullet lands below the last line).
-        # Exclude blank lines and ALL heading lines (#, ##, … — any level).
-        # Invariant: only H1 can realistically appear here because any H2–H6
-        # would have been claimed by _pick_content_heading (tier 2) before
-        # reaching this branch. The broad `#` filter is belt-and-suspenders.
-        # Graceful degradation: if the body has no usable line, return None —
-        # do NOT fabricate a line.
-        # Also exclude callout-opener lines (`> [!important] …`): a non-editable,
-        # non-footer callout opener is not a plain body line, so anchoring on it
-        # as type=line would produce a type/value mismatch.
-        body_lines = [
-            ln for ln in lines
-            if ln.strip()
-            and not ln.lstrip().startswith("#")
-            and not ln.lstrip().lstrip(">").lstrip().startswith("[!")
-        ]
-        if body_lines:
-            return {"type": "line", "value": body_lines[-1], "placement": "after"}
-        return None
-
-    # Bodies by live MOC path, None when the read failed (read each MOC once).
-    moc_body_cache: dict[str, str | None] = {}
-
-    def _moc_body(path: str) -> str | None:
-        if path not in moc_body_cache:
-            try:
-                moc_body_cache[path] = client.read_note(path).get("content", "") or ""
-            except Exception:  # noqa: BLE001
-                moc_body_cache[path] = None
-        return moc_body_cache[path]
-
-    # Bodies by template name (templates are usually shared across many in-set
-    # create_moc actions — read each at most once).
-    template_body_cache: dict[str, str | None] = {}
-
-    def _template_body(template: str) -> str | None:
-        if template not in template_body_cache:
-            template_body_cache[template] = read_template(client, template)
-        return template_body_cache[template]
-
-    # Per MOC: the callouts and lines its entries without a section go to.
-    entries: dict[str, list[tuple[str, str]]] = {}
-
-    def _resolve_in(content: str | None, action: dict, template: bool = False) -> dict | None:
-        if content is None:
-            return None
-        if action.get("new_section"):
-            return section_place(content, FOOTER_CALLOUTS, entries.get(path_key(action["target_moc_path"]), ()), template)
-        return _pick_anchor(content)
-
-    # Index in-set create_moc actions by destination so the template-body
-    # fallback can find the template a not-yet-existing MOC will be built from.
-    # Keyed by path_key, NFC + case (CON-6, spec 034 T6.0, 039 W7) — the paired
+    # Keyed by path_key, NFC + case (CON-6, spec 034 T6.0, 039 W7): the paired
     # consumer of `_build_create_moc_actions`' `by_dest`, which keys the same way.
     # Keying one without the other lets a link_to_moc miss the create_moc that
     # will actually land at its target and lose its anchor.
-    create_moc_by_dest: dict[str, dict] = {}
+    templates = {path_key(a["destination"]): a.get("template")
+                 for a in actions if a.get("action") == "create_moc" and a.get("destination")}
+    # Templates are usually shared by many create_moc actions: read each at most once.
+    template_bodies: dict[str, str | None] = {}
+    by_moc: dict[str, list[dict]] = {}
     for a in actions:
-        if a.get("action") == "create_moc":
-            dest = a.get("destination")
-            if dest:
-                create_moc_by_dest[path_key(dest)] = a
+        if a.get("action") == "link_to_moc" and isinstance(a.get("anchor"), dict) and a.get("target_moc_path"):
+            by_moc.setdefault(path_key(a["target_moc_path"]), []).append(a)
 
     resolved = 0
-    for a in sorted(actions, key=lambda action: bool(action.get("new_section"))):      # the entries first
-        if a.get("action") != "link_to_moc":
-            continue
-        anchor = a.get("anchor")
-        if not isinstance(anchor, dict):
-            continue
-        if anchor.get("type") not in ("callout", "line"):
-            continue  # heading anchors are populated upstream, not here
-        path = a.get("target_moc_path")
-        if not path:
-            continue
-        if not anchor.get("value"):  # honor-guard — leave populated anchors untouched
-            res = _resolve_in(_moc_body(path), a)
-            if res is None:
-                # Template-body fallback: in-set create_moc landing at this path
-                # (the live MOC doesn't exist yet, so resolve against its template).
-                create = create_moc_by_dest.get(path_key(path))
-                if create:
-                    template = create.get("template")
-                    if template:
-                        res = _resolve_in(_template_body(template), a, template=True)
-            if res:
-                anchor["type"] = res["type"]
-                anchor["value"] = res["value"]
-                if res.get("placement"):
-                    a["placement"] = res["placement"]
-                resolved += 1
-        # What goes right below a heading stays there: a section goes before one, never after.
-        if not a.get("new_section") and anchor.get("value") and anchor["type"] != "heading":
-            entries.setdefault(path_key(path), []).append((anchor["value"], a.get("placement") or "after"))
+    for key, entries in by_moc.items():
+        if not any(not a["anchor"].get("value") and a["anchor"].get("type") in ("callout", "line") for a in entries):
+            continue  # every anchor is set upstream: nothing to read the MOC for
+        entries.sort(key=_run_order)
+        try:
+            body = client.read_note(entries[0]["target_moc_path"]).get("content", "") or ""
+        except Exception:  # noqa: BLE001
+            body = None
+        if body is not None:
+            resolved += place_entries(body, entries, FOOTER_CALLOUTS, editable)
+        # The MOC does not exist yet when the set creates it: what is still open is placed in its template.
+        template = templates.get(key)
+        if template:
+            if template not in template_bodies:
+                template_bodies[template] = read_template(client, template)
+            if template_bodies[template] is not None:
+                resolved += place_entries(template_bodies[template], entries, FOOTER_CALLOUTS, editable, template=True)
     return resolved
 
 
@@ -276,7 +109,7 @@ def _emit_resolution_telemetry(actions: list[dict]) -> None:
       3. anchor.type == "heading"             → heading tier
          + tier1_confident when fit_confidence is a number
       4. anchor.type == "callout"             → callout tier
-      5. anchor.type == "line"                → line tier
+      5. anchor.type == "line" or "block"     → line tier (the end of the note)
       6. else                                 → unresolved
 
     Extra spec-023 counts (metadata-only — numbers, never text):
@@ -324,7 +157,7 @@ def _emit_resolution_telemetry(actions: list[dict]) -> None:
                 fit_values.append(round(float(fit_conf), 2))
         elif anchor_type == "callout":
             counts["callout"] += 1
-        elif anchor_type == "line":
+        elif anchor_type in ("line", "block"):          # both name the end of the note
             counts["line"] += 1
         else:
             counts["unresolved"] += 1

@@ -1,4 +1,4 @@
-# version: 0.38.0
+# version: 0.38.1
 """render_actions.py — instruction-set action builders (public facade).
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -316,10 +316,11 @@ def build_actions(
     Emitted order:
       1. create_moc         — new MOCs must exist before anything links into them
       2. up_preservation    — per-child up:: / related:: on ConfirmedMOCProposal children
-         moc extension      — per extend_moc: add_relationship, then link_to_moc
+         moc extension      — per extend_moc: add_relationship
       3. move_note          — atomic notes
       4. move_asset         — attachments named on the manifest, deduplicated globally
-      5. link_to_moc        — parent_mocs up-links + supporting_items down-links
+      5. link_to_moc        — the entries of new sections first, then the members of extended
+                              MOCs, then parent_mocs up-links + supporting_items down-links
       6. update_tracker / update_log_entry / update_log_link
       7. insert_under_marker — approved tag-handler group blocks (spec 024 T4.1)
       8. delete_source      — incl. approved tag-handler group sources (after their insert)
@@ -353,10 +354,11 @@ def build_actions(
     out.extend(_build_up_preservation_actions(
         manifest, kado_client, counter, member_lines,
     ))
+    extension_links: list[dict] = []
     out.extend(_build_moc_extension_actions(
         confirmed, kado_client, counter,
         extension_reports if extension_reports is not None else [],
-        member_lines,
+        member_lines, extension_links,
     ))
     move_notes = _build_move_note_actions(manifest, inbox_path, counter)
     out.extend(move_notes)
@@ -375,7 +377,7 @@ def build_actions(
     attachment_plan.move_ids_by_origin = move_ids_by_origin
     out.extend(move_assets)
     out.extend(_build_link_to_moc_actions(
-        confirmed, counter, authors_by_item(manifest, create_mocs, move_notes),
+        confirmed, counter, authors_by_item(manifest, create_mocs, move_notes), extension_links,
     ))
     daily_actions, daily_action_ids_by_origin = _build_daily_update_actions(
         daily_updates, cfg, counter, inbox_path, kado_client, left_out_changes,

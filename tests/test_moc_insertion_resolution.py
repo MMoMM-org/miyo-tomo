@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_moc_insertion_resolution.py — Contract fixtures for T4.1/T4.2 (spec 022/023 Phase 4).
 
 Validates that inbox-analyst emits candidate_mocs[].anchor in the correct four-tier
@@ -1212,9 +1212,8 @@ class TestPickAnchorNoFooter:
         _ir.resolve_section_names([action], client, editable_callouts=["blocks"])
         assert action["anchor"]["value"] == last_line
 
-    def test_entirely_empty_moc_body_not_resolved(self) -> None:
-        """MOC body with no usable lines leaves the anchor unresolved (graceful degradation)."""
-        # Graceful-degradation per SDD: if no usable line, _pick_anchor returns None
+    def test_a_moc_with_only_its_title_takes_the_entry_below_it(self) -> None:
+        """Nothing but a title: the title is the last line, and Hashi finds it as a whole line (spec 052 T3.5)."""
         moc_body = "# Empty (MOC)\n\n\n   \n"
         client = _FakeKadoClient({"Atlas/200 Maps/Empty (MOC).md": moc_body})
         action = _make_link_to_moc_action(
@@ -1223,8 +1222,18 @@ class TestPickAnchorNoFooter:
             target_moc_path="Atlas/200 Maps/Empty (MOC).md",
         )
         resolved = _ir.resolve_section_names([action], client, editable_callouts=["blocks"])
-        # Cannot resolve if no usable body line — stays unresolved (0 resolutions)
-        assert resolved == 0
+        assert resolved == 1
+        assert (action["anchor"], action["placement"]) == ({"type": "block", "value": "# Empty (MOC)"}, "after")
+
+    def test_entirely_empty_moc_body_not_resolved(self) -> None:
+        """A MOC without a line leaves the anchor unresolved (graceful degradation)."""
+        client = _FakeKadoClient({"Atlas/200 Maps/Empty (MOC).md": "\n\n   \n"})
+        action = _make_link_to_moc_action(
+            anchor_type="callout",
+            anchor_value=None,
+            target_moc_path="Atlas/200 Maps/Empty (MOC).md",
+        )
+        assert _ir.resolve_section_names([action], client, editable_callouts=["blocks"]) == 0
 
     def test_h2_last_line_not_used_as_line_anchor(self) -> None:
         """Belt-and-suspenders: H2 as last body line is NOT used as the line anchor value.
@@ -1280,12 +1289,11 @@ class TestPickAnchorNoFooter:
         # Falls back to the last real content line
         assert anchor_value == real_content
 
-    def test_h1_only_body_not_resolved(self) -> None:
-        """Body with only H1 lines and no real content: tier-4 returns None (unresolved).
+    def test_h1_only_body_names_its_last_lines(self) -> None:
+        """Body with only H1 lines: no single line is the anchor, the last lines are, as a whole (spec 052 T3.5).
 
-        parse_headings ignores H1 → tier-2 skips; footer absent → tier-3 skips;
-        '#' filter removes the H1 lines → no body_lines → _pick_anchor returns None.
-        Without the filter the H1 would be wrongly returned as the anchor value.
+        A `line` anchor matches a part of any line, so a heading is never one. A `block` anchor
+        compares whole lines, and the entry goes below the last heading.
         """
         moc_body = "# Title (MOC)\n\n# Some H1 Section"
         client = _FakeKadoClient({"Atlas/200 Maps/H1Only (MOC).md": moc_body})
@@ -1295,9 +1303,8 @@ class TestPickAnchorNoFooter:
             target_moc_path="Atlas/200 Maps/H1Only (MOC).md",
         )
         resolved = _ir.resolve_section_names([action], client, editable_callouts=["blocks"])
-        assert resolved == 0, (
-            "Body with only H1 lines must not be resolvable — '#' filter leaves no candidates"
-        )
+        assert resolved == 1
+        assert (action["anchor"], action["placement"]) == ({"type": "block", "value": "# Some H1 Section"}, "after")
 
 
 # ── (b) apply loop: null-value line anchor → resolved ───────────────────────

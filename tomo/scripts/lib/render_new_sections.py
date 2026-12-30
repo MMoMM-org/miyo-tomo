@@ -1,5 +1,5 @@
 # render_new_sections.py — the MOC entries of one new section, under one heading in the readable file.
-# version: 0.2.0
+# version: 0.3.0
 """Shows a new section once and its entries below it, as they stand in the MOC afterwards (spec 052 ADR-4).
 
 Every note has an action of its own, and Hashi finds or writes the heading for each. A user who works through
@@ -27,15 +27,19 @@ def _section_key(action: dict) -> tuple[str, str]:
     return path_key(action.get("target_moc_path") or action.get("target_moc") or ""), text
 
 
+def end_of_moc(anchor: dict) -> str:
+    """The words for a `block` anchor. `new_section_place` names the end of the MOC so, and nothing else does."""
+    first, *rest = map(code_span, anchor["value"].split("\n"))
+    return f"the last line{'s' if rest else ''} of the MOC ({' to '.join([first, *rest[-1:]])})"
+
+
 def _place(action: dict) -> str:
     anchor = action.get("anchor") or {}
     if not anchor.get("value"):
         return "where it fits"
     side = "before" if action.get("placement") == "before" else "after"
     if anchor.get("type") == "block":
-        # `new_section_place` names the end of the MOC so, and nothing else does.
-        first, *rest = map(code_span, anchor["value"].split("\n"))
-        return f"immediately {side} the last line{'s' if rest else ''} of the MOC ({' to '.join([first, *rest[-1:]])})"
+        return f"immediately {side} {end_of_moc(anchor)}"
     return f"immediately {side} the {anchor.get('type') or 'callout'} {code_span(anchor['value'])}"
 
 

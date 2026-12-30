@@ -1,4 +1,4 @@
-# version: 0.4.0
+# version: 0.5.0
 """render_moc_actions.py — create_moc, link_to_moc and extend_moc action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns every
@@ -172,8 +172,9 @@ def authors_by_item(manifest: list[dict], create_mocs: list[dict], move_notes: l
 
 def _build_link_to_moc_actions(
     confirmed: list[dict], counter: list[int], authors: dict[str, str] | None = None,
+    extension_links: list[dict] | None = None,
 ) -> list[dict]:
-    """Emit link_to_moc actions from two sources:
+    """Emit every link_to_moc action of the set. Two sources are read here:
 
     1. Each confirmed item's parent_mocs[] — child-listing bullets on the
        parent MOC. The atomic note's own `up:: [[parent]]` line is written
@@ -195,7 +196,9 @@ def _build_link_to_moc_actions(
     supporting_items isn't double-emitted. `authors` (`authors_by_item`) tells
     two notes with one title apart; an item without one counts by its title.
 
-    Entries of a new section get the smaller ids. Otherwise each keeps its place in the document.
+    `extension_links` are the entries `_build_moc_extension_actions` wants for the members of extended MOCs. They
+    get their ids here, because the entries of a new section need the smaller ids among all entries of the set:
+    first the sections, then the extended MOCs' entries, then the others, each group in the order of the document.
     """
     authors = authors or {}
     id_index: dict[str, dict] = {it.get("id"): it for it in confirmed if it.get("id")}
@@ -258,9 +261,13 @@ def _build_link_to_moc_actions(
             if not sup_title:
                 continue
             _emit(new_moc_title, sup_title, sup)
-    # Hashi runs the entries by id. Below the last line of a MOC the later one comes to stand above.
-    wanted.sort(key=lambda entry: not _section_text((entry[2] or {}).get("new_section")))
-    return [_link_to_moc_action(counter, *entry) for entry in wanted]
+    # Hashi runs the entries by id, each in the note the earlier ones left. A section that is written after an entry
+    # can take it over; an entry that is written after a section goes above it, or to its own place.
+    sections = [entry for entry in wanted if _section_text((entry[2] or {}).get("new_section"))]
+    out = [_link_to_moc_action(counter, *entry) for entry in sections]
+    for link in extension_links or []:
+        out.append({**_link_to_moc_action(counter, link["target_moc"], link["member"]), "target_moc_path": link["target_moc_path"]})
+    return out + [_link_to_moc_action(counter, *entry) for entry in wanted if entry not in sections]
 
 
 def _moc_linked_members(kado_client, moc_path: str | None, members: list[str]) -> list[str] | None:
@@ -284,12 +291,14 @@ def _build_moc_extension_actions(
     counter: list[int],
     reports: list[dict],
     member_lines: MemberLines,
+    links: list[dict],
 ) -> list[dict]:
-    """Expand each extend_moc item into add_relationship + link_to_moc actions.
+    """Expand each extend_moc item into its add_relationship actions, and name its MOC entries.
 
     Per ticked member: emit_up_preservation_actions, whose stand-ins
     `member_lines` replaces once every MOC of the run has asked.
-    Per member the MOC does not already link: one `- [[member]]` link_to_moc.
+    Per member the MOC does not already link: one record in `links`, for
+    `_build_link_to_moc_actions`, which numbers all entries of the set.
     Appends one record per extension to `reports`.
     """
     if kado_client is None:
@@ -328,9 +337,7 @@ def _build_moc_extension_actions(
         linked = _moc_linked_members(kado_client, moc_path, members)
         for member in members:
             if linked is None or member not in linked:
-                link = _link_to_moc_action(counter, moc, member)
-                link["target_moc_path"] = moc_path
-                out.append(link)
+                links.append({"target_moc": moc, "member": member, "target_moc_path": moc_path})
         reports.append({
             "id": item.get("id"),
             "target_moc": moc,

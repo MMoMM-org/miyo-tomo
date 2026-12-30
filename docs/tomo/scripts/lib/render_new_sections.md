@@ -25,6 +25,9 @@ A `block` anchor names the end of the MOC by as many of its lines as Hashi needs
 such count, but wants to know where the text ends. So the file says "the last lines of the MOC" with the first and the
 last of them.
 
+Since v0.3.0 an entry without a section can have a `block` anchor too (`moc_entry_place`), so `end_of_moc` gives
+`render_md` the same words. Several lines do not fit into the one code span that names every other anchor.
+
 ## WHICH Entries Belong Together
 
 Those Hashi puts under one heading: same MOC, same text without closing `#`, trimmed and in lower case. The first one

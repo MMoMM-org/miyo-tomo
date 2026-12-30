@@ -860,7 +860,7 @@ would for a note; link and embed integrity does not depend on it.
 |---|---|---|
 | `target_moc` | string | MOC stem (no path, no `.md`) — the name Obsidian resolves by. |
 | `target_moc_path` | string \| null | Resolved vault-relative full path. See "Resolution rules" below. |
-| `anchor` | object | `{type: "callout"\|"heading"\|"line", value: string\|null}` — where in the MOC to find the insertion point. See "Anchor types" below. |
+| `anchor` | object | `{type: "callout"\|"heading"\|"line"\|"block", value: string\|null}` — where in the MOC to find the insertion point. See "Anchor types" below. |
 | `placement` | string | `"inside"`, `"after"`, or `"before"` — where to write relative to the anchor. See "Placement modes". |
 | `line_to_add` | string | Pre-formatted content to insert (bullet style, link form, etc. all decided Tomo-side). May be **multi-line** (embedded `\n`) to insert a block — e.g. a new section heading plus its first bullet. Hashi writes it verbatim for `after`/`before`; for `inside` on a callout anchor it prepends `> ` to **each** line. |
 | `source_note_title` | string \| null | Informational — which note's link this represents. |
@@ -872,15 +872,21 @@ would for a note; link and embed integrity does not depend on it.
 |---|---|---|
 | `callout` | callout opening line content (e.g. `[!blocks] Key Concepts`) | Match the callout opening line in the MOC body. Hashi re-adds `> ` prefix when scanning. |
 | `heading` | heading text without leading `#` (e.g. `Sources`) | Match any `# Sources` / `## Sources` / etc. line. |
-| `line` | literal line content | Match any non-callout, non-heading body line whose stripped content equals or contains `value`. |
+| `line` | literal line content | Match the first line that contains `value`. |
+| `block` | several lines joined by `\n` | Match the first run of whole lines that equal them, spaces at their ends ignored. Tomo names the end of a MOC so (its last lines), with `after`. |
 
-`anchor.value` is `null` only at emission time when the renderer cannot
+`anchor.value` is `null` at emission time when the renderer cannot
 resolve a concrete value yet. The Pass-2 resolver populates it via Kado
-read: it prefers the highest-priority editable callout; when the target
-MOC has no editable callout it falls back to a content **heading** anchor
-(it rewrites `anchor.type` to `heading`), and when neither exists it emits
-a new-section block (see "Placement modes → before"). Line anchors are
-populated upstream by the analyst; the resolver does not touch them.
+read, for all entries of the set into one MOC together (spec 052 T3.5):
+an entry without `new_section` goes below the highest-priority editable
+callout, else below a content **heading** (`anchor.type` becomes
+`heading`), else before the footer callout, else to the end of the MOC
+(`line`, or `block` when one line does not name it). An entry with
+`new_section` goes before the footer callout, to the end of the MOC, or
+before a heading of level one or two. Every place is one that Hashi finds
+and Obsidian shows, also after the earlier actions of the set. When no
+place is safe, `value` stays `null` and Hashi reports that entry as failed.
+An anchor that arrives with a value is not touched.
 
 **Placement modes:**
 

@@ -2117,3 +2117,10 @@ instructions-diff (the paired consumer) needs no change: it checks per
 extension member that SOME `add_relationship` names `[[MOC]]`, and counts no
 `add_relationship` actions per child, so one action (old 4.3) or two (4.2)
 both reconcile.
+
+## The Entries of Extended MOCs Are Numbered With All MOC Entries (spec 052 T3.5, v0.38.1)
+
+WHY: Hashi runs `link_to_moc` actions by id, and a new section must be written before any other entry of the set for the
+same MOC. `_build_moc_extension_actions` ran earlier and numbered its entries first. It now hands them to
+`_build_link_to_moc_actions` (`docs/tomo/scripts/lib/render_moc_actions.md`). The list of actions therefore holds them
+at step 5, after the moves; their relationship lines stay at step 2.

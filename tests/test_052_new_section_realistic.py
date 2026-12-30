@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_new_section_realistic.py — an ordinary MOC has a place for a new section (052 T3.5).
 
 SDD ADR-4, consumer contract 5. Without a place Hashi cannot write the user's entry, so each MOC of this table names the
@@ -18,7 +18,7 @@ from test_052_new_section_place import DEFAULT, MIYO, applied, homes, resolved
 from test_052_one_entry_per_note import SECTION, build, entries, note  # noqa: F401
 from test_052_withdrawal_and_coverage import vault  # noqa: F401
 
-from lib.new_section_place import section_place  # noqa: E402
+from lib.moc_entry_place import section_place  # noqa: E402
 from lib.render_resolve import FOOTER_CALLOUTS  # noqa: E402
 
 PROPERTIES = "---\ntags:\n  - type/others/moc\n---\n\n"
@@ -30,7 +30,7 @@ QUERY_END = ("block", "SORT file.name\n```", "after")
 SETTINGS = '%% kanban:settings\n```\n{"kanban-plugin":"board"}\n```\n%%\n'
 
 MOCS = {
-    "from the shipped template": (f"{HEAD}- [[E1]]\n\n> [!blocks] Key Concepts\n- [[E2]]\n\n{FOOT}", ("callout", "[!puzzle] Related Topics", "before")),
+    "from the shipped template": (f"{HEAD}- [[E1]]\n\n> [!blocks] Key Concepts\n- [[E2]]\n\n{FOOT}", ("callout", "[!video] Action Items", "before")),
     "footer without a heading": (f"{HEAD}> [!blocks] Key Concepts\n- [[E1]]\n\n> [!video] Action Items\n\n> [!calendar]- Recent Updates\n",
                                  ("callout", "[!video] Action Items", "before")),
     "a list below the footer": (f"{HEAD}> [!blocks] Key Concepts\n\n{FOOT}- [[E9]]\n", ("line", "- [[E9]]", "after")),

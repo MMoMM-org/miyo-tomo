@@ -33,8 +33,17 @@ document says "before the footer" for a callout and "at the end of the MOC" for 
 WHY the entries of a new section get the smaller ids (v0.4.0): Hashi runs the entries by id. At the end of a MOC a section
 and an entry without one go after the same line, and the later one comes to stand above. With the section last, its heading
 took over the entry of the same set. They are sorted before they get their ids, because nothing is numbered again later,
-and among themselves they keep the order of the document. The readable file has the same order. An `extend_moc` entry has a
-smaller id than any of them, but it comes from another document (`/moc-propose`), so no set holds both.
+and among themselves they keep the order of the document. The readable file has the same order.
+
+WHY the entries of an extended MOC are numbered here too (v0.5.0): `_build_moc_extension_actions` runs before the notes
+are moved, and gave its entries ids there, smaller than any section entry's. In a set with both, the member's entry was
+written first and the section then took it over (`- [[Walk]]` under `## Sleep`). v0.4.0 said no set holds both, because
+`extend_moc` comes from `/moc-propose`; the builders do not enforce that, and the rule "sections first" must hold for
+every `link_to_moc` of a set, not for the ones of one builder. So the extension builder only names its entries
+(`links`), and `_build_link_to_moc_actions` numbers all: sections, then extended MOCs' members, then the others. The
+relationship lines of the members keep their ids and their place in the list; only entries moved. No other builder of
+this renderer emits `link_to_moc`: `render_garden_actions` does, for `file_note`, in a garden-audit set that holds no
+section.
 
 WHY an entry names its own note: two notes with one title used to share one entry, and the second note was missing in
 the MOC. `authors_by_item` gives each entry the action of its item. Dedup is per note, so a note that is both an

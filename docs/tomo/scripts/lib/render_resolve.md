@@ -45,16 +45,24 @@ withheld whole.
   can be verified and nothing is withheld; the check is a guard, not a gate on
   rendering. Items of any other action pass through untouched.
 
-## A New Section Is Resolved Apart From an Entry (spec 052 T3.5, v0.9.0)
+## All Entries of a Set for One MOC Are Placed Together (spec 052 T3.5, v0.10.0)
 
-WHY a section never gets an entry's anchor: below a heading or an editable callout stand the entries it would take over
-(`docs/tomo/scripts/lib/new_section_place.md`). v0.8.0 still used the editable callout, against the document's "before
-the footer".
+WHY the four-way choice left this module: v0.9.0 resolved a section apart from an entry, each by its own rule, with a
+list of the entries' anchors between them. The rules disagreed in sets nobody had listed (two review rounds). Now
+`moc_entry_place.place_entries` gets all `link_to_moc` actions of the set for one MOC, in the order Hashi runs them, and
+checks every place on the applied set. The reasons are in `docs/tomo/scripts/lib/moc_entry_place.md`, the places of a
+section in `docs/tomo/scripts/lib/new_section_place.md`.
 
-WHY the entries are resolved first, although Hashi writes the sections first: a section must keep clear of the callouts
-they go to. Their own anchors are the same as before.
+WHAT stays here: reading each MOC once, the template of a MOC the set creates, and the count.
 
-WHY `section_place` is told when a body is a template (v0.9.1): `{{body}}` is another text in the MOC made from it, so
-Hashi would not find it there. In a MOC that exists it is a text like any other.
+WHY a MOC is not read when every anchor is set: an anchor from Pass 1 is honoured as before, without I/O.
 
-WHY the bodies are kept and not the anchors: the place of a section depends on the set. Each MOC is still read once.
+WHY the template is tried after the MOC, for what is still open: the MOC does not exist yet when the set creates it.
+The body is told to be a template, because `{{body}}` or `## About {{title}}` is another text in the MOC made from it,
+and Hashi would not find it there. In a MOC that exists it is a text like any other.
+
+WHY a `block` anchor counts as `line` in the telemetry: both name the end of the note. An entry without a section can
+have one since v0.10.0.
+
+WHY the entries are sorted by the number in their id: that is Hashi's order (`compareId`), and the check must run them
+as Hashi does.

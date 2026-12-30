@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.2
+# version: 0.6.3
 """test-resolve-section-names.py — Unit tests for resolve_section_names + paired delete_source.
 
 Covers:
@@ -590,14 +590,10 @@ Some intro prose.
 > - [ ] do thing
 """
 
-# Nothing anchorable after filtering: ONLY the H1 title remains.
-# Tier 1 (callout) misses, tier 2 (content heading) misses — the lone H1 is
-# excluded from the heading tier — and tier 4 (last body line) finds nothing
-# because every non-blank line is a heading (filtered out by `#`). This is the
-# graceful-degradation residual: anchor stays null rather than fabricating a line.
-# NB: no YAML frontmatter — _pick_anchor scans the raw content it is given and
-# does not strip frontmatter, so a `title:` line would otherwise be picked up by
-# tier 4 as the last body line.
+# ONLY the H1 title. Tier 1 (callout) misses, tier 2 (content heading) misses:
+# the lone H1 is no content heading. Until spec 052 T3.5 tier 4 found nothing
+# either, because a heading is no `line` anchor. Now the title is named as a
+# whole line (`block`), and the entry goes below it.
 _NOTHING_MOC_BODY = """\
 # [[Empty (MOC)]]
 """
@@ -700,21 +696,35 @@ def test_new_section_before_footer_when_nothing_else_fits():
 
 
 def test_nothing_anchorable_stays_null():
-    """Graceful-degradation residual: a MOC whose ONLY non-blank line is the H1
-    title has nothing usable after filtering — tier 1 (callout), tier 2 (content
-    heading), tier 3 (footer) AND tier 4 (last body line, which excludes headings)
-    all miss → anchor stays null. Body shape: H1 only, no prose/callouts/footer.
-    Contrast with test_tier4_last_body_line_when_only_prose, where a plain
-    paragraph body DOES leave a usable last line for tier 4."""
+    """Graceful-degradation residual: a MOC without a line has nothing Hashi could
+    find, so every tier misses and the anchor stays null."""
     path = "Atlas/200 Maps/Empty (MOC).md"
-    client = StubClient(notes={path: _NOTHING_MOC_BODY})
+    client = StubClient(notes={path: "\n"})
     actions = [_link_action("Empty (MOC)", path)]
     n = ir.resolve_section_names(actions, client, _CONTENT_CALLOUTS)
     a = actions[0]
     _must(n == 0, f"expected 0 resolutions, got {n}")
     _must(a["anchor"]["value"] is None,
-          f"expected null anchor for bare MOC, got {a['anchor']['value']!r}")
-    print("[PASS] residual: H1-only MOC (nothing usable) leaves the anchor null")
+          f"expected null anchor for an empty MOC, got {a['anchor']['value']!r}")
+    print("[PASS] residual: empty MOC (nothing usable) leaves the anchor null")
+
+
+def test_title_only_moc_takes_the_entry_below_the_title():
+    """Spec 052 T3.5: a MOC whose only line is the H1 title. No `line` anchor can
+    name a heading (it matches a part of any line), but a `block` anchor compares
+    whole lines, so the entry goes right below the title. Until then this MOC had
+    no place, and Hashi reported the entry.
+    Contrast with test_tier4_last_body_line_when_only_prose, where a plain
+    paragraph body leaves a last line that one `line` anchor names."""
+    path = "Atlas/200 Maps/Empty (MOC).md"
+    client = StubClient(notes={path: _NOTHING_MOC_BODY})
+    actions = [_link_action("Empty (MOC)", path)]
+    n = ir.resolve_section_names(actions, client, _CONTENT_CALLOUTS)
+    a = actions[0]
+    _must(n == 1, f"expected 1 resolution, got {n}")
+    _must((a["anchor"], a["placement"]) == ({"type": "block", "value": "# [[Empty (MOC)]]"}, "after"),
+          f"expected the title as block anchor, got {a['anchor']!r} / {a['placement']!r}")
+    print("[PASS] H1-only MOC: the entry goes below the title (block anchor)")
 
 
 def test_tier4_last_body_line_when_only_prose():
@@ -1074,6 +1084,7 @@ def main() -> None:
     test_editable_callout_wins_over_heading()
     test_new_section_before_footer_when_nothing_else_fits()
     test_nothing_anchorable_stays_null()
+    test_title_only_moc_takes_the_entry_below_the_title()
     test_tier4_last_body_line_when_only_prose()
     test_before_multiline_validates_against_schema()
     test_honored_anchor_schema_compliance()

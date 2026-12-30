@@ -1133,3 +1133,9 @@ approved `true`, so the document shows that word.
 ## Entries of a New Section Stand Under One Heading (spec 052 T3.5, v0.41.0)
 
 WHY: see `docs/tomo/scripts/lib/render_new_sections.md`.
+
+## An Entry at the End of the MOC Is Described in Words (spec 052 T3.5, v0.41.1)
+
+WHY: an entry without a section can be anchored on the last lines of the MOC (`block`). The line `- **Anchor:**` put
+the value into one code span, which cannot hold several lines. It now says "the last lines of the MOC" with the first
+and the last of them, as for a new section (`docs/tomo/scripts/lib/render_new_sections.md`).

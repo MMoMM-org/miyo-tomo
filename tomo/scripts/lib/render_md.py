@@ -1,4 +1,4 @@
-# version: 0.41.0
+# version: 0.41.1
 """render_md.py — deterministic markdown rendering for the instruction set.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -30,7 +30,7 @@ from lib.render_helpers import (
     describe_withdrawal_cause_for_user,
     fence_for,
 )
-from lib.render_new_sections import section_entry_md, with_section_headings
+from lib.render_new_sections import end_of_moc, section_entry_md, with_section_headings
 from lib.source_link import colliding_names, qualified_target
 from lib.supporting_items import parse_supporting_items as _parse_supporting_items
 from lib.tracker_proposals import proposal_text
@@ -221,7 +221,11 @@ def _render_action_md(
         anchor_type = anchor.get("type") or "callout"
         anchor_value = anchor.get("value")
         placement = action.get("placement", "after")
-        if anchor_value:
+        if anchor_value and anchor_type == "block":
+            # Several lines: one code span cannot hold them.
+            lines.append(f"- **Anchor:** {end_of_moc(anchor)} (block, placement: {placement})")
+            lines.append("- **Open the MOC and go to its end**, then add the line below immediately after those.")
+        elif anchor_value:
             lines.append(f"- **Anchor:** `{anchor_value}` ({anchor_type}, placement: {placement})")
             if anchor_type == "callout" and placement == "inside":
                 lines.append("- **Open the MOC and find that callout**, then add the line below as the last line of its body.")

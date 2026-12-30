@@ -61,6 +61,14 @@ This phase proves the behaviour from reading to applying, and closes the spec.
   4. **Validate:** mutation sweep in a copy of the repo: remove each expectation, each dependency and each record once; every survivor gets a test or a reason.
   5. **Success:** nothing the user wrote is lost on Tomo's side `[ref: PRD/F5-AC1; F6-AC7]`
 
+- [ ] **T5.2a The walks for `/inbox`, `/garden-audit` and an edited `/review`** `[activity: testing]`
+
+  1. **Prime:** `scripts/live-walk/README.md`, `walk.mjs`, `lib/`, the walks and graders of spec 051, `tests/live_walk/`, the rows of T5.2. `[ref: SDD/Quality Requirements]`
+  2. **Test:** Node tests for each new walk kind (what it seeds, what it checks, what it refuses); a walk file that could only fail is refused before anything is built; graders proven RED on a changed trace; the existing walks unchanged.
+  3. **Implement:** the kinds `inbox` and `garden-audit`; as few walks as cover the rows of T5.2, with invented notes only; graders for the Tomo side; a checklist for the rows the owner applies by hand in the `--hold` world, in the order that needs the fewest runs.
+  4. **Validate:** dry run of every walk against fakes; expected cost and time per walk named; nothing is started live.
+  5. **Success:** the owner can run T5.2 with a handful of commands `[ref: PRD/Success Metrics]`
+
 - [ ] **T5.2 Live walk with the owner** `[activity: testing]`
 
   1. **Prime:** `scripts/live-walk/README.md`, spec 051's `live-walk.md`. `[ref: SDD/Quality Requirements]`

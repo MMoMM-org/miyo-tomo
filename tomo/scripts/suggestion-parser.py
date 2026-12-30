@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.50.1
+# version: 0.51.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -1187,7 +1187,7 @@ def main() -> int:
 
     def _add_groups(output: dict, shown: list[dict], run_ids: list[str]) -> None:
         """Put in the approved tag-handler groups, with the text and place this document showed (spec 052)."""
-        if output["approved_tag_handler_group_ids"]:
+        if shown:
             _doc_path = args.suggestions_doc or _default_doc_path(filename, text)
             output.update(approved_groups.of_document(shown, run_ids, _doc_path))
 

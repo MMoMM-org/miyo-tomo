@@ -1371,10 +1371,8 @@ profile's, because the coverage check reads the profile.
 WHY exit 2: the conductor calls it fatal, stops there and uploads nothing. WHY both relay files are written after the
 check: the shell report shows them, and a run that delivers nothing must not report what it left out.
 
-WHY a refusal removes `instructions.json` and `instructions.md`: the output folder is reused from document to document,
-and `upload-rendered.py` would put an older set beside this run's notes. Only that script and `instructions-diff.py`
-read the two, both after a successful render. The relay files of another run go as well; those of this run stay,
-because they tell about documents that were delivered. The rest is in `lib/set_check.md`.
+Neither set nor readable file of an earlier document stays beside this run's notes, see "The Folder Starts Without a Set"
+below. The rest is in `lib/set_check.md`.
 
 ## The Look Before a Deletion Has Its Own Client (spec 052 T5.5)
 
@@ -1386,3 +1384,21 @@ group, made no Kado client before. Now it needs one, but only when a deletion is
 WHY `--tag-handler-groups-dir` is no longer read in a run: its files belong to the last Pass 1, not to the document. The
 option stays for a caller whose parsed file does not name the approved groups. See
 `docs/tomo/scripts/lib/approved_groups.md`.
+
+## The Folder Starts Without a Set (spec 052 T5.5, v0.79.0)
+
+WHY the last set goes before anything is read: the output folder is used for every document, and this script can end
+without writing a set in several ways. Most of them are fatal and the conductor stops. But a document in which the user
+declined everything ends with exit 0 ("nothing to do"), and the conductor goes on with what lies there. A set that only
+inserted a tag-handler text passed the coverage check, because that expected nothing, and was delivered a second time.
+Until v0.79.0 only a refused set was cleared away.
+
+WHY `manifest.json` too: `upload-rendered.py` takes the notes from it.
+
+WHY the relay files of another run go here as well: the conductor passes on every line it finds in them, also after a run
+that ended early. Those of this run stay, because they tell about documents that were delivered.
+
+WHY a document whose tag-handler groups are all declined gets an empty set: it has nothing else, so it counted as "nothing
+to do". Without a set it would stay open for good, and `/inbox` takes an open document before new notes. The parser names
+the groups of a document as an empty list then. Hashi counts a set without actions as finished. When the parser read
+nothing at all, there is still no set, and coverage check and upload end with exit 2: that must not pass for a decision.

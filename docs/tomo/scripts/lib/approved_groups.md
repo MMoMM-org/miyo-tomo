@@ -53,7 +53,8 @@ The captures are still in the inbox and carry no mark, so the next Pass 1 offers
 
 It is the one place that knows the run of the document, for the document and for an edited wire. Renderer and coverage
 check get the groups from its output and cannot differ. `of_parsed` still knows the folder for a caller that hands
-over a parsed file of its own; the parser names the groups whenever one is approved.
+over a parsed file of its own; the parser names the groups whenever the document has one, and an empty list when all are
+declined.
 
 ## Two Groups With One Id
 

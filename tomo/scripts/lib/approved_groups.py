@@ -1,5 +1,5 @@
 # approved_groups.py — the tag-handler groups an approved suggestions document showed.
-# version: 0.1.0
+# version: 0.2.0
 """Finds the text and the place of each approved tag-handler group (spec 052).
 
 The document shows a group's text, and so does the wire beside it, but not where in the note the text goes. Both stand in
@@ -42,9 +42,10 @@ def of_document(shown: list[dict], run_ids: Iterable[str], doc_path: str | Path)
     """What ``suggestion-parser.py`` hands on for the approved groups: their ids, and each with its text and place.
 
     ``shown`` holds the group blocks in the form of the wire's ``tag_handler_groups``, ``run_ids`` the run the document
-    comes from. A group that is not found keeps only what the document says about it, without ``composed_block``.
+    comes from. A group that is not found keeps only what the document says about it, without ``composed_block``. Both
+    lists are empty when the user has declined every group; a document without any adds nothing.
     """
-    if not any(one.get("approved") for one in shown):
+    if not shown:
         return {}
     offered = _of_run(list(run_ids), Path(doc_path))
     places = _places(shown, offered)

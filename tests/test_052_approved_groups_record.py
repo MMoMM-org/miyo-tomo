@@ -92,8 +92,10 @@ def test_two_groups_with_one_id_go_by_their_note_and_then_by_their_order(tmp_pat
     assert len(found["approved_tag_handler_group_ids"]) == len(texts)
 
 
-def test_a_document_without_an_approved_group_adds_nothing(tmp_path):
-    assert approved_groups.of_document([{**SHOWN, "approved": False}], [ONE], tmp_path / "x.json") == {}
+def test_a_document_without_groups_adds_nothing_and_one_with_all_declined_says_so(tmp_path):
+    assert approved_groups.of_document([], [ONE], tmp_path / "x.json") == {}
+    assert approved_groups.of_document([{**SHOWN, "approved": False}], [ONE], tmp_path / "x.json") == {
+        "approved_tag_handler_group_ids": [], "tag_handler_groups": []}
 
 
 @pytest.mark.parametrize("name", ["Lamp", "Größe", "a, b", "x (y)"])

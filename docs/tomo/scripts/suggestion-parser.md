@@ -1642,7 +1642,8 @@ accepted daily entry counted as all there was of the source and deleted it.
 
 WHY `tag_handler_groups` stands beside the ids: an id is the same in every run, and the files behind it belong to the last
 one. The parser knows the run of the document, so it looks the groups up, also for an edited wire. The key is there
-whenever a group is approved. See `docs/tomo/scripts/lib/approved_groups.md`.
+whenever the document has a group, and empty when the user has declined them all (v0.51.0): the renderer then knows that
+the document was decided. See `docs/tomo/scripts/lib/approved_groups.md`.
 
 WHY `main` adds it and not `build_from_wire`: neither the wire nor the document holds the place of a group, and
 `build_from_wire` gets the wire alone.

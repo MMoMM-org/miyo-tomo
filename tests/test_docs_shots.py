@@ -1019,7 +1019,8 @@ class TestInstructionSet:
         assert docs_demo.render_documents(DEMO_DIR) == documents
         assert _file_states(*watched) == before
         assert list(cwd.iterdir()) == []
-        assert len(relayed) == 2
+        # the renderer clears both files first and writes them at the end
+        assert len(set(relayed)) == 2
         for path in relayed:
             assert path.resolve().is_relative_to(temp_root.resolve()), path
             assert path.parent.name == "stage"

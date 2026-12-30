@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.78.0
+# version: 0.79.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -354,6 +354,12 @@ def main() -> int:
 
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    # Every document uses this folder. However this run ends, the set of the last one must not pass for its own.
+    for name in ("instructions.json", "instructions.md", "manifest.json"):
+        (out_dir / name).unlink(missing_ok=True)
+    # Without notices this removes the relay files of another run and keeps those of this one.
+    for relay in (WITHHELD_DELETES_RELAY, WITHHELD_ATTACHMENTS_RELAY):
+        sync_notice_relay_file(out_dir.parent / relay, args.run_id, [])
 
     with open(args.suggestions, encoding="utf-8") as f:
         suggestions = json.load(f)
@@ -397,9 +403,10 @@ def main() -> int:
     )
 
     # No confirmed items AND no daily updates AND no skipped items AND no
-    # approved tag-handler groups → nothing to do.
+    # tag-handler groups → nothing to do. A document whose groups are all
+    # declined is decided: it gets an empty set, or it would never be finished.
     if (not confirmed and not daily_updates and not skipped
-            and not approved_tag_handler_group_ids):
+            and not approved_tag_handler_group_ids and "tag_handler_groups" not in suggestions):
         print("instruction-render: no confirmed items, daily updates, skips, or tag-handler groups", file=sys.stderr)
         return 0
 
@@ -1155,12 +1162,6 @@ def main() -> int:
     try:
         set_check.require_deliverable(instructions_doc, "instruction-render")
     except set_check.SetRefused:
-        # The folder is reused: an earlier document's set must not stay beside this manifest.
-        for name in ("instructions.json", "instructions.md"):
-            (out_dir / name).unlink(missing_ok=True)
-        # Without notices this removes the relay files of another run and keeps those of this one.
-        for relay in (WITHHELD_DELETES_RELAY, WITHHELD_ATTACHMENTS_RELAY):
-            sync_notice_relay_file(out_dir.parent / relay, args.run_id, [])
         return 2
 
     # ── Relay withheld-delete notices to the run-level file (Step 4's ────

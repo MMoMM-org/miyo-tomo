@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tagged_notes_kit.py — whole `/inbox` runs over notes that tag handlers take, one after the other (spec 052 T5.5).
 
 `Inbox` holds a vault in memory and runs every script through its `main`, with the arguments of the skills. A test puts several
@@ -61,7 +61,10 @@ class Inbox:
 
     def call(self, mod, *argv, code: int = 0) -> str:
         self.bench.monkeypatch.setattr("sys.argv", [mod.__name__, *map(str, argv)])
-        got = mod.main()
+        try:
+            got = mod.main()
+        except SystemExit as ended:
+            got = ended.code
         out, err = self.bench.capsys.readouterr()
         self.stderr += err
         assert (got or 0) == code, (mod.__name__, got, out, err)
@@ -143,19 +146,30 @@ class Inbox:
 
     # ── Pass 2 ───────────────────────────────────────────────────────────────
 
-    def synthesize(self, *, check: int = 0) -> Built:
+    def parse(self) -> dict:
+        """The one approved document of the plan, up to the parsed file. Returns its entry in the plan."""
         plan = self.plan()
         assert plan["action"] == "synthesize", plan["action"]
         [entry] = plan["approved_suggestions"]
         wire = ["--suggestions-json", entry["wire_cache_path"]] if entry.get("wire_cache_path") else []
         self.write("tomo-tmp/parsed-suggestions.json", self.call(
             parser, "--file", entry["cache_path"], "--suggestions-doc", "tomo-tmp/suggestions-doc.json", *wire))
+        return entry
+
+    def render(self, entry: dict, *, code: int = 0) -> None:
         self.call(kit.render, "--suggestions", "tomo-tmp/parsed-suggestions.json", "--output-dir", "tomo-tmp/rendered", "--config",
                   "config/vault-config.yaml", "--upstream-type", "suggestions", "--upstream-path", entry["path"], "--upstream-body",
-                  entry["cache_path"], "--run-id", f"second pass of {entry['path']}")
+                  entry["cache_path"], "--run-id", f"second pass of {entry['path']}", code=code)
+
+    def upload(self, *, code: int = 0) -> None:
+        self.call(kit.upload, "--rendered-dir", "tomo-tmp/rendered", "--inbox", INBOX, "--upload-delay", "0", code=code)
+
+    def synthesize(self) -> Built:
+        entry = self.parse()
+        self.render(entry)
         built = Built(self)
-        built.said = self.check(code=check)
-        self.call(kit.upload, "--rendered-dir", "tomo-tmp/rendered", "--inbox", INBOX, "--upload-delay", "0")
+        built.said = self.check()
+        self.upload()
         assert promoter.main(["flip", entry["path"], "suggestions", "pending-approval", "approved", "r", entry["modified"]]) == 0
         self.built += 1                      # Hashi has applied it, and two sets of one minute would want the same name
         for path in [p for p in self.vault.files if p.endswith(("_instructions.json", "_instructions.md"))]:

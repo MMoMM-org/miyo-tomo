@@ -20,7 +20,7 @@ So a change to your notes always takes two steps: Tomo proposes it, and you appl
 
 ## Where your notes go
 
-Tomo itself runs on your machine, but the Claude model does not. When you run a command such as `/inbox`, the text of the notes being processed is sent to the Anthropic API, along with MOC names and some MOC structure. Tomo sends nothing on its own, and it has no telemetry. [PRIVACY.md](../PRIVACY.md) lists exactly what reaches the model. Keep sensitive folders behind Kado's deny rules.
+Tomo itself runs on your machine, but the Claude model does not. When you run a command such as `/inbox` or ask about your vault, the text of the notes Tomo reads for it is sent to the Anthropic API, along with MOC names and some MOC structure. Tomo itself has no telemetry. Claude Code, the program it runs in, sends usage figures of its own, and you can turn that off. [PRIVACY.md](../PRIVACY.md) lists what reaches the model, what stays on your machine and every connection. Keep sensitive folders behind Kado's deny rules.
 
 ## The two passes
 

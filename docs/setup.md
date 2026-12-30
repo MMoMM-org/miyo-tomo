@@ -268,6 +268,8 @@ The installer still writes a `.gitignore` at the instance so that if you choose 
 - `tomo-tmp/` — pipeline scratch
 - OS cruft (`.DS_Store`, `Thumbs.db`)
 
+`config/`, `cache/` and `state/` are not on that list. They hold titles and paths of your notes, so keep the repository private or add them.
+
 ## Backup and Restore
 
 Pass `--instance <name>` for every instance created in its own folder. Without it, both scripts act on the repo-root dev instance.
@@ -282,7 +284,7 @@ bash scripts/restore-tomo.sh <archive.tar.gz> --instance <name>  # asks before i
 
 `bash scripts/cleanup-tomo.sh --list` shows the registered names.
 
-The archive holds `tomo-install.json`, the instance's `config/`, `.mcp.json`, `.claude/settings.local.json`, `voice/config.json` and the Docker home with your Claude Code login. Managed files, `tomo-tmp/` and voice models are left out, because an update or a new download brings them back.
+The archive holds `tomo-install.json`, the instance's `config/`, `.mcp.json`, `.claude/settings.local.json`, `voice/config.json` and the Docker home with your Claude Code login and the transcripts of your sessions. Managed files and voice models are left out, because an update or a new download brings them back. `tomo-tmp/`, `state/` and `cache/` are left out too, so finish open suggestions, drafts and reviews before you move to a restored instance.
 
 Your vault is not in the archive. Back it up separately.
 
@@ -298,8 +300,10 @@ model read — for a `/review` run that is your daily notes and journal entries
 in full. A `/review` run hands its work to three Claude sub-agents — Haiku
 condenses the period, Sonnet takes up what your previous reviews left open,
 Sonnet also writes the proposals — and each of them leaves its own transcript
-there too. `instance/tomo-tmp/` keeps working files between steps. Tomo
-does not clean these up; removing them is your choice. Keep `instance/`,
+there too. `instance/config/` and `instance/cache/` hold titles, topics and
+paths of your notes, and `instance/tomo-tmp/` keeps working files between
+steps. Claude Code deletes a transcript after 30 days, and Tomo deletes some
+of its working files. The rest stays until you remove it. Keep `instance/`,
 `home/` and every backup archive on the same footing as your vault: an
 encrypted disk, the same backup and sync rules, never shared or committed.
 [PRIVACY.md → Where read content rests](../PRIVACY.md#where-read-content-rests)

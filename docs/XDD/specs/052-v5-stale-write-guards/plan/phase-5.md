@@ -1,6 +1,6 @@
 ---
 title: "Phase 5: Integration, live walk and close-out"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 5
 ---
@@ -28,6 +28,22 @@ phase: 5
 ## Tasks
 
 This phase proves the behaviour from reading to applying, and closes the spec.
+
+- [ ] **T5.0 `/review` keeps the approval when a set is refused or partly applied** `[activity: backend-api]`
+
+  1. **Prime:** `lib/review_state.py`, `lib/review_delivery.py`, `lib/review_instructions_deliver.py`, `review-session.py`, `review-instructions.py`, the `/review` skill, their WHY pages, `docs/release-notes.md` ("A delivered `/review`"), `tests/test_052_rebuild_review.py`. `[ref: PRD/F7-AC5]` `[ref: SDD/Deployment View]`
+  2. **Test:** (a) a delivered review whose set was deleted while no action of it was applied is offered again under the period and with a bare `/review`, and a new set is built from the document as the user edited it, without a new Pass 1; a set the user deleted after it was applied stays finished and is not offered. (b) A review whose own set is partly applied can be continued to a new delivery that holds only what is not done; what was applied is neither written a second time nor lost; the second run asks about edited blocks as before.
+  3. **Implement:** the states and the delivery check; the skill's offers only where a state needs other words; the steps in the release notes and in troubleshooting get shorter.
+  4. **Validate:** RED for each on the present code; mutation of each new condition; the states table in the WHY page matches the code.
+  5. **Success:** no approval is lost when a set has to be rebuilt `[ref: PRD/F7-AC5]`
+
+- [ ] **T5.4 The sign-in port listens on this machine only** `[activity: build-platform]` `[parallel: true]`
+
+  1. **Prime:** `scripts/lib/begin-tomo.sh.template` (auth port), its tests, `PRIVACY.md` (network surfaces), `docs/setup.md`, `README.md`. `[ref: SDD/Cross-Cutting Concepts]`
+  2. **Test:** with `--auth-port` and with `exposeAuthPort` the port is published on `127.0.0.1` only; without them it is not published; `PRIVACY.md` no longer says that other devices can reach it.
+  3. **Implement:** the publish flag, the help text, the page.
+  4. **Validate:** RED on the present template; the launcher renders and passes its syntax check under bash 3.2.
+  5. **Success:** no open port in the user's network (owner's decision, 2026-12-30)
 
 - [ ] **T5.1 End to end on a fake vault** `[activity: testing]`
 

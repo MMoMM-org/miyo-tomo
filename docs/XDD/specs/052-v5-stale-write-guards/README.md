@@ -77,6 +77,7 @@
 | 2026-12-30 | T4.5 added to phase 4: small faults in the readable file | Found in the reviews of phase 3; one of them (anchor on a template placeholder) also reaches the wire. |
 | 2026-12-30 | Model ladder: T4.2 and T4.3 escalated opus → opus@max after two consecutive review FAILs each | Each round found further untrue statements in older parts of the pages (`PRIVACY.md`, `docs/instructions-json.md`). The last round compares the whole page with the code instead of single places. |
 | 2026-12-30 | Model escalation: T4.5 opus → opus@max | Trigger: second quality review FAIL in a row (a hand user was told to stop because an earlier step of the same file had changed the line) |
+| 2026-12-30 | Phase 4 closed; T5.0 and T5.4 added to phase 5 | Owner: the two `/review` weaknesses (edits lost when a refused set is rebuilt, a dead end after a partly applied set) are fixed on this branch, and port 10000 is bound to this machine. Telemetry (#338), the backup advice (#339) and the smaller findings (#332 to #337) are issues. |
 
 ## Context
 

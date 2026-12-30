@@ -3,8 +3,8 @@
 """test_052_garden_line_values.py — names that would damage a relationship line (052 T3.2).
 
 PRD F1-AC4, F1-AC5; SDD "One action per note and marker". What the user enters in a garden-audit report can be no
-link. The report and its wire come from the real garden-audit renderer and go through the real parser, then through
-Pass 2 as in test_052_relationship_producers.
+link, or a link with a display text. The report and its wire come from the real garden-audit renderer and go through
+the real parser, then through Pass 2 as in test_052_relationship_producers.
 
 All data is synthetic; every file goes to tmp_path.
 """
@@ -22,6 +22,7 @@ from test_garden_audit_parser import _make_doc, _report_and_wire, gap
 BROKEN = ("broken_up", "integrity", "Repoint to", "repoint",
           {"up_target": "Gone", "up_source": "inline", "up_value": None, "up_broken_reason": "unresolved"})
 ORPHAN = ("orphan", "structure", "File under", "file_under", {"candidate_mocs": []})
+DEAD = ("dead_link", "integrity", "Replace with", "replace", {"dead_target": "Lost", "count": 1})
 
 GONE = "up:: [[Gone]], [[Alpha]]"
 NO_LINK = ["Night [draft]", "[[Night [draft]]]", "#Harbour", "[[#Harbour]]", "[[|Harbour]]"]
@@ -85,3 +86,24 @@ def test_a_removal_beside_it_is_made(run, configured, marker, expected):  # noqa
 def test_a_link_with_a_heading_a_folder_or_a_display_text_is_written(run, link, editor):  # noqa: F811
     for found, after in ((BROKEN, f"up:: [[Alpha]], [[{link}]]"), (ORPHAN, f"{GONE}, [[{link}]]")):
         assert changes(run(approved(found, f"[[{link}]]", editor), f"{GONE}\n")) == [line("up::", GONE, after)]
+
+
+# ── A replaced dead link, as Hashi's resolveDeadLink.ts writes it ────────────
+
+
+@pytest.mark.parametrize("entered,target", [
+    ("[[Found]]", "Found"), ("[[Found|Nice]]", "Found"), ("[[Found#Part|Nice]]", "Found#Part"),
+    ("[[Maps/Found|Nice]]", "Maps/Found"), ("[[Maps/Found#^b1]]", "Maps/Found#^b1"),
+])
+@pytest.mark.parametrize("before,after", [("[[Lost]]", "[[{}]]"), ("[[Lost|l]]", "[[{}|l]]")])
+def test_the_display_text_of_the_new_link_does_not_count(run, entered, target, before, after):  # noqa: F811
+    result = run([*approved(DEAD, entered), FILE], f"up:: {before}\n")
+    assert changes(result) == [line("up::", f"up:: {before}", f"up:: {after.format(target)}, [[Nights]]")]
+
+
+def test_the_line_holds_what_hashi_has_just_written_there(run):  # noqa: F811
+    """The dead link stands elsewhere too, so Hashi resolves it on the line first."""
+    result = run([*approved(DEAD, "[[Found|Nice]]", editor=True), FILE], "up:: [[Lost|l]]\n\nSee [[Lost]].\n")
+    assert changes(result) == [
+        {"action": "resolve_dead_link", "path": WALK, "target": "Lost", "replace": "[[Found|Nice]]"},
+        line("up::", "up:: [[Lost|l]]", "up:: [[Found|l]], [[Nights]]")]

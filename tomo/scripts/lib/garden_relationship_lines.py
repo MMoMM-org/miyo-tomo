@@ -1,5 +1,5 @@
 # garden_relationship_lines.py — the garden-audit fixes that meet on one relationship line.
-# version: 0.2.0
+# version: 0.2.1
 """One action for everything approved on a note's parent line in a garden-audit report (spec 052 T3.2).
 
 A report can hold several findings for one line: a broken parent, a note without a MOC, a dead link. Hashi replaces
@@ -24,6 +24,7 @@ from lib.relationship_producers import LINE, NoteTexts, Relationships, account, 
 _HASHI_MARKER = "up::"                      # removeUpLink.ts knows no other
 CAUSE_OTHER_MARKER = "other-marker"         # made as add_relationship, because remove_up_link would find no line
 CAUSE_NO_USABLE_LINK = "no-usable-link"     # the name of the new parent cannot be a link
+_NEW_TARGET_RE = re.compile(r"!?\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")       # resolveDeadLink.ts extractNewTarget
 
 
 @dataclass
@@ -36,6 +37,12 @@ class _Note:
 def _names(target: str, text: str) -> bool:
     """Whether Hashi's resolve_dead_link would find ``target`` in ``text``."""
     return re.search(rf"\[\[{re.escape(target)}(?:\|[^\]]*)?\]\]", text) is not None
+
+
+def _new_target(replace: str) -> str:
+    """What Hashi's resolve_dead_link points the link to: ``replace`` without its brackets and display text."""
+    found = _NEW_TARGET_RE.fullmatch(replace)
+    return found[1] if found else replace
 
 
 class GardenLines:
@@ -85,7 +92,7 @@ class GardenLines:
         cuts = list(dict.fromkeys([b for _s, _l, b in asked.parents if b] + [r["link"] for r in asked.removals]))
         # A dead link that is also the broken parent goes with it; no text of it stays.
         met = [d for d in asked.dead if any(rl.is_dead(link, d["target"]) for link in old)]
-        resolve = {d["target"]: d["replace"].removeprefix("[[").removesuffix("]]") for d in met
+        resolve = {d["target"]: _new_target(d["replace"]) for d in met
                    if not any(rl.same_target(d["target"], cut) for cut in cuts)}
         ids = [s["id"] for s, _l, _b in asked.parents] or [r["id"] for r in asked.removals]
         action, cause = rl.build(

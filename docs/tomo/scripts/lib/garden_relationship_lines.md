@@ -36,6 +36,10 @@ The report says for an empty "Replace with": "Unlink every [[X]] (removes the [[
 line does what the user read there. A replaced link keeps its display text and its place, as in Hashi's handler. A
 dead link that is also the broken parent goes completely, because that is what the other finding says.
 
+The new target can come with a display text of its own (`[[Found|Nice]]`). Hashi's handler takes only the target from
+it (`extractNewTarget`), so the line does too (v0.2.1). It used to write `[[Found|Nice|l]]` over the `[[Found|l]]` Hashi
+had just written.
+
 Only a link to exactly this target counts. `[[Maps/Lost]]` is another note than the dead `Lost`.
 
 `[[Lost#Part]]` does not count either (v0.1.1). The audit takes its dead targets from Obsidian, which can count it under `Lost`. But the report offers to

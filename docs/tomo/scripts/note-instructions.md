@@ -602,3 +602,17 @@ terminal for a long draft. `view.md` is the deterministic copy the
 ## WHY a Set Hashi Would Refuse Stops at `instructions_json` (spec 052 T3.6)
 
 See `lib/set_check.md`. The check runs before the note is written, unless the set has landed.
+
+## WHY `deliver` Reads the Source Again (spec 052 T5.5)
+
+`new` read it hours before. Text typed between two `---` lines at its top since then is in no hash, so Hashi would delete
+it with the note. Before the set is written, `deliver` looks once more: with such text, or without an answer from Kado, the
+hash is dropped from the draft and with it the deletion. A source that is gone keeps its deletion; Hashi takes it as done.
+
+A set that is in the inbox already is not judged again, because a resumed delivery has to build the same one. The draft
+keeps the outcome for the same reason. What is typed after the set was written is not found, as for `/inbox`.
+
+`source_stays_reason` exists because the usual sentence ends in "Delete it by hand", and with text at the top that advice
+would lose the text.
+
+`/amend` has no such step: its sets never delete.

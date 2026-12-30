@@ -675,7 +675,7 @@ Every PRD criterion has one owner. "Hashi" criteria are proven by its tests; Tom
 
 ### Known Technical Issues
 
-- **Accepted gap:** text written between the first two `---` lines of a source after the set was built is deleted with the source. The canonical body leaves that place out, so Hashi's comparison does not see it. Until the set is built, Tomo looks at every source it is about to delete. Closing the rest needs a change of the shared fingerprint in both repos.
+- **Accepted gap:** text written between the first two `---` lines of a source after the set was built is deleted with the source. The canonical body leaves that place out, so Hashi's comparison does not see it. Until the set is written, Tomo looks at every source it is about to delete, in `/inbox` and in `/note`; `/amend` and `/review` delete none. Closing the rest needs a change of the shared fingerprint in both repos.
 - `add_relationship` for a note without the line always fails today. ADR-7 ends that.
 - `read_note_body` returns an empty text when Kado fails, and the run goes on. The deletion that follows would lose the note. The new check on a missing read ends that.
 - An entry in the daily log can also point to the wrong note when a move fails (`update_log_link`). The PRD covers MOC entries only. The backlog entry comes with T4.3.

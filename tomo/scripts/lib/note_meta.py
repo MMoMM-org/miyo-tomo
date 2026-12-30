@@ -1,5 +1,5 @@
 # note_meta.py — draft state of one /note draft and the stage directory listing.
-# version: 0.4.0
+# version: 0.5.0
 """Own ``tomo-tmp/note/<stem>/meta.json`` and the listing of stage directories.
 
 ``note-instructions.py`` writes the draft state (new, stage, deliver, drop);
@@ -24,7 +24,8 @@ checked; ``staged_matches`` compares a draft with it ("" matches nothing).
 
 ``source_body_sha256`` is the hash of the source's body as ``new`` read it, the text the draft was made from
 (``source_hash``); "" when no hash covers its whole text, and in drafts from before the field existed. Without
-it the source is never deleted (``deletes_source``, ``source_stays``).
+it the source is never deleted (``deletes_source``, ``source_stays``). ``source_stays_reason`` is ``text-at-top`` when
+that is why, "" when it is not known. ``keep_uncovered`` takes the hash away when the source is looked at again.
 
 ``VIEW_FILE`` is the file name of the approval view under ``tomo-tmp/note/``
 and ``tomo-tmp/amend/`` alike.
@@ -53,6 +54,7 @@ STAGE_ROOT = Path("tomo-tmp") / "note"
 META_FILE = "meta.json"
 NOTE_FILE = "note.md"
 VIEW_FILE = "view.md"
+TEXT_AT_TOP = "text-at-top"
 STEPS = ("note", "instructions_json", "instructions_md", "source_mark")
 # A delivery can fail before its first step: no Kado URL or token. Never a done step.
 KADO_CONFIG = "kado_config"
@@ -62,7 +64,7 @@ _STEM_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}")
 _SHA_RE = re.compile(r"[0-9a-f]{64}")
 _STR_FIELDS = ("stem", "run_id", "created", "generated", "template", "template_stem",
                "title", "inbox_file", "destination", "default_destination", "failed_step",
-               "staged_sha256", "source_body_sha256")
+               "staged_sha256", "source_body_sha256", "source_stays_reason")
 
 
 class MetaError(Exception):
@@ -88,6 +90,7 @@ class NoteDraftMeta:
     profile: str | None = None
     staged_sha256: str = ""
     source_body_sha256: str = ""
+    source_stays_reason: str = ""
 
     def deletes_source(self) -> bool:
         """Whether applying the set deletes the source: wanted, and Hashi can tell whether it changed since."""
@@ -96,6 +99,11 @@ class NoteDraftMeta:
     def source_stays(self) -> bool:
         """Whether the source stays although the user did not ask to keep it: no hash covers its text."""
         return self._deletion_wanted() and not self.source_body_sha256
+
+    def keep_uncovered(self, content: object) -> None:
+        """Drop the deletion when no hash covers all of ``content``, the source as it is now."""
+        if not source_hash(content):
+            self.source_body_sha256, self.source_stays_reason = "", uncovered_reason(content)
 
     def _deletion_wanted(self) -> bool:
         return bool(self.source_path) and not self.keep_source
@@ -202,7 +210,10 @@ def read_meta(stage: Path) -> NoteDraftMeta:
 
 def write_meta(stage: Path, meta: NoteDraftMeta) -> None:
     """Write meta.json atomically (temp file, then replace)."""
-    atomic_write_text(Path(stage) / META_FILE, json.dumps(asdict(meta), indent=2) + "\n")
+    raw = asdict(meta)
+    if not meta.source_stays_reason:
+        del raw["source_stays_reason"]
+    atomic_write_text(Path(stage) / META_FILE, json.dumps(raw, indent=2) + "\n")
 
 
 def _check_step(step: str, steps: tuple[str, ...]) -> None:
@@ -237,6 +248,11 @@ def source_hash(content: object) -> str:
     if not isinstance(content, str) or has_text_at_top(content):
         return ""
     return body_sha256(content)
+
+
+def uncovered_reason(content: object) -> str:
+    """Why no hash covers ``content``; "" when one does, or when there is no text at all."""
+    return TEXT_AT_TOP if isinstance(content, str) and has_text_at_top(content) else ""
 
 
 def staged_sha256_ok(value: object) -> bool:

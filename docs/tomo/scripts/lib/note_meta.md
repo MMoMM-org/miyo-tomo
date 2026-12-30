@@ -271,3 +271,9 @@ both views with it, so the two views never coexist (spec 051, #299; see
 `docs/tomo/scripts/lib/amend_meta.md`). This module is the one both already
 import: `amend_meta` imports `note_meta`, never the reverse, so the constant adds
 no cycle.
+
+## `source_stays_reason` (spec 052 T5.5)
+
+Set together with an empty hash, at `new` or by `keep_uncovered`. It is "" for a draft from before the field and for a source
+that could not be read: the usual sentence is true there. An empty one is
+not written, so the drafts of every other run stay as they were.

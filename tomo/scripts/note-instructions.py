@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.7.0
+# version: 0.8.0
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -67,7 +67,9 @@ Subcommands:
                        source_mark|"",
                  note_path?, instructions_json, instructions_md,
                  source_marked, steps_done, frozen, exists_path,
-                 source_stays?, already_applied?}
+                 source_stays?, source_stays_reason?, already_applied?}
+        Before the set is written the source is read once more: with text
+        between two --- lines at its top, or unreadable, it is not deleted.
         note_path: left out with delivered once the set's move is applied:
         the note is no longer there.
         already_applied: true, only with delivered and in place of the three
@@ -118,7 +120,7 @@ from lib.note_actions import build_note_actions, build_note_instruction_set  # n
 from lib.note_io import ConfigError, atomic_write_text, load_vault_config  # noqa: E402
 from lib.note_meta import (  # noqa: E402
     KADO_CONFIG, STEPS, MetaError, apply_stage_update, draw_stem, is_frozen,
-    mark_step_failed, new_meta, read_meta, remove_stage, source_hash, stage_dir,
+    mark_step_failed, new_meta, read_meta, remove_stage, source_hash, stage_dir, uncovered_reason,
     staged_matches, staged_sha256, write_meta,
 )
 from lib import amend_meta, note_resume  # noqa: E402
@@ -209,8 +211,10 @@ def render_view(meta, note_text: str) -> str:
     lines = [f"Template: {meta.template_stem} · Final name: {meta.destination_file()} · "
              f"In the inbox until applied: {posixpath.basename(meta.inbox_file)}"]
     if meta.source_stays():
-        lines.append(f"Source {meta.source_path} stays in the inbox: Tomo cannot tell whether "
-                     "all of its text is still the same. Delete it by hand.")
+        why = (("the text between the two --- lines at its top is not part of what Tomo checks. Look at it, then delete "
+                "the note by hand.") if meta.source_stays_reason else
+               "Tomo cannot tell whether all of its text is still the same. Delete it by hand.")
+        lines.append(f"Source {meta.source_path} stays in the inbox: {why}")
     elif meta.deletes_source():
         lines.append(f"Source {meta.source_path} is deleted when you apply "
                      "the instruction set in Hashi.")
@@ -301,7 +305,7 @@ def cmd_new(args: argparse.Namespace) -> int:
                     created=now, generated=now, template=template,
                     template_stem=template_stem, source_path=source,
                     profile=cfg["profile"],
-                    source_body_sha256=source_hash(content))
+                    source_body_sha256=source_hash(content), source_stays_reason=uncovered_reason(content))
     _fill_stage(stage, (content or "") if source else None, meta)
     _emit({"stem": stem, "run_id": meta.run_id,
            "default_destination": meta.default_destination, "inbox": cfg["inbox"]})
@@ -382,7 +386,9 @@ def _resolve_and_check(stage: Path, meta) -> dict:
 
 
 def _source_stays(meta) -> dict:
-    return {"source_stays": True} if meta.source_stays() else {}
+    if not meta.source_stays():
+        return {}
+    return {"source_stays": True, **({"source_stays_reason": meta.source_stays_reason} if meta.source_stays_reason else {})}
 
 
 def _stage_output(meta, frozen: bool, check: dict) -> dict:
@@ -572,6 +578,28 @@ def _mark_source(client, delivery: StagedDelivery, meta) -> bool:
     return marked
 
 
+def _look_at_source(client, meta, state: str) -> None:
+    """Before the set is written: keep the source when it now holds text no hash covers, or cannot be read.
+
+    What is typed between two ``---`` lines at its top is in no hash, so only a look finds it. The first step saves the
+    outcome, and a set that is in the inbox already is not judged again: a resumed delivery has to build the same one.
+    """
+    if not meta.deletes_source() or not _still_to_write(meta, state):
+        return
+    try:
+        if client.path_exists(_set_path(meta, ".json")):
+            return
+    except KadoError:
+        return  # the delivery asks the same and stops there
+    try:
+        content = client.read_note(meta.source_path).get("content")
+    except KadoNotFoundError:
+        return
+    except KadoError:
+        content = None
+    meta.keep_uncovered(content)
+
+
 def _deliver_files(client, delivery: StagedDelivery, meta, note_text: str, state: str) -> dict:
     """Write the note, the set and its readable file, each unless it landed before; return what the output says of
     a set that was already there: nothing left to apply, the note moved."""
@@ -607,6 +635,7 @@ def _deliver(stage: Path, meta) -> dict:
         delivery.record("instructions_md")
         outcome = {"already_applied": True}
     else:
+        _look_at_source(client, meta, state)
         outcome = _deliver_files(client, delivery, meta, note_text, state)
     # A filed set may have been the older one, which deleted the source.
     return {**outcome, "source_marked": _mark_source(client, delivery, meta), "source_stays": not filed}

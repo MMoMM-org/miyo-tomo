@@ -81,6 +81,12 @@ def test_meta_json_round_trip_keeps_every_field(tmp_path):
     }
 
 
+def test_the_reason_a_source_stays_is_written_when_there_is_one(tmp_path):
+    meta = _meta()
+    meta.source_stays_reason = note_meta.TEXT_AT_TOP
+    assert note_meta.read_meta(_stage_with(tmp_path, meta)) == meta
+
+
 def test_new_meta_defaults_keep_source_false_and_no_steps():
     meta = _meta()
 

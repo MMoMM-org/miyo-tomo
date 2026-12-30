@@ -19,6 +19,7 @@ import importlib
 import json
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import jsonschema
@@ -56,25 +57,25 @@ def test_every_delivered_set_is_one_hashi_accepts(bench, tmp_path, name):
 
 # ── Nothing builds an action outside the sweep ───────────────────────────────
 
-# A dict with an "action" that is no action of a set: file, function, and what it is.
+# Dicts with an "action" that are no action of a set: file, function, how many, and what they are.
 NO_ACTION_OF_A_SET = {
-    ("garden-audit-render.py", "build_wire_payload"): "the decision in the /garden-audit wire",
-    ("garden-audit.py", "_finding"): "the decision of a finding",
-    ("inbox-triage.py", "resolve_handlers"): "a handled source in the routing plan",
-    ("inbox-triage.py", "build_routing_plan"): "what /inbox does next",
-    ("instruction-render.py", "main"): "the manifest, and the report of skipped daily changes",
-    ("lib/cost_history.py", "build_entry"): "a line of the cost history",
-    ("lib/new_moc_parents.py", "mocs_not_created"): "a question to the destination guard",
-    ("lib/proposed_moc_block.py", "parse_proposed_mocs"): "an approved item",
-    ("lib/render_helpers.py", "build_delete_withdrawal_reports"): "the report of a deletion that was taken out",
-    ("lib/render_withhold.py", "validate_destinations"): "the report of a move that was taken out",
-    ("moc-proposal-parser.py", "_parse_moc_block"): "an approved item",
-    ("moc-proposal-parser.py", "_extension_result"): "an approved item",
-    ("suggestion-parser.py", "build_from_wire"): "an approved item",
-    ("suggestion-parser.py", "parse_section"): "an approved item",
-    ("suggestion-parser.py", "main"): "an approved item",
-    ("suggestion-parser.py", "main._promote_entry"): "an approved item",
-    ("tag-handler-resolve.py", "resolve_item"): "the rule that matches a tag",
+    ("garden-audit-render.py", "build_wire_payload"): (1, "the decision in the /garden-audit wire"),
+    ("garden-audit.py", "_finding"): (1, "the decision of a finding"),
+    ("inbox-triage.py", "resolve_handlers"): (1, "a handled source in the routing plan"),
+    ("inbox-triage.py", "build_routing_plan"): (1, "what /inbox does next"),
+    ("instruction-render.py", "main"): (2, "the manifest, and the report of skipped daily changes"),
+    ("lib/cost_history.py", "build_entry"): (1, "a line of the cost history"),
+    ("lib/new_moc_parents.py", "mocs_not_created"): (1, "a question to the destination guard"),
+    ("lib/proposed_moc_block.py", "parse_proposed_mocs"): (1, "an approved item"),
+    ("lib/render_helpers.py", "build_delete_withdrawal_reports"): (1, "the report of a deletion that was taken out"),
+    ("lib/render_withhold.py", "validate_destinations"): (1, "the report of a move that was taken out"),
+    ("moc-proposal-parser.py", "_parse_moc_block"): (1, "an approved item"),
+    ("moc-proposal-parser.py", "_extension_result"): (1, "an approved item"),
+    ("suggestion-parser.py", "build_from_wire"): (2, "an approved item"),
+    ("suggestion-parser.py", "parse_section"): (1, "an approved item"),
+    ("suggestion-parser.py", "main"): (1, "an approved item"),
+    ("suggestion-parser.py", "main._promote_entry"): (1, "an approved item"),
+    ("tag-handler-resolve.py", "resolve_item"): (1, "the rule that matches a tag"),
 }
 
 
@@ -145,18 +146,18 @@ def test_every_place_that_builds_an_action_is_in_the_sweep(bench):
     finally:
         sys.settrace(before)
 
-    missed, seen, kinds = [], set(), set()
+    missed, exempt, kinds = [], Counter(), set()
     for module in sorted(SCRIPTS.rglob("*.py")):
         name = str(module.relative_to(SCRIPTS))
         for function, kind, lines in places(module.read_text(encoding="utf-8"), module):
             if (name, function) in NO_ACTION_OF_A_SET:
-                seen.add((name, function))
+                exempt[name, function] += 1
                 continue
             kinds.add(kind)
             if not any((str(module), line) in ran for line in lines):
                 missed.append(f"{name}:{lines[0]} {function} ({kind or 'unknown kind'})")
     assert missed == [], "add a case to producer_sweep_kit.CASES, or say in NO_ACTION_OF_A_SET what the dict is"
-    assert seen == set(NO_ACTION_OF_A_SET), "listed, but no longer there"
+    assert exempt == {place: count for place, (count, _) in NO_ACTION_OF_A_SET.items()}, "another number than listed"
     assert kinds == set(set_check.KIND_ORDER), "every kind of the wire has a producer in the sweep"
 
 

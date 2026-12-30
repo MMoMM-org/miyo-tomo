@@ -263,6 +263,22 @@ def test_pass_2_delivers_nothing_hashi_refuses(pass2, monkeypatch, tmp_path, ups
     assert "Exit 2 = fatal, stop." in conductor
 
 
+@pytest.mark.parametrize("earlier", ["another run", "this run"])
+def test_a_refused_set_leaves_nothing_of_an_earlier_one(pass2, monkeypatch, tmp_path, earlier):  # noqa: F811
+    """The folder is reused from document to document. What this run already told about another document stays."""
+    monkeypatch.setattr(kit, "Result", lambda _path, rc, _capsys: rc)
+    assert pass2([item()]) == 0
+    out, relay = tmp_path / "tomo-tmp" / "rendered", tmp_path / "tomo-tmp" / "withheld-deletes.md"
+    assert (out / "instructions.json").exists() and (out / "instructions.md").exists()
+    relay.write_text("- told\n", encoding="utf-8")
+    run_id = "2026-12-28-090000-ef56" if earlier == "this run" else "2026-01-01-000000-aaaa"
+    relay.with_suffix(".run_id").write_text(run_id + "\n", encoding="utf-8")
+    spoil(monkeypatch, kit.ir, "build_actions")
+    assert pass2([item()]) == 2
+    assert not (out / "instructions.json").exists() and not (out / "instructions.md").exists()
+    assert relay.exists() == relay.with_suffix(".run_id").exists() == (earlier == "this run")
+
+
 @pytest.fixture
 def in_note(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -343,7 +359,7 @@ def test_amend_delivers_nothing_hashi_refuses(in_amend, monkeypatch, capsys):
         rc, out, err = amend._run(["deliver", "--stem", stem], capsys)
     assert rc == 1 and json.loads(out) == {"status": "failed", "step": "instructions_json", "stem": stem}
     assert_named(err, "amend-instructions", "insert_under_marker")
-    assert fake.writes == [] and not (root / "tomo-tmp" / "amend" / stem / "payloads.json").exists()
+    assert fake.writes == []
     rc, out, _ = amend._run(["deliver", "--stem", stem], capsys)
     assert rc == 0 and json.loads(out)["status"] == "delivered", "not frozen: the next run builds the set again"
 
@@ -376,6 +392,33 @@ def test_amend_checks_a_stored_set_that_has_not_landed(in_amend, monkeypatch, ca
     rc, out, _ = amend._run(["deliver", "--stem", stem], capsys)
     assert rc == 1 and json.loads(out)["step"] == "instructions_json"
     assert asked == ["amend-instructions"] and js not in fake.files
+
+
+def test_amend_checks_a_deleted_set_again(in_amend, monkeypatch, capsys):
+    """Its step is recorded, and it is written once more: the note is unchanged, so it was not applied."""
+    root, fake = in_amend
+    stem = amend_ready(root, capsys)
+    js, md = (f"{amend.INBOX}{stem}_instructions.{end}" for end in ("json", "md"))
+    fake.fail[("write_note", md)] = KadoError("503")
+    assert amend._run(["deliver", "--stem", stem], capsys)[0] == 1
+    fake.fail.clear()
+    del fake.files[js]
+    asked = refusing(monkeypatch)
+    rc, out, _ = amend._run(["deliver", "--stem", stem], capsys)
+    assert rc == 1 and json.loads(out) == {"status": "failed", "step": "instructions_json", "stem": stem}
+    assert asked == ["amend-instructions"] and js not in fake.files and md not in fake.files
+
+
+def test_review_never_writes_a_recorded_set_again(script, inst, ins, monkeypatch, capsys):  # noqa: F811
+    """So its check before the first write covers every upload."""
+    fake = approved(script, inst, monkeypatch, capsys)
+    fake.fail[("write_note", SET_MD)] = KadoError("503")
+    cli(ins, monkeypatch, capsys, fake, "deliver", "--stem", STEM)
+    fake.fail.clear()
+    js = SET_MD.replace(".md", ".json")
+    del fake.files[js]
+    cli(ins, monkeypatch, capsys, fake, "deliver", "--stem", STEM)
+    assert js not in fake.files
 
 
 def test_review_delivers_nothing_hashi_refuses(script, inst, ins, monkeypatch, capsys):  # noqa: F811

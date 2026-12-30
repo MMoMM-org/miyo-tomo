@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.0
+# version: 0.6.1
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -69,7 +69,7 @@ Subcommands:
         A removal that fails partway, with meta.json gone, leaves a stale stage
         that only drop cleans. A set gone from the inbox is written again when
         the note is unchanged, else the answer is changed with frozen true.
-        A set Hashi would refuse (lib/set_check): failed, nothing stored.
+        A set Hashi would refuse (lib/staged_delivery): failed at instructions_json.
         Exit: 0 delivered, changed or refused; 1 failed or any Kado failure
               at the read (no JSON); 2 unknown stem, --restem or no usable
               payloads.json on a frozen draft, unusable stage; 3 exists
@@ -105,7 +105,7 @@ from lib.landed_set import worked_on, worked_through  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
 from lib.note_meta import KADO_CONFIG, mark_step_failed, staged_matches, staged_sha256  # noqa: E402
 from lib.note_paths import vault_note  # noqa: E402
-from lib.staged_delivery import DeliveryStop, StagedDelivery, check_set  # noqa: E402
+from lib.staged_delivery import DeliveryStop, StagedDelivery  # noqa: E402
 
 SCRIPT = "amend-instructions"
 DRAFT_CHANGED = {"check": "draft-changed", "status": "FAIL",
@@ -247,11 +247,10 @@ def cmd_stage(args: argparse.Namespace) -> int:
 
 
 def _built_payloads(stage: Path, meta: AmendMeta, draft: str, note_text: str) -> dict:
-    """Build both inbox texts, check the set and store them in payloads.json before the first upload."""
+    """Build both inbox texts and store them in payloads.json before the first upload."""
     doc = amend_set.build_set(meta, draft, note_text)
     payloads = {"instructions_json": json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
                 "instructions_md": amend_set.render_readable(meta, doc["actions"])}
-    check_set(payloads["instructions_json"], "instructions_json", SCRIPT)
     write_payloads(stage, payloads)
     return payloads
 
@@ -293,8 +292,6 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict:
         if restem:
             _, stage = restem_stage(Path.cwd(), meta)
         stored = _built_payloads(stage, meta, draft, read.content)
-    elif "instructions_json" not in meta.steps_done:
-        check_set(stored["instructions_json"], "instructions_json", SCRIPT)      # stored, maybe by an older Tomo
     delivery = StagedDelivery(client, AMEND_STEPS, step_targets(meta), meta,
                               lambda: write_meta(stage, meta), script=SCRIPT)
     # unchanged: a set that is gone was not applied

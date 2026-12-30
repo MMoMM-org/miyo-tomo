@@ -257,4 +257,5 @@ Every subcommand prints one JSON object with `status`:
 
 ## WHY a Set Hashi Would Refuse Stops at `instructions_json` (spec 052 T3.6)
 
-See `lib/set_check.md`. The check runs before `payloads.json` is written, so the draft is not frozen.
+See `lib/set_check.md`. The check runs in `lib/staged_delivery.py`, before the step is recorded, so a new
+draft is not frozen and the next run builds its set again.

@@ -1,5 +1,5 @@
 # staged_delivery.py — the staged, resumable deliver loop shared by /note and /review.
-# version: 0.6.0
+# version: 0.7.0
 """Write a set of vault files one step at a time, resumable without duplicates.
 
 ``note-instructions.py deliver`` and the /review delivery write their files in
@@ -32,9 +32,10 @@ whose ``updated_at`` is ``meta.generated``, so a rebuilt payload is
 byte-identical to the landed one; ``sources`` (``[{path}]``) is validated with
 the block, None omits the key.
 
-``check_set`` stops a delivery before its first write when Hashi would refuse the set
-(``set_check``): ``DeliveryStop("failed", step, 1)`` with nothing recorded, so the draft is
-not frozen. A caller does not ask it for a set that has landed.
+Right before it uploads a ``.json`` target ``deliver_step`` asks ``set_check`` whether Hashi
+would accept the set, also when a recorded one is written again. A refused set is
+``DeliveryStop("failed", step, 1)`` with nothing recorded. ``check_set`` is that question for
+a caller that writes another file first.
 
 With ``rewrite`` an absent target is uploaded even when its step is recorded: the
 caller knows that the file was deleted and not applied.
@@ -159,6 +160,8 @@ class StagedDelivery:
                 if landed is None:
                     raise DeliveryStop("exists", step, 3, path)
             elif rewrite or step not in self.meta.steps_done:
+                if path.endswith(".json"):
+                    check_set(payload, step, self.script)
                 self.mark_in_flight(step)
                 _upload(self.client, path, payload)
         except KadoError as exc:

@@ -14,7 +14,7 @@ the first file:
 |---|---|---|---|
 | `instruction-render.py` | before `instructions.json`, `instructions.md` and both relay files | exit 2 | `synthesis-conductor.md`: "Exit 2 = fatal, stop." |
 | `note-instructions.py` | before the note, when the set is still to be written | `failed` at `instructions_json`, exit 1 | the skill names the step and keeps the draft |
-| `amend-instructions.py` | before `payloads.json` | `failed` at `instructions_json`, exit 1 | the skill names the step and keeps the draft |
+| `amend-instructions.py` | in `deliver_step`, right before the upload of the set, its first file | `failed` at `instructions_json`, exit 1 | the skill names the step and keeps the draft |
 | `review-instructions.py` | before `payloads.json` and the first file | exit 1, `SetRefused` on stderr | the skill shows stderr and stops |
 
 `upload-rendered.py` puts the Pass 2 set into the vault and does not ask again: it runs only after
@@ -27,8 +27,8 @@ repair the draft, and the draft is not what is wrong. WHY nothing is recorded: a
 ## WHY a Set That Has Landed Is Not Asked About
 
 A resumed delivery then only writes the readable file or a mark. Stopping it would leave the user with a set they can
-apply and a draft they cannot finish. A `/note` or `/amend` set that was deleted from the inbox is written again; for
-`/note` that is a delivery and is asked about.
+apply and a draft they cannot finish. A `/note` or `/amend` set that was deleted from the inbox is written again: that
+is a delivery and is asked about.
 
 ## WHY Hashi's Schema as Well as the Rules
 

@@ -1367,5 +1367,9 @@ profile's, because the coverage check reads the profile.
 ## A Set Hashi Would Refuse Is Not Written (spec 052 T3.6, v0.76.0)
 
 WHY exit 2: the conductor calls it fatal, stops there and uploads nothing. WHY both relay files are written after the
-check: the shell report shows them, and a run that delivers nothing must not report what it left out. The rest is in
-`lib/set_check.md`.
+check: the shell report shows them, and a run that delivers nothing must not report what it left out.
+
+WHY a refusal removes `instructions.json` and `instructions.md`: the output folder is reused from document to document,
+and `upload-rendered.py` would put an older set beside this run's notes. Only that script and `instructions-diff.py`
+read the two, both after a successful render. The relay files of another run go as well; those of this run stay,
+because they tell about documents that were delivered. The rest is in `lib/set_check.md`.

@@ -30,7 +30,9 @@ from lib.kado_client import KadoError  # noqa: E402
 STEPS = ("summary", "set_json", "set_md", "stamp")
 TARGETS = {"summary": "Reviews/2026-W13.md", "set_json": "Reviews/2026-W13_instructions.json",
            "set_md": "Reviews/2026-W13_instructions.md"}
-PAYLOADS = {"summary": "# Week 13\n\nbody\n", "set_json": '{"a": 1}\n', "set_md": "# Set\n"}
+PAYLOADS = {"summary": "# Week 13\n\nbody\n", "set_md": "# Set\n", "set_json": (
+    '{"schema_version": "5", "type": "tomo-instructions", "generated": "2026-03-29T09:00:00Z", "profile": null, '
+    '"actions": []}\n')}
 MARKER = "zzpriv_step_7f3a"
 
 

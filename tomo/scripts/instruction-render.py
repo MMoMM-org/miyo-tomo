@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.76.0
+# version: 0.76.1
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -1151,6 +1151,12 @@ def main() -> int:
     try:
         set_check.require_deliverable(instructions_doc, "instruction-render")
     except set_check.SetRefused:
+        # The folder is reused: an earlier document's set must not stay beside this manifest.
+        for name in ("instructions.json", "instructions.md"):
+            (out_dir / name).unlink(missing_ok=True)
+        # Without notices this removes the relay files of another run and keeps those of this one.
+        for relay in (WITHHELD_DELETES_RELAY, WITHHELD_ATTACHMENTS_RELAY):
+            sync_notice_relay_file(out_dir.parent / relay, args.run_id, [])
         return 2
 
     # ── Relay withheld-delete notices to the run-level file (Step 4's ────

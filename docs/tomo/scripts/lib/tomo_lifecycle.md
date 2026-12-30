@@ -11,6 +11,12 @@ producer or consumer. `validate_transition`, `is_terminal` and `is_pending`
 are the whole API; `state-promoter.py` is the only write path (see
 `docs/tomo/dot_claude/skills/tomo-lifecycle-states.md`).
 
+## WHY `applied` Has Hashi's Clean-Up as Its Trigger (0.3.2)
+
+Nothing in Tomo sets `applied`, and Hashi does so only in its optional clean-up. The trigger named the last
+`[x] Applied` before, which never moved the state. Source and consequence:
+`docs/tomo/dot_claude/commands/tomo-help.md`, "WHY the State Entries Name Hashi's Clean-Up".
+
 ## WHY `review` Is Its Own Doc Type (spec 045, ADR-10)
 
 `/review` (spec 045) stamps its inbox document `<period-name> Review.md`

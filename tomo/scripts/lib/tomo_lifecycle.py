@@ -1,4 +1,4 @@
-# version: 0.3.1
+# version: 0.3.2
 """tomo_lifecycle.py — Pure-data state machine for all Tomo-produced doc-types.
 
 ADR-1 (SDD §Architecture Decisions): the state machine is a plain dict-of-dicts
@@ -97,7 +97,7 @@ STATE_MACHINE: dict[str, dict[str, Any]] = {
             {
                 "from": "pending-apply",
                 "to": "applied",
-                "trigger": "Hashi after last [x] Applied",
+                "trigger": "Hashi's clean-up after a full apply (off by default)",
             },
         ],
         "terminal": ["applied"],

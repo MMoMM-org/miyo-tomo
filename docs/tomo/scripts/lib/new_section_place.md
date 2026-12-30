@@ -50,8 +50,8 @@ The editor is stricter: it greys everything after an odd `%%`, also after one in
 the reading view shows it, so the place is kept.
 
 Known limit: a comment inside a list item ends with the item. Lists are not read here, so such a mark counts as open,
-which is the careful side. Only if a second comment further down is never closed either, its mark is taken for the
-closing one.
+which is the careful side. A section can still land in hidden text when a second comment or formula further down is
+never closed either.
 
 ## WHEN the Last Line Is Firm Enough
 

@@ -1,4 +1,4 @@
-# version: 0.3.5
+# version: 0.3.6
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -176,12 +176,12 @@ def subtract_left_out(expected: dict, records: LeftOutRecords) -> None:
                 expected["counts"]["link_to_moc"] -= 1
 
 
-def _stands_in(lines: list[dict], title: str, marker: str) -> bool:
+def stands_in(lines: list[dict], title: str, marker: str) -> bool:
     """Whether a built line of ``marker`` links to ``title``, in whatever spelling the user gave that link."""
     return any(rl.names_one_of(title, rl.links_on(line.get("line") or "", marker)) for line in lines)
 
 
-def _explains_gap(entry: dict) -> bool:
+def explains_gap(entry: dict) -> bool:
     """Whether the record can say why a line lacks a MOC.
 
     A change merged into a line stands in that line. When a part of a line is left out, the rest is in the set.
@@ -216,9 +216,9 @@ def settle_member_relationships(
         unnamed = [item["title"] for item in parsed.get("confirmed_items") or []
                    if "override_preserve_existing_up" in item and item.get("title") in created
                    and any(is_member(name) for name in _parse_supporting_items(item.get("supporting_items")))
-                   and not _stands_in(lines, item["title"], markers.peer_marker
-                                      if item["override_preserve_existing_up"] else markers.parent_marker)]
-        if len(unnamed) > len([entry for entry in taken if _explains_gap(entry)]):
+                   and not stands_in(lines, item["title"], markers.peer_marker
+                                     if item["override_preserve_existing_up"] else markers.parent_marker)]
+        if len(unnamed) > len([entry for entry in taken if explains_gap(entry)]):
             missing.append(f"add_relationship {member} for {', '.join(f'[[{t}]]' for t in unnamed)} [MISSING]")
     return missing
 
@@ -259,7 +259,7 @@ def lines_into_withheld_mocs(parsed: dict, clashes: list[dict], instrs: dict, pa
              if d.get("action") == "create_moc" and d.get("title") and not rl.names_one_of(d["title"], there)]
     return [f"{a.get('id')} add_relationship {a.get('target_moc_path')} leads to a MOC that is not created"
             for a in actions if a.get("action") == "add_relationship" and a.get("marker") == parent_marker
-            and any(_stands_in([a], name, parent_marker) for name in names)]
+            and any(stands_in([a], name, parent_marker) for name in names)]
 
 
 def missing_trackers(expected: dict, instrs: dict) -> list[str]:

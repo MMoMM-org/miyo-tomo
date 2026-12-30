@@ -1,4 +1,4 @@
-# version: 0.3.3
+# version: 0.3.4
 """instructions_diff_extensions.py — per-member check of extend_moc items.
 
 Extracted from instructions-diff.py (#216). An extend_moc item has no file
@@ -8,7 +8,7 @@ checked instead against the renderer's tomo.extensions record (spec 042 T4.4).
 from __future__ import annotations
 
 from lib.instructions_diff_keys import _bullet_titles, _moc_stem
-from lib.instructions_diff_left_out import LeftOutRecords, _explains_gap, _stands_in, markers_of, same_name
+from lib.instructions_diff_left_out import LeftOutRecords, explains_gap, markers_of, same_name, stands_in
 
 
 def _reconcile_extensions(
@@ -67,7 +67,7 @@ def _reconcile_extensions(
                 expected["counts"]["link_to_moc"] -= 1
             on_member = [a for a in actions if a["action"] == "add_relationship"
                          and same_name(member)(a.get("target_moc_path") or "")]
-            has_rel = _stands_in(on_member, moc, approved_line)
+            has_rel = stands_in(on_member, moc, approved_line)
             n_links = sum(
                 1 for a in actions
                 if a["action"] == "link_to_moc" and _moc_stem(a.get("target_moc")) == moc
@@ -81,7 +81,7 @@ def _reconcile_extensions(
                 # Its own record is about the parent line. Left over, it would excuse another MOC.
                 left_out.take("add_relationship", same_name(member), markers.parent_marker)
             while not rel_ok and (entry := left_out.take("add_relationship", same_name(member), approved_line)):
-                rel_ok = _explains_gap(entry)
+                rel_ok = explains_gap(entry)
             link_ok = n_links == (1 if owes_link else 0)
             if not (rel_ok and link_ok):
                 hard_fail = True

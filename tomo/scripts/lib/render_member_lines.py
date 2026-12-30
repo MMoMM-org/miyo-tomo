@@ -1,5 +1,5 @@
 # render_member_lines.py — the relationship lines of the notes that new and extended MOCs list.
-# version: 0.3.0
+# version: 0.3.1
 """Collects what every MOC of a run asks of its members, and builds one action per note and marker (spec 052).
 
 A new or extended MOC becomes the parent of each member, and the old parents move to the peer line (rule 4.2), or it
@@ -61,7 +61,6 @@ class MemberLines:
     """The relationship lines of the members of one run."""
 
     def __init__(self, kado_client=None, relationships: Relationships | None = None) -> None:
-        self._client = kado_client
         self._texts = NoteTexts(kado_client)
         self._rel = relationships or relationships_of(None)
         self._asks: dict[str, list[_Ask]] = {}

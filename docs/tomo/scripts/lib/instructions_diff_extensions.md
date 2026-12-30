@@ -39,7 +39,7 @@ renderer writes them with the member's name as listed.
 
 A record names the note and the line, not the MOC. Any record of the note used to excuse a MOC that was lost from its
 line, as soon as another MOC changed the same note. Now it must be about the line the MOC was approved for, and the
-change must not be merged into that line, because then the MOC stands in it. `_explains_gap` in
+change must not be merged into that line, because then the MOC stands in it. `explains_gap` in
 `lib/instructions_diff_left_out.py` holds this rule for new and extended MOCs. A change merged into an insert
 (`replaced_by`) still counts: the insert is no relationship line, so only the record says where the MOC went.
 

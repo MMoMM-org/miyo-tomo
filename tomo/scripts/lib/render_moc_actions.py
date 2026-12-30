@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.3.1
 """render_moc_actions.py — create_moc, link_to_moc and extend_moc action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns every
@@ -92,10 +92,11 @@ def _section_text(value: object) -> str:
 
 def _placement(anchor: dict, section: str) -> str:
     """Where the entry goes at its anchor. A callout cannot hold a new heading, so `inside` becomes what the
-    suggestions document says about such a section: before the footer, or at the end of the MOC."""
+    suggestions document says about such a section: before the footer, or at the end of the MOC (a `line`).
+    After a heading, the new section would part that heading from its own entries."""
     placement = anchor.get("placement", "after")
     if section and placement == "inside":
-        return "before" if anchor.get("type", "callout") == "callout" else "after"
+        return "after" if anchor.get("type") == "line" else "before"
     return placement
 
 

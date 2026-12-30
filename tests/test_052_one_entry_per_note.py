@@ -132,7 +132,7 @@ def test_a_section_is_one_line_of_text(given, expected):
 
 @pytest.mark.parametrize("value", [None, FOOTER])
 @pytest.mark.parametrize("kind,section,expected", [
-    ("callout", "Sleep", "before"), ("line", "Sleep", "after"), ("heading", "Sleep", "after"),
+    ("callout", "Sleep", "before"), ("line", "Sleep", "after"), ("heading", "Sleep", "before"),
     ("callout", None, "inside"), ("callout", "## ", "inside")])
 def test_a_new_section_is_never_placed_inside(value, kind, section, expected):
     anchor = {"type": kind, "value": value, "placement": "inside", "new_section": section}

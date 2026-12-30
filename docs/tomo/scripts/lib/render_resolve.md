@@ -51,7 +51,10 @@ WHY a section never gets an entry's anchor: below a heading or an editable callo
 (`docs/tomo/scripts/lib/new_section_place.md`). v0.8.0 still used the editable callout, against the document's "before
 the footer".
 
-WHY the entries come first, whatever their order in the set: a section must keep clear of the places they go to. Their
-own anchors are the same as before.
+WHY the entries are resolved first, although Hashi writes the sections first: a section must keep clear of the callouts
+they go to. Their own anchors are the same as before.
+
+WHY `section_place` is told when a body is a template (v0.9.1): `{{body}}` is another text in the MOC made from it, so
+Hashi would not find it there. In a MOC that exists it is a text like any other.
 
 WHY the bodies are kept and not the anchors: the place of a section depends on the set. Each MOC is still read once.

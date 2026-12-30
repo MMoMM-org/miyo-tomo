@@ -1,4 +1,4 @@
-# version: 0.9.0
+# version: 0.9.1
 """render_resolve.py — post-build resolution + filtering passes for the action list.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). These passes
@@ -65,7 +65,8 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
     An action with new_section takes none of the four. Its place is always
     `new_section_place.section_place`: a heading written at an entry's anchor
     would take over the entries below it. Entries are resolved first, because a
-    section must not take in an entry of its own set either.
+    section must not take in an entry of its own set either. In the set they
+    come after it (`render_moc_actions`).
 
     Both selections run against the live MOC body first, then (for
     not-yet-existing in-set MOCs) against the create_moc's `template` body —
@@ -207,11 +208,11 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
     # Per MOC: the callouts and lines its entries without a section go to.
     entries: dict[str, list[tuple[str, str]]] = {}
 
-    def _resolve_in(content: str | None, action: dict) -> dict | None:
+    def _resolve_in(content: str | None, action: dict, template: bool = False) -> dict | None:
         if content is None:
             return None
         if action.get("new_section"):
-            return section_place(content, FOOTER_CALLOUTS, entries.get(path_key(action["target_moc_path"]), ()))
+            return section_place(content, FOOTER_CALLOUTS, entries.get(path_key(action["target_moc_path"]), ()), template)
         return _pick_anchor(content)
 
     # Index in-set create_moc actions by destination so the template-body
@@ -248,7 +249,7 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
                 if create:
                     template = create.get("template")
                     if template:
-                        res = _resolve_in(_template_body(template), a)
+                        res = _resolve_in(_template_body(template), a, template=True)
             if res:
                 anchor["type"] = res["type"]
                 anchor["value"] = res["value"]

@@ -1,4 +1,4 @@
-# version: 0.3.2
+# version: 0.4.0
 """render_moc_actions.py — create_moc, link_to_moc and extend_moc action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns every
@@ -194,10 +194,12 @@ def _build_link_to_moc_actions(
     One entry per note and MOC, so a parent_moc that also appears in
     supporting_items isn't double-emitted. `authors` (`authors_by_item`) tells
     two notes with one title apart; an item without one counts by its title.
+
+    Entries of a new section get the smaller ids. Otherwise each keeps its place in the document.
     """
     authors = authors or {}
     id_index: dict[str, dict] = {it.get("id"): it for it in confirmed if it.get("id")}
-    out: list[dict] = []
+    wanted: list[tuple] = []
     seen: set[tuple[str, str]] = set()
 
     def _find_candidate(item: dict, target_stem: str) -> dict | None:
@@ -213,7 +215,7 @@ def _build_link_to_moc_actions(
         if not target_moc or not source_title or key in seen:
             return
         seen.add(key)
-        out.append(_link_to_moc_action(counter, target_moc, source_title, anchor, author))
+        wanted.append((target_moc, source_title, anchor, author))
 
     # Pass 1 — parent_mocs up-links from every confirmed item.
     for item in confirmed:
@@ -256,7 +258,9 @@ def _build_link_to_moc_actions(
             if not sup_title:
                 continue
             _emit(new_moc_title, sup_title, sup)
-    return out
+    # Hashi runs the entries by id. Below the last line of a MOC the later one comes to stand above.
+    wanted.sort(key=lambda entry: not _section_text((entry[2] or {}).get("new_section")))
+    return [_link_to_moc_action(counter, *entry) for entry in wanted]
 
 
 def _moc_linked_members(kado_client, moc_path: str | None, members: list[str]) -> list[str] | None:

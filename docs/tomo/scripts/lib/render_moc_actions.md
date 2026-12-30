@@ -30,6 +30,12 @@ WHY the placement of a new section can differ from the document's: see `docs/tom
 document says "before the footer" for a callout and "at the end of the MOC" for a line, so `inside` becomes `before` or
 `after`. No document Tomo writes holds `inside` with a new section, but a suggestions wire edited by hand can.
 
+WHY the entries of a new section get the smaller ids (v0.4.0): Hashi runs the entries by id. At the end of a MOC a section
+and an entry without one go after the same line, and the later one comes to stand above. With the section last, its heading
+took over the entry of the same set. They are sorted before they get their ids, because nothing is numbered again later,
+and among themselves they keep the order of the document. The readable file has the same order. An `extend_moc` entry has a
+smaller id than any of them, but it comes from another document (`/moc-propose`), so no set holds both.
+
 WHY an entry names its own note: two notes with one title used to share one entry, and the second note was missing in
 the MOC. `authors_by_item` gives each entry the action of its item. Dedup is per note, so a note that is both an
 approved child and lists the MOC as parent still gets one. An item id that occurs twice names nothing.

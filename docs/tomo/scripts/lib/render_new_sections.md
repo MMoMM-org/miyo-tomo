@@ -19,6 +19,12 @@ has no checkbox: one there would be ticked for nothing, or for the wrong action.
 Tomo does not look whether the heading exists. Hashi looks when it writes, and an earlier entry or the user can have
 written it by then. A user who works by hand has to look too.
 
+## WHY a Block Is Called the Last Lines
+
+A `block` anchor names the end of the MOC by as many of its lines as Hashi needs (`new_section_place`). A user needs no
+such count, but wants to know where the text ends. So the file says "the last lines of the MOC" with the first and the
+last of them.
+
 ## WHICH Entries Belong Together
 
 Those Hashi puts under one heading: same MOC, same text without closing `#`, trimmed and in lower case. The first one

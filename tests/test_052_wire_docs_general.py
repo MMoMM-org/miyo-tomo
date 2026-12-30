@@ -115,6 +115,9 @@ def test_the_envelope_has_the_fields_the_page_gives_each_producer(pairs):
     runbook = _text(REPO / "tomo" / "dot_claude" / "agents" / "synthesis-conductor.md")
     assert set(re.findall(r"--suggestions tomo-tmp/(\S+)", runbook)) == {"parsed-suggestions.json"}
     assert "always `parsed-suggestions.json`" in rows["source_suggestions"]
+    # The launcher hands the version over; without one in its config it says so.
+    assert 'INSTANCE_VERSION="unknown"' in _text(REPO / "scripts" / "lib" / "begin-tomo.sh.template")
+    assert '`"unknown"` or `null` when it is not known' in rows["tomo_version"]
 
 
 def test_applied_comes_from_the_producers_the_page_names(pairs):

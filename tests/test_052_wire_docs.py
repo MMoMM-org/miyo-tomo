@@ -144,7 +144,7 @@ GONE = ["intent wins", "ignore unknown fields", "ignores unknown fields", "never
         # What it says of Tomo under a kind, checked with the code.
         "render_emit.py:55", "per note. When the MOC", "Emitted for dead-link fixes and removals", "Pair a `delete_source` for the origin",
         "never sees the note body", "rendered MOC body", "rendered note body", "for the miyo profile)", "from a separate user decision",
-        "target MOC. Required (no"]
+        "target MOC. Required (no", "active profile's parent marker"]
 # As in the user pages of T4.2: no inner name of Hashi or Tomo in the release notes.
 INNER = re.compile(r"[a-z]+_(?!instructions)[a-z_]+|sha256|\bv[345]\b|schema|wire|\.py\b|state/|baseline|depends|handler|executor|triage")
 

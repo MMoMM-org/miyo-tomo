@@ -92,7 +92,7 @@ action that the user carried out by hand:
 | `source_suggestions` | string \| null | Only in sets from `/inbox`. The name of a work file of Tomo, always `parsed-suggestions.json`. It does not name the document the set was built from; `tomo.sources` does. |
 | `generated` | ISO-8601 UTC | When the set was built. To compare sets, use this and not the time of the file. Hashi does not read it. |
 | `profile` | string \| null | Active PKM profile (miyo / lyt / custom). Hashi shows it in the Instruction Fixer. |
-| `tomo_version` | string \| null | Only in sets from `/inbox`. The version of the Tomo instance, `null` when it is not known. Hashi does not read it. |
+| `tomo_version` | string \| null | Only in sets from `/inbox`. The version of the Tomo instance, `"unknown"` or `null` when it is not known. Hashi does not read it. |
 | `action_count` | integer | Only in sets from `/inbox`. The length of `actions[]` when Tomo wrote the set. Hashi does not check it. |
 | `md_peer` | string | The name of the readable file without `.md`, the same as that of the `.json`. Hashi does not read this field: it takes the `.md` with the name of the `.json`. If that file is missing, the run goes on without ticks, and the clean-up leaves the set alone. |
 | `actions[]` | array | The executable payload. See below. |
@@ -1446,7 +1446,7 @@ for why that routing decision exists). Mirrors Hashi's already-shipped
 | Field | Type | Notes |
 |---|---|---|
 | `path` | string | Vault-relative note whose frontmatter is edited. **Must** be `.md` — Obsidian's `processFrontMatter` is markdown-only. |
-| `property` | string | The YAML key to write or remove, e.g. `up`. Any key; nothing is treated specially. Derived from the active profile's parent marker — never hardcoded. |
+| `property` | string | The YAML key to write or remove, e.g. `up`. Any key; nothing is treated specially. Derived from the parent marker of the vault configuration or of the profile — never hardcoded. |
 | `operation` | `"set"` \| `"remove"` | `set` writes `value`, creating the key if absent — this is also how a property is *added*. `remove` deletes the key entirely. |
 | `value` | any | The whole new value for `property`. Any JSON value, mapped to YAML scalars/lists/maps. **Required when `operation == "set"`; absent (not merely `null`) when `operation == "remove"`.** Tomo reads the current value and sends the complete replacement — there is no list-item add/delete operation, so a multi-value edit re-sends the whole list. |
 | `expected` | any | The value that must currently be at `property`, compared **deep-equal and order-significant**. A literal `null` means the property holds a YAML null, not that it's absent. |
@@ -1669,7 +1669,7 @@ when the package `jsonschema` is installed.
 | Exit code | Meaning |
 |---|---|
 | 0 | Hashi accepts the set. Without `jsonschema` the last line says that Hashi's schema was not checked. |
-| 1 | Hashi would refuse the set, or could not make one of its changes. Each `[FAIL]` line names the action and the field. |
+| 1 | Hashi would refuse the set, or could not make one of its changes. Each `[FAIL]` line says what is wrong and where: in the set as a whole or in which action. |
 | 2 | The file is missing, cannot be read, or is not JSON. |
 
 Use this in CI if you generate JSONs during plugin tests.

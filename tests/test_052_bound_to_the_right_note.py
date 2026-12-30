@@ -12,6 +12,9 @@ import re
 import pytest
 
 import test_052_section_numbering as k
+from lib.proposed_moc_block import bind_members
+from lib.section_ids import by_cluster_key
+from test_052_certain_deletions_pass2 import pass2  # noqa: F401 — a fixture
 from test_052_section_numbering import DAY, INBOX, Run, headings, note, run  # noqa: F401 — run is a fixture
 
 TOPIC = {"needs_new_moc": True, "proposed_moc_topic": "Sleep"}
@@ -95,6 +98,74 @@ def test_a_member_whose_note_came_from_the_companion_document_is_found(run):  # 
     entry = "- after_last_line — entry\n  - Source: [[N1S]]\n  - [x] Accept\n  - [x] Force Atomic Note\n"
     page.write_text(f"## Daily Notes Updates\n\n### [[{DAY}]]\n\n**Possible Log Entries (inline text):**\n{entry}\n{only_mocs}", encoding="utf-8")
     assert members(r.parse("--fan-resolve-file", "tomo-tmp/suggestions-fan-rendered.md")) == {"N1S member"}
+
+
+def merged(r: Run, *taken: str, sources: tuple) -> dict:
+    """The main document proposes the MOC and keeps none of its notes; ``taken`` are those of the companion the user takes."""
+    page = r.root / "tomo-tmp" / "suggestions-rendered.md"
+    text = page.read_text(encoding="utf-8")
+    entries = "".join(f"- after_last_line — entry {s}\n  - Source: [[{s}]]\n  - [x] Accept\n  - [x] Force Atomic Note\n" for s in sources)
+    page.write_text(f"## Daily Notes Updates\n\n### [[{DAY}]]\n\n**Possible Log Entries (inline text):**\n{entries}\n"
+                    + text[text.index("## Proposed MOCs"):], encoding="utf-8")
+    fan = r.root / "tomo-tmp" / "suggestions-fan-rendered.md"
+    text = re.sub(r"- \[x\] Approve\n", "- [ ] Approve\n", fan.read_text(encoding="utf-8"))
+    for title in taken:
+        text = re.sub(rf"(— {title}\n.*?)- \[ \] Approve\n", r"\1- [x] Approve\n", text, count=1, flags=re.DOTALL)
+    fan.write_text(text, encoding="utf-8")
+    return r.parse("--fan-resolve-file", "tomo-tmp/suggestions-fan-rendered.md")
+
+
+def companion(run, monkeypatch, actions) -> Run:  # noqa: F811
+    """The main document has one note of N0S, the companion what ``actions`` makes of the same source."""
+    r = run("S", force_atomic=True)
+    r.suggest()
+    approve_moc(r, without=("N0S member",))
+    monkeypatch.setitem(k.KINDS, "S", actions)
+    Run(r.root, monkeypatch, r.capsys, "S", force_atomic=True).suggest("suggestions-fan", "--fan-resolve")
+    return r
+
+
+@pytest.mark.parametrize("titles, taken, member", [
+    (("N0S member", "N0S other"), ("N0S member", "N0S other"), "N0S member"),
+    (("N0S other", "N0S member"), ("N0S member", "N0S other"), "N0S member"),
+    (("N0S member", "N0S other"), ("N0S other",), None),
+    (("N0S anew",), ("N0S anew",), "N0S anew"),
+])
+def test_the_companion_has_two_notes_of_the_source(run, monkeypatch, titles, taken, member):  # noqa: F811
+    parsed = merged(companion(run, monkeypatch, lambda _n: [note(t, False) for t in titles]), *taken, sources=("N0S",))
+    assert members(parsed) == ({member} if member else set()) and "unclear_members" not in parsed
+
+
+def test_two_new_titles_bind_none_and_are_told(run, monkeypatch):  # noqa: F811
+    titles = ("N0S night", "N0S day")
+    parsed = merged(companion(run, monkeypatch, lambda _n: [note(t, False) for t in titles]), *titles, sources=("N0S",))
+    assert members(parsed) == set()
+    assert parsed["unclear_members"] == [{"moc": "Sleep (MOC)", "note": "N0S member"}]
+
+
+@pytest.mark.parametrize("own", ["a", "b"])
+def test_two_namesakes_in_the_companion_do_not_stand_in_for_each_other(own):
+    keys = {name: f"{INBOX}{name}/Rest.md" for name in "ab"}
+
+    def doc(*names: str) -> dict:
+        return {"sections": [{"id": f"S{at:02d}", "stem": "Rest", "item_key": keys[name], "actions": [
+            {"kind": "create_atomic_note", "suggestion_id": f"S{at:02d}", "item": {"title": "Rest"}}]} for at, name in enumerate(names, 1)]}
+
+    member = {"from_resolve": False, **by_cluster_key(doc(own))["S01"]}
+    made = [{"id": f"S1{at}", "resolve_id": f"S{at:02d}", "source_path": "Rest", "item_key": keys[name], "title": "Rest"}
+            for at, name in enumerate("ab", 1)]
+    moc = {"id": "MOC01", "action": "create_moc", "title": "Sleep", "member_stems": [member]}
+    assert bind_members([*made, moc], doc(own), doc("a", "b")) == []
+    assert moc["supporting_items"] == {"a": "S11", "b": "S12"}[own]
+
+
+def test_a_member_that_is_not_clear_is_told_and_the_run_goes_on(pass2):  # noqa: F811
+    parsed_moc = {"id": "MOC01", "action": "create_moc", "type": "moc", "title": "Sleep (MOC)", "template": "T/note.md", "source_path": None,
+                  "destination": "Atlas/200 Maps/", "parent_moc": None, "parent_mocs": [], "tags": [], "supporting_items": ""}
+    result = pass2([parsed_moc], unclear=[{"moc": "Sleep (MOC)", "note": "N0S member"}])
+    line = ("- ⚠️ **Not changed:** the entry for [[N0S member]] in [[Sleep (MOC)]] — several notes were made from its source, and "
+            "Tomo cannot tell which one belongs there")
+    assert result.relay == [line] and line in result.md and result.audit.returncode == 0, result.audit.stdout
 
 
 # ── Entries of a daily note ──────────────────────────────────────────────────

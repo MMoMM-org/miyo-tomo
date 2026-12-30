@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """render_source_actions.py — tag-handler insert and delete_source action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns the two
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from lib.render_emit import _next_id, _origin_key
-from lib.render_helpers import _ensure_md_extension, resolve_source_path
+from lib.render_helpers import _ensure_md_extension, names_its_note, resolve_source_path
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,14 @@ def _tag_handler_group_has_resolvable_target(group: dict) -> bool:
     honors keep_source_group_ids; the insert builder does not).
     """
     return bool(group.get("target_path"))
+
+
+# On a delete whose path was made up from a display name; `certain_deletions` takes the delete out.
+GUESSED_PATH = "guessed_path"
+
+
+def _mark(guessed: bool) -> dict:
+    return {GUESSED_PATH: True} if guessed else {}
 
 
 def _build_delete_source_actions(
@@ -101,7 +109,9 @@ def _build_delete_source_actions(
        that already has a delete gets the insert's id added to it instead.
 
     Whether a source's text is certain is not decided here but for the whole
-    list at once, in `certain_deletions.withhold_uncertain_deletes`.
+    list at once, in `certain_deletions.withhold_uncertain_deletes`. A delete
+    whose path is made up from a display name is marked `GUESSED_PATH` for it
+    and never gets into a set.
     """
     out: list[dict] = []
     confirmed_keys: set[str] = set()
@@ -116,12 +126,15 @@ def _build_delete_source_actions(
     expected_by_key: dict[str, int] = {}
     # keep_source_keys: origins where ANY confirmed item opts out of deletion.
     keep_source_keys: set[str] = set()
+    guessed_keys: set[str] = set()
     for item in confirmed:
         sp = item.get("source_path")
         if sp:
             key = _origin_key(resolve_source_path(item.get("item_key"), sp, inbox_path))
             confirmed_keys.add(key)
             expected_by_key[key] = expected_by_key.get(key, 0) + 1
+            if not names_its_note(item.get("item_key"), sp):
+                guessed_keys.add(key)
             if item.get("keep_source"):
                 keep_source_keys.add(key)
 
@@ -175,10 +188,16 @@ def _build_delete_source_actions(
             "source_path": full,
             "reason": "User marked source for deletion (no atomic note created).",
             "depends_on": _made_from(_origin_key(full)),
+            **_mark(not names_its_note(sk.get("item_key"), sp)),
         })
 
     # (2) Daily-only origins
     seen: set[str] = set()
+    named = {
+        entry["source_item_key"] for day in daily_updates
+        for bucket in ("trackers", "log_entries", "log_links") for entry in day.get(bucket) or []
+        if entry.get("accepted") and names_its_note(entry.get("source_item_key"), None)
+    }
     for day in daily_updates:
         for bucket in ("trackers", "log_entries", "log_links"):
             for entry in day.get(bucket, []) or []:
@@ -209,6 +228,8 @@ def _build_delete_source_actions(
                     "source_path": full,
                     "reason": "Content fully captured in daily note.",
                     "depends_on": _made_from(key),
+                    **_mark(not names_its_note(full if full in named else entry.get("source_item_key"),
+                                               entry.get("source_stem"))),
                 })
 
     # (3) move_note origins — completion gate: emit one delete per origin note
@@ -255,6 +276,7 @@ def _build_delete_source_actions(
             "source_path": origin_path,
             "reason": reason,
             "depends_on": needed,
+            **_mark(origin_key in guessed_keys),
         })
         # Paired audio peer delete — one delete per unique audio peer for this
         # origin note. Normally 0 or 1 peer; set deduplicates the multi-atomic
@@ -330,6 +352,7 @@ def _build_delete_source_actions(
                 "source_path": full,
                 "reason": f"Source consolidated into {target} by {handler} handler.",
                 "depends_on": [insert_id],
+                **_mark(not names_its_note(None, sp)),
             }
             emitted[full] = [deletion]
             out.append(deletion)

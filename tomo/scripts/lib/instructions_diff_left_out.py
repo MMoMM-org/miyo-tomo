@@ -1,4 +1,4 @@
-# version: 0.3.6
+# version: 0.3.7
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -169,6 +169,9 @@ def subtract_left_out(expected: dict, records: LeftOutRecords) -> None:
     # The entry of a move that a guard withheld is no longer expected, but can still have its own record.
     for moc, title in expected.get("withheld_links") or []:
         records.take("link_to_moc", same_name(moc), title)
+    for moc, title in expected.get("unclear_members") or []:
+        if not records.take("link_to_moc", same_name(moc), title):
+            records.problems.append(f"link_to_moc {moc}: a member that was not clear has no record")
     for info in expected["by_item"].values():
         for moc in list(info["expected_links"]):
             if records.take("link_to_moc", same_name(moc), info["title"]):

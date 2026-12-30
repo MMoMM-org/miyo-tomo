@@ -387,6 +387,9 @@ def test_instruction_set_is_byte_identical_with_and_without_item_key():
     without, _ = build_actions(manifest, [dict(base)], [], [], dict(_CFG))
     keyed = dict(base, item_key="100 Inbox/dresden.md")
     with_key, _ = build_actions(manifest, [keyed], [], [], dict(_CFG))
+    # Without the path the deletion is marked, and certain_deletions takes it out (spec 052).
+    [deletion] = [a for a in without if a["action"] == "delete_source"]
+    assert deletion.pop("guessed_path") is True
 
     assert json.dumps(with_key, sort_keys=True) == json.dumps(without, sort_keys=True), (
         "adding item_key to confirmed_items changed the emitted instruction set — "

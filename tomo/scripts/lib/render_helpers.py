@@ -1,4 +1,4 @@
-# version: 0.10.0
+# version: 0.11.0
 """render_helpers.py — pure, cross-module primitives for instruction rendering.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -95,6 +95,14 @@ def resolve_source_path(
     if "/" in source_path:
         return source_path
     return f"{(inbox_path or '').rstrip('/')}/{source_path}"
+
+
+def names_its_note(item_key: str | None, source_path: str | None) -> bool:
+    """Whether `resolve_source_path` returns the note's own path and not one made up from its name.
+
+    A made-up path can be that of a namesake, so nothing may be deleted by it (spec 052).
+    """
+    return "/" in (item_key or source_path or "") or (item_key or "").endswith(".md")
 
 
 def _ensure_md_extension(path: str | None) -> str | None:
@@ -284,6 +292,10 @@ _USER_FACING_WITHDRAWAL_REASONS: dict[str, str] = {
 # source"), so the advice does not speak of filed content.
 _CHECK_IT = "Check it, then delete it yourself"
 _KEPT_SOURCE_REASONS: dict[str, str] = {
+    "no-path": (
+        "Tomo cannot tell which note of this name the suggestion was made from. "
+        f"{_CHECK_IT}"
+    ),
     "not-recorded": (
         "Tomo has no record of the text it analysed, so it cannot tell whether "
         f"you changed the note since. {_CHECK_IT}"

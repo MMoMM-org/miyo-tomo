@@ -26,6 +26,7 @@ WORDS = {
     sb.TEXT_AT_TOP: "the text between the two --- lines at its top",
     cd.UNREAD_NOW: "the new note may lack its text",
     cd.UNSEEN_NOW: "cannot tell whether you added text to it",
+    cd.NO_PATH: "which note of this name the suggestion was made from",
     cd.NOT_FILED: "a note you approved from it could not be created",
     cd.TRANSCRIPT_KEPT: "it stays together with its transcript",
     cd.CONTENT_LEFT_OUT: "a change that was to carry its content over",

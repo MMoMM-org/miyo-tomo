@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """proposed_moc_block.py — read the Proposed MOCs block of an approved suggestions document.
 
 Parses the `### Proposed MOC:` blocks into create_moc records, merges
@@ -11,7 +11,6 @@ import json
 import re
 
 from lib import section_ids
-from lib.item_key import derive as derive_item_key
 from lib.supporting_items import union_supporting_items as _union_supporting_items
 from lib.vault_paths import path_key
 from lib.suggestion_md import (
@@ -55,45 +54,71 @@ def _parent_marker_from_doc(path: str) -> str:
     return "up::"
 
 
-def _topic_member_stems(doc: dict, from_resolve: bool = False) -> dict[str, list[tuple]]:
-    """Map proposed-MOC topic → its members ``(from_resolve, shown id, source stem)`` from a structured doc.
+def _topic_member_stems(doc: dict, from_resolve: bool = False) -> dict[str, list[dict]]:
+    """Map proposed-MOC topic → its members ``{from_resolve, id, stem, item_key, title}`` from a structured doc.
 
     The reducer records each proposed MOC's members in ``items``; the
     markdown render drops them (only ``note_titles`` survive). ``from_resolve``
     says which document the id belongs to: both begin at S01.
     """
     members = section_ids.by_cluster_key(doc)
-    out: dict[str, list[tuple]] = {}
+    out: dict[str, list[dict]] = {}
     for pm in doc.get("proposed_mocs") or []:
         topic = (pm.get("topic") or "").strip()
-        found = [(from_resolve, *members[i]) for i in (pm.get("items") or []) if i in members]
+        found = [{"from_resolve": from_resolve, **members[i]} for i in (pm.get("items") or []) if i in members]
         if topic and found:
             out[topic] = found
     return out
 
 
-def bind_members(confirmed_items: list[dict]) -> None:
+def bind_members(confirmed_items: list[dict], main_doc: dict | None = None, resolve_doc: dict | None = None) -> list[dict]:
     """Turn each new MOC's ``member_stems`` into ``supporting_items``, the ids of the notes that are made.
 
     A member is the suggestion the MOC was proposed for, so another note of the same source does not stand in for
     it. Only a note that comes from the other document does: it is the same proposal, made anew under Force Atomic Note.
+    Returns ``{moc, note}`` for each member of which it is not clear which of several notes there is meant.
     """
-    exact: dict[tuple, str] = {}
-    by_stem: dict[tuple, str] = {}
+    made: dict[tuple, str] = {}
+    taken: dict[bool, list[dict]] = {False: [], True: []}
     for item in confirmed_items:
         shown = item.pop("resolve_id", None)
         if item.get("source_path") and item.get("id"):
-            from_resolve = shown is not None
-            exact[(from_resolve, shown or item["id"])] = item["id"]
-            by_stem[(from_resolve, derive_item_key(item["source_path"]))] = item["id"]
+            made[(shown is not None, shown or item["id"])] = item["id"]
+            taken[shown is not None].append({"id": shown or item["id"], "stem": item["source_path"],
+                                             "item_key": item.get("item_key"), "title": item.get("title")})
+    offered = {False: _suggestions(main_doc) or taken[False], True: _suggestions(resolve_doc) or taken[True]}
+    unclear: list[dict] = []
     for item in confirmed_items:
         if item.get("action") == "create_moc":
-            found = [exact.get((from_resolve, shown)) or by_stem.get((not from_resolve, derive_item_key(stem)))
-                     for from_resolve, shown, stem in item.get("member_stems") or []]
-            if ids := [one for one in dict.fromkeys(found) if one]:
-                item["supporting_items"] = ", ".join(ids)
+            found: list[str] = []
+            for member in item.get("member_stems") or []:
+                own, other = member["from_resolve"], not member["from_resolve"]
+                if (own, member["id"]) in made:
+                    found.append(made[(own, member["id"])])
+                    continue
+                alike = [one for one in offered[other] if _same_source(one, member)]
+                if len(alike) > 1:
+                    by_title = [one for one in alike if one["title"] and one["title"] == member["title"]]
+                    if len(by_title) != 1 and any((other, one["id"]) in made for one in alike):
+                        unclear.append({"moc": item.get("title"), "note": member["title"] or member["stem"]})
+                    alike = by_title
+                if len(alike) == 1 and (other, alike[0]["id"]) in made:
+                    found.append(made[(other, alike[0]["id"])])
+            if found:
+                item["supporting_items"] = ", ".join(dict.fromkeys(found))
         item.pop("member_stems", None)
         item.pop("topic", None)
+    return unclear
+
+
+def _suggestions(doc: dict | None) -> list[dict]:
+    return list(section_ids.by_cluster_key(doc or {}).values())
+
+
+def _same_source(one: dict, other: dict) -> bool:
+    if one.get("item_key") and other.get("item_key"):
+        return one["item_key"] == other["item_key"]
+    return bool(one.get("stem")) and one["stem"] == other.get("stem")
 
 
 def parse_proposed_mocs(

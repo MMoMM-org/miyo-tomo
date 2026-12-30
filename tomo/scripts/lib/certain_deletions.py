@@ -1,5 +1,5 @@
 # certain_deletions.py — which inbox sources Tomo may ask Hashi to delete.
-# version: 0.5.0
+# version: 0.6.0
 """Decides per source which text its deletion rests on, and takes out the deletions without one (spec 052).
 
 A source may only go while its text is the one whose content was filed. That is the text Pass 2 read when a
@@ -22,12 +22,14 @@ from lib.kado_client import KadoConnectionError, KadoError, KadoNotFoundError
 from lib.pass1_baselines import REGISTRY
 from lib.render_emit import _origin_key
 from lib.render_helpers import resolve_source_path
+from lib.render_source_actions import GUESSED_PATH as _GUESSED_PATH
 from lib.text_at_top import has_text_at_top
 
 # With the causes of source_baselines.why_uncertain, the keys of render_helpers._KEPT_SOURCE_REASONS.
 UNREAD_NOW = "unread-now"
 UNSEEN_NOW = "unseen-now"                     # the same for a source no note is made of
 NOT_FILED = "not-filed"
+NO_PATH = "no-path"                           # only its display name is known
 TRANSCRIPT_KEPT = "transcript-kept"
 CONTENT_LEFT_OUT = "content-left-out"         # given by render_dependents
 
@@ -110,7 +112,7 @@ def look_at_unread(actions: List[dict], states: SourceStates, get_client: Callab
     silent = False
     for action in actions:
         path = action.get("source_path") or ""
-        if action.get("action") != "delete_source" or not states.needs_look(path):
+        if action.get("action") != "delete_source" or _GUESSED_PATH in action or not states.needs_look(path):
             continue
         content = None
         try:
@@ -137,7 +139,8 @@ def withhold_uncertain_deletes(actions: List[dict], states: SourceStates) -> Tup
         if action.get("action") != "delete_source":
             kept.append(action)
             continue
-        expected_hash, cause = states.expected(action["source_path"])
+        guessed = action.pop(_GUESSED_PATH, False)
+        expected_hash, cause = (None, NO_PATH) if guessed else states.expected(action["source_path"])
         if cause is not None:
             withheld.append(_record(action, cause))
             continue

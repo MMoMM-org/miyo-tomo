@@ -114,7 +114,7 @@ class Result:
 @pytest.fixture
 def pass2(tmp_path, monkeypatch, capsys):
     def run(confirmed=(), daily_updates=(), skipped=(), *, note=BODY, template=WHOLE, baseline=BODY, notes=None,
-            groups=(), remedies=(), upstream="suggestions"):
+            groups=(), remedies=(), upstream="suggestions", unclear=()):
         if baseline is not None:
             (tmp_path / REGISTRY.parent).mkdir(exist_ok=True)
             entry = {RUN: {"body_sha256": body_sha256(baseline), "read_at": "2026-12-27T12:00:03Z"}}
@@ -125,7 +125,7 @@ def pass2(tmp_path, monkeypatch, capsys):
         (tmp_path / "config.yaml").write_text("", encoding="utf-8")
         (tmp_path / "parsed.json").write_text(json.dumps({
             "confirmed_items": list(confirmed), "daily_updates": list(daily_updates), "skipped": list(skipped),
-            "attachment_conflict_remedies": list(remedies),
+            "attachment_conflict_remedies": list(remedies), "unclear_members": list(unclear),
             "source_run_ids": [RUN], "approved_tag_handler_group_ids": [ir.group_id(g) for g in groups],
         }), encoding="utf-8")
         vault = {NOTE: note, "T/note.md": template, DAILY: "# Daily Log\n", **(notes or {})}

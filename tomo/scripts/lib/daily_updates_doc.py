@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.4.0
 """daily_updates_doc.py — read the Daily Notes Updates section of a suggestions document.
 
 Turns the owner's ticked tracker, log and log-link lines into daily-update
@@ -256,13 +256,11 @@ def enrich_daily_updates_with_item_keys(entries: list[dict], doc: dict) -> None:
     which is why its identity has to survive the round trip through markdown.
 
     The structured `daily_notes_updates` block the markdown was rendered from
-    still holds `source_item_key`, so the key is recovered by matching on the
-    daily-note stem, the bucket, and the entry's own discriminating field
-    (tracker name / log content / link target). Two notes can say the same
-    about a day; then the Source line decides, by its path when it shows one
-    and by the name otherwise. What still fits more than one distinct key is
-    ambiguous and is left unset rather than guessed — an absent key falls back
-    to the inbox-root reconstruction, a wrong one names the wrong note.
+    still holds `source_item_key`. An entry is bound by its Source line: by the
+    path it shows, or by its name when one source of that day has it. Its text
+    is the user's to edit, so it only decides between namesakes, and for a log
+    link, which has no Source line. What does not fit exactly one source stays
+    unset, and a source without a path is not deleted (`render_source_actions`).
 
     Mutates `entries` in place. A document without the field is untouched.
 
@@ -276,36 +274,34 @@ def enrich_daily_updates_with_item_keys(entries: list[dict], doc: dict) -> None:
     """
     if not entries or not isinstance(doc, dict):
         return
-    lookup: dict[tuple[str, str, str], list[str]] = {}
+    rendered: dict[str, list[tuple[str, str, str]]] = {}
     for day in doc.get("daily_notes_updates") or []:
-        day_stem = day.get("daily_note_stem") or ""
-        for bucket, field in _DAILY_DISCRIMINATOR.items():
-            for entry in day.get(bucket) or []:
-                key = entry.get("source_item_key")
-                if not key:
-                    continue
-                keys = lookup.setdefault((day_stem, bucket, str(entry.get(field, ""))), [])
-                if key not in keys:
-                    keys.append(key)
+        rendered.setdefault(day.get("daily_note_stem") or "", []).extend(
+            (bucket, str(entry.get(field, "")), entry["source_item_key"])
+            for bucket, field in _DAILY_DISCRIMINATOR.items()
+            for entry in day.get(bucket) or [] if entry.get("source_item_key"))
 
     for day in entries:
-        day_stem = day.get("date") or ""
+        of_day = rendered.get(day.get("date") or "", [])
         for bucket, field in _DAILY_DISCRIMINATOR.items():
-            for entry in day.get(bucket) or []:
-                keys = lookup.get((day_stem, bucket, str(entry.get(field, "")))) or []
-                key = _the_one_meant(keys, entry.pop("source_link", None), entry.get("source_stem"))
+            texts = [str(entry.get(field, "")) for entry in day.get(bucket) or []]
+            for entry, text in zip(day.get(bucket) or [], texts):
+                link, stem = entry.pop("source_link", None), entry.get("source_stem")
+                alike = [key for where, what, key in of_day if (where, what) == (bucket, text)]
+                if stem:
+                    key = _named_source({key for _where, _what, key in of_day}, link, stem, set(alike))
+                else:  # two rows with one text of which one was rendered: the user made the other
+                    key = alike[0] if len(set(alike)) == 1 and texts.count(text) <= len(alike) else None
                 if key:
                     entry["source_item_key"] = key
 
 
-def _the_one_meant(keys: list[str], link: str | None, stem: str | None) -> str | None:
-    """The key a daily entry was rendered from; None when more than one still fits."""
-    if len(keys) < 2:
-        return keys[0] if keys else None
-    paths = {key: key.removesuffix(".md") for key in keys}
-    by_path = [key for key, path in paths.items() if path == link]
-    by_name = [key for key, path in paths.items() if path.rsplit("/", 1)[-1] == stem]
-    return next((found[0] for found in (by_path, by_name) if len(found) == 1), None)
+def _named_source(keys: set[str], link: str | None, stem: str, alike: set[str]) -> str | None:
+    """The one of ``keys`` a Source line means; ``alike`` are those whose entry has the same text."""
+    by_path = [key for key in keys if key.removesuffix(".md") == link]
+    by_name = {key for key in keys if key.removesuffix(".md").rsplit("/", 1)[-1] == stem}
+    found = by_path or (by_name if len(by_name) == 1 else by_name & alike)
+    return next(iter(found)) if len(found) == 1 else None
 
 
 # `_restore_daily_item_keys` (the wire-built-output recovery that used to sit

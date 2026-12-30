@@ -248,7 +248,7 @@ def _voice_confirmed_item() -> dict:
 #   Since spec 052 T2.3 the audio peer's delete also names its transcript's,
 #   since T3.5 a link_to_moc names the move of its note, and an entry without a
 #   new section carries no new_section instead of a null.
-_POST_031_ADDED_FIELDS = {"source_note_stem", "depends_on"}
+_POST_031_ADDED_FIELDS = {"guessed_path", "source_note_stem", "depends_on"}
 
 
 def _assert_identical_but_for_later_fields(new_actions, old_actions):

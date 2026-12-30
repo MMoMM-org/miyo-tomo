@@ -89,3 +89,11 @@ note that may lack the text.
 
 What is typed there after the set was built is not found: the fingerprint is shared with Hashi and leaves the place
 out. This is an accepted gap (SDD, Known Technical Issues).
+
+## WHY a Made-Up Path Deletes Nothing (v0.6.0, spec 052 T5.5)
+
+`resolve_source_path` puts a display name into the inbox root when it has no path. That was right while inbox notes only
+stood there. A namesake has a baseline of its own, so the hash does not stop such a deletion. The builder marks it
+(`render_source_actions.GUESSED_PATH`), because only the builder knows where the path came from, and this pass takes it
+out with the cause `no-path`. The mark cannot reach a set: Hashi's schema refuses unknown fields. The made-up path is
+still used where nothing is lost by it: to read a source, to name a skipped one, and in this report.

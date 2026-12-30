@@ -85,7 +85,9 @@ def test_move_asset_instruction_set_validates_against_the_schema(tmp_path):
         source_path="dresden.md", rendered_file="2026-09-05_0900_dresden.md",
         attachments=["100 Inbox/Images/karte.jpg"],
     )]
-    confirmed = [_confirmed_entry(source_path="dresden.md")]
+    # Nothing is deleted by a name (spec 052), so both carry the path.
+    confirmed = [{**_confirmed_entry(source_path="dresden.md"), "item_key": "100 Inbox/dresden.md"}]
+    manifest[0]["item_key"] = "100 Inbox/dresden.md"
     actions, _skipped_assets = build_actions(manifest, confirmed, [], [], CFG)
     assert any(a["action"] == "move_asset" for a in actions)
     actions = with_source_hashes(actions, tmp_path)

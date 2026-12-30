@@ -31,3 +31,8 @@ WHY a source of two tag-handler groups waits for both inserts: it gets one delet
 only the first group's insert.
 
 Whether the text of a source is certain is decided for all deletions in `certain_deletions.md`.
+
+## A Delete Says When Its Path Is Made Up (spec 052 T5.5)
+
+Every place that builds a delete asks `names_its_note`. A path the item carries, or a source with a folder in it, is the
+note's own. See `lib/certain_deletions.md`.

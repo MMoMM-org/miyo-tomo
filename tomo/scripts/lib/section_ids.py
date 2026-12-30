@@ -1,5 +1,5 @@
 # section_ids.py — the number each suggestion is shown under, as every reader of suggestions-doc.json takes it.
-# version: 0.1.0
+# version: 0.2.0
 """The heading ids of a structured suggestions document (spec 052).
 
 ``sections[].id`` counts the sources, ``actions[].suggestion_id`` the suggestions, and only the second is in a heading
@@ -29,22 +29,24 @@ def by_heading(doc: dict) -> list[tuple[str, dict, list[dict]]]:
     return shown + [entry for entry in unnumbered if entry[0] not in taken]
 
 
-def by_cluster_key(doc: dict) -> dict[str, tuple[str, str]]:
-    """``{key in proposed_mocs[].items: (id of the suggestion in the document, stem of its source)}``.
+def by_cluster_key(doc: dict) -> dict[str, dict]:
+    """``{key in proposed_mocs[].items: {id, stem, item_key, title}}``: the suggestion as the document shows it.
 
     A key counts sources too: ``S02`` is the first suggestion of the second source, ``S02#1`` the one after it. In a
     document without flat numbers the suggestions of one source share a heading, and the key is the id of the block.
     """
-    out: dict[str, tuple[str, str]] = {}
+    out: dict[str, dict] = {}
     for section in (doc or {}).get("sections") or []:
         sid, stem = section.get("id"), section.get("stem")
         if not sid or not stem:
             continue
-        out[sid] = (sid, stem)
+        source = {"stem": stem, "item_key": section.get("item_key")}
+        out[sid] = {"id": sid, "title": None, **source}
         made = [action for action in section.get("actions") or [] if action.get("kind") == "create_atomic_note"]
         for at, action in enumerate(made):
             key = f"{sid}#{at}" if at else sid
-            out[key] = (action.get("suggestion_id") or key, stem)
+            title = (action.get("item") or {}).get("title")
+            out[key] = {"id": action.get("suggestion_id") or key, "title": title, **source}
     return out
 
 

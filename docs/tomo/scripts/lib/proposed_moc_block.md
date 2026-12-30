@@ -26,6 +26,11 @@ The rationale for the behaviour itself stays in `docs/tomo/scripts/suggestion-pa
 WHY `bind_members` looks for the suggestion itself first: the MOC was proposed for it, and the document names its title.
 Another note of the same source is no replacement, also when the user did not take the member.
 
-WHY it falls back to the name only across the two documents: a note taken from the Force Atomic document is the same
-proposal made anew, with a number of its own. Both documents begin at S01, so each member says which one it is from,
-and a promoted note keeps its number there in `resolve_id` until the members are bound.
+WHY it looks into the other document at all: a note taken from the Force Atomic document is the same proposal made anew,
+with a number of its own. Both documents begin at S01, so each member says which one it is from, and a promoted note
+keeps its number there in `resolve_id` until the members are bound.
+
+WHY only when one note fits: the other document can have several notes of the source, or a namesake. The path tells
+namesakes apart and the title the notes of one source, counted over all that document offers, not only those the user
+took: the one left may be the one meant. When none can be told, none is bound, and `unclear_members` gives the user a
+line beside the other changes that were left out.

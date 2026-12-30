@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.47.0
+# version: 0.48.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -45,6 +45,7 @@ from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
     _wikilink_display,
     _parse_tags,
 )
+from lib.suggestions_doc_source import structured_doc  # noqa: E402
 from lib.proposed_moc_block import (  # noqa: E402, F401 — D-08 re-export
     RE_PROPOSED_MOC_HEADER,
     _load_json_doc,
@@ -430,7 +431,7 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
             "classification": None,
             "supporting_items": "",
             "topic": pm.get("topic", ""),
-            "member_stems": [(False, mid, "") for mid in pm.get("member_ids", [])],
+            "member_stems": [{"from_resolve": False, "id": mid} for mid in pm.get("member_ids", [])],
         })
     confirmed_items.extend(_merge_proposed_mocs_by_name(wire_mocs))
 
@@ -1232,12 +1233,13 @@ def main() -> int:
     # apply-time DEFAULT anchor per checked MOC; the rendered **Placement:**
     # line overrides it when hand-edited. Absent doc → empty map (back-compat).
     _own_doc_path = args.suggestions_doc or _default_doc_path(filename, text)
-    doc_anchor_map = load_doc_anchor_map(_own_doc_path)
+    _own_doc = structured_doc(text, _own_doc_path, args.suggestions_json)
+    doc_anchor_map = anchor_map_from_doc(_own_doc)
     # spec 034: the rendered document carries a display stem only, so identity
     # is joined back from the structured doc it was rendered from. Empty when
     # no doc is reachable — every item then falls back to the reconstruction,
     # exactly as before this existed.
-    doc_item_keys = item_keys_by_section_id(_load_json_doc(_own_doc_path))
+    doc_item_keys = item_keys_by_section_id(_own_doc)
 
     # F-41: split each rendered section into per-atomic-block groups on
     # **Source:** boundaries. Sections with ≤1 Source line yield one group
@@ -1333,7 +1335,7 @@ def main() -> int:
     # input markdown's are. Unreadable resolve markdown → no doc, and every
     # consumer below is already gated on `resolve_text`.
     _resolve_doc = (
-        _load_json_doc(_default_doc_path(args.fan_resolve_file, resolve_text))
+        structured_doc(resolve_text, _default_doc_path(args.fan_resolve_file, resolve_text), args.fan_resolve_json)
         if args.fan_resolve_file and resolve_text.strip() else {}
     )
     resolve_item_keys = item_keys_by_section_id(_resolve_doc)
@@ -1342,7 +1344,7 @@ def main() -> int:
     # Recover proposed-MOC members from the structured docs (the render drops
     # the SNN members; we resolve topic → members and bind them to the
     # create_moc below so the new MOC gets its child down-links).
-    primary_members = _topic_member_stems(_load_json_doc(_own_doc_path))
+    primary_members = _topic_member_stems(_own_doc)
     fan_members = _topic_member_stems(_resolve_doc, from_resolve=True)
     # Enrich member_stems INSIDE parse (before its internal same-name merge) so
     # a name merged from multiple topics keeps every topic's members.
@@ -1379,9 +1381,7 @@ def main() -> int:
     # The rendered daily block carries only a display stem, so the identity of
     # each entry's source note is recovered from the structured doc it was
     # rendered from — Pass 2 emits a delete_source for daily-only items.
-    enrich_daily_updates_with_item_keys(
-        daily_updates, _load_json_doc(_own_doc_path)
-    )
+    enrich_daily_updates_with_item_keys(daily_updates, _own_doc)
     if daily_updates:
         accepted_count = sum(
             1 for d in daily_updates
@@ -1643,7 +1643,7 @@ def main() -> int:
 
     # Bind proposed-MOC members → supporting_items (down-links). Runs AFTER fan
     # reconciliation so a fan-promoted member (re-numbered id) is resolvable.
-    bind_members(confirmed_items)
+    unclear_members = bind_members(confirmed_items, _own_doc, _resolve_doc)
     # Lifted at the same site the other internal fields are stripped: the
     # carrier must not reach a confirmed item, and the record must reach the
     # output dict below.
@@ -1664,6 +1664,9 @@ def main() -> int:
         # spec 034 T6.0c — see the wire path's note. Same record, same shape;
         # this path merges twice, so the carrier is reentrant across both.
         "merged_moc_proposals": merged_moc_proposals,
+        # Members of a new MOC of which it is not clear which note is meant:
+        # instruction-render tells the user (spec 052).
+        **({"unclear_members": unclear_members} if unclear_members else {}),
         "daily_updates": daily_updates,
         "skipped": skipped_items,
         # XDD 012: items with FAN-without-section that Pass 2 must

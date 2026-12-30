@@ -183,7 +183,10 @@ def test_unchanged_wire_is_noop(tmp_path):
     baseline = _run(tmp_path, wire=None)
     wire = _MOD.build_wire_payload(_doc())  # emit_digest matches payload
     withwire = _run(tmp_path, wire=wire)
-    assert withwire["confirmed_items"] == baseline["confirmed_items"]
+    # Without the structured document the wire tells which note is meant (spec 052); every decision is the text's.
+    known = {s["id"]: s["item_key"] for s in wire["suggestions"]}
+    assert withwire["confirmed_items"] == [
+        {**i, "item_key": known[i["id"]]} if "item_key" in i else i for i in baseline["confirmed_items"]]
 
 
 # ── Changed wire is authoritative ───────────────────────────────────────────

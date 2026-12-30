@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.77.0
+# version: 0.77.1
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -674,7 +674,10 @@ def main() -> int:
     extension_reports: list[dict] = []
     # Every approved change that gets no action, or an action of another kind
     # (spec 052): the builders and withdraw_dependents append records.
-    left_out_changes: list[dict] = []
+    left_out_changes: list[dict] = [
+        left_out.record("link_to_moc", one["moc"], one["note"], "member-unclear", None)
+        for one in suggestions.get("unclear_members") or []
+    ]
     relationships = relationships_of(
         cfg.get("relationships"), conventions.parent_marker, conventions.peer_marker)
     member_lines = MemberLines(client, relationships)

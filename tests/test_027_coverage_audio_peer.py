@@ -140,8 +140,9 @@ def test_audio_peer_stripped_from_move_note_before_wire(tmp_path):
     consumed it, so the paired audio delete_source survives. Regression for the live
     Hashi validation failure on 2026-07-01.
     """
-    confirmed = [_voice_item()]
-    actions, _skipped_assets = ir.build_actions([_voice_manifest()], confirmed, [], [], CFG)
+    path = {"item_key": f"100 Inbox/{_voice_item()['source_path']}.md"}       # nothing is deleted by a name (spec 052)
+    confirmed = [{**_voice_item(), **path}]
+    actions, _skipped_assets = ir.build_actions([{**_voice_manifest(), **path}], confirmed, [], [], CFG)
     # Pre-strip: build_actions already ran the delete builder → audio delete exists.
     assert any(
         a["action"] == "delete_source" and a["source_path"].endswith(".m4a")

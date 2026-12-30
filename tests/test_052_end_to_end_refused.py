@@ -15,7 +15,7 @@ import re
 
 import pytest
 
-from inbox_run_checks import SOURCES, WHOLE, drive, settled, sources
+from inbox_run_checks import SOURCES, WHOLE, drive, nothing_is_printed, settled, sources
 from inbox_run_kit import ASSETS, DAILY, DOC, LOG, MOC, NOTES, WIRE, InboxRun, Stopped
 from inbox_run_vault import KADO_SAYS
 from producer_sweep_kit import INBOX, MOCS, Bench
@@ -113,6 +113,7 @@ def check(run: InboxRun, edits: dict, moment: str, whole: set, steps: str, call:
         ended = stopped.args[0]
     assert run.vault.refused, "no script asks Kado that"
     assert ended == ends and not passed_on(run)
+    nothing_is_printed(run)
     if costs is None:
         assert not [path for path in run.files if path.endswith("_instructions.json")] and sources(run) <= set(run.files)
         return

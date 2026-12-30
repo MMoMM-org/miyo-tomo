@@ -139,14 +139,18 @@ def test_a_second_run_makes_nothing_twice_and_checks_a_refusal_anew():
     assert second.outcomes == {"I02": "applied"} and set(second.files) == {"Files/b.png"}
 
 
-@pytest.mark.parametrize("change", [
-    lambda a: a[1].pop("expected_body_sha256"), lambda a: a[1].update(expected_body_sha256="x"), lambda a: a[0].update(depends_on=["I02"]),
-    lambda a: a[1].update(note="x")], ids=["a field is missing", "no hash", "needs a later action", "a field it does not know"])
-def test_a_set_hashi_does_not_accept_applies_nothing(change):
+@pytest.mark.parametrize("change, why", [
+    (lambda a: a[1].pop("expected_body_sha256"), "'expected_body_sha256' is a required property"),
+    (lambda a: a[1].update(expected_body_sha256="x"), "is not valid under any of the given schemas"),
+    # A move takes no `depends_on` at all, so this one needs two deletions.
+    (lambda a: a.__setitem__(0, {**a[1], "id": "I01", "depends_on": ["I02"]}), "names an action that runs later"),
+    (lambda a: a[1].update(note="x"), "is not valid under any of the given schemas")],
+    ids=["a field is missing", "no hash", "needs a later action", "a field it does not know"])
+def test_a_set_hashi_does_not_accept_applies_nothing(change, why):
     actions = [{**PICTURE_MOVE, "action": "move_note", "source": "In/n.md", "destination": "Out/n.md", "title": "n"}, deletion("x")]
     hashi.apply({}, as_set(copy.deepcopy(actions)))
     change(actions)
-    with pytest.raises(hashi.SetRefused):
+    with pytest.raises(hashi.SetRefused, match=why):
         hashi.apply({}, as_set(actions))
 
 

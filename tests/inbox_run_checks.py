@@ -119,13 +119,23 @@ def _by_hand(run: InboxRun, before: dict, actions: list[dict], md: str) -> None:
     assert sorted(user.ticked) == sorted(i for i, kind in run.done.outcomes.items() if kind in (hashi.APPLIED, hashi.DONE))
 
 
+# The numbers stand for the values of a field of its own, which take another way through the scripts than a text does.
+OF_THE_VAULT = re.compile(rf"(?i)private|mine|:: |\b({HELD}|{WANTED}|{OTHER})\b")
+
+
+def nothing_is_printed(run: InboxRun) -> None:
+    """No note text and no value in what the scripts have printed so far, and in both files step 4 passes on. For a run that ends
+    early; `settled` asks it of the others."""
+    for where, text in {"printed": run.printed, "relay": "".join(run.relay), "attachments": "".join(run.attachment_relay)}.items():
+        assert not OF_THE_VAULT.search(text), where
+
+
 def _nothing_is_told(run: InboxRun) -> None:
-    """The numbers stand for the values of a field of its own, which take another way through the scripts than a text does."""
+    nothing_is_printed(run)
     state = "".join(path.read_text(encoding="utf-8") for path in (run.root / "state").glob("*"))
     assert "body_sha256" in state
-    for where, text in {"printed": run.printed, "relay": "".join(run.relay), "attachments": "".join(run.attachment_relay), "state": state,
-                        "log": "".join(run.done.log), "report": str(run.doc["tomo"])}.items():
-        assert not re.search(rf"(?i)private|mine|:: |\b({HELD}|{WANTED}|{OTHER})\b", text), where
+    for where, text in {"state": state, "log": "".join(run.done.log), "report": str(run.doc["tomo"])}.items():
+        assert not OF_THE_VAULT.search(text), where
 
 
 def swap(old: str, new: str):

@@ -18,9 +18,9 @@ import json
 import pytest
 
 import hashi_stand_in as hashi
-from inbox_run_checks import BODY, FAILED, IS, LINE, MOMENTS, NEEDS, SOURCES, WHOLE, drive, settled, swap
+from inbox_run_checks import BODY, FAILED, IS, LINE, MOMENTS, NEEDS, SOURCES, WHOLE, drive, nothing_is_printed, settled, swap
 from inbox_run_kit import (
-    ASSETS, CAPTURE, DAILY, DAYLOG, DREAM, HELD, MEMO, MOC, NAP, NOTES, OLD, OTHER, REST, SLEEP, WANTED, InboxRun, Stopped)
+    ASSETS, CAPTURE, DAILY, DAYLOG, DREAM, HELD, MEMO, MOC, NAP, NOTES, OLD, OTHER, REST, SLEEP, WANTED, InboxRun, Stopped, once)
 from producer_sweep_kit import Bench
 from test_052_sets_by_hand import stable
 
@@ -200,6 +200,7 @@ def test_when_a_note_cannot_be_made_no_set_is_delivered(start):
     with pytest.raises(Stopped, match="instructions_diff"):
         drive(run := start(), {"T/gist.md": None}, "between")
     assert not [path for path in run.files if path.endswith("_instructions.json")] and set(SOURCES) <= set(run.files)
+    nothing_is_printed(run)
 
 
 # ── Again ────────────────────────────────────────────────────────────────────
@@ -219,3 +220,15 @@ def test_applied_again_nothing_is_made_twice_and_what_was_refused_is_checked_ane
     assert run.apply() == {"delete Dream": BODY}
     assert run.files[MOC].count("- [[Naps]]") == run.files[MOC].count("## Short sleep") == 1
     assert DAYLOG not in run.files and NAP not in run.files and run.files[DREAM].endswith("mine\n")
+
+
+# ── The kit ──────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("failed", [None, "/"], ids=["a note that was not rendered", "an inbox that was not read"])
+def test_the_kit_keeps_no_answer_of_a_script_that_failed(tmp_path, failed):
+    """Every later run in the same process would have it."""
+    answers, file = iter([failed, "an answer"]), tmp_path / "read.md"
+    file.write_text(f"what the script reads, {failed}", encoding="utf-8")
+    asked = once(lambda _path: next(answers))
+    assert [asked(file) for _ in range(3)] == [failed, "an answer", "an answer"]

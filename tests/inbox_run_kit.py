@@ -117,13 +117,15 @@ _ANSWERED: dict[tuple, str] = {}
 
 def once(by_a_script, *files: str):
     """What a script answers that another one starts, asked once per content of the files it reads: a process each time is most of
-    what a run takes. ``files`` are read beside those it is given."""
+    what a run takes. ``files`` are read beside those it is given. One that failed or ran out of time is asked again: it gives None, or
+    `/` for the inbox, and every later run would have that."""
     def cached(*args):
         read = [Path(name) for name in (*args, *files) if name]
         key = (by_a_script.__name__, *(path.read_text(encoding="utf-8") for path in read))
-        if key not in _ANSWERED:
-            _ANSWERED[key] = by_a_script(*args)
-        return _ANSWERED[key]
+        answer = _ANSWERED.get(key) or by_a_script(*args)
+        if answer not in (None, "/"):
+            _ANSWERED[key] = answer
+        return answer
     return cached
 
 

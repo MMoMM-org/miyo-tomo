@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_end_to_end_trackers.py — a whole `/inbox` whose user sets the trackers too (052 T5.1).
 
 PRD F2, SDD "a tracker (traced)". The run is that of `test_052_end_to_end.py`; `inbox_run_checks` says when the user edits and what
@@ -62,15 +62,8 @@ def test_what_is_not_ticked_is_not_in_the_set_and_its_source_stays_until_it_is_a
 def test_two_values_for_one_tracker_are_both_left_out_and_both_sources_kept(start):
     """F2-AC8."""
     run = start()
-    run.analysed = {**run.analysed, NAP: [*run.analysed[NAP], of_day(tracker("Sleep", OTHER, "inline_field"))]}
-    run.triage()
-    run.setup()
-    run.recorded = run.files
-    run.suggest()
-    run.approve()
-    run.tick((f"→ `{OTHER}`", "Accept"))
-    run.synthesize()
-    run.built = run.files
+    run.analysed[NAP] = [*run.analysed[NAP], of_day(tracker("Sleep", OTHER, "inline_field"))]
+    drive(run, {}, "after", ticks=((f"→ `{OTHER}`", "Accept"),))
     assert WHOLE - set(run.named) == {"set Sleep", "delete Day", "delete Nap", "delete Nap.m4a"}
     left_out = "a change that was to carry its content over is not in these instructions"
     assert run.relay == [
@@ -90,3 +83,24 @@ def test_a_tracker_that_had_no_value(start, was, now, left):
     drive(run, {DAILY: day} if run.files.get(DAILY) != day else {}, "between")
     assert {run.named[f"set {field}"][LINE] for field in ("Sleep", "Calm")} == {""}
     assert settled(run) == left
+
+
+@pytest.mark.parametrize("unread, reason", [
+    (("suggest",), "the daily note has a value there that the suggestions did not show"),
+    (("suggest", "synthesize"), "Tomo could not read the note")], ids=["then read", "never read"])
+def test_a_value_the_document_could_not_show_is_not_replaced(start, unread, reason):
+    """SDD "Current tracker value unknown": the user never saw what would be replaced, so the change is left out."""
+    run = drive(start(), {}, "after", refused={step: {"read_note": DAILY} for step in unread})
+    assert run.vault.text(DOC).count("(current value unknown)") == 3
+    assert WHOLE - set(run.named) == {"set Sleep", "set Calm", "delete Day"}
+    assert run.relay == ["- ⚠️ **Not deleted:** [[Day]] — a change that was to carry its content over is not in these instructions", *(
+        f"- ⚠️ **Not changed:** `{field}` in [[2026-12-27]] (from [[Day]]) — {reason}" for field in ("Sleep", "Calm"))]
+    assert settled(run) == {} and f"{IS}\n" in run.files[DAILY]
+
+
+def test_a_value_the_document_could_not_show_is_set_where_there_is_none(start):
+    """The same row: a tracker without a value has nothing to lose."""
+    blank = VAULT[DAILY].replace(IS, "Sleep::").replace("private-calm", "")
+    run = drive(start(files={DAILY: blank}), {}, "after", refused={"suggest": {"read_note": DAILY}})
+    assert set(run.named) == WHOLE and {run.named[f"set {field}"][LINE] for field in ("Sleep", "Calm")} == {""}
+    assert settled(run) == {} and f"Sleep:: {WANTED}\n" in run.files[DAILY]

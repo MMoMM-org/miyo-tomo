@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """inbox_run_checks.py — how the `test_052_end_to_end*` files drive a run of `inbox_run_kit`, and what must hold after each (052 T5.1).
 
 The user edits at one of three moments: `during` the analysis (the texts are recorded, the document is not written), `between` the
-passes, `after` the set was built. A test names what the set lacks compared with a run without an edit (`WHOLE`), what Tomo tells
-the user, and what Hashi does not apply; everything else must be applied. `settled` applies the set and checks for all of them:
+passes, `after` the set was built. In each step Kado can refuse calls. A test names what the set lacks compared with a run without
+an edit (`WHOLE`), what Tomo tells the user, and what Hashi does not apply; everything else must be applied. `settled` applies the
+set and checks for all of them:
 
 - no line the user has written is gone, except a value the suggestions document showed and the user approved to replace;
 - a source is deleted only when it is as the analysts read it, or a filed note holds all of its text;
@@ -22,6 +23,7 @@ from by_hand_kit import User
 from inbox_run_kit import (
     CAPTURE, DAYLOG, DOC, DREAM, HELD, MEMO, NAP, OLD, OTHER, REST, SLEEP, WANTED, InboxRun)
 from note_fake_vault import split_frontmatter
+from producer_sweep_kit import INBOX
 from test_052_sets_by_hand import as_compared
 
 SOURCES = (SLEEP, NAP, DREAM, REST, DAYLOG, CAPTURE, OLD)
@@ -33,33 +35,50 @@ BODY, LINE, NEEDS, FAILED = "expected_body_sha256", "expected_value", "skipped-d
 IS = f"Sleep:: {HELD}"                                              # as the daily note has it
 
 
-
-def drive(run: InboxRun, edits: dict, moment: str, *, trackers=("Sleep", "Calm", "Walk")) -> InboxRun:
-    """The run up to the set that stands in the inbox, with the user's edits at their moment."""
+def drive(run: InboxRun, edits: dict, moment: str, *, ticks: tuple = (), refused: dict | None = None, in_hashi: bool = False,
+          **approval) -> InboxRun:
+    """The run up to the set that stands in the inbox, with the user's edits at their moment. ``ticks``: boxes the user ticks beside
+    those of `InboxRun.approve`, or the user decides ``in_hashi``. ``refused``: per step the calls Kado does not allow, each with the
+    endings of its paths."""
     def user(now: str) -> None:
         for path, change in edits.items() if now == moment else ():
             run.edit(path, change)
-    run.triage()
-    run.setup()
+
+    def step(name: str) -> None:
+        run.vault.step, run.vault.refuses = name, (refused or {}).get(name, {})
+        getattr(run, name)()
+
     run.recorded = run.files
+    step("triage")
+    step("setup")
     user("during")
-    run.suggest()
-    run.approve(trackers=trackers)
+    step("suggest")
+    run.approve_in_hashi() if in_hashi else run.approve(**approval)
+    run.tick(*ticks) if ticks else None
     user("between")
-    run.synthesize()
-    run.built = run.files
+    try:
+        step("synthesize")
+    finally:                                                        # a run that ends early can have delivered a part
+        run.built, run.vault.refuses = run.files, {}
     user("after")
     return run
 
 
-def settled(run: InboxRun, *, relink: bool = False) -> dict[str, str]:
-    """Hashi applies the set. Returns what it did not simply apply, after the checks that hold for every scenario."""
+def sources(run: InboxRun) -> set[str]:
+    """The notes that lay in the inbox when the run began."""
+    return {path for path in run.recorded if path.startswith(INBOX) and path.endswith(".md")}
+
+
+def settled(run: InboxRun, *, relink: bool = False, by_hand: bool = True) -> dict[str, str]:
+    """Hashi applies the set. Returns what it did not simply apply, after the checks that hold for every scenario. ``by_hand``: the
+    readable file says everything, so that who follows it has the same notes in the end."""
     before, actions, md, relay = run.files, run.doc["actions"], run.readable, run.relay
     left = run.apply(relink=relink)
     _nothing_is_lost(run, before, relink)
-    if not relink:
-        _by_hand(run, before, actions, md)
-    assert {line for line in md.split("\n") if "**Not deleted:**" in line} == {line for line in relay if "**Not deleted:**" in line}
+    if md:                                                          # Kado can refuse the readable file alone
+        if by_hand and not relink:
+            _by_hand(run, before, actions, md)
+        assert {line for line in md.split("\n") if "**Not deleted:**" in line} == {line for line in relay if "**Not deleted:**" in line}
     assert [source["path"] for source in run.doc["tomo"]["sources"]] == [DOC], "Hashi's clean-up takes every note that is named here"
     _nothing_is_told(run)
     return left
@@ -67,13 +86,13 @@ def settled(run: InboxRun, *, relink: bool = False) -> dict[str, str]:
 
 def _nothing_is_lost(run: InboxRun, before: dict, relink: bool) -> None:
     filed = ["\n".join(hashi.body(text)) for path, text in run.files.items() if path not in before]
-    for path in (p for p in SOURCES if p in before and p not in run.files):
+    for path in (p for p in sources(run) if p in before and p not in run.files):
         text = "\n".join(hashi.body(before[path]))
         assert text == "\n".join(hashi.body(run.recorded[path])) or any(f"\n{text}\n" in f"\n{note}\n" for note in filed), path
         assert isinstance(split_frontmatter(before[path])[0], dict), f"{path}: text in the place of the properties is deleted"
     moved = {a["source"] for a in run.doc["actions"] if "destination" in a and a.get("applied")}
-    shown = {f"{field}:: {value}" for field, value in re.findall(r"^- \*\*(\w+)\*\* → .* \(currently `(.*)`\)$", before[DOC], re.M)}
-    for path in (p for p in before.keys() - moved - {*SOURCES, MEMO} if p != run.set_path and not (relink and _of_tomo(p))):
+    shown = {f"{field}:: {value}" for field, value in re.findall(r"^- \*\*(\w+)\*\* → .* \(currently `(.*)`\)$", run.shown, re.M)}
+    for path in (p for p in before.keys() - moved - {*sources(run), MEMO} if p != run.set_path and not (relink and _of_tomo(p))):
         gone = set(before[path].split("\n")) - set(run.files[path].split("\n"))
         assert all(line.removeprefix("> ") in shown or line == "- [ ] Walk" or line.rstrip().endswith("::") for line in gone), (path, gone)
 
@@ -85,16 +104,16 @@ def _of_tomo(path: str) -> bool:
 
 def _by_hand(run: InboxRun, before: dict, actions: list[dict], md: str) -> None:
     """The user knows a source as Tomo read it: in Pass 1, or in Pass 2 when the new note holds that text. Blanks and line ends
-    are nothing the user wrote. The lines that only tell what is not in the file ask for nothing."""
+    are nothing the user wrote. The lines that only tell something ask for nothing."""
     expected = {a["source_path"]: a[BODY] for a in actions if BODY in a}
     read = {path: next((texts[path] for texts in (before, run.recorded, run.built)
                         if path in texts and hashi.seen(texts[path], {"action": "delete_source", "source_path": path})[2] == wanted), None)
             for path, wanted in expected.items()}
     assert None not in read.values(), "a deletion rests on a text that Tomo never read"
-    user = User(before, {**before, **read}).follow(re.sub(r"^- ⚠️ .*\n", "", md, flags=re.M))
+    user = User(before, {**before, **read}).follow(re.sub(r"^- (?:⚠️|\*\*Embed written with path:\*\*) .*\n", "", md, flags=re.M))
     by_hand, by_hashi = ({path: text for path, text in files.items() if not _of_tomo(path)} for files in (user.files(), run.files))
     # `as_compared` parses the properties; a note that has text in their place is compared as it is.
-    odd = {path for path in SOURCES if path in before and not isinstance(split_frontmatter(before[path])[0], dict)}
+    odd = {path for path in sources(run) if path in before and not isinstance(split_frontmatter(before[path])[0], dict)}
     assert {path: by_hand.pop(path, None) for path in odd} == {path: by_hashi.pop(path, None) for path in odd}
     assert as_compared(actions, by_hand) == as_compared(actions, by_hashi)
     assert sorted(user.ticked) == sorted(i for i, kind in run.done.outcomes.items() if kind in (hashi.APPLIED, hashi.DONE))

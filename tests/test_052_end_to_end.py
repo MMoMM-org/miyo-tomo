@@ -1,30 +1,34 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_052_end_to_end.py — one whole `/inbox` with a user who goes on writing, up to the set Hashi applied (052 T5.1).
 
 PRD F4 to F6, SDD "Runtime View" and "which state counts for a source". `inbox_run_kit` runs the scripts of both passes on six inbox
 notes: three go under a new heading of a MOC, one has a picture and a log entry, one is the transcript of a recording, one sets a
 tracker of each syntax, one is only to be deleted; a seventh goes to a tag handler. `inbox_run_checks` says when the user edits and
-what must hold after every run. Here: no edit, the text of a source, and the set applied again. The trackers and the places the set
-writes to stand in `test_052_end_to_end_trackers.py` and `test_052_end_to_end_places.py`, relationship lines and review blocks in
-`test_052_end_to_end_lines.py`.
+what must hold after every run. Here: no edit, the text of a source, and the set applied again. In files of their own stand the
+trackers (`test_052_end_to_end_trackers.py`), the places the set writes to (`…_places.py`), which note a change belongs to
+(`…_bindings.py`), a Kado that refuses (`…_refused.py`), and relationship lines and review blocks (`…_lines.py`).
 
 All data is invented; every file goes to tmp_path.
 """
 from __future__ import annotations
+
+import json
 
 import pytest
 
 import hashi_stand_in as hashi
 from inbox_run_checks import BODY, FAILED, IS, LINE, MOMENTS, NEEDS, SOURCES, WHOLE, drive, settled, swap
 from inbox_run_kit import (
-    ASSETS, CAPTURE, DAILY, DAYLOG, DREAM, HELD, KADO_SAYS, MEMO, MOC, NAP, NOTES, OLD, OTHER, REST, SLEEP, WANTED, InboxRun)
+    ASSETS, CAPTURE, DAILY, DAYLOG, DREAM, HELD, MEMO, MOC, NAP, NOTES, OLD, OTHER, REST, SLEEP, WANTED, InboxRun, Stopped)
 from producer_sweep_kit import Bench
+from test_052_sets_by_hand import stable
 
 
 @pytest.fixture
 def start(tmp_path, monkeypatch, capsys):
-    return lambda **kw: InboxRun(Bench(tmp_path, monkeypatch, capsys), **kw)
+    bench = Bench(tmp_path, monkeypatch, capsys)
+    return lambda **kw: InboxRun(bench, **kw)
 
 
 # ── Nobody edits ─────────────────────────────────────────────────────────────
@@ -38,7 +42,7 @@ def test_without_an_edit_everything_is_applied(start, relink):
     if relink:
         doc = run.doc
         next(a for a in doc["actions"] if a["action"] == "move_asset")["destination"] = f"{ASSETS}bed 2.png"
-        run.vault.files[run.set_path] = hashi.json.dumps(doc)
+        run.vault.files[run.set_path] = json.dumps(doc)
     assert settled(run, relink=relink) == {}
     assert not set(SOURCES) & set(run.files)
     assert run.files[MOC].split("\n")[7:13] == ["", "## Short sleep", "", "- [[Stairs]]", "- [[Naps]]", "- [[Resting]]"]
@@ -59,6 +63,14 @@ def test_each_change_names_what_it_needs_and_what_was_read(start):
         "delete Capture": ["insert into Log"]}
     assert [named[f"set {field}"].get("expected_value") for field in ("Sleep", "Calm", "Walk")] == [str(HELD), "private-calm", None]
     assert {n for n, a in named.items() if BODY in a} == {n for n in WHOLE if n.startswith("delete") and n != "delete Nap.m4a"}
+
+
+def test_decided_in_hashis_editor_the_set_is_the_same(start):
+    """Pass 2 then builds everything from the JSON file: the values that were shown (ADR-5), the run of the record, each note's path."""
+    in_the_document, in_hashi = (drive(start(), {}, "after", in_hashi=editor) for editor in (False, True))
+    assert "edited wire is authoritative" in in_hashi.printed
+    assert json.loads(stable(json.dumps(in_hashi.named))) == json.loads(stable(json.dumps(in_the_document.named)))
+    assert in_hashi.relay == [] and settled(in_hashi) == {}
 
 
 # ── The text of a source ─────────────────────────────────────────────────────
@@ -116,83 +128,45 @@ def test_without_a_record_only_what_is_filed_whole_is_deleted(start, what):
 
 def test_a_source_kado_does_not_give_out_is_deleted_only_when_its_text_is_filed(start):
     """F4-AC7: unreadable before the analysis, then unreadable while the set is built."""
-    run = start()
-    run.triage()
-    run.unreadable(DREAM, NAP)
-    run.setup()
-    run.unreadable()
-    run.recorded = run.files
-    run.suggest()
-    run.approve()
-    run.unreadable(REST, NAP)
-    run.synthesize()
-    run.unreadable()
-    run.built = run.files
-    assert WHOLE - set(run.named) == {"delete Dream", "delete Rest", "delete Nap", "delete Nap.m4a"}
-    told = dict(line.split(" — ", 1) for line in run.relay)
-    assert {name[len("- ⚠️ **Not deleted:** "):]: reason.split(",")[0].split(".")[0] for name, reason in told.items()} == {
+    run = drive(start(), {}, "after", refused={"setup": {"read_note": (DREAM, NAP)}, "synthesize": {"read_note": (REST, NAP, OLD)}})
+    assert WHOLE - set(run.named) == {"delete Dream", "delete Rest", "delete Nap", "delete Nap.m4a", "delete Old"}
+    told = dict(line.removeprefix("- ⚠️ **Not deleted:** ").split(" — ", 1) for line in run.relay)
+    unread = "Tomo could not read it while writing the instructions, so"
+    assert {name: reason.split(". ")[0] for name, reason in told.items()} == {
         "[[Dream]]": "Tomo could not reliably read it before the analysis",
-        **dict.fromkeys(("[[Rest]]", "[[Nap]]"), "Tomo could not read it while writing the instructions"),
-        "[[Nap.m4a]]": "it stays together with its transcript"}
-    assert settled(run) == {} and {DREAM, REST, NAP, MEMO} <= set(run.files) and SLEEP not in run.files
+        **dict.fromkeys(("[[Rest]]", "[[Nap]]"), f"{unread} the new note may lack its text"),
+        "[[Old]]": f"{unread} it cannot tell whether you added text to it",
+        "[[Nap.m4a]]": "it stays together with its transcript, which is not deleted"}
+    assert settled(run) == {} and {DREAM, REST, NAP, MEMO, OLD} <= set(run.files) and SLEEP not in run.files
 
 
 def test_a_source_read_only_in_pass_2_goes_when_that_text_is_filed_whole(start):
     """ADR-8, SDD "No usable entry, body filed whole": the null entry of Pass 1 does not count against it."""
-    run = _with_pass_1_reading_all_but(start(), REST)
+    run = drive(start(), {}, "after", refused={"setup": {"read_note": REST}})
     assert '"body_sha256": null' in run.read("state/source-baselines.json")
     assert set(run.named) == WHOLE and run.relay == []
     assert run.named["delete Rest"][BODY] == hashi.seen(run.built[REST], {"action": "delete_source", "source_path": REST})[2]
     assert settled(run) == {} and REST not in run.files
 
 
-def _with_pass_1_reading_all_but(run: InboxRun, *paths: str) -> InboxRun:
-    run.triage()
-    run.unreadable(*paths)
-    run.setup()
-    run.unreadable()
-    run.recorded = run.files
-    run.suggest()
-    run.approve()
-    run.synthesize()
-    run.built = run.files
-    return run
-
-
 @pytest.mark.parametrize("what", ["a note is unreadable", "the record is damaged", "the record cannot be saved"])
 def test_no_warning_says_that_a_note_stays_which_is_deleted(start, what):
-    """T5.5, fault 3: `Rest` is filed whole and goes (ADR-8), so before the analysis nobody can promise that it stays. A damaged
-    record says so of the notes of earlier runs, for which ADR-8 holds just the same."""
+    """`Rest` is filed whole and goes (ADR-8), so before the analysis nobody can promise that it stays. A damaged record says so of
+    the notes of earlier runs, for which ADR-8 holds just the same."""
     run, record = start(), "state/source-baselines.json"
     if what == "the record is damaged":
         run.write(record, "{")
     elif what == "the record cannot be saved":
         (run.root / record).mkdir(parents=True)
-    _with_pass_1_reading_all_but(run, *([REST] if what == "a note is unreadable" else []))
+    drive(run, {}, "after", refused={"setup": {"read_note": REST}} if what == "a note is unreadable" else None)
     warned = [line for line in run.read("tomo-tmp/setup-warnings.txt").split("\n") if "has no description" not in line and line]
     assert warned and "delete Rest" in run.named
     assert not [line for line in warned if "will not delete" in line], warned
 
 
-@pytest.mark.parametrize("when, call, path", [
-    ("setup", "read_note", REST), ("suggest", "read_note", DAILY), ("suggest", "write_frontmatter", REST), ("synthesize", "read_note", REST),
-    ("synthesize", "read_note", MOC), ("synthesize", "read_note", DAILY), ("synthesize", "read_note", "T/gist.md")])
-def test_what_kado_answers_is_not_printed(start, when, call, path):
-    """T5.5, fault 4: what Kado says about an error can name anything of the vault."""
-    run = start()
-    for step in ("triage", "setup", "suggest", "approve", "synthesize"):
-        run.unreadable(*([path] if step == when else []), call=call)
-        try:
-            getattr(run, step)()
-        except AssertionError:                                    # without the template the coverage check stops the run
-            assert path == "T/gist.md"
-    assert KADO_SAYS not in run.printed + "".join(run.relay + run.attachment_relay)
-
-
 # ── Text where the properties stand ──────────────────────────────────────────
 
 TEXT_AT_TOP = "the text between the two --- lines at its top counts as properties, which are not filed, so it would be lost"
-READ_AGAIN = (SLEEP, NAP, DREAM, REST)                             # Pass 2 reads these to make a note of them
 
 
 def write_at_top(text: str) -> str:
@@ -200,9 +174,10 @@ def write_at_top(text: str) -> str:
 
 
 @pytest.mark.parametrize("moment", ["during", "between"])
-@pytest.mark.parametrize("path", READ_AGAIN, ids=[EXTENDED[path] for path in READ_AGAIN])
+@pytest.mark.parametrize("path", EXTENDED, ids=EXTENDED.values())
 def test_text_in_the_place_of_the_properties_keeps_its_source(start, path, moment):
-    """The row "Text instead of properties": that text is neither filed nor part of the hash."""
+    """The row "Text instead of properties": that text is neither filed nor part of the hash. Pass 2 looks at every source it is
+    about to delete, also at those of which it makes no note."""
     run = drive(start(), {path: write_at_top}, moment)
     kept = [EXTENDED[path], *(["delete Nap.m4a"] if path == NAP else [])]
     assert WHOLE - set(run.named) == set(kept)
@@ -210,18 +185,19 @@ def test_text_in_the_place_of_the_properties_keeps_its_source(start, path, momen
     assert settled(run) == {} and "mine of today" in run.files[path]
 
 
-@pytest.mark.xfail(strict=True, reason="found by this test, not decided: the text is deleted with the source")
-@pytest.mark.parametrize("path, moment", [*((path, moment) for path in (DAYLOG, CAPTURE, OLD) for moment in ("during", "between")), (DREAM, "after")])
-def test_text_in_the_place_of_the_properties_keeps_a_source_that_is_not_read_again(start, path, moment):
-    """Pass 2 reads no source of which it makes no note, and the hash Hashi compares leaves that place out at every moment."""
-    run = drive(start(), {path: write_at_top}, moment)
-    run.apply()
-    assert "mine of today" in "".join(run.files.values())
+@pytest.mark.parametrize("path", EXTENDED, ids=EXTENDED.values())
+def test_known_gap_text_in_the_place_of_the_properties_goes_when_it_came_after_the_set(start, path):
+    """SDD "Known Technical Issues", accepted: Hashi compares a fingerprint, and the one both repos share leaves that place out. So
+    it holds for every source, whatever Pass 2 read. When the fingerprint covers that place, this test changes."""
+    run = drive(start(), {path: write_at_top}, "after")
+    assert set(run.named) == WHOLE and run.relay == []
+    assert run.apply() == {} and path not in run.files
+    assert "mine of today" not in "".join(run.files.values()), "the text is lost"
 
 
 def test_when_a_note_cannot_be_made_no_set_is_delivered(start):
     """The template is gone since: the coverage check stops the run before the upload, so every source stays."""
-    with pytest.raises(AssertionError, match="instructions_diff"):
+    with pytest.raises(Stopped, match="instructions_diff"):
         drive(run := start(), {"T/gist.md": None}, "between")
     assert not [path for path in run.files if path.endswith("_instructions.json")] and set(SOURCES) <= set(run.files)
 

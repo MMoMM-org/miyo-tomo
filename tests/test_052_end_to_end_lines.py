@@ -101,15 +101,20 @@ def test_a_property_the_user_added_before_the_set_is_left_out_with_the_line_that
     assert "**Not changed:** `up::` in [[Walk]] — its present link would be lost" in relay and "Mine" not in relay
 
 
-def test_nothing_is_written_for_a_moc_that_could_not_be_created(delivered):  # noqa: F811
+@pytest.mark.parametrize("walk, place, kind", [
+    (PLAIN, CALLOUT, "add_relationship"), (NOTHING, CALLOUT, "insert_under_marker"), ("# Walk\n", PROPERTY, "edit_frontmatter")],
+    ids=["a line is there", "a line is made", "a property is made"])
+def test_nothing_is_written_for_a_moc_that_could_not_be_created(delivered, walk, place, kind):  # noqa: F811
     """F5-AC3: the old parent moved to `related::` already, and stays in `up::` too."""
     mine = "# Mine\n\n> [!blocks] Key\n"
-    actions, _md, _read, files = delivered((propose({**MOC, "supporting_items": ["Walk", "Nights"]}, walk=PLAIN,
-                                                    nights="# Nights\nup:: [[Old]]\nrelated::\n"), {REST: mine}))
+    actions, md, read, files = delivered((propose({**MOC, "supporting_items": ["Walk", "Nights"]}, walk=walk,
+                                                  nights="# Nights\nup:: [[Old]]\nrelated::\n", place=place), {REST: mine}))
+    assert kind in {a["action"] for a in actions if WALK in (a.get("target_moc_path"), a.get("target_path"), a.get("path"))}
     after, not_applied = applied(actions, files)
     assert not_applied.pop("create_moc") == "failed" and set(not_applied.values()) == {NEEDS}
     assert after[REST] == mine and not any("[[Rest]]" in text for path, text in after.items() if path in (WALK, NIGHTS))
-    assert "up:: [[Old]]\n" in after[WALK] and "up:: [[Old]]\n" in after[NIGHTS]
+    assert re.findall("^up::.*", after[WALK], re.M) == re.findall("^up::.*", walk, re.M)
+    assert by_hand(actions, md, read, files)[0] == as_compared(actions, after)
 
 
 def test_nothing_is_sent_for_a_moc_whose_place_was_taken_before_the_set(tmp_path, monkeypatch, capsys):

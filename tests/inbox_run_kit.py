@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """inbox_run_kit.py — one whole `/inbox`, from the untouched inbox to the set Hashi applied, for 052 T5.1.
 
 `InboxRun` holds a vault in memory and runs the scripts through their `main` with the arguments of commands/inbox.md,
-suggest-handling/SKILL.md, tag-handler-interpreter/SKILL.md and synthesis-conductor.md. Two things are no script: what the
-analysts and the model return (`ANALYSED`, `BLOCK`), and Kado, a fake. The user edits between the steps:
+suggest-handling/SKILL.md, tag-handler-interpreter/SKILL.md and synthesis-conductor.md. Where those end the run it raises
+`Stopped`. Two things are no script: what the analysts and the model return (`ANALYSED`, `BLOCK`), and Kado (`inbox_run_vault`). The
+user edits between the steps:
 
     run.triage(); run.setup()          # Pass 1 begins: the texts are recorded
     run.edit(…)                        # while the analysts work
@@ -26,19 +27,18 @@ import yaml
 
 import hashi_stand_in as hashi
 import producer_sweep_kit as kit
-from note_fake_vault import split_frontmatter
+from inbox_run_vault import RunVault, context
 from producer_sweep_kit import DAILY, DAY, INBOX, MOCS, NOTES, SCRIPTS, Bench
-from test_052_rebuild_inbox import (
-    InboxVault, audit, captured, parser, promoter, reducer, renderer, triage)
+from test_052_rebuild_inbox import audit, captured, parser, promoter, reducer, renderer, triage
 
-from lib.attachment_index import _EMBED_RE  # noqa: E402
 from lib.item_key import to_filename  # noqa: E402
-from lib.kado_client import KadoToolError  # noqa: E402
+from lib.kado_client import KadoError  # noqa: E402
 from lib.pass1_baselines import record_for_plan  # noqa: E402
 
-context, groups, writer = map(kit._load, ("shared-ctx-builder", "tag-handler-group", "kado-write-file"))
+groups, writer = map(kit._load, ("tag-handler-group", "kado-write-file"))
 
-ASSETS, RUN, SECOND = "Atlas/290 Assets/", "2026-12-27T12-00-00Z-ab12cd", "2026-12-28T09-00-00Z-ef56ab"
+ASSETS = "Atlas/290 Assets/"
+RUN, LATER, SECOND = "2026-12-27T12-00-00Z-ab12cd", "2026-12-27T15-00-00Z-cd34ef", "2026-12-28T09-00-00Z-ef56ab"
 SLEEP, NAP, DREAM, REST, DAYLOG, CAPTURE, OLD = (
     f"{INBOX}{name}.md" for name in ("Sleep", "Nap", "Dream", "sub/Rest", "Day", "Capture", "Old"))
 PICTURE, MEMO, MOC, LOG = f"{INBOX}bed.png", f"{INBOX}Nap.m4a", f"{MOCS}Nights.md", "Efforts/Log.md"
@@ -46,11 +46,11 @@ DOC, WIRE = f"{INBOX}2026-12-27_1200_suggestions.md", f"{INBOX}2026-12-27_1200_s
 
 # The numbers are ones that nothing else in a run is likely to be, so that a bare one shows where it does not belong.
 HELD, WANTED, OTHER = 7070707, 6060606, 8080808
-KADO_SAYS = "private-answer"          # in every error of the fake Kado, where the real client puts what Kado answered
 
 VAULT = {
     "T/whole.md": "---\ntags: [{{tags}}]\n---\n# {{title}}\n\nup:: {{up}}\n\n{{body}}\n",
     "T/gist.md": "---\ntags: [{{tags}}]\n---\n# {{title}}\n\nup:: {{up}}\n\n{{summary}}\n",
+    "T/moc.md": "---\ntags: [{{tags}}]\n---\n# {{title}}\n\nup:: {{up}}\n\n> [!blocks] Key\n",
     SLEEP: "---\nmood: private-mood\n---\nSlept badly in the private-attic.\n\n![[bed.png]]\n",
     PICTURE: "",
     MEMO: "",
@@ -64,9 +64,9 @@ VAULT = {
     DAILY: f"# Day\nSleep:: {HELD}\n\n> [!note] Evening\n> Calm:: private-calm\n\n## Habit\n- [ ] Walk\n\n## Daily Log\n- start\n",
     LOG: "# Log\n\n## Captures\n\n- earlier\n\n## End\n",
 }
-BLOCK = "### Shipped\n\n- the private-lamp"
+BLOCK, LATER_BLOCK = "### Shipped\n\n- the private-lamp", "### Done\n\n- a private-lamp that dims"
 CONFIG = {
-    "profile": "miyo", "tags": {"prefixes": {}}, "daily_log": {"section": "Daily Log"},
+    "profile": "miyo", "tags": {"prefixes": {}}, "daily_log": {"section": "Daily Log"}, "templates": {"mapping": {"map_note": "T/moc.md"}},
     "concepts": {"inbox": INBOX, "asset": ASSETS, "map_note": {"paths": [MOCS]},
                  "calendar": {"granularities": {"daily": {"enabled": True, "path": "Calendar/301 Daily/"}}}},
     "trackers": {
@@ -80,11 +80,7 @@ HANDLER = {"id": "tsukai", "enabled": True, "match": {"tag_prefix": "MiYo/Tsukai
            "action": "insert_under_marker", "target": {"by": "repo", "map": {"Tomo": LOG}}, "marker": "## Captures",
            "placement": "inside", "compose": "One dated status update."}
 
-
 SECTION = {"type": "callout", "value": None, "placement": "before", "new_section": "Short sleep"}
-# A note without an anchor stands behind the daily-only `DAYLOG` here, and that is a case of its own: it must not get the place of
-# its neighbour (`test_a_note_without_a_place_does_not_get_that_of_its_neighbour`). So the other tests name a place for each note.
-CALLOUT = {"type": "callout", "value": "[!blocks] Key", "placement": "inside"}
 
 
 def note(title: str, template: str = "T/whole.md", anchor: dict | None = SECTION, **more) -> dict:
@@ -102,28 +98,32 @@ def tracker(field: str, value, syntax: str) -> dict:
     return {"kind": "tracker", "field": field, "value": value, "syntax": syntax}
 
 
-# What the analysts make of each note.
+# What the analysts make of each note. They found no place for `Bad night` in its MOC, and of `Day` they make no note. So in every run the
+# headings of the document count otherwise than the sources do, and a note without a place could be given that of its neighbour.
 ANALYSED = {
-    SLEEP: [note("Bad night", anchor=CALLOUT),
+    SLEEP: [note("Bad night", anchor=None),
             of_day({"kind": "log_entry", "content": "Slept private-badly", "position": "after_last_line", "time": None})],
     NAP: [note("Naps", audio_peer=MEMO)],
     DREAM: [note("Stairs", "T/gist.md")],
     REST: [note("Resting")],
     DAYLOG: [of_day(tracker("Sleep", WANTED, "inline_field"), tracker("Calm", "private-very", "callout_body"), tracker("Walk", True, "checkbox"),
                     {"kind": "log_entry", "content": "Walked private-miles", "position": "after_last_line", "time": None})],
-    OLD: [note("Shoes", anchor=CALLOUT)],
+    OLD: [note("Shoes")],
+    CAPTURE: [note("Lamp")],                                         # asked for only when triage could not read its tag
 }
 
-_RENDERED: dict[tuple, str] = {}
+_ANSWERED: dict[tuple, str] = {}
 
 
-def rendered_once(render_via_script):
-    """token-render.py runs once per template and tokens: a process per note is most of the time a run takes."""
-    def cached(template: str, tokens: str, config: str) -> str:
-        key = (Path(template).read_text(encoding="utf-8"), Path(tokens).read_text(encoding="utf-8"), Path(config).read_text(encoding="utf-8"))
-        if key not in _RENDERED:
-            _RENDERED[key] = render_via_script(template, tokens, config)
-        return _RENDERED[key]
+def once(by_a_script, *files: str):
+    """What a script answers that another one starts, asked once per content of the files it reads: a process each time is most of
+    what a run takes. ``files`` are read beside those it is given."""
+    def cached(*args):
+        read = [Path(name) for name in (*args, *files) if name]
+        key = (by_a_script.__name__, *(path.read_text(encoding="utf-8") for path in read))
+        if key not in _ANSWERED:
+            _ANSWERED[key] = by_a_script(*args)
+        return _ANSWERED[key]
     return cached
 
 
@@ -131,40 +131,26 @@ def called(action: dict) -> str:
     kind = action["action"]
     what = {"move_note": "title", "create_moc": "title", "move_asset": "source", "link_to_moc": "source_note_title", "update_tracker": "field",
             "update_log_link": "target_stem", "insert_under_marker": "target_path", "delete_source": "source_path"}.get(kind)
-    verb = {"move_note": "file", "move_asset": "file", "link_to_moc": "enter", "update_tracker": "set", "delete_source": "delete",
+    verb = {"create_moc": "create", "move_note": "file", "move_asset": "file", "link_to_moc": "enter", "update_tracker": "set", "delete_source": "delete",
             "update_log_entry": "log the entry", "update_log_link": "log", "insert_under_marker": "insert into"}.get(kind, kind)
     return f"{verb} {action[what].rsplit('/', 1)[-1].removesuffix('.md')}" if what else verb
 
 
-def refusal(tool: str) -> KadoToolError:
-    """As `kado_client` raises it: with Kado's own words behind the client's."""
-    return KadoToolError(f'{tool} returned an error: {{"code": "FORBIDDEN", "message": "{KADO_SAYS}"}}', code="FORBIDDEN")
-
-
-class RunVault(InboxVault):
-    """With the embeds of each note, as Kado takes them from Obsidian, and a listing that knows every folder."""
-
-    def list_notes(self, path, **_kw):
-        return [{"path": p, "links": [{"kind": "embed", "target": raw} for bang, raw in _EMBED_RE.findall(self.text(p)) if bang]}
-                for p in sorted(self.files) if p.startswith(path) and p.endswith(".md")]
-
-    def write_frontmatter(self, path, *args, **kw):
-        """Obsidian changes no properties where text stands in their place. Without Kado's words: what is printed of those is
-        asked by `test_what_kado_answers_is_not_printed`."""
-        if path in self.files and not isinstance(split_frontmatter(self.text(path))[0], dict):
-            raise KadoToolError("kado-write returned an error", code="INTERNAL_ERROR")
-        return super().write_frontmatter(path, *args, **kw)
+class Stopped(Exception):
+    """The run ends here, as the prose says: ``Stopped(script, exit code or action, why)``. No AssertionError, so that a test which
+    expects it lets every failed check through."""
 
 
 class InboxRun:
-    def __init__(self, bench: Bench, *, without: tuple = (), files: dict | None = None):
-        self.bench, self.root, self.printed = bench, bench.root(), ""
-        self.analysed = {path: actions for path, actions in ANALYSED.items() if path not in without}
+    def __init__(self, bench: Bench, *, without: tuple = (), files: dict | None = None, analysed: dict | None = None, block: str = BLOCK):
+        self.bench, self.root, self.printed, self.block = bench, bench.root(), "", block
+        self.analysed = {path: actions for path, actions in {**ANALYSED, **(analysed or {})}.items() if path not in without}
         self.vault = RunVault({p: t for p, t in {**VAULT, **(files or {})}.items() if p not in without})
         for mod in (context, reducer, kit.render, kit.upload, promoter, triage, captured, writer):
             bench.monkeypatch.setattr(mod, "KadoClient", self.vault)
         bench.monkeypatch.setattr(context, "record_for_plan", functools.partial(record_for_plan, make_client=self.vault))
-        bench.monkeypatch.setattr(kit.render, "render_via_script", rendered_once(kit.render.render_via_script))
+        bench.monkeypatch.setattr(kit.render, "render_via_script", once(kit.render.render_via_script))
+        bench.monkeypatch.setattr(triage, "resolve_inbox_path", once(triage.resolve_inbox_path, "config/vault-config.yaml"))
         self.write("config/vault-config.yaml", yaml.safe_dump(CONFIG))
         self.write("config/discovery-cache.yaml", yaml.safe_dump({"map_notes": [{"path": MOC, "title": "Nights"}]}))
         self.write("config/tag-handlers/tsukai.json", json.dumps(HANDLER))
@@ -176,20 +162,22 @@ class InboxRun:
     def read(self, name: str) -> str:
         return (self.root / name).read_text(encoding="utf-8")
 
-    def call(self, mod, *argv, may_fail: bool = False) -> str:
-        """One script, as the skill calls it. Everything it says is kept; only its stdout comes back."""
+    def call(self, mod, *argv, goes_on_after: tuple = ()) -> str:
+        """One script, as the skill calls it. Everything it says is kept; only its stdout comes back. ``goes_on_after``: exit codes that
+        do not end the run. An error it does not catch does; what Python then prints is the text of the client."""
         self.bench.monkeypatch.setattr("sys.argv", [mod.__name__, *map(str, argv)])
+        self.vault.script = mod.__name__
         try:
             code = mod.main()
-        finally:
-            out, err = self.bench.capsys.readouterr()
-            self.printed += err if mod in (parser, triage) else out + err        # their stdout is a file or a path
-        assert not code or (may_fail and code == 1), (mod.__name__, code, err)
+        except SystemExit as ended:
+            code = ended.code
+        except KadoError as error:
+            code = type(error).__name__
+        out, err = self.bench.capsys.readouterr()
+        self.printed += err if mod is parser else out + err                      # its stdout goes into a file
+        if code and code not in goes_on_after:
+            raise Stopped(mod.__name__.removeprefix("sweep_"), code, err)
         return out
-
-    def unreadable(self, *paths: str, call: str = "read_note") -> None:
-        """Kado gives out no text of these notes from now on, and of every other again. ``call``: another thing it refuses."""
-        self.vault.fail = {(call, path): refusal("kado-write" if call.startswith("write") else "kado-read") for path in paths}
 
     # ── The user ─────────────────────────────────────────────────────────────
 
@@ -211,15 +199,28 @@ class InboxRun:
             text = f"{text[:at]}- [x]{text[at + 5:]}"
         self.edit(DOC, text)
 
-    def approve(self, *, trackers: tuple = ("Sleep", "Calm", "Walk")) -> None:
-        """Every proposal is accepted, but no note is made of ``OLD``: it is to be deleted."""
-        def not_filed(text: str) -> str:
-            head, block = text.split("Shoes\n", 1)
-            return f"{head}Shoes\n" + block.replace("- [x] Approve\n", "- [ ] Approve\n- [x] Delete source\n", 1)
+    def approve(self, *, trackers: tuple = ("Sleep", "Calm", "Walk"), skips: tuple = ()) -> None:
+        """Every proposal is accepted, but no note is made of ``OLD``, which is to be deleted, and none of the titles ``skips``."""
+        def untick(title: str, instead: str = "- [ ] Approve\n") -> None:
+            head, block = self.vault.text(DOC).split(f"— {title}\n", 1)
+            self.edit(DOC, f"{head}— {title}\n" + block.replace("- [x] Approve\n", instead, 1))
+        for title in skips:
+            untick(title)
         if OLD in self.vault.files and OLD in self.analysed:
-            self.edit(DOC, not_filed)
-        self.tick(("", "Approved"), *((f"**{field}** →", "Accept") for field in trackers), ("Log Entries", "Accept"),
-                  *([("Log Links", "Accept")] if SLEEP in self.analysed else []), ("", "Delete [[Day]]"))
+            untick("Shoes", "- [ ] Approve\n- [x] Delete source\n")
+        of_the_day = [*((f"**{field}** →", "Accept") for field in trackers), ("Log Entries", "Accept"), ("", "Delete [[Day]]")]
+        self.tick(("", "Approved"), *(of_the_day if DAYLOG in self.analysed else []), *([("Log Links", "Accept")] if SLEEP in self.analysed else []))
+
+    def approve_in_hashi(self) -> None:
+        """The same decisions in Hashi's editor. It saves them in the JSON file, and of the document it leaves the properties and the tick."""
+        wire = json.loads(self.vault.text(WIRE))
+        for one in wire["suggestions"]:
+            one.update({"decision": "skip", "delete_source": True} if one["title"] == "Shoes" else {})
+        for day in wire["daily_updates"]:
+            for entry in (*day["trackers"], *day["log_entries"], *day["log_links"]):
+                entry["accepted"] = True
+        self.edit(WIRE, json.dumps(wire, indent=2))
+        self.edit(DOC, lambda text: text[:text.index("\n---\n", 4)] + "\n---\n\n- [x] Approved\n")
 
     # ── Pass 1 ───────────────────────────────────────────────────────────────
 
@@ -227,16 +228,16 @@ class InboxRun:
         self.call(triage, *flags)
         return json.loads(self.read("tomo-tmp/routing-plan.json"))
 
-    def setup(self) -> None:
+    def setup(self, run_id: str = RUN) -> None:
         self.call(context, "--cache", "config/discovery-cache.yaml", "--vault-config", "config/vault-config.yaml", "--profiles-dir",
-                  SCRIPTS.parent / "profiles", "--run-id", RUN, "--output", "tomo-tmp/shared-ctx.json",
+                  SCRIPTS.parent / "profiles", "--run-id", run_id, "--output", "tomo-tmp/shared-ctx.json",
                   "--warnings-out", "tomo-tmp/setup-warnings.txt")
 
-    def suggest(self) -> None:
+    def suggest(self, run_id: str = RUN, doc: str = DOC) -> None:
         plan, state = json.loads(self.read("tomo-tmp/routing-plan.json")), []
         for path in (source["path"] for source in plan["fresh_sources"]):
             stem = Path(path).stem
-            state.append({"item_key": path, "stem": stem, "path": path, "status": "done", "run_id": RUN})
+            state.append({"item_key": path, "stem": stem, "path": path, "status": "done", "run_id": run_id})
             self.write(f"tomo-tmp/items/{to_filename(path)}", json.dumps({
                 "schema_version": "1", "stem": stem, "item_key": path, "path": path, "type": "note", "type_confidence": 0.9,
                 "actions": [{**action, "source_stem": stem} if "location" in action else action for action in self.analysed[path]]}))
@@ -245,32 +246,43 @@ class InboxRun:
             self.call(groups)
             for n, stub in enumerate(json.loads(self.read("tomo-tmp/tag-handler-group-stubs.json"))):
                 kept = {key: stub[key] for key in ("handler", "target_path", "marker", "source_paths", "placement", "compose_mode") if key in stub}
-                self.write(f"tomo-tmp/tag-handler-groups/{n}.json", json.dumps({"schema_version": "1", **kept, "composed_block": BLOCK}))
-        self.call(reducer, "--run-id", RUN, "--profile", "miyo", "--output", "tomo-tmp/suggestions-doc.json")
+                self.write(f"tomo-tmp/tag-handler-groups/{n}.json", json.dumps({"schema_version": "1", **kept, "composed_block": self.block}))
+        self.call(reducer, "--run-id", run_id, "--profile", "miyo", "--output", "tomo-tmp/suggestions-doc.json")
         self.call(renderer, "--input", "tomo-tmp/suggestions-doc.json", "--output", "tomo-tmp/suggestions-rendered.md",
                   "--json-output", "tomo-tmp/suggestions-wire.json")
-        self.call(writer, "--local", "tomo-tmp/suggestions-rendered.md", "--vault", DOC)
-        self.call(writer, "--local", "tomo-tmp/suggestions-wire.json", "--vault", WIRE)
-        self.call(captured, "--state", "tomo-tmp/inbox-state.jsonl", "--run-id", RUN, may_fail=True)        # "report the error but still proceed"
+        self.shown = self.read("tomo-tmp/suggestions-rendered.md")
+        self.call(writer, "--local", "tomo-tmp/suggestions-rendered.md", "--vault", doc)
+        self.call(writer, "--local", "tomo-tmp/suggestions-wire.json", "--vault", f"{doc[:-3]}.json")
+        self.call(captured, "--state", "tomo-tmp/inbox-state.jsonl", "--run-id", run_id, goes_on_after=(1, 2))      # "still proceed"
+
+    def pass_1_again(self, path: str, text: str, actions: list[dict]) -> None:
+        """A note arrives, and `/inbox` makes a document of it before the user has decided about the first. The capture is in that
+        too, and the model finds other words for it."""
+        self.vault.files[path], self.analysed[path], shown = text, actions, self.shown
+        self.vault._bump(path)
+        self.block = LATER_BLOCK
+        self.triage()
+        self.setup(LATER)
+        self.suggest(LATER, f"{INBOX}2026-12-27_1500_suggestions.md")
+        self.shown = shown
 
     # ── Pass 2 ───────────────────────────────────────────────────────────────
 
     def synthesize(self, *flags: str) -> InboxRun:
         plan = self.triage(*flags)
-        assert plan["action"] == "synthesize", plan["idle_reasons"]
+        if plan["action"] != "synthesize":
+            raise Stopped("inbox_triage", plan["action"], plan["idle_reasons"])
         parsed = "tomo-tmp/parsed-suggestions.json"
         for entry in plan["approved_suggestions"]:
             wire = ["--suggestions-json", entry["wire_cache_path"]] if entry.get("wire_cache_path") else []
             self.write(parsed, self.call(parser, "--file", entry["cache_path"], "--suggestions-doc", "tomo-tmp/suggestions-doc.json", *wire))
             self.call(kit.render, "--suggestions", parsed, "--output-dir", "tomo-tmp/rendered", "--config", "config/vault-config.yaml",
                       "--upstream-type", "suggestions", "--upstream-path", entry["path"], "--upstream-body", entry["cache_path"],
-                      "--run-id", SECOND, "--cost-history", "state/inbox-cost-history.jsonl", may_fail=True)      # "still upload what exists"
+                      "--run-id", SECOND, "--cost-history", "state/inbox-cost-history.jsonl", goes_on_after=(1,))      # "still upload what exists"
             self.call(audit, "--suggestions", parsed, "--instructions", "tomo-tmp/rendered/instructions.json",
                       "--groups-dir", "tomo-tmp/tag-handler-groups")
             self.call(kit.upload, "--rendered-dir", "tomo-tmp/rendered", "--inbox", INBOX.rstrip("/"), "--upload-delay", "0")
-            assert promoter.main(["flip", entry["path"], "suggestions", "pending-approval", "approved", SECOND, str(entry["modified"])]) == 0
-        out, err = self.bench.capsys.readouterr()
-        self.printed += out + err
+            self.call(promoter, "flip", entry["path"], "suggestions", "pending-approval", "approved", SECOND, entry["modified"])
         return self
 
     # ── What stands in the vault ─────────────────────────────────────────────
@@ -285,8 +297,8 @@ class InboxRun:
         return json.loads(self.vault.text(self.set_path))
 
     @property
-    def readable(self) -> str:
-        return self.vault.text(f"{self.set_path[:-5]}.md")
+    def readable(self) -> str | None:
+        return self.files.get(f"{self.set_path[:-5]}.md")
 
     @property
     def relay(self) -> list[str]:
@@ -308,8 +320,15 @@ class InboxRun:
 
     @property
     def named(self) -> dict[str, dict]:
-        """The actions of the set by a short name: what it does, and to what."""
-        return {called(action): action for action in self.doc["actions"]}
+        """The actions of the set by a short name: what it does, and to what. A second of one name is called `… again`. A skip asks for
+        nothing and has none."""
+        named: dict[str, dict] = {}
+        for action in (one for one in self.doc["actions"] if one["action"] != "skip"):
+            name = called(action)
+            while name in named:
+                name = f"{name} again"
+            named[name] = action
+        return named
 
     def apply(self, *, relink: bool = False) -> dict[str, str]:
         """Hashi applies the set; the vault and the set are what it leaves. Returns what was not simply applied, by name."""

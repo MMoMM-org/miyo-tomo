@@ -1,5 +1,5 @@
 # render_new_sections.py — the MOC entries of one new section, under one heading in the readable file.
-# version: 0.5.0
+# version: 0.6.0
 """Shows a new section once and its entries below it, as they stand in the MOC afterwards (spec 052 ADR-4).
 
 Every note has an action of its own, and Hashi finds or writes the heading for each. A user who works through
@@ -47,8 +47,9 @@ def entry_at_lines(anchor: dict, placement: str) -> list[str]:
     block = anchor["type"] == "block"
     those, them = ("those lines", "them") if block and "\n" in anchor["value"] else ("that line", "it")
     found = [f"- **Anchor:** {end_of_moc(anchor) if block else code_span(anchor['value'])} ({anchor['type']}, placement: {placement})"]
-    if placement == "after":
-        found.append(f"- **Open the MOC and find {those}**, then add the line below immediately after {them}, {ABOVE_ADDED}.")
+    if placement in ("before", "after"):
+        found.append(f"- **Open the MOC and find {those}**, then add the line below immediately {placement} {them}"
+                     f"{', ' + ABOVE_ADDED if placement == 'after' else ''}.")
     return found
 
 
@@ -64,7 +65,8 @@ def _place(action: dict) -> str:
 def _section_heading(first: dict) -> str:
     """The heading and the place, from the entry that writes the section when it is missing."""
     moc, section = first.get("target_moc") or "", first["new_section"]
-    lines = [f"### Section {code_span(section)} in [[{moc}]]", f"- **Target:** [[{moc}]]"]
+    lines = [f"### Section {code_span(section)} in [[{moc}]]", "- **Skip this section** if none of its steps below can be done.",
+             f"- **Target:** [[{moc}]]"]
     if first.get("target_moc_path"):
         lines.append(f"- **Path:** {code_span(first['target_moc_path'])}")
     lines += [

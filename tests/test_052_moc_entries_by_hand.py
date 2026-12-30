@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_052_moc_entries_by_hand.py — instructions.md followed by hand gives the MOC Hashi makes (052 T3.5).
 
 SDD ADR-4; PRD F5-AC4. Hashi runs the MOC entries of a set by id and finds each anchor in the note the earlier ones
@@ -119,15 +119,13 @@ class Hand:
         kind, placement = anchor.group(2), anchor.group(3)
         named = anchor.group(1) if kind == "block" else f"the {kind} {anchor.group(1)}"
         sentence = re.search(r"^- \*\*Open the MOC.*", block, re.M)
-        if sentence is None:
-            assert placement == "before", block
-            return self.put(self.place(f"immediately before {named}"), [line])
-        told = re.fullmatch(r"- \*\*Open the MOC and find (that callout|that heading|that line|those lines)\*\*, then add the line below "
-                            r"(as the last line of its body|immediately after (?:it|them)(?:, " + ABOVE + r")?)\.", sentence.group(0))
-        assert told, f"no rule for: {sentence.group(0)}"
-        if told.group(2).startswith("as the last"):
-            return self.put(self.place(f"immediately after {named}"), [f"> {line}"])
-        self.put(self.place(f"immediately after {named}"), [line])
+        told = sentence and re.fullmatch(
+            r"- \*\*Open the MOC and find (that callout|that heading|that line|those lines)\*\*, then add the line below "
+            r"(inside it: right below its last `>` line, and with `> ` before it|immediately (before|after) (?:it|them)(?:, " + ABOVE + r")?)\.",
+            sentence.group(0))
+        assert told and (told.group(3) or "inside") == placement, f"no rule for: {sentence and sentence.group(0)}"
+        inside = placement == "inside"
+        self.put(self.place(f"immediately {'after' if inside else placement} {named}"), [f"> {line}" if inside else line])
 
 
 def by_hand(md, moc):
@@ -232,7 +230,7 @@ def test_an_entry_into_a_new_moc_is_anchored_on_what_that_moc_holds(build, monke
 
 def said(md, title):
     block = md[md.index(f" — {title}\n"):]
-    return block.split("\n\n")[0].rstrip("\n").split("\n")[4:6]
+    return block.split("\n\n")[0].rstrip("\n").split("\n")[5:7]
 
 
 @pytest.mark.parametrize("moc,anchor,sentence", [
@@ -249,7 +247,7 @@ def test_an_entry_after_a_line_is_said_to_go_above_what_the_set_added_there(buil
     assert said(result.md, "Walks") == [f"- **Anchor:** {anchor}", f"- **Open the MOC and {sentence}, {ABOVE}."]
     place = anchor.split(" (")[0]
     assert f"write `## Sleep` immediately after {place if 'the line' in place else 'the line ' + place}, {ABOVE}, then a blank line" in result.md
-    assert "the end" not in result.md.lower() and "last line" not in result.md.replace("as the last line of its body", "")
+    assert "the end" not in result.md.lower() and "last line" not in result.md
 
 
 def test_other_places_keep_their_sentences(build):  # noqa: F811
@@ -257,15 +255,18 @@ def test_other_places_keep_their_sentences(build):  # noqa: F811
     assert "write `## Sleep` immediately before the callout `[!compass] Way`, then a blank line" in build(
         [note("S01", "Dreams")], moc=MOCS["footer (callout, before)"]).md
     result = build([note("S01", "Walks", anchor=None)], moc=MOCS["footer (callout, before)"])
-    assert said(result.md, "Walks") == ["- **Anchor:** `[!compass] Way` (callout, placement: before)", "- **Add this line:** `- [[Walks]]`"]
+    assert said(result.md, "Walks") == ["- **Anchor:** `[!compass] Way` (callout, placement: before)",
+                                        "- **Open the MOC and find that callout**, then add the line below immediately before it."]
     result = build([note("S01", "Walks", anchor=None)], moc=MOCS["headings"])
     assert said(result.md, "Walks") == ["- **Anchor:** `Notes` (heading, placement: after)",
                                         "- **Open the MOC and find that heading**, then add the line below immediately after it."]
 
 
 @pytest.mark.parametrize("kind,value,placement,lines", [
-    ("line", "- [[E2]]", "before", ["- **Anchor:** `- [[E2]]` (line, placement: before)"]),
-    ("block", "- a\n\n- b", "before", [f"- **Anchor:** the lines `- a` to `- b` {ENDED} (block, placement: before)"]),
+    ("line", "- [[E2]]", "before", ["- **Anchor:** `- [[E2]]` (line, placement: before)",
+                                    "- **Open the MOC and find that line**, then add the line below immediately before it."]),
+    ("block", "- a\n\n- b", "before", [f"- **Anchor:** the lines `- a` to `- b` {ENDED} (block, placement: before)",
+                                         "- **Open the MOC and find those lines**, then add the line below immediately before them."]),
     ("line", "- [[E2]]", "inside", ["- **Anchor:** `- [[E2]]` (line, placement: inside)"]),
     ("block", "x\n```", "after", [f"- **Anchor:** the lines `x` to ```` ``` ```` {ENDED} (block, placement: after)",
                                   f"- **Open the MOC and find those lines**, then add the line below immediately after them, {ABOVE}."]),

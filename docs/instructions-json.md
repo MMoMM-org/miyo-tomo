@@ -198,6 +198,8 @@ action_count: 7
 
 # Instructions
 
+**By hand:** take the steps from the top to the bottom, and tick the box of each one that is done. A change that is there already is done too. If its place is missing or taken, or the step says to change nothing or to keep the note, leave it undone and its box empty.
+
 ## New Files
 
 ### I01 — Move note: Feeding ratio for a rye starter
@@ -214,6 +216,7 @@ action_count: 7
 
 ### I03 — Add link to [[Sourdough (MOC)]] — Feeding ratio for a rye starter
 - [ ] Applied
+- **Only if step I01 is done.** Otherwise change nothing.
 - **Target:** [[Sourdough (MOC)]]
 - **Path:** `Maps/Sourdough (MOC).md`
 - **Anchor:** `[!blocks] Key Concepts` (callout, placement: after)

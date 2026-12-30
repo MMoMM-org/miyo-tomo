@@ -69,6 +69,7 @@ from pass2_harness import (  # noqa: E402
     _suggestions,
     ir,
 )
+from readable_by_hand_helpers import without_by_hand  # noqa: E402
 from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 def _typed(source, *, folder, name):
@@ -340,7 +341,8 @@ def test_garden_audit_and_daily_only_runs_are_byte_identical_to_before(
         actual[run]["instructions.json"] = doc.replace(current, v3)
         # #275 added the miyo-tomo-doc class to the instruction set's frontmatter
         # after this baseline was recorded: stripped exactly once, or it fails.
-        actual[run]["instructions.md"] = without_tomo_doc_class(actual[run]["instructions.md"])
+        # Spec 052 T4.5: the general rule at the top. No entry of these runs needs another.
+        actual[run]["instructions.md"] = without_by_hand(without_tomo_doc_class(actual[run]["instructions.md"]))
     # Spec 052 T3.3: a tracker carries the value it replaces. Taken out exactly once.
     expectation = '      "expected_value": "",\n'
     assert actual["daily-only"]["instructions.json"].count(expectation) == 1

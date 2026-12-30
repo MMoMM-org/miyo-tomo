@@ -1070,15 +1070,24 @@ heading — and `replace_section` got its own branch under "Replace the body of
 (the task's named WHY site); this section exists so the mirrored path for
 `render_md.py` points at them.
 
-### WHY `_fenced_content` splits on `"\n"` only (v0.37.1, Phase 1 review)
+### WHY `_fenced_lines` splits on `"\n"` only (v0.37.1, Phase 1 review; one function since v0.44.0)
 
 The fence body is the content a user copies by hand, so it must come back
 byte for byte. `str.splitlines()` also breaks a line on `\x0b`, `\x0c`,
-`\x1c`–`\x1e`, `\x85`, ` ` and ` ` and drops the character —
+`\x1c`–`\x1e`, `\x85`, U+2028 and U+2029 and drops the character —
 a line separator inside a review line would silently become two lines.
-The body is therefore split on `"\n"` alone; one trailing newline is the
-line terminator and adds no empty line, a trailing blank line stays, and
-empty content yields an empty fence (the pre-existing pin).
+The body is therefore split on `"\n"` alone.
+
+### WHY a newline at the end shows as an empty line (spec 052 T4.5, v0.44.0)
+
+Until then inserts and section replaces went through `_fenced_content`, which
+took one newline at the end as the end of the last line and did not show it.
+Hashi splits the content on every newline, so it writes an empty line there, and
+`/review` and `/amend` end their blocks that way on purpose. By hand the next
+heading followed right below the block. A later run of Hashi looks for all lines
+of the block; with the last one missing it added the block once more. So the
+fence shows the lines Hashi writes, as it did for `replace_between_markers`
+before, and one function is enough.
 
 ## `replace_between_markers` Renders as Two Marker Lines and a Scope (spec 046 T5.3, v0.38.0)
 
@@ -1098,12 +1107,9 @@ with its level, or the whole note when the action carries no scope (a
   strictly between them (SDD Integration Points). Saying so keeps a user from
   deleting the markers by hand, which would make the next re-run stop as
   `section-broken`.
-- WHY the fence body is split differently from `_fenced_content`:
-  `replace_between_markers.content` is the lines joined by `\n` with no
-  trailing newline, so `"a\n"` means two lines (`a` and an empty one). Reusing
-  `_fenced_content`, whose one trailing newline is a terminator, would hide
-  that empty line. `_fenced_lines` splits on `"\n"` only, for the same
-  byte-faithfulness reason as `_fenced_content`.
+- WHY `_fenced_lines` shows every line: `replace_between_markers.content` is the
+  lines joined by `\n` with no trailing newline, so `"a\n"` means two lines (`a`
+  and an empty one).
 - WHY empty content renders a sentence, not an empty fence: `""` means "leave
   no line between the markers"; an empty fence reads as a rendering fault.
 - WHY the same bucket as `insert_under_marker`: the readable document lists a
@@ -1167,3 +1173,34 @@ WHY: see `docs/tomo/scripts/lib/render_new_sections.md`, WHY a New MOC Names Its
 ## A Change Is Stopped Where the Note Reads Otherwise (spec 052 T4.5, v0.43.0)
 
 WHY: see `docs/tomo/scripts/lib/render_changed_since.md`.
+
+## The Steps of a File Are Written to Be Followed as a Whole (spec 052 T4.5, v0.44.0)
+
+WHY the order in "MOC Links", the line "Only if step I01 is done" and the rule at the top: see
+`docs/tomo/scripts/lib/render_steps.md`. `with_condition` is applied where the file is put together and not in
+`_render_action_md`, because it is about the other steps. The words for a place, a log line and a broken link come from
+`lib/render_insert_place.py`, `lib/render_log_line.py` and `lib/render_link_fixes.py`.
+
+WHY a missing relationship line stands in "MOC Links" and not with the tag handlers: it belongs to the other lines of the
+same note, and one of them can depend on it. What tells it apart is `expected_absent_marker`.
+
+### WHY the Path Stands Below the Name of a Note
+
+`[[Walk]]` opens one note of that name, and a vault can hold two. `/garden-audit` looks at the whole vault, so its
+fixes meet such names. The entries for a MOC and a relationship line gave the path before; now every entry that changes
+a note does, apart from daily notes, whose name is their date.
+
+### WHY a Filed Note Counts When a Name Is Ambiguous
+
+`_source_display_paths` compared the inbox notes of a file with each other. A new note often keeps the name of its
+source. Once it is filed there are two notes of that name, and the file asks the user to delete one of them. So the
+places of the moves count too, and the source is then linked with its path.
+
+### WHY a Property Shows Its Letters
+
+`json.dumps` writes `Übersicht` as `\u00dcbersicht` unless it is told not to. Nobody can compare that with a note or type it.
+
+### WHY an Entry Inside a Callout Names the `> ` (and One Before Its Anchor Has a Sentence)
+
+The line to add is shown as the set holds it. "As the last line of its body" left it to the user to know that a line of
+a callout begins with `> `. An entry before a callout had no sentence at all, only "placement: before".

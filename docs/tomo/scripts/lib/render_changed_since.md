@@ -18,6 +18,15 @@ A SHA-256 cannot be compared by hand, and the old text is not in the set. The us
 section, so the file asks. For a deletion it asks for the text only: the fingerprint is that of the body, and Hashi
 deletes a note whose properties have changed.
 
+## WHY Nothing About the Steps Before (v0.2.0)
+
+A step of the same file can change the line first: a dead link on it is taken out, and then the line no longer reads as
+Tomo read it. The sentence does not speak of that. The steps stand in an order in which it does not happen
+(`render_steps.md`). Of the other kinds with an expectation, none is changed by an earlier step of a set Tomo builds: two
+changes of one tracker become one or are left out, a review puts no block into another block or into "Tomo Review", and
+moving a file edits no text of the user's. Two changes of one property are the exception. Hashi refuses the second, and
+the user stops at it too.
+
 ## WHY Nothing Without an Expectation
 
 An older set, an attachment or an insert without `expected_absent_marker` is not compared by Hashi either.

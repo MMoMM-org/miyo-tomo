@@ -1,5 +1,5 @@
 # render_tracker.py — how a user changes a daily note's tracker by hand, in the words of the readable file.
-# version: 0.2.0
+# version: 0.2.1
 """Tells the user of ``instructions.md`` which line of the daily note to change, and to what (spec 052).
 
 Hashi finds a tracker by its syntax and changes that one place; it never adds a line. A user who works by hand has only
@@ -44,7 +44,7 @@ def _box(action: dict) -> str:
     empty, ticked = (code_span(f"- [{mark}] {action.get('field', '')}") for mark in " x")
     if action.get("value"):          # Hashi ticks for every value JavaScript takes for true; these are the same ones
         return (f"- **Tick the box:** change the first line that is exactly {empty} to {ticked}, wherever it stands in the note. "
-                f"If a line {ticked} is there already, change nothing.")
+                f"If a line {ticked} is there already, nothing is left to do.")
     return f"- **Untick the box:** change every line that is exactly {ticked} to {empty}, wherever it stands in the note."
 
 

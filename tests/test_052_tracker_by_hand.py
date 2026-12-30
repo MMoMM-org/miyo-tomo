@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_052_tracker_by_hand.py — a tracker changed by hand as instructions.md says is the one Hashi writes (052 T4.5).
 
 PRD F2-AC1. `by_hand` does to a daily note what the sentences say, taken by their words. The expected notes are what
@@ -46,7 +46,7 @@ def section(lines, name, callout_only):
 def by_hand(md, note):
     lines, steps = note.split("\n"), md.split("\n")[3:]
     if tick := re.fullmatch(r"- \*\*Tick the box:\*\* change the first line that is exactly (`.*`) to (`.*`), wherever it stands in the note\. "
-                            r"If a line (`.*`) is there already, change nothing\.", steps[0]):
+                            r"If a line (`.*`) is there already, nothing is left to do\.", steps[0]):
         assert steps[1:] == [NO_LINE], md
         (old,), (new,), (there,) = map(spans, tick.groups())
         if there not in lines and old in lines:

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_readable_file.py — what instructions.md says is what the set does (052 T4.5).
 
 PRD F2-AC1; SDD "User Interface & UX". A user who applies the changes by hand has only these sentences: a value that is
-replaced is named, a step is promised only when the set holds it, and note text keeps its backticks. Where a MOC entry
-goes is followed word by word in `test_052_moc_entries_by_hand.py`.
+replaced is named, a step is promised only when the set holds it, note text keeps its backticks, and a place is called
+what it is. Where a MOC entry goes is followed word by word in `test_052_moc_entries_by_hand.py`, whole files in
+`test_052_sets_by_hand.py`.
 
 All data is synthetic; every file goes to tmp_path.
 """
@@ -22,9 +23,12 @@ from test_052_withdrawal_and_coverage import MOC_ITEM, WALK, trackers, vault  # 
 from lib.doc_frontmatter import build_tomo_block, merge_tomo_block_into_markdown, without_tomo_block  # noqa: E402
 from lib.kado_client import KadoError  # noqa: E402
 from lib.render_helpers import code_span  # noqa: E402
-from lib.render_md import _render_action_md  # noqa: E402
+from lib.render_insert_place import insert_place  # noqa: E402
+from lib.render_md import _md_section_for, _render_action_md  # noqa: E402
 from lib.render_new_sections import supporting_items_lines  # noqa: E402
 from lib.render_resolve import resolve_section_names  # noqa: E402
+from lib.render_steps import _LINK_ORDER, in_order, with_condition  # noqa: E402
+from lib.set_check import KIND_ORDER  # noqa: E402
 
 
 # ── A tracker that replaces a value ──────────────────────────────────────────
@@ -106,9 +110,9 @@ KINDS = [
     ("update_log_link", {"section": ODD, "target_stem": "x"}, ["- **Section:** {## }"]),
     ("update_log_entry", {"section": ODD, "content": "x"}, ["- **Section:** {## }"]),
     ("edit_note_text", {"path": "x.md", "match": ODD, "replace": f"{ODD}d"}, ["- **Match:** {} (first", "- **Replace with:** "]),
-    ("resolve_dead_link", {"path": "x.md", "target": "t", "replace": ODD}, ["- **Repoint to:** {} (display"]),
-    ("resolve_dead_link", {"path": "x.md", "target": ODD}, ["from {[[]]}, keep"]),
-    ("remove_up_link", {"path": "x.md", "link": ODD}, ["- **Link to remove:** {[[]]} (from"]),
+    ("resolve_dead_link", {"path": "x.md", "target": "t", "replace": f"[[{ODD}|x]]"}, ["every `[[t]]` becomes {[[]]}, and"]),
+    ("resolve_dead_link", {"path": "x.md", "target": ODD}, ["every {[[]]} becomes {}, and every ```[[a `b` ``c`|words]]```", "note (```[[a `b` ``c`#…]]```)"]),
+    ("remove_up_link", {"path": "x.md", "link": ODD}, ["- **Link to remove:** the first {[[]]} on that line", "text (```[[a `b` ``c`|…]]```), together"]),
     ("move_note", {"source": f"{ODD}.md", "destination": f"{ODD}.md"}, ["- **From:** {.md}", "- **To:** {.md}"]),
     ("move_asset", {"source": f"{ODD}.md", "destination": f"{ODD}.md"}, ["- **From:** {.md}", "- **To:** {.md}"]),
     ("create_moc", {"source": f"{ODD}.md", "destination": f"{ODD}.md"}, ["- **From:** {.md}", "- **To:** {.md}"]),
@@ -135,6 +139,71 @@ def test_a_property_keeps_its_backticks():
     text = _render_action_md({"id": "I01", "action": "edit_frontmatter", "path": "x.md", "property": "up", "operation": "set",
                               "value": "a `b`", "expected": "`c`"}, {})
     assert '- **Change:** set to ``"a `b`"``' in text and '- **Guard:** current value must equal ``"`c`"``' in text
+
+
+def test_a_property_shows_a_name_as_it_is_written():
+    text = _render_action_md({"id": "I01", "action": "edit_frontmatter", "path": "x.md", "property": "up", "operation": "set",
+                              "value": ["[[Übersicht]]"], "expected": "[[Frühling]]"}, {})
+    assert 'set to `["[[Übersicht]]"]`' in text and 'must equal `"[[Frühling]]"`' in text
+
+
+# ── What a place is called ───────────────────────────────────────────────────
+
+TABLE = "| Day | What |\n| --- | --- |"
+IN_TABLE = "- **Anchor:** the lines `| Day | What |` and `| --- | --- |`, one right below the other (block, placement: "
+BELOW_CALLOUT = "- **Where:** right below the last line of that callout that begins with `>`"
+PLACES = [
+    ("callout", "[!connect] Way", "inside", "- **Anchor:** `[!connect] Way` (callout, placement: inside)", BELOW_CALLOUT + ". Put `> ` before each line of the block."),
+    ("callout", "[!connect] Way", "after", "- **Anchor:** `[!connect] Way` (callout, placement: after)", BELOW_CALLOUT),
+    ("callout", "[!connect] Way", "before", "- **Anchor:** `[!connect] Way` (callout, placement: before)", "- **Where:** right above the first line of that callout"),
+    ("block", TABLE, "after", IN_TABLE + "after)", "- **Where:** right below these lines, as the first row of the table"),
+    ("block", TABLE, "before", IN_TABLE + "before)", "- **Where:** right above these lines"),
+    ("block", "a\nb\nc", "after", "- **Anchor:** the lines `a`, `b` and `c`, one right below the other (block, placement: after)", "- **Where:** right below these lines"),
+    ("line", "a", "after", "- **Anchor:** `a` (line, placement: after)", "- **Where:** right below the first line that contains this text"),
+    ("heading", "Log", "after", "- **Anchor:** `Log` (heading, placement: after)", "- **Where:** immediately below the heading line `Log`, above the section's own body"),
+]
+
+
+@pytest.mark.parametrize("kind,value,placement,anchor,where", PLACES, ids=[f"{k[0]} {k[2]} {n}" for n, k in enumerate(PLACES)])
+def test_a_place_is_called_what_it_is(kind, value, placement, anchor, where):
+    action = {"id": "I01", "action": "insert_under_marker", "target_path": "N/x.md", "anchor": {"type": kind, "value": value}, "placement": placement, "content": "c"}
+    head, *lines = _render_action_md(action, {}).split("\n")
+    assert lines[:5] == ["- [ ] Applied", "- **Target:** [[x]]", "- **Path:** `N/x.md`", anchor, where]
+    assert ("heading" in "".join([head, *lines])) == (kind == "heading")
+    first = value.split("\n")[0]
+    assert (insert_place(action)[0], head) == (f"`{first}`", f"### I01 — Insert {placement} `{first}` in [[x]]")
+
+
+# ── The steps of a file ──────────────────────────────────────────────────────
+
+
+def test_the_links_of_a_file_stand_in_the_order_hashi_runs_them_but_for_the_relationship_line():
+    """That line comes before the two kinds that change one link on it, and still behind all it can depend on."""
+    line = {"insert_under_marker": {"expected_absent_marker": "up::"}}
+    assert set(_LINK_ORDER) == {kind for kind in KIND_ORDER if _md_section_for({"action": kind, **line.get(kind, {})}) == "moc_links"}
+    ranks = [KIND_ORDER.index(kind) for kind in _LINK_ORDER if kind != "add_relationship"]
+    assert ranks == sorted(ranks)
+    assert _LINK_ORDER[_LINK_ORDER.index("add_relationship") + 1:] == ("remove_up_link", "resolve_dead_link")
+    shuffled = [{"action": kind, "id": n} for n, kind in enumerate([*_LINK_ORDER[::-1], *_LINK_ORDER])]
+    assert [a["action"] for a in in_order(shuffled)] == [kind for kind in _LINK_ORDER for _ in "12"]
+    assert all(a["id"] < b["id"] for a, b in zip(in_order(shuffled)[::2], in_order(shuffled)[1::2])), "one kind keeps its order"
+
+
+def test_an_insert_is_a_link_only_when_it_adds_a_relationship_line():
+    insert = {"action": "insert_under_marker", "anchor": {"type": "callout", "value": "[!connect] Way"}}
+    assert _md_section_for({**insert, "expected_absent_marker": "up::"}) == "moc_links"
+    assert _md_section_for(insert) == "tag_handler_updates"
+
+
+@pytest.mark.parametrize("kind,needs,line", [
+    ("link_to_moc", ["I02"], "- **Only if step I02 is done.** Otherwise change nothing."),
+    ("add_relationship", ["I10", "I09"], "- **Only if steps I09 and I10 are done.** Otherwise change nothing."),
+    ("delete_source", ["I101", "I02", "I10"], "- **Only if steps I02, I10 and I101 are done.** Otherwise keep it."),
+    ("delete_source", [], None), ("link_to_moc", None, None)])
+def test_a_step_names_the_steps_it_needs_right_below_its_box(kind, needs, line):
+    entry = "### I11 — x\n- [ ] Applied\n- a\n- [ ] Applied"
+    action = {"action": kind, **({} if needs is None else {"depends_on": needs})}
+    assert with_condition(entry, action) == (entry if line is None else f"### I11 — x\n- [ ] Applied\n{line}\n- a\n- [ ] Applied")
 
 
 # ── The text of a new MOC ────────────────────────────────────────────────────

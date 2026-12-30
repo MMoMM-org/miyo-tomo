@@ -15,6 +15,8 @@ action_count: 7
 
 # Instructions
 
+**By hand:** take the steps from the top to the bottom, and tick the box of each one that is done. A change that is there already is done too. If its place is missing or taken, or the step says to change nothing or to keep the note, leave it undone and its box empty.
+
 ## New Files
 
 ### I01 — Move note: Feeding ratio for a rye starter
@@ -37,6 +39,7 @@ action_count: 7
 
 ### I03 — Add link to [[Sourdough (MOC)]] — Feeding ratio for a rye starter
 - [ ] Applied
+- **Only if step I01 is done.** Otherwise change nothing.
 - **Target:** [[Sourdough (MOC)]]
 - **Path:** `Maps/Sourdough (MOC).md`
 - **Anchor:** `[!blocks] Key Concepts` (callout, placement: after)
@@ -45,6 +48,7 @@ action_count: 7
 
 ### I04 — Add link to [[Balcony Garden (MOC)]] — Pinching out tomato side shoots
 - [ ] Applied
+- **Only if step I02 is done.** Otherwise change nothing.
 - **Target:** [[Balcony Garden (MOC)]]
 - **Path:** `Maps/Balcony Garden (MOC).md`
 - **Anchor:** `[!blocks] Key Concepts` (callout, placement: after)
@@ -55,12 +59,14 @@ action_count: 7
 
 ### I05 — Delete source note: Starter notes
 - [ ] Applied
+- **Only if step I01 is done.** Otherwise keep it.
 - **Source:** [[Starter notes]]
 - **Have you edited the text of this note since Tomo read it?** Then keep the note: your edits would be lost.
 - **Action:** Delete the note from the inbox — Origin consumed by 1 atomic.
 
 ### I06 — Delete source note: Tomatoes on the balcony
 - [ ] Applied
+- **Only if step I02 is done.** Otherwise keep it.
 - **Source:** [[Tomatoes on the balcony]]
 - **Have you edited the text of this note since Tomo read it?** Then keep the note: your edits would be lost.
 - **Action:** Delete the note from the inbox — Origin consumed by 1 atomic.

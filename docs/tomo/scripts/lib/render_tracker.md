@@ -24,6 +24,10 @@ what Hashi leaves alone.
 WHY "every line" for unticking and "the first line" for ticking: Hashi clears all ticked doubles, because one ticked
 line makes the tracker count as ticked. For the same reason nothing is to do when one is ticked already.
 
+WHY "nothing is left to do" and not "change nothing" when a box is ticked already (v0.2.1): what is there already counts as
+done, and the user ticks the step. "Change nothing" leaves the step undone, and the source of the tracker stays
+(`render_steps.md`).
+
 WHY "change nothing" without such a line: Hashi reports the action as failed and adds no line. A daily note without the
 tracker is a matter of its template.
 

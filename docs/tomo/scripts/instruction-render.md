@@ -1287,10 +1287,12 @@ siblings — same anchor, same target, same fence — and the bucket is the one
 the section-action family already lives in; a bucket of its own would split
 siblings and widen the renderer beyond the two branches this task adds.
 
-render_md 0.37.1 (Phase 1 review) refined `_fenced_content` to split the fence
-body on `"\n"` only, so the copied text comes back byte for byte; the reason
-is in `docs/tomo/scripts/lib/render_md.md` ("WHY `_fenced_content` splits on
-`"\n"` only").
+render_md 0.37.1 (Phase 1 review) made the fence body split on `"\n"` only, so
+the copied text comes back byte for byte; the reason is in
+`docs/tomo/scripts/lib/render_md.md` ("WHY `_fenced_lines` splits on `"\n"` only").
+
+The anchor of an insert can also be a callout or the rows of a table since then.
+What each is called: `docs/tomo/scripts/lib/render_insert_place.md`.
 
 WHY a backtick in the anchor needs `code_span`: the anchor value is the
 heading text the user searches for, shown in inline code. A heading such as

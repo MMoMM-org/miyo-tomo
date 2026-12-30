@@ -57,6 +57,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from baselines_kit import every_source_has_a_baseline
+from readable_by_hand_helpers import without_by_hand
 from tomo_doc_class_helpers import without_tomo_doc_class
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -274,6 +275,11 @@ def test_an_untouched_document_renders_todays_output_apart_from_two_sanctioned_c
     old_lines = expected["files"]["instructions.md"].splitlines()
     question = "- **Have you edited the text of this note since Tomo read it?** Then keep the note: your edits would be lost.\n"
     text = without_tomo_doc_class(actual["files"]["instructions.md"])  # #275
+    # spec 052 T4.5: a deletion needs the note's move and the move of its attachment.
+    text = without_by_hand(text, (("steps I01 and I04 are", "keep it"), ("steps I02 and I05 are", "keep it"), ("step I03 is", "keep it")))
+    for name in ("Eins", "Zwei", "Drei"):          # and the new note has its source's name, so the links say which
+        assert text.count(f"[[{INBOX}{name}|{name}]]") == 2
+        text = text.replace(f"[[{INBOX}{name}|{name}]]", f"[[{name}]]")
     assert text.count(question + "- **Action:** Delete the note") == text.count(question) == 3  # spec 052 T4.5
     new_lines = text.replace(question, "").splitlines()
     assert len(new_lines) == len(old_lines)

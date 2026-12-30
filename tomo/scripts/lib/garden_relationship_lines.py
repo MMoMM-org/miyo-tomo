@@ -1,5 +1,5 @@
 # garden_relationship_lines.py — the garden-audit fixes that meet on one relationship line.
-# version: 0.2.1
+# version: 0.2.2
 """One action for everything approved on a note's parent line in a garden-audit report (spec 052 T3.2).
 
 A report can hold several findings for one line: a broken parent, a note without a MOC, a dead link. Hashi replaces
@@ -39,7 +39,7 @@ def _names(target: str, text: str) -> bool:
     return re.search(rf"\[\[{re.escape(target)}(?:\|[^\]]*)?\]\]", text) is not None
 
 
-def _new_target(replace: str) -> str:
+def new_target(replace: str) -> str:
     """What Hashi's resolve_dead_link points the link to: ``replace`` without its brackets and display text."""
     found = _NEW_TARGET_RE.fullmatch(replace)
     return found[1] if found else replace
@@ -92,7 +92,7 @@ class GardenLines:
         cuts = list(dict.fromkeys([b for _s, _l, b in asked.parents if b] + [r["link"] for r in asked.removals]))
         # A dead link that is also the broken parent goes with it; no text of it stays.
         met = [d for d in asked.dead if any(rl.is_dead(link, d["target"]) for link in old)]
-        resolve = {d["target"]: _new_target(d["replace"]) for d in met
+        resolve = {d["target"]: new_target(d["replace"]) for d in met
                    if not any(rl.same_target(d["target"], cut) for cut in cuts)}
         ids = [s["id"] for s, _l, _b in asked.parents] or [r["id"] for r in asked.removals]
         action, cause = rl.build(

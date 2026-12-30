@@ -1,5 +1,5 @@
 # render_changed_since.py — where a user who works by hand must stop, because the note reads otherwise by now.
-# version: 0.1.0
+# version: 0.2.0
 """The readable file's words for what an action expects of its note (spec 052, ADR-1).
 
 An action that overwrites or deletes carries what Tomo read at its place, and Hashi refuses it when the note reads
@@ -37,10 +37,15 @@ def changed_since(action: dict) -> list[str]:
     return []
 
 
+def find_line(marker: str) -> str:
+    """The line that says which line of the note is meant by ``marker``."""
+    return f"- **Find the line:** the first one that begins with {code_span(marker)}. {_PREFIX}, and stays."
+
+
 def relationship_steps(action: dict) -> list[str]:
     """The lines for one ``add_relationship``: the line Hashi finds, what it must read, and what it becomes."""
-    marker = code_span(action.get("marker", ""))
-    steps = [f"- **Marker:** {marker}", f"- **Find the line:** the first one that begins with {marker}. {_PREFIX}, and stays.", NO_SUCH_LINE]
+    marker = action.get("marker", "")
+    steps = [f"- **Marker:** {code_span(marker)}", find_line(marker), NO_SUCH_LINE]
     if action.get("expected_line") is not None:
         steps.append(f"- **If it does not read** {code_span(action['expected_line'])}, change nothing: "
                      "it was changed after Tomo read the note.")

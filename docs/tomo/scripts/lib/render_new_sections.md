@@ -55,6 +55,9 @@ create the MOC, so there was none before them.
 WHY not for `before`: Hashi writes right before the anchor, so the later one stands below the earlier one, which is
 what "immediately before" says to a user who works from the top.
 
+Since v0.6.0 an entry before its lines has a sentence too. There was none, and "placement: before" was all the user
+had to go by.
+
 WHY not for an entry after a callout or a heading: "find that callout, then add the line below immediately after it"
 names one place however much stands below it. Two such entries end up in the reverse order with Hashi and may not by
 hand; no entry changes its heading by it. The sentence is in two golden files and in the pictures of the docs, and was
@@ -63,6 +66,12 @@ left as it is.
 `tests/test_052_moc_entries_by_hand.py` follows the file by its words (`by_hand`) and compares with what Hashi makes of
 the MOC, for sets from the real builder. Its reader knows no sentence about "the end" or "the last line", so such a
 sentence fails there.
+
+## WHY a Section Can Be Skipped (v0.6.0)
+
+Every entry waits for its note, and the entries come below the text that introduces the section. Followed from the top,
+the heading was written before the user read that none of its notes could be filed. Hashi writes the heading with the
+first entry, so without one there is none.
 
 ## WHICH Entries Belong Together
 

@@ -133,7 +133,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 
 - [x] [Phase 1: Pure core: canonical texts, locators, dependencies, state](phase-1.md)
 - [x] [Phase 2: Reading, withdrawal and the /review question](phase-2.md)
-- [ ] [Phase 3: The extended wire (needs the Hashi release)](phase-3.md)
+- [x] [Phase 3: The extended wire (needs the Hashi release)](phase-3.md)
 - [ ] [Phase 4: What the user sees: current values and documentation](phase-4.md)
 - [ ] [Phase 5: Integration, live walk and close-out](phase-5.md)
 

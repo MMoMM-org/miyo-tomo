@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: The extended wire (needs the Hashi release)"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 3
 ---
@@ -116,6 +116,7 @@ This phase puts the expectations on the wire, for every producer in one step.
   4. **Validate:** the test fails when a producer is added without being listed.
   5. **Success:** 100 % of sets carry the checks `[ref: PRD/F7-AC1]`
 
-- [ ] **T3.7 Phase Validation** `[activity: validate]`
+- [x] **T3.7 Phase Validation** `[activity: validate]`
 
   - Run the full suite in parallel parts and ruff. Compare the SDD with the released schema field by field. Drift goes into the SDD and the Decisions Log before phase 4.
+  - Result (2026-12-30, c42ace4e): 18,693 tests, 0 failing on Python 3.14 and 3.11; integration 26 passed, 13 skipped; ruff clean. SDD and released schema agree in every field. Nothing of this phase has run in a real instance yet (phase 5).

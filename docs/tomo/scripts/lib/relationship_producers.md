@@ -16,6 +16,16 @@ A marker that is there but blank, null or no text is not filled up: the user wro
 The change is left out as `relationship-not-configured`, reported under the profile's marker, so that the line has a
 name in the report. An empty `marker` on the wire would make Hashi refuse the whole set.
 
+## WHY One Marker for Both Lines Is No Configuration (v0.3.0)
+
+With `up::` for the parent and for the peer, a new MOC took the place of the old parent, and the old parent counted as
+kept: the peer line named it already, in the text before the change. It was lost, with no more than a silent
+`no-change`. Tomo cannot tell which of the two the line is, so neither entry counts and the user is told.
+
+The markers need not be equal for that. `find_line` takes a line that starts with the marker, after a callout prefix, an
+indent and a bullet. So `up` finds the line of `up::`, and `- up::` is a line of `up::` too. The markers are therefore
+compared with `find_line` itself, after the profile's marker has filled a gap: it can be the other one as well.
+
 ## WHY a Value of the Wrong Type Is Read Like This (v0.2.0)
 
 - **`multi`** (`"no"`, `0`): any non-empty text counts as true in Python, so `multi: "no"` would have allowed several

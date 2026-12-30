@@ -100,7 +100,7 @@ block, so they never hold note text.
 | Cause | Reason |
 |---|---|
 | `note-unreadable` | The read failed (`content` is None). An empty text would look like "no line" |
-| `relationship-not-configured` | No complete entry for the marker, or a blank marker, which would match the first line of the note. A guessed separator or place could damage the line |
+| `relationship-not-configured` | No complete entry for the marker, or a blank marker, which would match the first line of the note. A guessed separator or place could damage the line. The producers pass no entry either when both markers find one line |
 | `line-without-link` | Text without a link that counts (see above): Tomo cannot tell what it means |
 | `line-unclear` | This change cannot be made exactly on this line (see above). The user has to look at it |
 | `line-outside-body` | Hashi's first match stands in the frontmatter or a code block; rewriting it would break YAML or change a sample |

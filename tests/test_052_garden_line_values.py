@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # version: 0.1.0
-"""test_052_garden_line_values.py — names that would damage a relationship line (052 T3.2).
+"""test_052_garden_line_values.py — names and markers that would damage a relationship line (052 T3.2).
 
 PRD F1-AC4, F1-AC5; SDD "One action per note and marker". What the user enters in a garden-audit report can be no
-link, or a link with a display text. The report and its wire come from the real garden-audit renderer and go through
-the real parser, then through Pass 2 as in test_052_relationship_producers.
+link, or a link with a display text, and the vault configuration can give both lines one marker. The report and its
+wire come from the real garden-audit renderer and go through the real parser, then through Pass 2 as in
+test_052_relationship_producers.
 
 All data is synthetic; every file goes to tmp_path.
 """
@@ -13,10 +14,13 @@ from __future__ import annotations
 import pytest
 
 from test_052_relationship_producers import (  # noqa: F401
-    FILE, REMOVE, REPOINT, WALK, causes, changes, configured, entry, line, pass2, run,
+    BLOCK, FILE, PRODUCERS, REMOVE, REPOINT, WALK, causes, changes, configured, entry, line, new_moc, pass2, run,
 )
 from test_052_withdrawal_and_coverage import assert_told, vault  # noqa: F401
 from test_garden_audit_parser import _make_doc, _report_and_wire, gap
+
+from lib import relationship_lines as rl  # noqa: E402
+from lib.relationship_producers import relationships_of  # noqa: E402
 
 # The check, its tier, the field in the report and in the wire, and what the audit found in Walk.
 BROKEN = ("broken_up", "integrity", "Repoint to", "repoint",
@@ -107,3 +111,45 @@ def test_the_line_holds_what_hashi_has_just_written_there(run):  # noqa: F811
     assert changes(result) == [
         {"action": "resolve_dead_link", "path": WALK, "target": "Lost", "replace": "[[Found|Nice]]"},
         line("up::", "up:: [[Lost|l]]", "up:: [[Found|l]], [[Nights]]")]
+
+
+# ── One marker for the parent and the peer line ──────────────────────────────
+
+SHARED = [("up::", "up::"), ("up::", "up:: "), ("up:: ", "up::"), ("up", "up::"), ("up::", "- up::")]
+
+
+@pytest.mark.parametrize("name", PRODUCERS)
+@pytest.mark.parametrize("parent,peer", SHARED)
+def test_a_line_that_is_found_for_both_markers_is_not_changed(run, configured, name, parent, peer):  # noqa: F811
+    configured(parent=entry(parent), peer=entry(peer))
+    result = run([PRODUCERS[name][0]], "up:: [[Old]]\n")
+    assert changes(result) == [] and causes(result) == [("add_relationship", parent, rl.CAUSE_NOT_CONFIGURED)]
+    assert len(result.relay) == 1
+
+
+def test_two_mocs_for_such_a_line_each_have_a_record(run, configured):  # noqa: F811
+    configured(peer=entry("up::"))
+    result = run([new_moc(), new_moc("Runs", beside=True, id_="S08")], "up:: [[Old]]\n")
+    assert changes(result) == [] and causes(result) == [("add_relationship", "up::", rl.CAUSE_NOT_CONFIGURED)] * 2
+
+
+@pytest.mark.parametrize("block", [{"parent": {"marker": "beside::"}}, {"peer": {"marker": "above::"}}])
+def test_a_marker_from_the_profile_is_compared_too(block):
+    found = relationships_of(block, "above::", "beside::")
+    for marker in (found.parent_marker, found.peer_marker):
+        assert rl.build(f"{marker} [[A]]\n", WALK, marker, add=["B"], config=found.config, next_id=lambda: "I01") == (
+            None, rl.CAUSE_NOT_CONFIGURED)
+
+
+@pytest.mark.parametrize("peer", ["Up::", "ups::", "u::"])
+def test_markers_that_only_look_alike_are_two(run, configured, peer):  # noqa: F811
+    configured(peer=entry(peer))
+    assert changes(run([new_moc()], f"up:: [[Old]]\n{peer}\n")) == [
+        line(peer, peer, f"{peer} [[Old]]"), line("up::", "up:: [[Old]]", "up:: [[Rest]]")]
+
+
+@pytest.mark.parametrize("blank", ["", " ", None])
+def test_a_blank_marker_does_not_take_the_other_line_along(run, configured, blank):  # noqa: F811
+    configured(parent={**BLOCK["parent"], "marker": blank})
+    assert changes(run([new_moc(beside=True)], "up:: [[Old]]\nrelated::\n")) == [
+        line("related::", "related::", "related:: [[Rest]]")]

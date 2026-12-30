@@ -27,6 +27,9 @@ A new cause without words would otherwise fail the run or print a token. The fal
 help much, so a test asks for words for every cause of `relationship_lines`. Those of the trackers are pinned in
 `tests/test_052_tracker_expectations.py`.
 
+`relationship-not-configured` also covers two entries with one marker (v0.3.2). There the configuration does say how the
+line is written, but not which of the two it is. Hence "does not say clearly".
+
 ## WHY a Line for a Source That Was Not Confirmed
 
 Until spec 052 such a source stopped the run with the output of the coverage check. That was the only sign in

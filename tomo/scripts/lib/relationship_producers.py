@@ -1,5 +1,5 @@
 # relationship_producers.py — what the producers of relationship lines share: configuration, reads and records.
-# version: 0.2.0
+# version: 0.3.0
 """The part of a relationship change that does not depend on who asks for it (spec 052 T3.2).
 
 New MOCs, extended MOCs and ``/garden-audit`` change the same lines. Each collects what was approved for a note,
@@ -48,7 +48,8 @@ def relationships_of(
     """The vault configuration's ``relationships`` block, with the profile's markers where it names no entry.
 
     What an entry leaves out is filled up, but not its position. A marker that is there and unusable stays as it is:
-    ``build`` then answers ``relationship-not-configured``. The change is reported under the profile's marker.
+    ``build`` then answers ``relationship-not-configured``. The change is reported under the profile's marker. If a
+    line with one marker is also found for the other, neither is usable: a parent that has to move would be lost.
     """
     entries, markers = {}, []
     for name, default in (("parent", parent_marker), ("peer", peer_marker)):
@@ -64,7 +65,9 @@ def relationships_of(
         }
         marker = entry.get("marker")
         markers.append(marker if isinstance(marker, str) and marker.strip() else default)
-    return Relationships(*markers, entries)
+    parent, peer = markers
+    shared = rl.find_line(parent, peer) or rl.find_line(peer, parent)
+    return Relationships(parent, peer, {} if shared else entries)
 
 
 class NoteTexts:

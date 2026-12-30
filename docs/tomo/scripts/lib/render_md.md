@@ -1150,12 +1150,10 @@ and writes right after them, above the section. The two lines for a `line` and a
 earlier steps have already added there. The sentences for a callout and a heading are unchanged. See
 `docs/tomo/scripts/lib/render_new_sections.md`, WHY the Lines Are Named and Not the End.
 
-## A Tracker Names the Value It Replaces (spec 052 T4.5, v0.42.0)
+## A Tracker Says Which Line to Change (spec 052 T4.5, v0.42.1)
 
-WHY: "Add to tracker section" over `Sleep:: 6` reads as a second line beside `Sleep:: 7`; Hashi changes the one line.
-With an `expected_value` the file says "Replace in tracker section" and names that value, so the user also sees when the
-note holds another one by now. An empty `expected_value` is a tracker without a value, and keeps "Add to". A checkbox
-carries no expectation, so nothing is known to name.
+WHY: "Add to tracker section" over `Sleep:: 6` reads as a second line beside `Sleep:: 7`; Hashi changes the one line. The
+words for each syntax come from `lib/render_tracker.py` (`docs/tomo/scripts/lib/render_tracker.md`).
 
 ## Note Text Goes Through `code_span` (spec 052 T4.5, v0.42.0)
 

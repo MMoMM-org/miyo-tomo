@@ -1,4 +1,4 @@
-# version: 0.42.0
+# version: 0.42.1
 """render_md.py — deterministic markdown rendering for the instruction set.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -32,9 +32,9 @@ from lib.render_helpers import (
     fence_for,
 )
 from lib.render_new_sections import entry_at_lines, section_entry_md, supporting_items_lines, with_section_headings
+from lib.render_tracker import tracker_steps
 from lib.source_link import colliding_names, qualified_target
 from lib.supporting_items import parse_supporting_items as _parse_supporting_items
-from lib.tracker_proposals import proposal_text
 
 SECTION_TITLES = [
     ("new_files", "New Files"),
@@ -254,13 +254,7 @@ def _render_action_md(
         daily_stem = date or _stem(action.get("daily_note_path"))
         lines = [f"{heading_prefix}Daily update: [[{daily_stem}]]", "- [ ] Applied"]
         lines.append(f"- **Open:** [[{daily_stem}]]")
-        field, value = action.get("field", ""), proposal_text(action.get("value", ""))
-        if action.get("expected_value"):
-            lines.append(f"- **Replace in tracker section:** the value {code_span(action['expected_value'])} is there now. "
-                         "Change the line to:")
-        else:
-            lines.append("- **Add to tracker section:**")
-        lines.append(f"  {code_span(f'{field}:: {value}')}")
+        lines.extend(tracker_steps(action))
         return "\n".join(lines)
 
     if kind == "update_log_entry":

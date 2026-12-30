@@ -27,33 +27,16 @@ from lib.render_resolve import resolve_section_names  # noqa: E402
 
 
 # ── A tracker that replaces a value ──────────────────────────────────────────
-
-def tracker(value, **more):
-    return _render_action_md({"id": "I01", "action": "update_tracker", "date": "2026-12-27", "field": "Sleep", "value": value,
-                              "syntax": "inline_field", **more}, {}).split("\n")[3:]
+# Where the line is and how it reads is followed word by word in test_052_tracker_by_hand.py.
 
 
-@pytest.mark.parametrize("value,old,lines", [
-    ("6", "7", ["- **Replace in tracker section:** the value `7` is there now. Change the line to:", "  `Sleep:: 6`"]),
-    (6, "7 h", ["- **Replace in tracker section:** the value `7 h` is there now. Change the line to:", "  `Sleep:: 6`"]),
-    ("a `b`", "`c`", ["- **Replace in tracker section:** the value `` `c` `` is there now. Change the line to:", "  `` Sleep:: a `b` ``"]),
-    ("6", "", ["- **Add to tracker section:**", "  `Sleep:: 6`"]),
-])
-def test_a_tracker_names_the_value_it_replaces(value, old, lines):
-    assert tracker(value, expected_value=old) == lines
-
-
-def test_a_checkbox_has_no_old_value_to_name():
-    assert tracker(True, syntax="checkbox") == ["- **Add to tracker section:**", "  `Sleep:: true`"]
-
-
-@pytest.mark.parametrize("current,words", [("7", "**Replace in tracker section:** the value `7` is there now."), ("", "**Add to tracker section:**")])
-def test_the_value_of_the_suggestions_is_the_one_that_is_named(pass2, current, words):  # noqa: F811
+@pytest.mark.parametrize("current,words", [("7", "**Replace the value** `7`."), ("`c`", "**Replace the value** `` `c` ``."), ("", "**Add the value**, there is none yet.")])
+def test_a_tracker_names_the_value_of_the_suggestions(pass2, current, words):  # noqa: F811
     days = trackers(("Sleep", "6"))
     days[0]["trackers"][0]["current_value"] = current
     result = pass2([], days, notes={"Calendar/301 Daily/2026-12-27.md": f"Sleep:: {current}\n"})
     assert [a["expected_value"] for a in result.doc["actions"] if a["action"] == "update_tracker"] == [current]
-    assert f"- {words}" in result.md
+    assert f"- {words} The tracker then reads:\n  `Sleep:: 6`\n" in result.md
 
 
 # ── The notes of a new MOC ───────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 # tracker_values.py — a daily note's current tracker value, found where Hashi's update_tracker finds it.
-# version: 0.1.2
+# version: 0.1.3
 """The Hashi mirror tracker proposals read a daily note through (spec 052, ADR-5).
 
 A proposal shows the value it would replace, and the instruction set carries that value as
@@ -47,6 +47,11 @@ def current_value(content: str, field: str, syntax: str, section: Optional[str])
     if syntax == "checkbox":
         return _checkbox_value(lines, field)
     raise ValueError(f"unknown tracker syntax: {syntax}")
+
+
+def names_a_callout(section: str) -> bool:
+    """Whether Hashi looks for this section among the callouts only, because it has a ``[!type]``."""
+    return _SECTION_NAME_RE.fullmatch(section) is not None
 
 
 def _inline_value(lines: Sequence[str], field: str) -> Optional[str]:

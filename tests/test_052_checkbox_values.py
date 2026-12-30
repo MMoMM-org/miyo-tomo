@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_checkbox_values.py — an accepted "false" for a checkbox tracker unticks the box (052).
 
 Hashi ticks the box for every truthy value, and the text "false" is one. So the action of a checkbox
@@ -62,7 +62,10 @@ def assert_every_reader_copes(tmp_path, result):
     assert dry.returncode == 0, dry.stdout + dry.stderr
     for field, value in values(result.doc).items():
         shown = value if isinstance(value, str) else json.dumps(value)
-        assert f"  `{field}:: {shown}`\n" in result.md
+        syntax = CONFIGURED.get(field)
+        box = "**Tick the box:**" if value is True else "**Untick the box:**"
+        said = f"- {box} " if isinstance(value, bool) else f"  `{'> ' if syntax == 'callout_body' else ''}{field}:: {shown}`\n"
+        assert said in result.md and f"{field}:: true" not in result.md
         assert f"{field}={shown} (" in dry.stdout
 
 

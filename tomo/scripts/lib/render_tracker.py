@@ -1,0 +1,58 @@
+# render_tracker.py — how a user changes a daily note's tracker by hand, in the words of the readable file.
+# version: 0.1.0
+"""Tells the user of ``instructions.md`` which line of the daily note to change, and to what (spec 052).
+
+Hashi finds a tracker by its syntax and changes that one place; it never adds a line. A user who works by hand has only
+these sentences, so they name the place Hashi's ``guards/locators.ts`` finds (mirrored in ``tracker_values``) and the
+line ``updateTracker.ts`` writes there.
+
+Pure: no Kado, no clock, no file I/O.
+
+Design notes: docs/tomo/scripts/lib/render_tracker.md
+"""
+from __future__ import annotations
+
+from lib.render_helpers import code_span
+from lib.tracker_proposals import proposal_text
+from lib.tracker_values import names_a_callout
+
+_CHECKBOXES = ("checkbox", "task_checkbox")
+
+
+def tracker_steps(action: dict) -> list[str]:
+    """The lines that say what to do for one ``update_tracker`` action."""
+    if action.get("syntax") in _CHECKBOXES:
+        steps = [_box(action)]
+    else:
+        old = action.get("expected_value")
+        change = f"Replace the value** {code_span(old)}" if old else "Add the value**, there is none yet"
+        begin = "> " if action.get("syntax") == "callout_body" else ""
+        field = f"{begin}{action.get('field', '')}::"
+        steps = [
+            f"- **Find the tracker:** {_callout_line(action, field) if begin else _inline_field(field)}",
+            f"- **{change}. The tracker then reads:",
+            f"  {code_span(field + ' ' + proposal_text(action.get('value', '')))}",
+        ]
+    return [*steps, "- **If the note has no such line**, change nothing."]
+
+
+def _box(action: dict) -> str:
+    empty, ticked = (code_span(f"- [{mark}] {action.get('field', '')}") for mark in " x")
+    if action.get("value"):          # Hashi ticks for every value JavaScript takes for true; these are the same ones
+        return (f"- **Tick the box:** change the first line that is exactly {empty} to {ticked}, wherever it stands in the note. "
+                f"If a line {ticked} is there already, change nothing.")
+    return f"- **Untick the box:** change every line that is exactly {ticked} to {empty}, wherever it stands in the note."
+
+
+def _inline_field(field: str) -> str:
+    return (f"the first line in the note that begins with {code_span(field)}; before it may stand a `-` or `*`, then a `>`. "
+            f"Without one, the first {code_span(f'[{field} …]')} in a line, and without that the first {code_span(f'({field} …)')}.")
+
+
+def _callout_line(action: dict, field: str) -> str:
+    section = action.get("section")
+    section = action.get("field", "") if section is None else section
+    if names_a_callout(section):
+        return f"the first line that begins with {code_span(field)} in the callout {code_span(section)}."
+    return (f"the first line that begins with {code_span(field)} under the heading {code_span(section)}. "
+            "Without that heading, look in the callout with this title.")

@@ -1,0 +1,74 @@
+# Release notes
+
+What changed in Tomo for you, newest first. How to run an update: [Setup → Updating an Instance](setup.md#updating-an-instance).
+
+## December 2026: your edits survive an instruction set
+
+This version needs Tomo Hashi 0.36.0 or later. Read [How to update](#how-to-update) first: the order matters.
+
+### What is new
+
+- **Your edits stay.** You can edit a note after Tomo read it and before you apply the instruction set. Hashi compares before it writes. Where the text differs, it keeps yours, refuses that one change and applies the rest.
+- **You decide a refused change in Hashi**, with **Apply anyway** or **Drop**. See [Hashi Refused a Change Because the Note Changed](troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
+- **Suggestions show the current value of a tracker**, for example `6` (currently `7`), so you see what a tick replaces.
+- **An inbox note is deleted only when Tomo is certain about its text.** Otherwise it stays, and the instruction set names it under "Not deleted".
+- **A note that cannot be filed gets no link in a MOC**, so no link points to the wrong note.
+- **`/review` asks before it replaces a block you edited.**
+
+Audio files and attachments are not compared. What is protected and what is not: [Process inbox items → If you edit a note before you apply](workflows/inbox.md#if-you-edit-a-note-before-you-apply).
+
+### How to update
+
+1. Apply the instruction sets that wait in your inbox, with the Hashi you have now.
+2. Update Tomo Hashi to 0.36.0.
+3. Update Tomo.
+
+Build no new instruction set between steps 2 and 3. If you update Tomo first, your older Hashi applies nothing of a set that carries the new checks.
+
+### Instruction sets from before the update
+
+Hashi 0.36.0 refuses a set from before the update as a whole when it deletes an inbox note, changes an `up::` or `related::` line, sets a tracker value, or replaces an earlier block of a `/review`. It says `This set predates the guard update — have Tomo rebuild it`. Nothing in your vault was changed.
+
+- A set without such a change is applied as usual.
+- A set that is older still, from a Tomo without `/amend`, is applied as before, without the new checks.
+- A suggestions document from before the update stays valid. If the daily note holds a tracker value that the document does not show, Tomo leaves that tracker out and names it under "Not changed".
+
+### Rebuild a set that was refused
+
+Update Tomo first, then follow the steps for the command that built the set. If a part of the set was applied before the update, do not rebuild it, unless it is from `/review`: carry out the rest by hand with the readable instructions.
+
+**A set from an inbox suggestions document**
+
+1. Delete both files of the set, the `_instructions.md` and the `_instructions.json`. Keep the suggestions document and the inbox notes.
+2. Run `/inbox --pass2`. A plain `/inbox` does not build a second set from the same document.
+3. Delete the note copies of the old set. They are still in your inbox, and their names start with the date and time of the old set.
+
+`/inbox --pass2` builds a set for every approved suggestions document that has none. Delete the documents you are done with before you run it.
+
+**A set from a `/garden-audit` report or a `/moc-propose` proposal**
+
+Tomo builds a set from such a document only once.
+
+1. Delete both files of the set, and the report or proposal with its `.json` file if it has one.
+2. Run `/garden-audit audit` or `/moc-propose` again.
+3. Tick what you want in the new document, approve it and run `/inbox`.
+
+**A set from `/note`**
+
+The new note is finished and waits in your inbox. Move it by hand to the place the readable instructions name, then delete the source note yourself. Delete both files of the set afterwards.
+
+**A delivered `/review`**
+
+The review is made anew from your notes, so your edits in the old review document do not come along by themselves.
+
+1. Delete both files of the set. Their names start with the period, for example `2026-W13_review_instructions.json`.
+2. If you changed the review document, move it out of the inbox, so that you can copy your lines from it later.
+3. Run `/review` with the period, for example `/review 2026-W13`. A bare `/review` does not offer this review again. If the old document is still in the inbox, Tomo asks before it replaces it.
+4. Edit the new document, copy your own lines into it, tick `Approved` and run `/review` again.
+5. Tomo asks for each of its earlier blocks whether to keep or replace it, because it has no record of them yet. Choose replace, unless you edited the block and want to keep it.
+
+A set from `/amend` is not refused for its age.
+
+### Inbox notes Tomo read before the update
+
+Tomo has no record of the text it read in them. It deletes such a note only when a filed note holds the whole text. It keeps the others and names them under "Not deleted". Check them, then delete them yourself.

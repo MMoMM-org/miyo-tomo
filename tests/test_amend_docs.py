@@ -648,9 +648,8 @@ def test_privacy_no_longer_keeps_an_answered_stop_until_the_next_amend():
 EXISTING_HASHI_LINES = [
     (README, "Part of MiYo", "Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.35.0 or later; "
                              "older releases refuse them with a version message, so update Tomo Hashi first."),
-    (CONTRACT, "Schema and version evolution", "Hashi 0.35.0 and later execute v3, v4 and v5 sets; older Hashi "
-                                               "releases refuse v5 sets with a version message."),
-    (CONTRACT, "Schema and version evolution", "Update Tomo Hashi to 0.35.0 first, then Tomo."),
+    (CONTRACT, "Schema and version evolution", "Hashi 0.36.0 and later execute v3, v4 and v5 sets."),
+    (CONTRACT, "Schema and version evolution", "Update Tomo Hashi to 0.36.0 first, then Tomo."),
 ]
 
 

@@ -1,6 +1,9 @@
 # instructions.json + instructions.md — Tomo Hashi Consumer Contract
 
-> Last reviewed: 2026-12-23 (051: wire `schema_version` "5" — every `replace_section` carries the required `expected_section_sha256`, emitted by `/review` and `/amend`; Tomo no longer emits a heading anchor whose text occurs more than once in the target; Tomo Hashi 0.35.0 or later).
+> Last reviewed: 2026-12-30 (052: a change that would overwrite or delete text carries what Tomo read there — `expected_line`,
+> `expected_value`, `expected_block_sha256`, `expected_body_sha256`, `expected_absent_marker`; `link_to_moc.new_section`; `depends_on` on four more kinds;
+> `dropped`, written by Hashi; the wire stays `schema_version` "5"; Tomo Hashi 0.36.0 or later).
+> Prior: 2026-12-23 (051: wire `schema_version` "5" — every `replace_section` carries the required `expected_section_sha256`, emitted by `/review` and `/amend`; Tomo no longer emits a heading anchor whose text occurs more than once in the target; Tomo Hashi 0.35.0 or later).
 > Prior: 2026-11-17 (046: wire `schema_version` "4" and the new `replace_between_markers` action, emitted by `/review`; the MD peer's `tomo.sources` per producer, which Hashi's cleanup trashes — `/review` peers now carry it, T6.3).
 > Prior: 2026-09-05 (031: `move_asset`'s "Who emits it" updated — the deterministic
 > `/inbox` pipeline now emits it via `_build_move_asset_actions`, not only session-composed sets).
@@ -65,7 +68,7 @@ re-run.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `"5"` (const in the producer schema) | Bumps when the structure changes in a way an older consumer would refuse (spec 046: v4 adds `replace_between_markers`; spec 051: v5 makes the section fingerprint `expected_section_sha256` required on every `replace_section`). Hashi 0.35.0 and later accept `"3"`, `"4"` and `"5"`; v3 and v4 sets carry no fingerprint and apply as before. Older Hashi releases refuse a v5 set as a whole with a version message, so nothing of it is applied. Reject with a clear error if you see a version you don't understand. |
+| `schema_version` | `"5"` (const in the producer schema) | Bumps when the structure changes in a way an older consumer would refuse (spec 046: v4 adds `replace_between_markers`; spec 051: v5 makes the section fingerprint `expected_section_sha256` required on every `replace_section`). Spec 052 is the one exception: it added required fields and kept `"5"`, see [Schema and version evolution](#schema-and-version-evolution). Hashi 0.36.0 and later accept `"3"`, `"4"` and `"5"`; v3 and v4 sets carry no expectation and apply as before. An older Hashi refuses a set that carries the fields of spec 052 as a whole, so nothing of it is applied. Reject with a clear error if you see a version you don't understand. |
 | `type` | `"tomo-instructions"` (const) | Discriminator in case multiple JSON artefacts share the inbox folder. |
 | `source_suggestions` | string \| null | Stem(s) of the suggestions doc(s) this set was derived from — traceability only. A normal Pass-2 run produces a single stem. An XDD-012 Force-Atomic reconciliation run (primary doc + companion `*_suggestions-fan.md`) produces a comma-separated list: `"2026-04-21_0918_suggestions, 2026-04-21_1330_suggestions-fan"`. Tomo Hashi SHOULD treat this as opaque text; it's for human trace only and does not affect execution. |
 | `generated` | ISO-8601 UTC | Use this (not file mtime) when comparing action sets. |
@@ -80,8 +83,9 @@ re-run.
 ## Action lifecycle
 
 1. The user applies each action in the vault (manually, or via Tomo Hashi).
-2. Tomo Hashi **must** treat the instruction set as a monotonic log — actions
-   are applied or unapplied, never mutated in place.
+2. Tomo Hashi **must** treat the instruction set as a monotonic log. It writes
+   three things into an action and nothing else: `applied`, `dropped`, and a
+   new value for an expectation (see [What Tomo read](#what-tomo-read-the-expectation-of-a-change)).
 3. **Applied-state lives on each action's `applied` boolean inside the JSON**
    (added 2026-04-25). Tomo emits `applied: false` on every action; Hashi
    flips it to `true` after a successful apply and saves the file atomically.
@@ -96,7 +100,11 @@ re-run.
    normal Hashi success.
 5. Missing `applied` field is treated as `false` (graceful tolerance for
    v0.5.x artefacts produced before the field shipped).
-6. `- [ ] Applied` at action index N corresponds to `actions[N-1]` in the
+6. **`dropped: true`** (spec 052) is the other end state. Hashi writes it when
+   the user drops a change it refused. The action is never attempted again,
+   and what depends on it is withheld in every later run. Tomo never emits it.
+   A set with an action that is both applied and dropped is refused as a whole.
+7. `- [ ] Applied` at action index N corresponds to `actions[N-1]` in the
    JSON (IDs `I01`, `I02`, … align with the markdown's third-level headings).
 
 ### XDD 012 — Force-Atomic Resolve actions are indistinguishable
@@ -212,7 +220,9 @@ Hashi (not Tomo) has a cleanup after a full apply (`cleanupAfterFullApply`, Hash
 #146). Its only input is the `tomo.sources[]` array in the `.md` peer's frontmatter `tomo:`
 block: it merges `tomo.state: applied` into the peer, trashes every `sources[].path` (a path
 already gone only warns), then the peer, then the `.json`. A peer without the array is left
-alone. Every entry is `{path}` with an optional `checksum` (`doc-frontmatter.schema.json`);
+alone. Since Hashi 0.36.0 the cleanup runs when every action is applied, already in place, dropped, or withheld because
+of a dropped one, and a source stays when a `delete_source` names it and that deletion was not applied; every other source
+is trashed as before. Every entry is `{path}` with an optional `checksum` (`doc-frontmatter.schema.json`);
 `sources` follows `updated_at` in the block.
 
 | Producer | `sources` of the peer |
@@ -272,6 +282,53 @@ Within each block, actions are ordered by assignment (monotonic `I01` … `INN`)
   action kind. Tomo emits `false`; Hashi writes `true` after a successful
   apply. Missing field is tolerated as `false`. See "Action lifecycle"
   above for the round-trip contract.
+- **`dropped` (`true`, optional)** — valid on every action kind, written by
+  Hashi only (spec 052). An action that is not dropped omits the field;
+  `false` is a schema violation. Never together with `applied: true`.
+- **`depends_on` (string[])** — action ids this action must not outlive. Hashi
+  runs it only when **every** id is applied or already in place. Required on
+  `delete_source`; optional on `link_to_moc`, `add_relationship`,
+  `insert_under_marker` and `edit_frontmatter` (spec 052), where Tomo names
+  the `create_moc` and `move_note` whose note the change writes into or
+  links to. So a note that could not be filed gets no entry in a MOC. Each id must
+  name an action that runs earlier (kind order, then id); a set that names a
+  later one is refused as a whole.
+- **Unknown fields refuse the set.** Every kind is `additionalProperties:
+  false`: Hashi applies nothing of a set that holds a field it does not know.
+
+---
+
+## What Tomo read: the expectation of a change
+
+A change that overwrites or deletes text says what Tomo read at that place
+(spec 052). Hashi compares it with the note in the same step as the write.
+
+| Kind | Field | At `schema_version` "5" | Compared with |
+|---|---|---|---|
+| `add_relationship` | `expected_line` | required | the marker line |
+| `update_tracker` | `expected_value` | required, unless `syntax` is `checkbox` | the tracker's value |
+| `replace_section` | `expected_section_sha256` | required | the section body |
+| `replace_between_markers` | `expected_block_sha256` | required | the lines between the markers |
+| `delete_source` | `expected_body_sha256` | required when `source_path` ends in `.md`, in any case | the note body |
+| `insert_under_marker` | `expected_absent_marker` | optional | no line for this marker in the note |
+| `edit_frontmatter` | `expected` or `expected_absent` | exactly one, in every version | the property |
+
+- **Order:** find the place; already as wanted → `skipped-already`; compare;
+  write. Applying a set twice is therefore never a refusal.
+- **A difference refuses this one action:** it is `failed`, nothing is written,
+  and everything that does not depend on it still runs. The reason names kind,
+  field and note, never a value.
+- **The user decides** in Hashi's Instruction Fixer. *Apply anyway* stores the
+  text just shown as the new expectation and runs the action; *Drop* writes
+  `dropped: true`. `expected_absent_marker` and `edit_frontmatter` offer only
+  *Drop*.
+- **The set's own changes are no conflict.** When an earlier action of the set
+  changed the place, Hashi replaces the expectation with what stands there
+  afterwards. A set read back can thus hold other values than Tomo wrote.
+- **When Tomo cannot know the value** it leaves the change out and says so in
+  the `.md` peer. It never sends a guess, and never the action without its
+  field.
+- v3 and v4 sets carry none of the first five fields and run unguarded.
 
 ---
 
@@ -476,9 +533,10 @@ parenthesized inline forms are NOT used for new inserts — they exist
 only to allow Hashi to recognise existing user-authored fields in
 those positions.
 
-**Idempotency:** re-applying with the same value is a no-op. Re-applying
-with a different value overwrites in-place — `update_tracker` semantics
-are "Tomo's intent wins" (per Hashi PRD F4 revision, 2026-04-29).
+**Idempotency:** re-applying with the same value is a no-op. A different
+value is overwritten in place only while the tracker still holds
+`expected_value`; a value the user entered since is kept and the action is
+refused (spec 052). A `checkbox` carries no expectation and is set as asked.
 
 ### `update_log_entry` — `content` + `position`
 
@@ -852,7 +910,28 @@ would for a note; link and embed integrity does not depend on it.
   },
   "placement": "inside",
   "line_to_add": "- [[Asahikawa — zweitgrößte Stadt Hokkaidos]]",
-  "source_note_title": "Asahikawa — zweitgrößte Stadt Hokkaidos"
+  "source_note_title": "Asahikawa — zweitgrößte Stadt Hokkaidos",
+  "depends_on": ["I02"]
+}
+```
+
+An entry that belongs under a heading of its own names it in `new_section`:
+
+```json
+{
+  "id": "I09",
+  "action": "link_to_moc",
+  "target_moc": "Japan (MOC)",
+  "target_moc_path": "Atlas/200 Maps/Japan (MOC).md",
+  "anchor": {
+    "type": "callout",
+    "value": "[!calendar] Recently changed"
+  },
+  "placement": "before",
+  "line_to_add": "- [[Sapporo — Hauptstadt]]",
+  "source_note_title": "Sapporo — Hauptstadt",
+  "new_section": "Hokkaido",
+  "depends_on": ["I03"]
 }
 ```
 
@@ -862,8 +941,22 @@ would for a note; link and embed integrity does not depend on it.
 | `target_moc_path` | string \| null | Resolved vault-relative full path. See "Resolution rules" below. |
 | `anchor` | object | `{type: "callout"\|"heading"\|"line"\|"block", value: string\|null}` — where in the MOC to find the insertion point. See "Anchor types" below. |
 | `placement` | string | `"inside"`, `"after"`, or `"before"` — where to write relative to the anchor. See "Placement modes". |
-| `line_to_add` | string | Pre-formatted content to insert (bullet style, link form, etc. all decided Tomo-side). May be **multi-line** (embedded `\n`) to insert a block — e.g. a new section heading plus its first bullet. Hashi writes it verbatim for `after`/`before`; for `inside` on a callout anchor it prepends `> ` to **each** line. |
+| `line_to_add` | string | Pre-formatted content to insert (bullet style, link form, etc. all decided Tomo-side). May be **multi-line** (embedded `\n`). A new heading does not belong here: that is `new_section`. Hashi writes it verbatim for `after`/`before`; for `inside` on a callout anchor it prepends `> ` to **each** line. |
 | `source_note_title` | string \| null | Informational — which note's link this represents. |
+| `new_section` | string, optional | Text of the heading, without `#`, the entry belongs under (spec 052). See below. |
+| `depends_on` | string[], optional | The `move_note` or `create_moc` this entry needs. See [Common invariants](#common-invariants). |
+
+**`new_section`.** Tomo sends one `link_to_moc` per note. When the MOC has a
+heading with this text, at any level, compared trimmed and in lower case, the
+first match wins: the entry goes after the last list item directly below it,
+or directly under the heading when there is no list, and `anchor` and
+`placement` are not used. Without such a heading Hashi writes
+`## <new_section>`, a blank line, the entry and a blank line at `anchor` and
+`placement`. The next entry with the same `new_section` finds that heading, so
+entries share it, and a heading is never written without an entry. Tomo sends
+`before` or `after` here, never `inside`: a callout cannot hold the new
+heading, and Hashi reports such an entry as failed. "Already there" is checked only
+within that section.
 
 **Anchor types** (post-2026-04-30 contract — replaces the old
 `section_name` string field):
@@ -900,11 +993,10 @@ An anchor that arrives with a value is not touched.
   headings: after the heading line; for lines: after the matched line).
   Verbatim, no `> ` prefix.
 - **`before`** — insert `line_to_add` immediately **before the matched
-  anchor's first line**, verbatim, no `> ` prefix. Used to drop a new
-  content section in ahead of a footer callout: the anchor is the first
-  footer-marker callout (`[!video]` / `[!calendar]` / …) and `line_to_add`
-  is the multi-line block `## <Section>\n\n- [[<note>]]`. Valid for any
-  anchor type.
+  anchor's first line**, verbatim, no `> ` prefix. Used to put an entry, or
+  the new heading of `new_section`, ahead of a footer callout: the anchor is
+  the first footer-marker callout (`[!video]` / `[!calendar]` / …). Valid for
+  any anchor type.
 
 **Default placement for new emissions:**
 
@@ -949,6 +1041,7 @@ explicitly. The renderer never elides it.
 
 - If the target section already contains an exact match for
   `line_to_add` (byte-equal after trim), skip.
+- `link_to_moc` only adds lines, so it carries no expectation.
 - Partial matches (the wikilink appears in a different bullet) are
   intentional duplicates — Hashi skips rather than deduplicating
   aggressively.
@@ -979,7 +1072,9 @@ flight instruction set after the contract lands.
   "action": "add_relationship",
   "target_moc_path": "Atlas/200 Maps/Brettspiele (MOC).md",
   "marker": "up::",
-  "line": "up:: [[Hobbies (MOC)]]"
+  "line": "up:: [[Hobbies (MOC)]]",
+  "expected_line": "up:: [[Old Hobbies (MOC)]]",
+  "depends_on": ["I01"]
 }
 ```
 
@@ -987,8 +1082,10 @@ flight instruction set after the contract lands.
 |---|---|---|
 | `target_moc` | string \| null | MOC stem for human-readable display (no path, no `.md`). |
 | `target_moc_path` | string | Resolved vault-relative full path of the target MOC. Required (no `target_moc` fallback). |
-| `marker` | string | Dataview inline-field marker that locates the line to replace, e.g. `up::` or `related::`. Hashi locates the first line whose stripped content (after optional `> ` callout prefix) starts with this marker. |
+| `marker` | string | Dataview inline-field marker that locates the line to replace, e.g. `up::` or `related::`. Hashi locates the first line whose stripped content (after optional `> ` callout prefix) starts with this marker. Must not be empty: an empty marker refuses the whole set. |
 | `line` | string | Pre-formatted full line content to write, e.g. `up:: [[Hobbies (MOC)]]` or `related:: [[A]], [[B]]`. Hashi replaces the located marker line with this verbatim, preserving the line's leading `> ` prefix if the marker was inside a callout. |
+| `expected_line` | string | **Required at `schema_version` "5"** (spec 052). The marker line as Tomo read it: without its callout prefix and bullet, trailing whitespace removed, the marker included. An empty field reads `up::`. If the line differs, the action is `failed` and the line stays as the user left it. |
+| `depends_on` | string[], optional | The `move_note` or `create_moc` this line needs, and for an `up::` line that moves the old parent the action that writes it to `related::`. See [Common invariants](#common-invariants). |
 | `source_note_title` | string \| null | Informational. |
 
 **Why marker-only locator (no `anchor` object):** the marker IS the
@@ -1011,25 +1108,25 @@ style, future markers) and Hashi's writing rule trivially small.
 1. Open the target MOC at `target_moc_path`.
 2. Locate the line whose stripped content (after optional `> `
    callout-body prefix) starts with `marker`.
-3. Replace that whole line with `line`. Preserve the line's leading
+3. Compare it with `expected_line`. If they differ, fail and write nothing.
+4. Replace that whole line with `line`. Preserve the line's leading
    `> ` prefix if the marker was inside a callout — Hashi adds `> ` to
    the replacement only when the original line was prefixed.
-4. **Hard fail** if no line starting with `marker` is found in the
-   target MOC. Hashi emits a runtime error in its walk log including
-   `target_moc_path` and `marker`. Tomo regenerates with a corrected
-   template (or, future feature, a `create_marker_line` step) once the
-   failure surfaces.
+5. **Hard fail** if no line starting with `marker` is found in the
+   target note. Hashi reports `target_moc_path` and `marker`.
 
-**No fallback placement.** v0.1 acceptable risk — every Tomo-rendered
-MOC includes the navigation callout with `up::`/`related::`
-placeholder lines via the standard template, so the marker line is
-always present in the common path.
+**A note without the line.** This kind replaces a line, it never creates one.
+When the note Tomo read has no such line, Tomo sends `insert_under_marker`
+with `expected_absent_marker` (into the `[!connect]` callout) or
+`edit_frontmatter` with `expected_absent` (a parent kept in the properties),
+where the configured position makes the place certain. Otherwise it leaves the
+change out and names it in the `.md` peer.
 
-**Current emission paths:** `add_relationship` is reserved for future
-use — relationship updates on existing MOCs (e.g., changing a parent
-or adding a `related::` pointer to an already-existing MOC). v0.1
-emission flows do not currently produce `add_relationship` actions;
-the schema is defined so Hashi can build the handler ahead of demand.
+**Who emits it.** `/inbox`, when it builds the set of an accepted
+`/moc-propose` document (the notes under the MOC) or of an approved
+`/garden-audit` report. Tomo sends one action per note and marker, with
+everything approved for that line in it. Despite its name, `target_moc_path` is the note that is
+changed, a MOC or not.
 
 **Idempotency:** if the located marker line is byte-equal to `line`
 (after trim), Hashi skips the write.
@@ -1046,6 +1143,7 @@ the schema is defined so Hashi can build the handler ahead of demand.
   "date": "2026-03-26",
   "field": "Sport",
   "value": "true",
+  "expected_value": "",
   "syntax": "inline_field",
   "section": "Tracker",
   "source_stem": "Sport",
@@ -1055,10 +1153,11 @@ the schema is defined so Hashi can build the handler ahead of demand.
 
 | Field | Type | Notes |
 |---|---|---|
-| `daily_note_path` | string | Full vault-relative path. Create the daily note first if missing. |
+| `daily_note_path` | string | Full vault-relative path. |
 | `date` | `YYYY-MM-DD` | Redundant with the filename; use for display/sanity checks. |
 | `field` | string | Tracker field name (e.g. `Sport`, `WaterIntake`). |
 | `value` | string \| number \| boolean | The value to set. For `checkbox`, Tomo sends `true` or `false` as a JSON boolean. For the other syntaxes the value is text, `"false"` included. String form is canonical for display; coerce as needed for your storage. |
+| `expected_value` | string | **Required at `schema_version` "5" unless `syntax` is `checkbox`** (spec 052). The tracker's value as Tomo read it, trimmed, as text; `""` means that it had none, while `"0"` and `"false"` are values. If the tracker holds something else, the action is `failed` and the value stays. A checkbox has no value to compare and carries none. |
 | `syntax` | `inline_field` \| `callout_body` \| `checkbox` | How to write it. See below. |
 | `section` | string \| null | Hint for which section the tracker belongs under. |
 | `source_stem` | string \| null | Inbox item the tracker was inferred from — informational. |
@@ -1071,12 +1170,14 @@ bullet/indent preservation on overwrite).
 
 **Execution algorithm:**
 
-1. Open `daily_note_path`. If missing: create it (template-driven if the
-   profile defines a daily template, else a minimal stub).
-2. Find the `section`. If missing, create it at a reasonable position (below
-   frontmatter, above the body).
-3. Write `field` according to `syntax`. If the field already has a value,
-   replace it (trackers are scalar — Tomo's intent wins).
+1. Open `daily_note_path`. If it is missing, fail; the user creates the daily
+   note and applies the set again.
+2. Find `field` in `section`, according to `syntax`. If the section or the
+   field is missing, fail.
+3. If the field already holds `value`, skip.
+4. Compare the current value with `expected_value`. If they differ, fail and
+   write nothing.
+5. Write the value.
 
 ---
 
@@ -1119,7 +1220,7 @@ comparable `- HH:MM: ` lines exist.
 
 **Execution algorithm:**
 
-1. Open `daily_note_path` (create if missing, same rules as `update_tracker`).
+1. Open `daily_note_path`. If it is missing, fail, as for `update_tracker`.
 2. Find `section` at `heading_level`. Create it if missing.
 3. Insert the composed line according to `position`.
 
@@ -1180,7 +1281,7 @@ section for the canonical line shapes. All other fields mirror
   "source_path": "100 Inbox/Sport.md",
   "reason": "Content fully captured in daily note.",
   "depends_on": ["I14"],
-  "expected_body_sha256": "<64 lowercase hex characters>"
+  "expected_body_sha256": "b9bdafdbc209eb322771a0f90eb374e3d87bbffd3d65f77b0fdf04456d6c41ed"
 }
 ```
 
@@ -1403,6 +1504,7 @@ for why that routing decision exists). Mirrors Hashi's already-shipped
 | `value` | any | The whole new value for `property`. Any JSON value, mapped to YAML scalars/lists/maps. **Required when `operation == "set"`; absent (not merely `null`) when `operation == "remove"`.** Tomo reads the current value and sends the complete replacement — there is no list-item add/delete operation, so a multi-value edit re-sends the whole list. |
 | `expected` | any | The value that must currently be at `property`, compared **deep-equal and order-significant**. A literal `null` means the property holds a YAML null, not that it's absent. |
 | `expected_absent` | `true` | Expect the property NOT to exist — how an add is expressed. Only `true` is accepted; there is no `expected_absent: false`. |
+| `depends_on` | string[], optional | The `move_note` or `create_moc` this change needs (spec 052). See [Common invariants](#common-invariants). |
 
 **`expected` and `expected_absent` are mutually exclusive by JSON Schema**
 (`oneOf` on the action definition) — supplying both is a **validation
@@ -1457,10 +1559,27 @@ permanently. This is disclosed to the user in the garden-audit report
 | `anchor` | object | The shared `anchor` shape (see `link_to_moc`). `heading` matches the heading text without the `#` prefix; `callout` and `line` are also valid. |
 | `placement` | string | `inside` (for a heading: below the heading, above the next heading of the same or higher level), `before` or `after`. |
 | `content` | string | The block to insert verbatim; may contain `\n`. |
+| `expected_absent_marker` | string, optional | A marker such as `up::` that must have no line anywhere in the note, callout prefix and bullet ignored, frontmatter and code included (spec 052). Tomo sets it when the block adds the first such line. If the user added one meanwhile, the action is `failed` and no second line is written. A block that is already there is checked first and is `skipped-already`. Must not be empty. |
+| `depends_on` | string[], optional | The `move_note` or `create_moc` this insert needs (spec 052). See [Common invariants](#common-invariants). |
 
 `insert_under_marker` has **no** fingerprint guard: it adds lines and
 removes none, so a section the user edited since Tomo read it loses
 nothing.
+
+A missing relationship line, added to the callout that holds the others:
+
+```json
+{
+  "id": "I14",
+  "action": "insert_under_marker",
+  "target_path": "Atlas/202 Notes/Sapporo — Hauptstadt.md",
+  "anchor": {"type": "callout", "value": "[!connect] Your way around"},
+  "placement": "inside",
+  "content": "up:: [[Japan (MOC)]]",
+  "expected_absent_marker": "up::",
+  "depends_on": ["I03"]
+}
+```
 
 ### `replace_section` — replace a heading section's body
 
@@ -1471,7 +1590,7 @@ nothing.
   "target_path": "Projects/Garden.md",
   "anchor": {"type": "heading", "value": "Status"},
   "content": "Beds built, soil ordered.",
-  "expected_section_sha256": "<64 lowercase hex characters>"
+  "expected_section_sha256": "1d4ce9e47767069603adf58345cb9b06e07939d509cf20547be205f4420f83ba"
 }
 ```
 
@@ -1523,7 +1642,7 @@ byte. The `$def` mirrors Hashi's (Hashi #179) and has the final say.
   "end_marker": "%% /tomo:s1 2026-W13 %%",
   "scope": {"heading": "What Went Well This Week?", "level": 4},
   "content": "- one\n- two",
-  "expected_block_sha256": "<64 lowercase hex characters>"
+  "expected_block_sha256": "3a98d5a78bbcc750be2bc111322c8860e49bdee85b32a070fc29fffec36ab57a"
 }
 ```
 
@@ -1641,14 +1760,39 @@ python3 tests/test-instructions-diff.py
   contract (v2 renamed `origin_inbox_item` → `source_inbox_item`; v3 made
   `delete_source.depends_on` required; v4 added `replace_between_markers`;
   v5 made `replace_section.expected_section_sha256` required — see
-  `tomo/CHANGELOG.md` for the history). Hashi 0.35.0 and later execute
-  v3, v4 and v5 sets; older Hashi releases refuse v5 sets with a version
-  message. Update Tomo Hashi to 0.35.0 first, then Tomo.
+  `tomo/CHANGELOG.md` for the history). Hashi 0.36.0 and later execute
+  v3, v4 and v5 sets. Update Tomo Hashi to 0.36.0 first, then Tomo.
 - Breaking changes (field removal, type change, new required field) bump
   the version. Tomo Hashi **must** reject unknown versions explicitly.
-- Additive changes (new optional field, new action kind) are v1-compatible;
-  Tomo Hashi should ignore unknown fields on known kinds, and surface
-  unknown action kinds rather than assume a fallback.
+- Additive changes (new optional field, new action kind) keep the version,
+  but they need the Hashi release that knows them: Hashi refuses the whole
+  set over a field or an action kind it does not know. So Hashi releases
+  first, also for an additive change.
+
+**The one exception: v5 was extended in place.** Spec 052 made four fields
+required (`expected_line`, `expected_value`, `expected_block_sha256`,
+`expected_body_sha256`) and kept `"5"`. The owner decided this on 2026-12-27,
+because v5 was days old and no other user was known; it is recorded in
+Kokoro ADR-038 §Amendment 2026-12-30. It is a one-off: the next
+required field raises the version. Until then `"5"` stands for two shapes,
+which only the Hashi version tells apart:
+
+- A v5 set from before the update that holds one of the four guarded kinds is
+  refused by Hashi 0.36.0 as a whole, with a message to have Tomo build it
+  again. How: [release notes](release-notes.md#rebuild-a-set-that-was-refused).
+- A set with the new fields is refused as a whole by a Hashi before 0.36.0.
+
+### The suggestions wire
+
+`<date>_suggestions.json`, which Hashi's Suggestions Editor reads and edits,
+stays at `schema_version` `"4"`. Spec 052 added one optional, read-only field,
+so open documents stay valid:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `daily_updates[].trackers[].current_value` | string \| null, optional | The tracker's value in the daily note when Tomo proposed the change. `""` means that it had none, `null` that Tomo could not tell, and an absent field that the document is from before the update. |
+
+Schema: [`tomo/schemas/suggestions-wire.schema.json`](../tomo/schemas/suggestions-wire.schema.json).
 
 When in doubt, compare against the live JSON Schema:
 [`tomo/schemas/instructions.schema.json`](../tomo/schemas/instructions.schema.json)

@@ -75,6 +75,7 @@
 | 2026-12-30 | In MOCs from the shipped template a new section goes before `[!video] Action Items` | Owner's choice. Until now it went below `## Related`, before `[!puzzle]`. A heading without text below it may follow the footer. |
 | 2026-12-30 | Phase 3 closed; Kokoro's record arrived (ADR-038 §Amendment 2026-12-30, ADR-029, ADR-014, ADR-018 §4) | Both merge conditions outside this repo are met. The clean-up sentence in the consumer contract now says what Hashi 0.36.0 does. |
 | 2026-12-30 | T4.5 added to phase 4: small faults in the readable file | Found in the reviews of phase 3; one of them (anchor on a template placeholder) also reaches the wire. |
+| 2026-12-30 | Model ladder: T4.2 and T4.3 escalated opus → opus@max after two consecutive review FAILs each | Each round found further untrue statements in older parts of the pages (`PRIVACY.md`, `docs/instructions-json.md`). The last round compares the whole page with the code instead of single places. |
 
 ## Context
 

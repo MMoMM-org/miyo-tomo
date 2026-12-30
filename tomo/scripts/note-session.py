@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # note-session.py — Deterministic session start of /note.
-# version: 0.1.5
+# version: 0.1.6
 """Start a /note session: mode, draft state and template candidates; preview globs.
 
 /note fills a vault template into a new note. This script makes its start the
@@ -56,7 +56,7 @@ from pathlib import Path, PurePosixPath
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from lib.kado_client import KadoClient, KadoError  # noqa: E402
+from lib.kado_client import KadoClient, KadoError, error_text  # noqa: E402
 from lib.note_io import ConfigError, ConfigNotMapping, load_vault_config  # noqa: E402
 from lib.note_meta import list_stages  # noqa: E402
 
@@ -113,7 +113,7 @@ def list_templates(base_path: object) -> tuple[list[dict], str]:
     try:
         items = KadoClient().list_dir(base_path, depth=1)
     except KadoError as exc:
-        return [], str(exc)
+        return [], error_text(exc)
     files = [i["path"] for i in items
              if i.get("type") == "file" and str(i.get("path", "")).endswith(".md")]
     return [{"path": p, "stem": PurePosixPath(p).name[:-3]} for p in files], ""

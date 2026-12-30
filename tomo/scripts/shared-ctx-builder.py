@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # shared-ctx-builder.py — Phase A: build distilled shared context for fan-out.
-# version: 1.18.0
+# version: 1.18.1
 """
 Build the per-run shared-context JSON consumed by Phase-B subagents during
 /inbox fan-out. The output distills the discovery cache, profile, and user
@@ -54,10 +54,11 @@ REPO_ROOT = SCRIPT_DIR.parent
 # shared-ctx-builder usable in offline tests without a live Kado).
 try:
     sys.path.insert(0, str(SCRIPT_DIR / "lib"))
-    from kado_client import KadoClient, KadoError  # type: ignore
+    from kado_client import KadoClient, KadoError, error_text  # type: ignore
 except ImportError:
     KadoClient = None  # type: ignore
     KadoError = Exception  # type: ignore
+    error_text = str  # type: ignore
 
 # spec 028 T2.4: placeholder-MOC detection derives its regex from the active
 # profile's MOC suffix. sys.path already carries SCRIPT_DIR/lib (inserted above).
@@ -209,7 +210,7 @@ def reconcile_map_notes_against_vault(
             items = client.list_dir(parent, depth=1)
         except KadoError as exc:
             print(
-                f"[shared-ctx] reconcile: listDir({parent!r}) failed: {exc} — "
+                f"[shared-ctx] reconcile: listDir({parent!r}) failed: {error_text(exc)} — "
                 f"keeping {len(group)} entr{'y' if len(group) == 1 else 'ies'} from this folder",
                 file=sys.stderr,
             )
@@ -932,7 +933,7 @@ def build(args: argparse.Namespace) -> int:
             # Don't fail the build if reconcile blows up — log loudly and
             # continue with the full (potentially stale) cache.
             print(
-                f"[shared-ctx] reconcile FAILED: {exc} — proceeding with unfiltered cache "
+                f"[shared-ctx] reconcile FAILED: {error_text(exc)} — proceeding with unfiltered cache "
                 f"(may include ghost MOCs)",
                 file=sys.stderr,
             )

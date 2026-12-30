@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.2.1
 """moc_cache_loader.py — TTL-gated loader for the MOC-structure cache.
 
 Sits between moc-discovery and config/moc-structure-cache.yaml (the T1.4
@@ -47,6 +47,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import yaml
+
+from lib.kado_client import error_text
 
 # Type alias: a rebuilder takes (cache_path, config_path) and writes the cache
 # file as a side effect. Injectable so tests run without Kado / the real builder.
@@ -229,7 +231,7 @@ def load_moc_cache(
             rebuilder(cache_path, config_path)
     except Exception as exc:  # noqa: BLE001 — surface as actionable abort, not a crash
         print(
-            f"[moc-cache-loader] rebuild raised: {exc}",
+            f"[moc-cache-loader] rebuild raised: {error_text(exc)}",
             file=sys.stderr,
         )
         return None, ABORT_REBUILD_FAILED

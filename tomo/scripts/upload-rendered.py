@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.4.1
 """upload-rendered.py — Upload Pass-2 rendered outputs to the vault via Kado.
 
 Why the inter-write delay (--upload-delay, default 5s):
@@ -72,7 +72,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from lib.kado_client import KadoClient, KadoError  # noqa: E402
+from lib.kado_client import KadoClient, KadoError, error_text  # noqa: E402
 
 MAX_RETRIES = 3
 RETRY_BACKOFF = [2.0, 5.0, 10.0]
@@ -172,7 +172,7 @@ def main() -> int:
     try:
         client = KadoClient()
     except KadoError as exc:
-        print(f"error: cannot connect to Kado: {exc}", file=sys.stderr)
+        print(f"error: cannot connect to Kado: {error_text(exc)}", file=sys.stderr)
         return 1
 
     failures: list[str] = []
@@ -202,7 +202,7 @@ def main() -> int:
         try:
             _write_with_retry(client.write_note, target, body, label=target)
         except KadoError as exc:
-            failures.append(f"kado-write note {target}: {exc}")
+            failures.append(f"kado-write note {target}: {error_text(exc)}")
             continue
         notes_written += 1
         print(f"  [note] {target} ({len(body)} chars)", file=sys.stderr)
@@ -215,7 +215,7 @@ def main() -> int:
         _write_with_retry(client.write_note, md_target, md_body, label=md_target)
         print(f"  [note] {md_target} ({len(md_body)} chars)", file=sys.stderr)
     except KadoError as exc:
-        failures.append(f"kado-write note {md_target}: {exc}")
+        failures.append(f"kado-write note {md_target}: {error_text(exc)}")
 
     # ── instructions.json ────────────────────────────────────────────
     json_target = _join(args.inbox, f"{timestamp}_instructions.json")
@@ -224,7 +224,7 @@ def main() -> int:
         _write_with_retry(client.write_file, json_target, json_bytes, label=json_target)
         print(f"  [file] {json_target} ({len(json_bytes)} bytes)", file=sys.stderr)
     except KadoError as exc:
-        failures.append(f"kado-write file {json_target}: {exc}")
+        failures.append(f"kado-write file {json_target}: {error_text(exc)}")
 
     if failures:
         print("", file=sys.stderr)

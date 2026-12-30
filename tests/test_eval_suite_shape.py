@@ -458,7 +458,7 @@ def test_upload_stub_fail_prints_real_partial_failure_on_stderr(tmp_path):
     js = real_format("upload-rendered.py", "  [file] {json_target} ({len(json_bytes)} bytes)")
     count = real_format("upload-rendered.py", "upload-rendered: {len(failures)} failure(s):")
     item = real_format("upload-rendered.py", "  - {f}")
-    failure = appended_failure("upload-rendered.py", "kado-write note {target}: {exc}")
+    failure = appended_failure("upload-rendered.py", "kado-write note {target}: {error_text(exc)}")
     summary = real_format(
         "upload-rendered.py",
         "upload-rendered: {notes_written} note(s) + ",

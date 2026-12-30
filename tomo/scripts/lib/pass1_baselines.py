@@ -1,11 +1,11 @@
 # pass1_baselines.py — which inbox notes a Pass 1 run analyses, recorded before the analysts start.
-# version: 0.2.0
+# version: 0.2.1
 """The Pass 1 side of ``source_baselines`` (spec 052): picks the sources out of routing-plan.json and records them.
 
 ``shared-ctx-builder.py`` runs before every analyst and calls this once. It is kept apart from that script because
 the choice of sources, the limit for a silent Kado and the words the user reads are no part of the shared context.
 
-Nothing here stops a run: without a record Tomo is only less certain and later keeps the source. The skills repeat
+Nothing here stops a run: without a record Tomo is only less certain and later keeps a source it did not file whole. The skills repeat
 every ``WARN:`` line to the user word for word, so such a line says what follows for the notes; everything
 technical goes to stderr as a ``[shared-ctx] baselines:`` line.
 
@@ -38,7 +38,9 @@ _SOURCES = {
 _GIVE_UP_AFTER = 2
 _MAX_WAITED_S = 40.0
 _NAMED = 5
-_KEPT = "Tomo will not delete {}; delete them yourself once their content is filed."
+# Not "will not delete": a source whose whole text is in a filed note may go without a record (certain_deletions).
+_KEPT = ('Tomo deletes {} only when a filed note holds the whole text. It keeps the others and names them under '
+         '"Not deleted"; delete those yourself once their content is filed.')
 
 
 def source_paths(plan: dict) -> List[str]:

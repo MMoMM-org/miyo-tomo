@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """kado-read-file.py — Download a vault file to a local path via Kado.
 
 Read counterpart to kado-write-file.py. Auto-selects the Kado read operation by
@@ -31,7 +31,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from lib.kado_client import KadoClient, KadoError  # noqa: E402
+from lib.kado_client import KadoClient, KadoError, error_text  # noqa: E402
 
 
 def main() -> int:
@@ -51,7 +51,7 @@ def main() -> int:
     try:
         client = KadoClient()
     except KadoError as exc:
-        print(f"error: cannot connect to Kado: {exc}", file=sys.stderr)
+        print(f"error: cannot connect to Kado: {error_text(exc)}", file=sys.stderr)
         return 1
 
     local_path = Path(args.local)
@@ -63,7 +63,7 @@ def main() -> int:
         else:
             local_path.write_bytes(client.read_file_bytes(args.vault))
     except KadoError as exc:
-        print(f"error: cannot read vault file {args.vault!r}: {exc}", file=sys.stderr)
+        print(f"error: cannot read vault file {args.vault!r}: {error_text(exc)}", file=sys.stderr)
         return 1
     except OSError as exc:
         print(f"error: cannot write local file {args.local!r}: {exc}", file=sys.stderr)

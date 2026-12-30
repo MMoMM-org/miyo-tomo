@@ -1,4 +1,4 @@
-# version: 0.18.0
+# version: 0.19.0
 """kado_client.py — Lightweight MCP client for Kado's StreamableHTTP transport.
 
 Communicates with the Kado MCP server via JSON-RPC 2.0 over HTTP POST /mcp.
@@ -23,6 +23,7 @@ import http.client
 import json
 import os
 import random
+import re
 import sys
 import time
 import urllib.error
@@ -82,6 +83,36 @@ class KadoRateLimitError(KadoError):
     def __init__(self, message: str, status: int):
         super().__init__(message)
         self.status = status
+
+
+# ── What may be printed of an error ───────────────────────────────────────────
+
+_ENDPOINT_NOT_FOUND = (
+    "Kado endpoint not found (HTTP 404). "
+    "Check that KADO_URL points to the right server and port."
+)
+_CODE = re.compile(r"[A-Za-z][A-Za-z_-]{0,39}")
+
+
+def error_text(exc: BaseException) -> str:
+    """What a script may print or store of ``exc``: of Kado's answer the code only, never its words.
+
+    Kado's message can hold what stands in a note, a heading for example. The
+    other errors are worded by this client and stay as they are. The classes are
+    known by name, because some scripts import this module under a second name.
+    """
+    kinds = {cls.__name__ for cls in type(exc).__mro__}
+    if "KadoToolError" in kinds:
+        code, reason = (_token(getattr(exc, field, None)) for field in ("code", "reason"))
+        return f"{code or 'an error without a code'}{f' ({reason})' if reason else ''}"
+    if "KadoNotFoundError" in kinds and str(exc) != _ENDPOINT_NOT_FOUND:
+        return "NOT_FOUND"
+    return str(exc)
+
+
+def _token(value: object) -> str | None:
+    """``value`` when it is a code such as ``FORBIDDEN`` or ``editor-unsaved`` and cannot be a sentence."""
+    return value if isinstance(value, str) and _CODE.fullmatch(value) else None
 
 
 # ── Call accounting ───────────────────────────────────────────────────────────
@@ -635,7 +666,7 @@ class KadoClient:
         except KadoAuthError as exc:
             print(f"[kado] Auth FAILED — {exc}", file=sys.stderr)
         except KadoError as exc:
-            print(f"[kado] Error — {exc}", file=sys.stderr)
+            print(f"[kado] Error — {error_text(exc)}", file=sys.stderr)
         return False
 
     # ── Internal helpers ───────────────────────────────────────────────────────
@@ -766,10 +797,7 @@ class KadoClient:
                         "Check that KADO_TOKEN matches the configured API key."
                     ) from exc
                 if exc.code == 404:
-                    raise KadoNotFoundError(
-                        "Kado endpoint not found (HTTP 404). "
-                        "Check that KADO_URL points to the right server and port."
-                    ) from exc
+                    raise KadoNotFoundError(_ENDPOINT_NOT_FOUND) from exc
                 if exc.code in _RETRY_STATUSES and attempt < _MAX_RETRIES:
                     delay = _retry_delay(exc, attempt)
                     print(
@@ -929,6 +957,12 @@ def _error_code_reason(text: str) -> tuple:
     return tuple(v if isinstance(v, str) else None for v in fields)
 
 
+def _tool_error(tool_name: str, code: str | None, reason: str | None) -> str:
+    """The text of a tool error. Kado's message stays out: an uncaught error prints its text too."""
+    told = {name: _token(value) for name, value in (("code", code), ("reason", reason)) if _token(value)}
+    return f"{tool_name} returned an error" + (f": {json.dumps(told)}" if told else "")
+
+
 def _parse_rpc_response(raw: str, tool_name: str) -> dict:
     """Parse a JSON-RPC 2.0 response and extract the tool result.
 
@@ -944,18 +978,17 @@ def _parse_rpc_response(raw: str, tool_name: str) -> dict:
     try:
         rpc = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise KadoError(f"Non-JSON response from Kado: {raw[:60]}") from exc
+        raise KadoError(f"Non-JSON response from Kado ({len(raw)} characters)") from exc
 
     # JSON-RPC level error (e.g. method not found, invalid params)
     if "error" in rpc:
         err = rpc["error"]
-        raise KadoError(
-            f"JSON-RPC error from Kado ({err.get('code')}): {err.get('message')}"
-        )
+        code = err.get("code") if isinstance(err, dict) else None
+        raise KadoError(f"JSON-RPC error from Kado ({code if isinstance(code, int) else 'no code'})")
 
     result = rpc.get("result")
     if result is None:
-        raise KadoError(f"Unexpected Kado response (no result field): {raw[:60]}")
+        raise KadoError("Unexpected Kado response (no result field)")
 
     # MCP tool-level error
     if result.get("isError"):
@@ -963,10 +996,11 @@ def _parse_rpc_response(raw: str, tool_name: str) -> dict:
         msg = content[0].get("text", "(no message)") if content else "(no message)"
         code, reason = _error_code_reason(msg)
         if code == "CONFLICT":
-            raise KadoConflictError(f"{tool_name} returned an error: {msg}", reason=reason)
+            raise KadoConflictError(_tool_error(tool_name, code, reason), reason=reason)
         if "not found" in msg.lower():
-            raise KadoNotFoundError(f"{tool_name}: {msg}")
-        raise KadoToolError(f"{tool_name} returned an error: {msg}", code=code)
+            what = "Path not found" if "path not found" in msg.lower() else "not found"
+            raise KadoNotFoundError(f"{tool_name}: {what}")
+        raise KadoToolError(_tool_error(tool_name, code, reason), code=code)
 
     # Extract text payload
     content = result.get("content", [])

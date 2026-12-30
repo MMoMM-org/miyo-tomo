@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """state-promoter.py — Detect approval ticks and flip tomo.state via Kado.
 
 Two public functions:
@@ -38,7 +38,7 @@ import re
 import sys
 from datetime import timezone
 
-from lib.kado_client import KadoClient, KadoConflictError
+from lib.kado_client import KadoClient, KadoConflictError, error_text
 from lib.kado_conflict import cause_of, retries
 from lib.tomo_lifecycle import validate_transition
 
@@ -182,7 +182,7 @@ def _cli_check_tick(argv: list[str]) -> int:
         note = client.read_note(path)
         body = note.get("content", "")
     except Exception as exc:
-        print(f"state-promoter: failed to read {path!r}: {exc}", file=sys.stderr)
+        print(f"state-promoter: failed to read {path!r}: {error_text(exc)}", file=sys.stderr)
         return 11
     result = check_tick(body, doc_type)
     return 0 if result else 10

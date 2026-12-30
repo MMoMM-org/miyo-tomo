@@ -70,14 +70,14 @@ def test_retry_rule_covers_every_cause_once():
 
 def test_editor_unsaved_message_without_reason_is_unknown_and_retries():
     exc = conflict_error(None, message=KADO_MESSAGES["editor-unsaved"])
-    assert KADO_MESSAGES["editor-unsaved"] in str(exc)
+    assert KADO_MESSAGES["editor-unsaved"] not in str(exc)
     assert cause_of(exc) == UNKNOWN
     assert retries(cause_of(exc)) is True
 
 
 def test_reason_wins_over_a_contradicting_message():
     exc = conflict_error("modified-mismatch", message=KADO_MESSAGES["editor-unsaved"])
-    assert KADO_MESSAGES["editor-unsaved"] in str(exc)
+    assert KADO_MESSAGES["editor-unsaved"] not in str(exc)
     assert cause_of(exc) == "modified-mismatch"
 
 

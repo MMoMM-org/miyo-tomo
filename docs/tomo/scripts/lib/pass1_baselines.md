@@ -38,11 +38,12 @@ working directory does, because every instance has it and the repository does no
 Both Pass 1 skills repeat each `WARN:` line word for word. `source_baselines` and `guard_state`
 name files and error classes, which helps in a log and not in a chat. Their lines, and the Kado
 client's retry lines, are printed as `[shared-ctx] baselines: …`; the user gets at most one line per
-kind of loss, saying which notes Tomo will keep and what to do:
+kind of loss, saying which notes Tomo may keep and what to do. It does not say that they stay: one whose whole
+text is in a filed note is deleted without a record (`certain_deletions`):
 
 - notes that could not be read, by path, at most five, then a count;
-- nothing could be saved, so all notes of this run stay;
-- the record was damaged, so notes of earlier suggestions stay. This is said even when no source
+- nothing could be saved, which concerns all notes of this run;
+- the record was damaged, which concerns the notes of earlier suggestions. This is said even when no source
   could be read: the file is rewritten all the same, and the next run would find nothing wrong.
 
 Only a `WARN:` line of the libraries is a loss; a retried read is logged and not told. A path can

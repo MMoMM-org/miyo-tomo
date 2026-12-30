@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.9.4
+# version: 0.9.5
 """moc-tree-builder.py — Build the MOC-structure cache (config/moc-structure-cache.yaml).
 
 Rebuilt for spec 021 (MOC-propose consolidation, Phase 1 T1.4). Orchestrates the
@@ -48,7 +48,7 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _SCRIPT_DIR)
 
 from lib import moc_scan, moc_structure, placeholder_detect, up_parse  # noqa: E402
-from lib.kado_client import KadoClient, KadoNotFoundError  # noqa: E402
+from lib.kado_client import KadoClient, KadoNotFoundError, error_text  # noqa: E402
 from lib.profile_conventions import resolve_conventions  # noqa: E402
 from lib.up_state import classify_up_target  # noqa: E402
 
@@ -265,7 +265,7 @@ def read_note_raw(client, path: str) -> "str | None":
         print(f"[warn] note not found: {path!r}", file=sys.stderr)
         return None
     except Exception as exc:  # noqa: BLE001 — denial-skip, mirror moc_scan
-        print(f"[warn] failed to read {path!r}: {exc}", file=sys.stderr)
+        print(f"[warn] failed to read {path!r}: {error_text(exc)}", file=sys.stderr)
         return None
 
     if isinstance(result, dict):
@@ -633,7 +633,7 @@ def run(config_path: str, output_path: str) -> dict:
     try:
         client = KadoClient()
     except Exception as exc:  # noqa: BLE001
-        print(f"[error] Failed to initialise KadoClient: {exc}", file=sys.stderr)
+        print(f"[error] Failed to initialise KadoClient: {error_text(exc)}", file=sys.stderr)
         sys.exit(1)
 
     cache, feed = run_with_client(client, config)
@@ -690,7 +690,7 @@ def main() -> None:
     except SystemExit:
         raise
     except Exception as exc:  # noqa: BLE001
-        print(f"[error] Unexpected error: {exc}", file=sys.stderr)
+        print(f"[error] Unexpected error: {error_text(exc)}", file=sys.stderr)
         sys.exit(1)
 
     sys.exit(0)

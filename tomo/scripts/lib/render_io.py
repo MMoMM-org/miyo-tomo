@@ -1,4 +1,4 @@
-# version: 0.2.1
+# version: 0.2.2
 """render_io.py — Kado read helpers shared across the render pipeline.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 
 from lib.guard_text import after_frontmatter
-from lib.kado_client import KadoClient, KadoError
+from lib.kado_client import KadoClient, KadoError, error_text
 
 def read_source(client: KadoClient, path: str) -> str | None:
     """The whole text of an inbox note, or None when Kado did not give one.
@@ -22,7 +22,7 @@ def read_source(client: KadoClient, path: str) -> str | None:
     try:
         note = client.read_note(path)
     except KadoError as exc:
-        print(f"  [warn] Could not read source {path}: {exc}", file=sys.stderr)
+        print(f"  [warn] Could not read source {path}: {error_text(exc)}", file=sys.stderr)
         return None
     # The client answers an empty Kado reply with {}.
     content = note.get("content") if isinstance(note, dict) else None
@@ -57,13 +57,13 @@ def read_template(client: KadoClient, template_path: str) -> str | None:
                 print(f"  [error] Template not found by name: {template_path}", file=sys.stderr)
                 return None
         except KadoError as exc:
-            print(f"  [error] Could not search for template {template_path}: {exc}", file=sys.stderr)
+            print(f"  [error] Could not search for template {template_path}: {error_text(exc)}", file=sys.stderr)
             return None
     try:
         result = client.read_note(template_path)
         return result.get("content", "")
     except KadoError as exc:
-        print(f"  [error] Could not read template {template_path}: {exc}", file=sys.stderr)
+        print(f"  [error] Could not read template {template_path}: {error_text(exc)}", file=sys.stderr)
         return None
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 1.2.0
+# version: 1.2.1
 """mark-captured.py — Mark processed inbox source items with tomo.state=captured.
 
 Reads the state-file, finds all items with status=done, and writes a
@@ -46,7 +46,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 from lib.doc_frontmatter import build_tomo_block  # noqa: E402
 from lib.inbox_state import display_stem, last_state_per_item_key  # noqa: E402
-from lib.kado_client import KadoClient, KadoError  # noqa: E402
+from lib.kado_client import KadoClient, KadoError, error_text  # noqa: E402
 from lib.squelch_persist import persist_rejected_clusters  # noqa: E402
 
 
@@ -102,7 +102,7 @@ def main() -> int:
     try:
         client = KadoClient()
     except KadoError as exc:
-        print(f"FATAL: Cannot connect to Kado: {exc}", file=sys.stderr)
+        print(f"FATAL: Cannot connect to Kado: {error_text(exc)}", file=sys.stderr)
         return 2
 
     # Hardening: last_state_per_item_key() fails open on a corrupt line (bad
@@ -189,7 +189,7 @@ def main() -> int:
             )
             marked += 1
         except KadoError as exc:
-            print(f"  [error] Cannot write {path}: {exc}", file=sys.stderr)
+            print(f"  [error] Cannot write {path}: {error_text(exc)}", file=sys.stderr)
             errors += 1
             continue
 
@@ -209,7 +209,7 @@ def main() -> int:
             except KadoError as exc:
                 print(
                     f"  [warn] {stem}: cannot read proposal-doc for squelch "
-                    f"({exc}); skipping squelch-persist",
+                    f"({error_text(exc)}); skipping squelch-persist",
                     file=sys.stderr,
                 )
                 doc_text = ""

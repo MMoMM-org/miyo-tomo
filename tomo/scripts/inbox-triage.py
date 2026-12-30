@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.41.0
+# version: 0.41.1
 """inbox-triage.py — Deterministic inbox triage for /inbox routing.
 
 Replaces inbox-discovery.py. Scans inbox state via Kado, reads approval
@@ -51,6 +51,7 @@ from lib.kado_client import (  # noqa: E402
     KadoClient,
     KadoError,
     KadoNotFoundError,
+    error_text,
     observed_call_count,
 )
 from lib.obsidian_filename import sanitize_stem  # noqa: E402
@@ -289,7 +290,7 @@ def resolve_inbox_attachments(
     except KadoError as exc:
         print(
             f"[inbox-triage] WARNING: list_notes failed for {inbox_path!r}: "
-            f"{exc} — attachment resolution skipped, run continues",
+            f"{error_text(exc)} — attachment resolution skipped, run continues",
             file=sys.stderr,
         )
         return {}
@@ -416,7 +417,7 @@ def enrich_instructions_frontmatter(
             fm = client.read_frontmatter(path)
         except KadoError as exc:
             print(
-                f"[inbox-triage] WARNING: read_frontmatter failed for {path}: {exc}",
+                f"[inbox-triage] WARNING: read_frontmatter failed for {path}: {error_text(exc)}",
                 file=sys.stderr,
             )
             continue
@@ -489,7 +490,7 @@ def resolve_handlers(
             fm_result = client.read_frontmatter(path)
         except KadoError as exc:
             print(
-                f"[inbox-triage] WARNING: read_frontmatter failed for {path}: {exc}",
+                f"[inbox-triage] WARNING: read_frontmatter failed for {path}: {error_text(exc)}",
                 file=sys.stderr,
             )
             continue
@@ -933,13 +934,13 @@ def read_approval_state(
         """
         print(
             f"[inbox-triage] WARNING: wire sibling read failed for "
-            f"{vault_path}: {exc}",
+            f"{vault_path}: {error_text(exc)}",
             file=sys.stderr,
         )
         drift_indicators.append({
             "path": vault_path,
             "type": "wire_sibling_unreadable",
-            "detail": str(exc),
+            "detail": error_text(exc),
         })
 
     tagged_pending: list[tuple[dict, str]] = []
@@ -968,13 +969,13 @@ def read_approval_state(
             result = client.read_note(vault_path)
         except KadoError as exc:
             print(
-                f"[inbox-triage] WARNING: kado-read failed for {vault_path}: {exc}",
+                f"[inbox-triage] WARNING: kado-read failed for {vault_path}: {error_text(exc)}",
                 file=sys.stderr,
             )
             drift_indicators.append({
                 "path": vault_path,
                 "type": "missing_source",
-                "detail": str(exc),
+                "detail": error_text(exc),
             })
             continue
 
@@ -1119,13 +1120,13 @@ def read_approval_state(
                 result = client.read_note(vault_path)
             except KadoError as exc:
                 print(
-                    f"[inbox-triage] WARNING: kado-read failed for {vault_path}: {exc}",
+                    f"[inbox-triage] WARNING: kado-read failed for {vault_path}: {error_text(exc)}",
                     file=sys.stderr,
                 )
                 drift_indicators.append({
                     "path": vault_path,
                     "type": "missing_source",
-                    "detail": str(exc),
+                    "detail": error_text(exc),
                 })
                 continue
             body = result.get("content", "")
@@ -1852,7 +1853,7 @@ def main(
     try:
         client = factory()
     except KadoError as exc:
-        print(f"ERROR: Kado client init failed: {exc}", file=sys.stderr)
+        print(f"ERROR: Kado client init failed: {error_text(exc)}", file=sys.stderr)
         raise SystemExit(1)
 
     inbox_path = resolve_inbox_path(args.inbox_path)
@@ -1872,7 +1873,7 @@ def main(
             registry_dir=args.registry_dir,
         )
     except KadoError as exc:
-        print(f"ERROR: Triage failed: {exc}", file=sys.stderr)
+        print(f"ERROR: Triage failed: {error_text(exc)}", file=sys.stderr)
         raise SystemExit(1)
 
     t_discover = time.perf_counter()

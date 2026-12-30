@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """template-outline.py — List the points of one note template for /note.
 
 Reads one template (through Kado, or a local file with --local) and prints its
@@ -57,7 +57,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from lib import template_syntax as ts  # noqa: E402
-from lib.kado_client import KadoClient, KadoError  # noqa: E402
+from lib.kado_client import KadoClient, KadoError, error_text  # noqa: E402
 from lib.note_io import (  # noqa: E402
     ConfigError, ConfigNotMapping, load_vault_config, remove_temps, temp_sibling,
 )
@@ -104,7 +104,7 @@ def _read_template(args: argparse.Namespace) -> str:
         else:
             text = KadoClient().read_note(args.template).get("content")
     except KadoError as exc:
-        raise OutlineError(f"{type(exc).__name__}: {exc}", 1) from exc
+        raise OutlineError(f"{type(exc).__name__}: {error_text(exc)}", 1) from exc
     except (OSError, UnicodeDecodeError) as exc:
         raise OutlineError(f"cannot read local template ({type(exc).__name__})", 1) from exc
     if not isinstance(text, str):

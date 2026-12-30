@@ -52,7 +52,7 @@ This phase shows the current value where the user decides, and documents what is
   4. **Validate:** RED by leaving out "no value yet"; no value on stderr; the docs picture fixture is regenerated.
   5. **Success:** the user sees 7 → 6 before ticking `[ref: PRD/F2-AC1 to F2-AC4]`
 
-- [ ] **T4.2 User documentation and privacy** `[activity: documentation]` `[parallel: true]`
+- [x] **T4.2 User documentation and privacy** `[activity: documentation]` `[parallel: true]`
 
   1. **Prime:** `docs/workflows/inbox.md`, `review.md` (line 104), `garden-audit.md`, `note.md`, `docs/troubleshooting.md`, `PRIVACY.md`. `[ref: PRD/F8]`
   2. **Test:** pins: what is protected; what a refusal means and where to decide it; the `/review` question; audio and attachments are not covered; old values in a set, fingerprints, `state/` files, the new read of daily notes; no inner names of Hashi or Tomo in user pages.
@@ -60,7 +60,7 @@ This phase shows the current value where the user decides, and documents what is
   4. **Validate:** each pin matches exactly once; links resolve.
   5. **Success:** the user can rely on what is written `[ref: PRD/F8-AC1 to F8-AC3]`
 
-- [ ] **T4.3 Wire reference, WHY pages and release notes** `[activity: documentation]` `[parallel: true]`
+- [x] **T4.3 Wire reference, WHY pages and release notes** `[activity: documentation]` `[parallel: true]`
 
   1. **Prime:** `docs/instructions-json.md` (479-481, 1072, 1625-1630), `tomo/CHANGELOG.md`, `docs/tomo/scripts/`, `docs/XDD/backlog.md`. `[ref: SDD/Deployment View]`
   2. **Test:** pins: every new field is described; "Tomo's intent wins" and "ignores unknown fields" are gone; the exception for v5 with its date; the order of the update and how to rebuild a refused set, a delivered review included; one WHY page per new library.

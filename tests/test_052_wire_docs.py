@@ -108,7 +108,7 @@ PINS = [
     # the other pages
     (INDEX, "Documentation map", "- [Release notes](release-notes.md)"),
     (TROUBLE, WHOLE_SET, "- Before you run `/inbox --pass2`, delete the suggestions documents you are done with: it builds a set for every approved one that has none. - For a set from an inbox suggestions document, delete both of its files,"),
-    (TROUBLE, WHOLE_SET, "For a report that is `/garden-audit audit`, for a proposal `/moc-propose` with the same words as before (see its **Trigger** line)."),
+    (TROUBLE, WHOLE_SET, "For a proposal, first note its **Trigger** line. Then delete the set and the document and run the command again: `/garden-audit audit` for a report, `/moc-propose` with the same words as in the **Trigger** line for a proposal."),
     (CHANGELOG, "Coordination rule for breaking changes", "So Hashi releases the new schema first, and only then does Tomo send the field or the kind."),
     (CHANGELOG, "History", "is recorded in Kokoro ADR-038 §Amendment 2026-12-30 as a one-off: the next required field raises the version."),
     (BACKLOG, "OPEN — a daily log entry can point to a note that was not moved (spec 052)", "does not depend on the `move_note` that files that note."),

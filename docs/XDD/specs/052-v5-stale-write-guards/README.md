@@ -65,6 +65,9 @@
 | 2026-12-29 | Model escalation: T3.1 opus → opus@max | Trigger: second review FAIL (two guards of the set check without a test that can fail) |
 | 2026-12-29 | Model escalation: T3.4 opus → opus@max | Trigger: second review FAIL (`/note` asked to apply a set that was already applied) |
 | 2026-12-29 | Model escalation: T3.2 opus → opus@max | Trigger: second review FAIL (the coverage check of an extended MOC stopped a correct run) |
+| 2026-12-30 | A new section never takes over existing entries | Found in the review of T3.5, an older fault: without an editable callout the section was written right under the first heading. It now goes before the footer, else to the end of the MOC, else before a heading. |
+| 2026-12-30 | Every delivery path checks its set before writing it (`lib/set_check.py`) | F7-AC1: nothing in the runtime called the dry-run. The gate uses Hashi's vendored schema and the dry-run's rules. |
+| 2026-12-30 | Model escalation: T3.5 opus → opus@max | Trigger: second quality review FAIL in a row (place of a new section) |
 | 2026-12-29 | The new parent is written only after the old one stands in `related::` | Added to T3.2: `up::` depends on the `related::` action. Otherwise an edit of `related::` before applying would lose the old parent. Without a certain place for `related::`, the parent change is left out and named. |
 
 ## Context

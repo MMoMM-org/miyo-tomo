@@ -76,6 +76,7 @@ declined.
 
 Two notes whose paths differ only in punctuation give one id (`tag-handler-group.md`). Taken by the id, the text of a
 declined group went in with the approved one. The note tells them apart, and their order when the user has renamed it.
+The JSON file has to name both notes for that, see `docs/tomo/scripts/suggestions-render.md`.
 
 ## What Is Not Compared
 

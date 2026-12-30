@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.27.0
+# version: 0.27.1
 """Render tomo-tmp/suggestions-doc.json to final suggestions markdown.
 
 Deterministic markdown renderer — no LLM involved. The orchestrator runs
@@ -514,14 +514,18 @@ def build_wire_payload(d: dict) -> dict:
     # Tag-handler: decisions (approved/keep_source) come from parsing our own
     # rendered markdown; descriptive context (Hashi flag 3) is joined from the
     # doc's tag_handler_updates by the stable group_id so the editor card can
-    # show what's being approved, not a bare id.
+    # show what's being approved, not a bare id. Two notes can give one id: the
+    # blocks stand in the order of the groups, so each takes the next one.
     gid_fn = _group_id_fn()
-    doc_groups = {gid_fn(g): g for g in (d.get("tag_handler_updates") or [])}
+    doc_groups: dict[str, list[dict]] = {}
+    for g in d.get("tag_handler_updates") or []:
+        doc_groups.setdefault(gid_fn(g), []).append(g)
     tag_handler_groups = []
     for gid, approved, keep_source in pm._walk_tag_handler_decisions(
         d.get("rendered_tag_handler_updates_md") or ""
     ):
-        g = doc_groups.get(gid, {})
+        same = doc_groups.get(gid) or [{}]
+        g = same.pop(0) if len(same) > 1 else same[0]
         tag_handler_groups.append({
             "group_id": gid,
             "approved": approved,

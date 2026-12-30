@@ -165,3 +165,13 @@ WHY it needs no code here: `daily_updates` is what the parser reads from our own
 tracker's current value. Until Hashi 0.36.0 was released the field was taken out, because Hashi's schema refuses a
 field it does not name. The emit digest covers it like every other field, so an untouched wire still counts as
 unchanged.
+
+## Two Tag-Handler Groups With One Id (spec 052 T5.5, v0.27.1)
+
+WHY each block takes the next group of its id: the text and the note of a group are joined to its block by `group_id`, and
+two notes whose paths differ only in punctuation give one id. A plain dictionary kept the last group, so the wire
+described that one twice and Hashi never showed the first. The reducer writes one block per group, in their order, also
+for a group without an Approve box.
+
+Hashi still has one switch for both, because it looks for the id. A wire written before this version inserts what it
+showed, once. The notes of the other group stay in the inbox, and the next Pass 1 offers them again.

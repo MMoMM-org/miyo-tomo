@@ -127,19 +127,41 @@ def test_a_merged_companion_leaves_the_groups_to_the_main_document(inbox, hashi)
     assert ["aaaaaa" in group["composed_block"] for group in found["tag_handler_groups"]] == [True, True]
 
 
-def test_of_two_blocks_with_one_id_only_the_approved_one_is_inserted(inbox):
-    """Two names that differ in a dash only give one id. Taken by the id, the text the user had refused went in as well."""
-    run = inbox()
-    twin = LOG.replace("Efforts/", "Efforts-")
+TWIN = LOG.replace("Efforts/", "Efforts-")
+
+
+def two_with_one_id(run: Inbox) -> str:
+    """Two names that differ in a dash only give one id."""
     run.write("config/tag-handlers/log.json", json.dumps({**handler("log", LOG), "target": {"by": "repo", "map": {
-        "Tomo": LOG, "Kado": twin}}}))
-    run.vault.files[twin] = run.vault.text(LOG)
-    doc = run.suggest(ONE, {A: "log/Tomo", B: "log/Kado"})
+        "Tomo": LOG, "Kado": TWIN}}}))
+    run.vault.files[TWIN] = run.vault.text(LOG)
+    doc = run.suggest(ONE, {A: "log/Tomo", B: "log/Kado", WALK: ""})
     assert run.vault.text(doc).count("**Group:** `th-log-efforts-log-md`") == 2
+    return doc
+
+
+def test_of_two_blocks_with_one_id_only_the_approved_one_is_inserted(inbox):
+    """Taken by the id, the text the user had refused went in as well."""
+    run = inbox()
+    doc = two_with_one_id(run)
     run.edit(doc, "- [x] Approve\n", "- [ ] Approve\n")
     run.approve(doc)
     built = run.synthesize()
-    assert list(built.inserted) == [LOG] and built.deleted == [A]
+    assert list(built.inserted) == [LOG] and sorted(built.deleted) == sorted([A, WALK])
+
+
+def test_two_groups_with_one_id_stand_in_the_json_file_as_two(inbox):
+    """It had the second of them twice, so Hashi never showed the first."""
+    run = inbox()
+    doc = two_with_one_id(run)
+    page = json.loads(run.read("tomo-tmp/suggestions-doc.json"))["tag_handler_updates"]
+    wire = json.loads(run.vault.text(f"{doc[:-3]}.json"))["tag_handler_groups"]
+    assert [(one["target_path"], one["source_paths"], one["preview"]) for one in wire] == [
+        (one["target_path"], one["source_paths"], one["composed_block"]) for one in page]
+    assert {one["target_path"] for one in wire} == {LOG, TWIN}
+    run.approve(doc, hashi=True)
+    built = run.synthesize()
+    assert set(built.inserted) == {LOG, TWIN} and sorted(built.deleted) == sorted([A, B, WALK]) and built.relay == []
 
 
 # ── The text is not there any more ───────────────────────────────────────────

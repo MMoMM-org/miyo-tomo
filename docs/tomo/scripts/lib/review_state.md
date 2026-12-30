@@ -265,6 +265,7 @@ No new state was added. `open` has the offers the user needs, Continue and Disca
 sentence and the way on are the same. The key is only present when true.
 
 This replaces the reading of 2026-11-12 that a deleted set is the user's abort. An abort now takes one `Discard`.
+The owner confirmed the new rule on 2026-12-30.
 
 A lost record (`meta.json` gone, no set) stays `failed-delivery`: nothing proves that the delivery completed. Resume works
 since the document's path comes from the listing ([review_doc_read.md](review_doc_read.md)); it sends only what the
@@ -283,7 +284,8 @@ untouched stays `delivered` and `set-exists`.
 
 "Finished" in this section holds since spec 052 only for a set that was applied; see the section above.
 
-WHY: owner decision 2026-11-12. The "approved document without a set →
+WHY: owner decision 2026-11-12, for a set that was never applied replaced on 2026-12-30 (section above). The
+"approved document without a set →
 `failed-delivery`" clause was written for a lost record: the document says
 `approved`, so a delivery wrote the set once, and with no set and no
 `meta.json` the honest offer is resume or drop. But the same clause fired

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # version: 0.2.0
 """test_review_state_finished.py — a completed delivery whose set the user deleted is finished, not failed
-(spec 045 Phase 6, pre-live-walk fix; owner decision 2026-11-12; SDD Complex Logic stem_state step 3b).
+(spec 045 Phase 6, pre-live-walk fix; owner decision 2026-11-12, for a set never applied replaced 2026-12-30; SDD Complex Logic stem_state step 3b).
 
 A delivery that reached `doc_mark` wrote the set JSON and marked the document `approved`; Hashi applied it and
 the user deleted the set JSON (and its MD) from the inbox by hand. The document still says `approved`, the set

@@ -323,9 +323,8 @@ SAID = [
     (PASS2, "nothing was in the inbox. For a `failed-delivery` entry then run the `discard` call of step 1 with the entry's "
             "`stem` and `doc_path`, and branch on its `status` as there."),
     (PASS2, "Leave it out for `mode` `done` in that entry as well."),
-    (PASS2, "for an entry with `delivered_before` → say instead that the new note at `exists_path` may hold changes of "
-            "the user's, that nothing was overwritten, and that the user moves or deletes it in Obsidian and runs `/review` "
-            "again; stop."),
+    (PASS2, "say the note at `exists_path` may be Tomo's own from an earlier delivery or hold changes of "
+            "the user's, that nothing was overwritten, and that the user moves or deletes it in Obsidian and runs `/review` again; stop."),
     ("docs/troubleshooting.md", "- For a delivered review, delete both files of the set, keep the review document and run "
                                 "`/review`. Tomo offers the review again: choose `Continue`. Your edits in the document stay."),
     ("docs/workflows/review.md", "If Hashi refuses the whole instruction set, delete its two files, keep the review document "

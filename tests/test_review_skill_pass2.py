@@ -312,8 +312,9 @@ def test_deliver_branches_on_status_then_problems_or_failed_step():
     assert ("- `delivered` or `resumed` → report `target`, `place`, `paths.set_json`, `paths.set_md` and "
             "`paths.note` when set, and \"Next: review and apply the instruction set in Hashi, or by hand with the "
             "readable instructions.\"") in text
-    assert ("- `refused` → `name-taken` with `step` `note` → say a note at `exists_path` is not Tomo's and nothing "
-            "was overwritten; stop. `name-taken` with `step` `set_json` or `set_md` → say an earlier instruction set "
+    assert ("- `refused` → `name-taken` with `step` `note` → say the note at `exists_path` may be Tomo's own from "
+            "an earlier delivery or hold changes of the user's, that nothing was overwritten, and that the user moves "
+            "or deletes it in Obsidian and runs `/review` again; stop. `name-taken` with `step` `set_json` or `set_md` → say an earlier instruction set "
             "of this review waits at `exists_path` and nothing was overwritten; for a fresh delivery the user applies "
             "that set in Hashi, or deletes it in Obsidian (with `step` `set_json` also the readable instructions "
             "beside it), then runs `/review` and chooses Resume; stop. `set-exists` or `set-withdrawn` → as in step 7. `replan-differs`, `anchor-needed` or `choices-needed` "

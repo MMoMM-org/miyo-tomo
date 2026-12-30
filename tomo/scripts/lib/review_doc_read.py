@@ -1,5 +1,5 @@
 # review_doc_read.py — the one reader of the /review document for Pass 2: path, note read, parse with pass1_links.
-# version: 0.2.0
+# version: 0.2.1
 """Read the edited review document back for ``parse``, ``preview`` and ``deliver`` (spec 045).
 
 ``doc_path_of(meta, override)`` is the path a Pass 2 command reads: the
@@ -91,8 +91,8 @@ def read_review(vault, stem: str, meta: Optional[dict], override: Optional[str] 
     if recorded is not None:
         meta["doc_path"] = path                       # the user renamed or moved the document
         return meta, read
-    made = _record_from(stem, read)
-    return {**made, **meta}, replace(read, parsed=_parsed(read.text, made))
+    made = _record_from(stem, read)                   # wins: a record without a path is the one `start` made to say "reported"
+    return {**meta, **made}, replace(read, parsed=_parsed(read.text, made))
 
 
 def _is_review_of(front: dict, stem: str) -> bool:

@@ -1414,8 +1414,14 @@ since T3.5 a later twin is a collision too.
 
 `nothing-left` comes up when the rest of a set was carried out by hand. The review would stay listed for ever, and
 Start over would make a new one of a finished period, so the offer is Discard. A `done` section shows its lines like every
-other one; without the sentence the user would take them for text that is written a second time. `name-taken` on the new
-note says something else for a review delivered before: the note there is most likely Tomo's own with the user's edits.
+other one; without the sentence the user would take them for text that is written a second time.
+
+### WHY `name-taken` on the New Note Has One Sentence (pass2.md 0.5.2)
+
+The script finds a text it may not replace and cannot say whose it is. It is often Tomo's own note from an earlier
+delivery: after a lost record, after Start over, or with the user's edits in it. "Not Tomo's" was untrue then, and it
+named no way out. No key of the entry separates these cases, so one sentence covers them all, with the one step that
+helps in each: move or delete the note, then run `/review` again.
 
 ## WHY Pass 2 Passes `--doc-path`, and Drop Without a Record Discards (spec 052 T5.0, pass2.md 0.5.1)
 

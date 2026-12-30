@@ -33,3 +33,17 @@ could, switched in with `SetProfile`. That writes into the owner's iTerm2 config
 and only works in iTerm2, so it was left out in favour of the title.
 
 WHY only on a TTY: piped or scripted launches must not get escape bytes in their output.
+
+## The Sign-in Port Listens on This Machine Only
+
+WHY `-p 127.0.0.1:10000:10000`: without a host address Docker listens on every interface,
+so any device in the network could reach the container while the port was exposed. The
+sign-in comes from a browser on the same machine and needs no more than loopback.
+
+WHY not `[::1]` as well: the browser is sent to `localhost`, which can stand for `::1` or
+`127.0.0.1`. When nothing answers on `::1`, browsers try `127.0.0.1`. A second publish on
+`[::1]` can fail on a host without IPv6, and then the container does not start at all.
+
+WHY a failed redirect does not block the sign-in: Claude Code also accepts the code by
+hand. The login URL it prints above its paste prompt shows a code in the browser instead of
+returning to `localhost`. This also covers a browser on another machine than Docker.

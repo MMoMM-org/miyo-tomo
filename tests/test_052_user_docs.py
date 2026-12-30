@@ -211,7 +211,7 @@ PINS = [
     (PRIVACY, OWN, "The usage figures, the error reports, the connectors and the web tools can be turned off in `home/.claude/settings.json`. The file exists already: add the three keys below inside its outer braces and keep the rest. If it has an `env` or a `permissions` key, put the entries into that one. An update of Tomo keeps them."),
     (PRIVACY, OWN, "`DISABLE_TELEMETRY` also turns off \"You should know\" and [some other features](https://code.claude.com/docs/en/env-vars#features-that-need-feature-flag-fetching); Remote Control can become unavailable. If you keep the web tools, `\"skipWebFetchPreflight\": true` turns off only the safety check."),
     (PRIVACY, OWN, "If you say yes when Claude Code asks whether Anthropic may look at your session, or if you send `/feedback`, the conversation is uploaded with the note text in it. How long Anthropic keeps what it receives, and whether it may train models with it, depends on your Claude account and its privacy settings."),
-    (PRIVACY, NETWORK, "Port 10000 is open only while a session runs that you started with `--auth-port` or with `exposeAuthPort` set, for the sign-in inside the container. Other devices in your network can reach it then."),
+    (PRIVACY, NETWORK, "Port 10000 is open only while a session runs that you started with `--auth-port` or with `exposeAuthPort` set, for the sign-in inside the container. Only your own machine can reach that port too."),
     (PRIVACY, NETWORK, "The live walks (`scripts/live-walk/`) and the evals (`scripts/run-evals.sh`) are maintainer tooling too: they run Claude on test notes and use the Anthropic API."),
     # the same facts on the other pages
     (README, "MiYo Tomo (友)", "It reads and writes your vault through [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) — no direct filesystem access to your Obsidian vault."),
@@ -247,6 +247,7 @@ GONE = [
     (TROUBLE, "and run `/inbox`. This also holds"),
     (GARDEN, "Hashi keeps your line and refuses the fix"),
     (INBOX, "nothing does it for you"),
+    (PRIVACY, "Other devices in your network can reach"),
     (USAGE, "neither does Hashi today"),
     (README, "nothing is archived automatically"),
     (PRIVACY, "Tomo does not remove any of this"),

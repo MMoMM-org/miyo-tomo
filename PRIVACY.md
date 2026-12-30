@@ -443,8 +443,8 @@ them, because anyone who can read the instance directory or a backup can use the
 One port listens on your machine: the launcher starts the notifier on
 `127.0.0.1:9998`, which only your own machine can reach. Port 10000 is open only
 while a session runs that you started with `--auth-port` or with `exposeAuthPort`
-set, for the sign-in inside the container. Other devices in your network can reach
-it then.
+set, for the sign-in inside the container. Only your own machine can reach that
+port too.
 
 ### What Claude Code sends, and how to turn it off
 

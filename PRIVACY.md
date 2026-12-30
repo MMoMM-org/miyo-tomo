@@ -41,6 +41,24 @@ only when you run a command such as `/inbox`. During `/inbox`:
 - **Note paths and titles** — appear in the per-item result so links and
   placements can be surfaced for your review.
 
+Some notes are read by scripts only, so that your own edits are not overwritten
+later:
+
+- **Daily notes** — A script reads the whole daily note of every day a tracker
+  value is proposed for, to find the value that stands there now. The
+  suggestions document shows that value beside the proposed one. Where it could
+  not, the script looks again when it builds the instruction set.
+- **Inbox notes** — A script also reads every inbox note in full before the
+  analysis and keeps only a fingerprint of its text.
+- **Notes that get a parent** — When `/inbox` builds the instruction set of an
+  approved `/garden-audit` report, a script reads in full each note whose parent
+  line a fix adds to or rewrites; the same goes for notes that get a new MOC as
+  parent.
+
+The scripts hand none of these texts and values to the model. If you ask Tomo
+about a suggestions document or an instruction set, the model reads the file
+and sees the values in it.
+
 During **companion mode** — when you ask Tomo in conversation to compose or
 compile an artifact (an overview, list, summary, comparison, a Bases view, or a
 Canvas) and write it to your inbox:
@@ -228,6 +246,25 @@ what to do with them:
   note's path and the heading, never the old text; for a replacement the
   instruction set (`.json`) also holds a fingerprint of the old section, the
   readable file does not.
+- **Old values in an instruction set.** So that Hashi can compare, the set holds
+  as text what Tomo read in short places: the whole `up::` or `related::` line,
+  the tracker value, and the value of a property it changes. The readable
+  instructions can name such a value too, and the suggestions document and its
+  `.json` show the current tracker values.
+- **Fingerprints in an instruction set.** Of longer texts the set holds only a
+  fingerprint (SHA-256), from which the text cannot be read back: the inbox note
+  to delete, the block or section of a `/review`, and the section an `/amend`
+  replaces. When you choose **Apply anyway**, Hashi puts the value or the
+  fingerprint of the text it showed you into the set.
+- **The folder `state/`** in the instance workspace. It holds no note text:
+    - `source-baselines.json` — the path of each inbox note Tomo analysed, with
+      the run, the time and the fingerprint. Entries older than 180 days are
+      removed at the next write.
+    - `review-blocks.json` — the path of each periodic note, Tomo's section
+      markers in it and up to five fingerprints per block.
+    - `moc-squelch.json` — the topic words of MOC proposals you declined, so
+      that they do not come back at once.
+    - `inbox-cost-history.jsonl` — run ids, times and counts of `/inbox` runs.
 
 Beyond the review's working files, Tomo does not remove any of this; whether and
 when to remove it is **your choice**. Because the transcripts and the working folder can hold your journal

@@ -244,10 +244,54 @@ Without `/clear`, peak parent context grows roughly +5-15k per `/inbox` re-trigg
 
 **Check:**
 1. **Pass 1 → Pass 2 transition** — the `*_suggestions.md` doc must contain `- [x] Approved` at the top (the whole-document approval). Without it, `/inbox` assumes Pass 1 is still pending and re-runs it.
-2. **Pass 2 re-running** — this is about **coverage**, not checkboxes. An approved suggestions doc is considered done when some instruction set in the inbox names it under `tomo.sources[].path`. Two things break that: the instruction set was deleted while its suggestions doc stayed, or the suggestions doc's body changed since the set was built (a checksum mismatch, reported as a `checksum_mismatch` drift indicator). Either un-covers it and Pass 2 runs again.
+2. **Pass 2 re-running** — this is about **coverage**, not checkboxes. An approved suggestions doc is considered done when some instruction set in the inbox names it under `tomo.sources[].path`. Two things break that: the instruction set was deleted while its suggestions doc stayed, or the suggestions doc's body changed since the set was built (a checksum mismatch, reported as a `checksum_mismatch` drift indicator). Either un-covers it, and the next `/inbox --pass2` builds its set again. A plain `/inbox` does not look at a document whose set was already built.
 3. **The `- [x] Applied` checkboxes do not affect `/inbox` at all.** Nothing in Tomo reads them — they are between you and Hashi. Ticking or un-ticking them will not change what the next run does, so do not debug routing by editing them.
 4. **Source items** carry their state in the `tomo.state` frontmatter field (`tomo.state: captured` for inbox items). Tomo writes it once at Pass 1 and never changes it — `captured` is the only state a source item has, so it is never a routing signal you need to inspect.
 5. If Obsidian is syncing, give the frontmatter changes a moment to propagate before re-running `/inbox`.
+
+### Hashi Refused a Change Because the Note Changed
+
+**Symptom:** after you applied an instruction set, Hashi says that a change was refused because the note "changed since Tomo read it". The other changes were applied.
+
+**Cause:** the note no longer holds what Tomo read. Nothing was written for this change, and your text is as you left it. It does not have to be your own edit: a plugin may have changed the text, or Obsidian adjusted a link because you renamed another note.
+
+**Solution:** decide in Hashi; you do not have to run Tomo again.
+
+1. Click **Open instruction fixer** in Hashi's summary, or run the command of that name. The refused change is marked `needs your decision`.
+2. Compare **Current in note** with **Tomo proposes**.
+3. Choose **Apply anyway** to overwrite the current text, or **Drop** to keep it. For an inbox note, **Apply anyway** deletes the note. A change you dropped is not tried again, and changes that need it are skipped too.
+4. Apply the set again to carry out changes that waited for this one. What was already done is not done twice.
+
+Some refusals offer only **Drop**: a new line for a note that has one by now, and a change to a property.
+
+Until you decide, every new run of the set checks the note again. If you took your edit back, the change is then applied.
+
+What is protected and what is not: [Process inbox items → If you edit a note before you apply](workflows/inbox.md#if-you-edit-a-note-before-you-apply).
+
+### Hashi Refuses a Whole Instruction Set
+
+**Symptom:** Hashi applies nothing and says `This set predates the guard update — have Tomo rebuild it`.
+
+**Cause:** the set was built by a Tomo from before this check, so it does not say what Tomo read. Nothing in your vault was changed.
+
+**Solution:** have Tomo build the set again. Do not edit its files by hand.
+
+- For a set from an inbox suggestions document, delete both of its files, the `_instructions.md` and the `_instructions.json`, keep the document and run `/inbox --pass2`. A plain `/inbox` does not build it again.
+- From a `/garden-audit` report or a `/moc-propose` proposal Tomo builds a set only once. Delete the set and the document and run the command again.
+
+The full steps, also for a set from `/note` and for a delivered review, are in [Release notes → Rebuild a set that was refused](release-notes.md#rebuild-a-set-that-was-refused).
+
+If the message says that the set may target a newer Tomo, update Hashi instead.
+
+### Something You Approved Is Not in the Instruction Set
+
+**Symptom:** the instruction set, or the report of `/inbox`, has a line that starts with **Not deleted**, **Not changed**, **Not filed** or **Not created**.
+
+**Cause:** Tomo leaves a change out when it cannot make it safely, and names it with the reason in the instruction set and in its report.
+
+- **Not deleted** — the inbox note stays, because Tomo is not certain that all of its text was filed. Check it, then delete it yourself.
+- **Not changed** — for example the note could not be read, has no certain place for a new line, or two approved entries set the same tracker to different values. Make the change by hand if you still want it.
+- **Not filed** or **Not created** — for example there is already a note at that place. Links to it are left out too.
 
 ### An Attachment Move Was Refused — "Inconsistent state"
 

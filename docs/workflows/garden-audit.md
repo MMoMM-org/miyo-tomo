@@ -33,11 +33,19 @@ Advisory findings are for reading. They have no fix to tick.
 3. Tick **Apply** on each fix you want. Where a finding offers **Replace with:** or **Repoint to:**, fill it in.
 4. Not sure what to link to? Tick **Suggest targets** on the finding and run `/garden-audit` again. Tomo adds a list of candidates to that finding and re-uploads the report. It doesn't scan again.
 5. Tick `Approved` at the top of the report, then run `/inbox`.
-6. `/inbox` turns the ticked fixes into an instruction set. Apply it like any other, see [Process inbox items](inbox.md).
+6. `/inbox` turns the ticked fixes into an instruction set. Apply it like any other, see [Process inbox items](inbox.md). Tomo builds an instruction set from a report only once; if you need it again, see [Release notes → Rebuild a set that was refused](../release-notes.md#rebuild-a-set-that-was-refused).
 
 ![A garden-audit report in Obsidian: the Approved box, a summary of three findings, then an unparented note and an orphan note under Structure, each with Apply and Suggest targets checkboxes, and a stale MOC under Advisory.](../images/garden-audit-report.png)
 
 Nothing happens until `Approved` is ticked. Approving also pauses the report's advisory findings, 30 days by default. They come back if they are still unresolved.
+
+## If you edit a note before you apply
+
+Tomo reads a note's `up::` line when `/inbox` builds the instruction set, and adds or replaces only the parent you approved; other links on the line stay. If you change the line after that, Hashi keeps your line and refuses the fix. If the parent stands in the note's properties, Tomo expects the value from the scan, so any edit since the scan is kept and the fix is refused. A fix for a dead link changes only that link.
+
+You decide in Hashi's Instruction Fixer with **Apply anyway** or **Drop**; for a parent in the properties only **Drop** is offered. See [Troubleshooting → Hashi Refused a Change](../troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
+
+When Tomo cannot read a note, or finds no certain place for a new line, it leaves the fix out and names it in the instruction set. What else is protected and what is not: [Process inbox items](inbox.md#if-you-edit-a-note-before-you-apply).
 
 ## Exclude parts of your vault
 

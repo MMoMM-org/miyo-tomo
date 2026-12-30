@@ -25,7 +25,7 @@ This is the day-to-day loop. When new items have landed in your inbox folder (vo
 
 5. **Clean up when you're ready — nothing does it for you.** An applied instruction set and the suggestions doc it came from **stay in your inbox**, and so do abandoned ones you never approved. There is no automatic removal, and nothing re-processes them in the meantime: re-running `/inbox` reports `idle` with the reason *"All approved items already covered by existing instructions"*.
 
-    **One thing to know if you do delete them: delete the pair, not just one half.** The leftover instruction set is what records that the work is done. Remove it while leaving its approved suggestions doc behind, and the next `/inbox` run sees an approved doc nothing covers — and builds the instruction set again. Deleting both, or neither, is always safe.
+    **One thing to know if you do delete them: delete the pair, not just one half.** The leftover instruction set is what records that the work is done. If you remove it and leave its approved suggestions doc behind, a plain `/inbox` stays idle, but the next `/inbox --pass2` builds the instruction set again. Deleting both, or neither, is always safe.
 
 > **Two surfaces, one rule.** You can review and edit a run two ways: directly
 > in the suggestions document, or in [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi)'s
@@ -41,6 +41,38 @@ This is the day-to-day loop. When new items have landed in your inbox folder (vo
 > --pass2 --force` works the way the rest of this page describes.
 
 `/inbox` is auto-resumable: there is no state you have to track. Each run it re-reads the inbox from the vault, works out what changed, and does the next step — run Pass 1, run Pass 2, transcribe audio, or report idle. You just keep running `/inbox`.
+
+## If you edit a note before you apply
+
+You can go on working in your notes while an instruction set waits. Tomo writes into the set what it read, and Tomo Hashi compares that with the note right before it writes. Where the two differ, Hashi keeps your text, refuses that one change and applies the rest.
+
+| What you changed | What happens when you apply |
+|---|---|
+| The `up::` or `related::` line of a note | The line stays as you left it. If you added such a line where there was none, no second one is written. |
+| A tracker value in a daily note | Your value stays. |
+| The text of an inbox note that is to be deleted | The note is kept. |
+
+For the inbox note, only its text counts. Changes to the frontmatter alone, or to spaces and blank lines at the end, do not keep it. If you edited it before Tomo built the set and the new note holds the edited text in full, it is deleted, because nothing gets lost.
+
+A refusal also protects what builds on it. A note that cannot be moved, for example because its place was taken meanwhile, gets no link in any MOC, and its inbox note is kept.
+
+The same check covers [review sections](review.md#if-you-edit-a-note-before-you-apply), [garden-audit fixes](garden-audit.md#if-you-edit-a-note-before-you-apply), the source of a [`/note`](note.md#if-you-edit-a-note-before-you-apply) and the section an [`/amend`](amend.md#what-tomo-refuses) replaces.
+
+**How to decide a refusal.** You decide in Tomo Hashi's Instruction Fixer; a new `/inbox` run is not needed. It shows your current text beside Tomo's proposal:
+
+- **Apply anyway** makes this one change after all. For an inbox note that means: the note is deleted, with the text you added.
+- **Drop** keeps your text. The change is not tried again, and changes that need it are skipped too.
+
+Step by step: [Troubleshooting → Hashi Refused a Change](../troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
+
+**Tracker values you already have.** When the daily note already holds another value, the suggestion shows both, for example `6` (currently `7`), and is not ticked. Tick **Accept** only if you want to replace your value. `(no value yet)` means that nothing gets replaced. `(current value unknown)` means that Tomo could not tell. A value that is already right is not proposed again.
+
+**What is not covered:**
+
+- **Audio files and attachments.** Hashi has no text to compare there and deletes such a file without a check.
+- **Trackers that are a checkbox.** A box is ticked or not, so no value can get lost.
+- **An edit in the same moment.** A change that reaches the note within the milliseconds in which Hashi itself writes or deletes can be missed.
+- **Changes you make by hand.** If you follow the readable instructions yourself, nothing compares for you: look at the note before you replace or delete something.
 
 ## When an attachment's name is already taken
 
@@ -194,7 +226,7 @@ Each `/inbox` does **one step**, and prefers finishing in-flight work over new i
 - **New note dropped** → Pass 1 suggests it.
 - **You approved a suggestions doc** → Pass 2 synthesises its instructions.
 - **You re-run after applying** → Tomo sees the work is already done (an instruction set covers it, unchanged) and stays **idle** — it will *not* re-render a duplicate.
-- **You edited an approved suggestions doc** after its instructions were generated → Tomo detects the change and re-synthesises just that one.
+- **You edited an approved suggestions doc** after its instructions were generated → a plain `/inbox` stays idle; `/inbox --pass2` detects the change and re-synthesises just that one.
 - **Approved work pending *and* a new note** → Pass 2 runs first (finish the batch); the new note is suggested on your next run. Want to intake the new note now instead? `/inbox --pass1`.
 
 Tomo only treats a doc as "changed" when its **body** changes (your edits) — its own bookkeeping (marking a doc approved) never counts as a change.

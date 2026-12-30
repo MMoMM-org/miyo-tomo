@@ -21,7 +21,7 @@ So: **re-run `/explore-vault` after you've added or reorganised notes or MOCs** 
 1. Tick `Accept` on each section you want. A section you leave unticked counts as rejected.
 2. If a section extends an existing MOC, also tick the entries under **Missing members** that you want linked. With none ticked, that section is skipped.
 3. Run `/inbox`. Pass 2 turns the accepted sections into an instruction set.
-4. Apply the instruction set like any other, see [Process inbox items](inbox.md).
+4. Apply the instruction set like any other, see [Process inbox items](inbox.md). Tomo builds an instruction set from a proposal only once; if you need it again, see [Release notes → Rebuild a set that was refused](../release-notes.md#rebuild-a-set-that-was-refused).
 
 ## Excluding notes or MOCs from proposals
 

@@ -4,7 +4,7 @@
 
 ## Before you start
 
-Update Tomo Hashi to 0.35.0 first: older Hashi releases refuse every instruction set this version of Tomo writes, and nothing is applied.
+Update Tomo Hashi to 0.36.0 first: an older Hashi refuses instruction sets that say what Tomo read, and nothing of such a set is applied.
 
 Tomo can only change a note its Kado key can read. Tomo itself writes only to your inbox, so the key needs no write access anywhere else; see [Setup → Kado Connection](../setup.md#4-kado-connection) for the recommended write scope.
 
@@ -59,7 +59,7 @@ At delivery Tomo reads the note again, so a few refusals come only then:
 
 And when you apply the set:
 
-- Tomo Hashi refuses a replacement whose section changed after Tomo read it: it writes nothing to the note and names the note and the heading.
+- Tomo Hashi refuses a replacement whose section changed after Tomo read it: it writes nothing to the note and names the note and the heading. You decide in Hashi's Instruction Fixer: **Apply anyway** replaces the section with Tomo's text, **Drop** keeps yours. See [Troubleshooting → Hashi Refused a Change](../troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
 
 ## Discard a delivered set
 

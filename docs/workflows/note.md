@@ -32,6 +32,14 @@ A process file remembers what you want for one template: the destination folder,
 - A blank title, or one containing `{{` or `<%`, is refused and Tomo asks for another.
 - A process destination must be a relative vault folder, for example `Atlas/Meetings`, not an absolute path.
 
+## If you edit a note before you apply
+
+When your material comes from an inbox note, the instruction set deletes that note after the new one is filed. If you change the text of the source after `/note` read it, Hashi keeps the source and refuses only the deletion; the new note is still filed. Changes to the frontmatter alone do not count.
+
+You decide in Hashi's Instruction Fixer: **Apply anyway** deletes the source with your new text in it, **Drop** keeps it. See [Troubleshooting → Hashi Refused a Change](../troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
+
+The new note in your inbox is yours to edit: Hashi moves it with your changes.
+
 ## Discard a delivered note
 
 If you decide against the result, it costs two deletions and one command:

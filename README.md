@@ -222,7 +222,7 @@ On native Linux Docker, desktop notifications from a Tomo session do not arrive:
 - **Kouzou** (構造) — Claude Code infrastructure (private)
 - **[Kado](https://github.com/MMoMM-org/miyo-kado)** (門) — MCP server for Obsidian vault access
 - **Tomo** (友) — AI workflows (this repo)
-- **Tomo Hashi** (友橋) — Obsidian plugin that reads `instructions.json` and executes actions in the vault. Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.35.0 or later; older releases refuse them with a version message, so update Tomo Hashi first. Consumer contract: [`docs/instructions-json.md`](docs/instructions-json.md). Tomo can scaffold Hashi's `before`/`after` hooks for you via `/hashi-hook`.
+- **Tomo Hashi** (友橋) — Obsidian plugin that reads `instructions.json` and executes actions in the vault. Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.36.0 or later; an older Hashi refuses sets that carry the new checks, so update Tomo Hashi first. Hashi compares a note with what Tomo read and refuses to overwrite an edit you made since, see [If you edit a note before you apply](docs/workflows/inbox.md#if-you-edit-a-note-before-you-apply). Consumer contract: [`docs/instructions-json.md`](docs/instructions-json.md). Tomo can scaffold Hashi's `before`/`after` hooks for you via `/hashi-hook`.
 
 ## License
 

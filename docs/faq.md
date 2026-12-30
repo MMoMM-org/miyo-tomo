@@ -24,7 +24,7 @@ Tomo picks up Markdown notes that carry no Tomo state. A note with `tomo.state: 
 
 ### Why does `/inbox` run the same pass again?
 
-The usual cause is a missing tick: Pass 2 starts only when `- [x] Approved` is set at the top of the suggestions document. Pass 2 runs again if you deleted an instruction set but kept its suggestions document, or edited that document afterwards. See [/inbox Keeps Running the Same Pass](troubleshooting.md#inbox-keeps-running-the-same-pass).
+The usual cause is a missing tick: Pass 2 starts only when `- [x] Approved` is set at the top of the suggestions document. `/inbox --pass2` builds a set again if you deleted it but kept its suggestions document, or edited that document afterwards. See [/inbox Keeps Running the Same Pass](troubleshooting.md#inbox-keeps-running-the-same-pass).
 
 ### Does ticking `Applied` affect `/inbox`?
 
@@ -44,7 +44,7 @@ If you have not applied yet, edit the suggestions document and run `/inbox --pas
 
 ### Can I delete old suggestions documents and instruction sets?
 
-Yes, but delete both halves together. If you remove only the instruction set, the next `/inbox` builds it again. Tomo never removes them for you. See step 5 in [Process inbox items](workflows/inbox.md).
+Yes, but delete both halves together. If you remove only the instruction set, the next `/inbox --pass2` builds it again. Tomo never removes them for you. See step 5 in [Process inbox items](workflows/inbox.md).
 
 ### Should I run `/clear` between passes?
 

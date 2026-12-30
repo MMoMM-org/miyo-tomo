@@ -124,7 +124,7 @@ def _suggestions_payload():
 
 
 def _client(note_exists: bool) -> MagicMock:
-    client = MagicMock()
+    client = MagicMock(**{"read_note.return_value": {"content": "Text\n"}})
     client.note_exists.return_value = note_exists
     return client
 

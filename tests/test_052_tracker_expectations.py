@@ -29,6 +29,8 @@ from lib.tracker_proposals import load_tracker_fields  # noqa: E402
 OTHER = f"{INBOX}Nap.md"
 LATER = "a later entry"
 NOT_DELETED = "- ⚠️ **Not deleted:** [[{}]] — a change that was to carry its content over is not in these instructions"
+UNSEEN = ("- ⚠️ **Not deleted:** [[Sleep]] — Tomo could not read it while writing the instructions, so it cannot tell whether "
+          "you added text to it. Check it, then delete it yourself")
 NOT_CHANGED = "- ⚠️ **Not changed:** `{}` in [[2026-12-27]] (from [[{}]]) — {}"
 HAS_VALUE = "the daily note has a value there that the suggestions did not show"
 TWO_VALUES = "another approved entry sets it to a different value"
@@ -163,7 +165,7 @@ def test_a_value_tomo_could_not_read_is_not_blank(pass2, monkeypatch, broken):  
     assert result.rc == 0
     assert expected(result) == {"Steps": "1"}
     assert causes(result) == [("Sleep", "note-unreadable")]
-    assert_told(result, NOT_CHANGED.format("Sleep", "Sleep", UNREADABLE), NOT_DELETED.format("Sleep"))
+    assert_told(result, NOT_CHANGED.format("Sleep", "Sleep", UNREADABLE), NOT_DELETED.format("Sleep") if broken == "read" else UNSEEN)
     assert result.audit.returncode == 0
 
 

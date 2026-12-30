@@ -432,7 +432,7 @@ def _stub_dangling_audit_pipeline(monkeypatch, base_dir: Path, fixture_actions: 
             "callouts.editable": ["NOTE", "IDEAS"],
         },
     )
-    monkeypatch.setattr(_ir, "KadoClient", lambda: MagicMock())
+    monkeypatch.setattr(_ir, "KadoClient", lambda: MagicMock(**{"read_note.return_value": {"content": "Text\n"}}))
     monkeypatch.setattr(_ir, "build_actions", lambda *_a, **_kw: (fixture_actions, []))
     monkeypatch.setattr(_ir, "resolve_target_moc_paths", lambda _actions, _client: 0)
     monkeypatch.setattr(_ir, "resolve_section_names", lambda *_a, **_kw: 0)

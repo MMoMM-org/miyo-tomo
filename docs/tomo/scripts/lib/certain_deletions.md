@@ -72,3 +72,20 @@ set. Its words stand with the others.
 
 Suggestions made before this update, or by another Tomo instance, have no record. Of their sources
 only those carried whole are deleted; the user reads why the others stay.
+
+## WHY Every Source Is Looked at Before It May Go (v0.5.0, spec 052 T5.5)
+
+Text typed between two `---` lines at the top is in no hash, neither in the record of Pass 1 nor in the one Hashi
+compares. Pass 2 saw it only in the sources it reads for a new note. A source that feeds the daily note or a tag
+handler, or whose deletion is ticked, went together with that text. `look_at_unread` reads those once, on the complete
+list, so no builder can skip it.
+
+It costs one Kado read per source that would be deleted and was not read yet. A source that stays for another reason is
+not read. After a lost connection it asks no more: each read would wait for its own timeout, and keeping is the safe side.
+
+A note that is gone keeps its deletion: there is nothing to lose, Hashi takes it as done, and a recording that waits for
+it can go. A note Kado does not show stays. Its cause is `unseen-now` and not `unread-now`, whose words speak of a new
+note that may lack the text.
+
+What is typed there after the set was built is not found: the fingerprint is shared with Hashi and leaves the place
+out. This is an accepted gap (SDD, Known Technical Issues).

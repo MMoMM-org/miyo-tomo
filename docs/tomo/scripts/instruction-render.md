@@ -1375,3 +1375,8 @@ WHY a refusal removes `instructions.json` and `instructions.md`: the output fold
 and `upload-rendered.py` would put an older set beside this run's notes. Only that script and `instructions-diff.py`
 read the two, both after a successful render. The relay files of another run go as well; those of this run stay,
 because they tell about documents that were delivered. The rest is in `lib/set_check.md`.
+
+## The Look Before a Deletion Has Its Own Client (spec 052 T5.5)
+
+WHY `look_at_unread` gets a function: a document whose only decision is a ticked deletion, or an approved tag-handler
+group, made no Kado client before. Now it needs one, but only when a deletion is left to look at.

@@ -434,7 +434,7 @@ A source `Schlaf.md` is processed by run R1. H1 is the hash of the text the anal
 | Tomo or a plugin wrote frontmatter | R1: H1 | H1 | either | H1 | deleted |
 | No usable entry, body filed whole | – | H2 | yes | H2 | deleted; the text is in the filed note |
 | No usable entry, not filed whole | – | H2 | no | none | no deletion in the set, "Not deleted" with the reason |
-| Text instead of properties between the first two `---` lines | any | any | either | none | no deletion in the set, "Not deleted" with the reason |
+| Text instead of properties between the first two `---` lines, written before the set was built | any | any | either | none | no deletion in the set, "Not deleted" with the reason (written later: see Known Technical Issues) |
 | Pass 2 could not read it, or an approved note of it was not made | any | – | – | none | no deletion in the set, "Not deleted" with the reason |
 
 "Carried verbatim" means: the canonical body of at least one filed note of this source contains the lines of the source's canonical body, as whole lines and in one piece. An empty body is never "carried". Frontmatter and title do not count. A body carried verbatim counts even when Pass 1 has no entry, a null entry or differing hashes (ADR-8). A failed read in Pass 2, an approved note of the source that was not made, or text in the place of the properties outranks it.
@@ -675,6 +675,7 @@ Every PRD criterion has one owner. "Hashi" criteria are proven by its tests; Tom
 
 ### Known Technical Issues
 
+- **Accepted gap:** text written between the first two `---` lines of a source after the set was built is deleted with the source. The canonical body leaves that place out, so Hashi's comparison does not see it. Until the set is built, Tomo looks at every source it is about to delete. Closing the rest needs a change of the shared fingerprint in both repos.
 - `add_relationship` for a note without the line always fails today. ADR-7 ends that.
 - `read_note_body` returns an empty text when Kado fails, and the run goes on. The deletion that follows would lose the note. The new check on a missing read ends that.
 - An entry in the daily log can also point to the wrong note when a move fails (`update_log_link`). The PRD covers MOC entries only. The backlog entry comes with T4.3.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.76.2
+# version: 0.77.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -52,13 +52,13 @@ from lib.attachment_plan import build_attachment_plan  # noqa: E402
 from lib.basename_census import make_basename_census  # noqa: E402
 from lib.vault_folder_lookup import VaultFolderLookup  # noqa: E402
 from lib.profile_conventions import resolve_conventions  # noqa: E402
-from lib.certain_deletions import SourceStates, withhold_uncertain_deletes  # noqa: E402
+from lib.certain_deletions import SourceStates, look_at_unread, withhold_uncertain_deletes  # noqa: E402
 from lib import left_out, set_check  # noqa: E402
 from lib.left_out_notices import dropped_source_notices, guard_notices, left_out_notices  # noqa: E402
 from lib.new_moc_parents import made_parents, mocs_not_created  # noqa: E402
 from lib.relationship_producers import relationships_of  # noqa: E402
 from lib.render_member_lines import MemberLines  # noqa: E402
-from lib.kado_client import KadoClient, KadoError, observed_call_count  # noqa: E402,F401
+from lib.kado_client import KadoClient, KadoError, error_text, observed_call_count  # noqa: E402,F401
 from lib.cost_history import append_entry, build_entry  # noqa: E402
 from lib.render_actions import (  # noqa: E402,F401
     _build_create_moc_actions,
@@ -410,11 +410,11 @@ def main() -> int:
             client = KadoClient()
         except KadoError as exc:
             if confirmed:
-                print(f"FATAL: Cannot connect to Kado: {exc}", file=sys.stderr)
+                print(f"FATAL: Cannot connect to Kado: {error_text(exc)}", file=sys.stderr)
                 return 2
             # Daily updates alone go on without the vault: a tracker value that
             # stays unknown is left out and named (spec 052).
-            print(f"  [warn] Cannot connect to Kado: {exc}", file=sys.stderr)
+            print(f"  [warn] Cannot connect to Kado: {error_text(exc)}", file=sys.stderr)
 
     # #116: drop confirmed items whose source note is gone BEFORE anything
     # consumes the list — otherwise the renderer fabricates an empty stub and
@@ -705,6 +705,7 @@ def main() -> int:
     # Before the guards below: they report the deletes a withheld move takes
     # with it, and a delete taken out here must not be counted there again.
     source_states.add_not_filed(suggestions.get("confirmed_items", []), manifest, inbox_path)
+    look_at_unread(actions, source_states, lambda: client or KadoClient())
     actions, uncertain_deletes = withhold_uncertain_deletes(actions, source_states)
 
     # The staging notes the action list claims before any guard runs. Paired

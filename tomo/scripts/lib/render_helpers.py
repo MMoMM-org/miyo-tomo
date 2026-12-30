@@ -1,4 +1,4 @@
-# version: 0.9.0
+# version: 0.10.0
 """render_helpers.py — pure, cross-module primitives for instruction rendering.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -297,6 +297,10 @@ _KEPT_SOURCE_REASONS: dict[str, str] = {
     "unread-now": (
         "Tomo could not read it while writing the instructions, so the new note "
         f"may lack its text. {_CHECK_IT}"
+    ),
+    "unseen-now": (
+        "Tomo could not read it while writing the instructions, so it cannot tell "
+        f"whether you added text to it. {_CHECK_IT}"
     ),
     "text-at-top": (
         "the text between the two --- lines at its top counts as properties, "

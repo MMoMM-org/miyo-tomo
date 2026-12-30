@@ -508,7 +508,7 @@ def _drive_render(monkeypatch, tmp_path, pairs) -> Path:
     monkeypatch.setattr(ir, "load_config", lambda _p: {
         "concepts.inbox": INBOX, "profile": "miyo", "callouts.editable": ["NOTE"],
     })
-    monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock())
+    monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock(**{"read_note.return_value": {"content": "Text\n"}}))
     monkeypatch.setattr(
         ir, "build_actions",
         lambda *_a, **_kw: ([dict(a) for a in built[0]], [dict(s) for s in built[1]]),

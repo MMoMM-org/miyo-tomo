@@ -413,7 +413,7 @@ def _stub_pipeline(monkeypatch, base_dir: Path, fixture_actions: list[dict], cli
 
 
 def _client(note_exists: bool) -> MagicMock:
-    client = MagicMock()
+    client = MagicMock(**{"read_note.return_value": {"content": "Text\n"}})
     client.note_exists.return_value = note_exists
     return client
 

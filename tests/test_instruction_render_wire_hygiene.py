@@ -479,7 +479,7 @@ class TestAssertNoDanglingDependenciesIntegration:
         # Patched: withdraw_dependents replaced with a pass-through,
         # so the dangling delete_source survives to reach the new audit.
         patched_out = _stub_dangling_audit_pipeline(monkeypatch, tmp_path / "patched", actions)
-        monkeypatch.setattr(_ir, "withdraw_dependents", lambda a, _ids, _left: (a, [], {}))
+        monkeypatch.setattr(_ir, "withdraw_dependents", lambda a, _ids, _left, **_kw: (a, [], {}))
         assert _ir.main() == 2
         assert not (patched_out / "instructions.json").exists()
 
@@ -492,7 +492,7 @@ class TestAssertNoDanglingDependenciesIntegration:
         assert (control_out / "instructions.json").exists()
 
         patched_out = _stub_dangling_audit_pipeline(monkeypatch, tmp_path / "patched", [action])
-        monkeypatch.setattr(_ir, "withdraw_dependents", lambda a, _ids, _left: (a, [], {}))
+        monkeypatch.setattr(_ir, "withdraw_dependents", lambda a, _ids, _left, **_kw: (a, [], {}))
         assert _ir.main() == 2
         assert not (patched_out / "instructions.json").exists()
 

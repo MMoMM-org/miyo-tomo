@@ -55,6 +55,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 import lib.render_actions as render_actions  # noqa: E402
 from lib.cost_history import build_entry  # noqa: E402
+from lib.kado_client import KadoError  # noqa: E402
 sys.path.insert(0, str(TESTS_DIR))
 
 from pass2_harness import (  # noqa: E402
@@ -314,7 +315,8 @@ def unaffected_runs(monkeypatch, tmp_path) -> dict[str, dict]:
     daily_dir.mkdir()
     rc, out = _run_main(
         monkeypatch, daily_dir,
-        _suggestions([], daily_updates=DAILY_UPDATES), None,
+        # Since spec 052 T3.6 the run asks Kado whether the daily note exists; without Kado it goes on.
+        _suggestions([], daily_updates=DAILY_UPDATES), KadoError("no token"),
     )
     results["daily-only"] = {"rc": rc, **_outputs(out), "kado_log": []}
     return results
@@ -402,7 +404,7 @@ def test_a_daily_only_run_records_measured_zeros_without_a_client(
     history = tmp_path / "state" / "inbox-cost-history.jsonl"
     rc, _out = _run_main(
         monkeypatch, tmp_path,
-        _suggestions([], daily_updates=DAILY_UPDATES), None,
+        _suggestions([], daily_updates=DAILY_UPDATES), KadoError("no token"),
         cost_history=history,
     )
     assert rc == 0

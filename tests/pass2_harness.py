@@ -127,6 +127,8 @@ class CountingKado:
 def _client_or_refuse(client):
     if client is None:
         raise AssertionError("this run must not construct a Kado client")
+    if isinstance(client, Exception):
+        raise client
     return client
 
 

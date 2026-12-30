@@ -20,7 +20,7 @@ import pytest
 from jsonschema import validate
 
 from test_052_certain_deletions_pass2 import SCRIPTS_DIR, item, pass2  # noqa: F401
-from test_052_tracker_proposals_e2e import run, tracker  # noqa: F401
+from test_052_tracker_proposals_e2e import DAY, run, tracker  # noqa: F401
 from test_052_withdrawal_and_coverage import (  # noqa: F401
     assert_only_the_record_lets_it_pass, leaves_out, producer, trackers)
 
@@ -83,7 +83,7 @@ def test_an_accepted_checkbox_value_is_a_boolean(run, pass2, configured, tmp_pat
                     "--suggestions-json", wire)
     assert parsed.returncode == 0, parsed.stderr
     assert ("markdown is authoritative" in parsed.stderr) == (edited_in == "markdown")
-    result = pass2([], json.loads(parsed.stdout)["daily_updates"])
+    result = pass2([], json.loads(parsed.stdout)["daily_updates"], notes={f"Calendar/301 Daily/{DAY}.md": ""})
     assert_same_json(values(result.doc), ON_THE_WIRE)
     assert_every_reader_copes(tmp_path, result)
 

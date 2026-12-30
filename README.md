@@ -9,7 +9,7 @@
 
 **Tomo (友, "friend") is an AI knowledge companion for your Obsidian vault** — not just an inbox processor. It helps you make sense of what you capture and shape it into knowledge you can navigate: triaging your inbox, exploring vault structure and MOC hierarchy, and suggesting how to connect, file, and shape each item into well-formed notes. You stay the author throughout — Tomo proposes the changes, you review and apply them.
 
-Tomo runs inside an isolated Docker container. All vault access goes through [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) — no direct filesystem access to your Obsidian vault.
+Tomo runs inside an isolated Docker container. It reads and writes your vault through [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) — no direct filesystem access to your Obsidian vault.
 
 <p align="center">
   <img src="assets/tomo-hanko.png" alt="Tomo hanko seal (友)" width="140">
@@ -69,7 +69,7 @@ User config always wins over profile defaults. Discovery cache informs but never
 
 ### Security Model
 
-- All vault access via Kado MCP (5-gate permission chain)
+- Tomo's vault access goes through Kado MCP (5-gate permission chain). One exception, off by default: the IDE Bridge hands Claude the text you select in Obsidian, past Kado
 - Docker container isolation — no vault filesystem mount
 - MVP execution boundary: Tomo writes only to the inbox folder
 - Every change is a proposal — user approval required before application

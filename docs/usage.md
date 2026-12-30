@@ -126,7 +126,7 @@ Run from your host shell. Default behaviour (no flag) is an interactive Claude C
 
 | Flag | Effect |
 |---|---|
-| *(none)* | Interactive session in the permission mode Claude Code itself starts with: auto mode in current versions, a question before most actions in older ones. |
+| *(none)* | Interactive session. Tomo sets no permission mode here, so Claude Code starts in its own: auto mode in current versions, where it is available. |
 | `--rebuild-image` | Force a rebuild of the Tomo Docker image before launch. Use after editing `docker/` or pulling source updates. |
 | `--auto` | Auto mode — Claude Code's AI classifier approves "safe" actions automatically (`--permission-mode auto`); the user is still prompted for risky ones. |
 | `--yolo` | Skip all permission prompts (`--dangerously-skip-permissions`). Trusted use only. |

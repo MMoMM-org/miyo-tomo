@@ -44,7 +44,7 @@ This is the day-to-day loop. When new items have landed in your inbox folder (vo
 
 ## If you edit a note before you apply
 
-You can go on working in your notes while an instruction set waits. For a change that replaces text or deletes a note, Tomo writes into the set what it read, and Tomo Hashi compares that with the note right before it writes. Where the two differ, Hashi keeps your text, refuses that one change and applies the rest. Changes that only add a line, or take out or redirect one link, are not compared: they work on the note as it stands then and leave the rest of it alone.
+You can go on working in your notes while an instruction set waits. For a change that replaces text or deletes a note, Tomo writes into the set what it read, and Tomo Hashi compares that with the note right before it writes. Where the two differ, Hashi keeps your text, refuses that one change and applies the rest. Changes that only add an entry, such as a MOC link or a log line, or that take out or redirect one link, are not compared: they work on the note as it stands then and leave the rest of it alone. A new `up::` or `related::` line is checked: Hashi refuses it when the note has one by now.
 
 | What you changed | What happens when you apply |
 |---|---|

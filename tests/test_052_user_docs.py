@@ -4,10 +4,13 @@ F8-AC1 to F8-AC3: the pages say what is protected, what a refusal means and wher
 is not covered, and which old values, fingerprints and state files Tomo keeps. PRIVACY.md is pinned as a whole: what
 reaches the model, what stays on the machine and for how long, and every connection. Every pin is a whole sentence that
 must stand exactly once, under its heading. `test_a_page_without_the_sentence_fails` takes each one out, or writes it twice,
-and shows that the pin notices. What the sentences claim is checked by the other test_052_* files and by Hashi's own.
+and shows that the pin notices. What the sentences say about an instruction set is checked by the other test_052_*
+files and by Hashi's own. What PRIVACY.md says about readers, files, connections and Claude Code is checked by review only,
+against the code and the documentation of Claude Code.
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -32,18 +35,19 @@ EDITED = "If you edit a note before you apply"
 REFUSED = "Hashi Refused a Change Because the Note Changed"
 WHOLE_SET = "Hashi Refuses a Whole Instruction Set"
 LEFT_OUT = "Something You Approved Is Not in the Instruction Set"
-LOCAL = "Local-first by design"
+SHORT = "In short"
 REACHES = "What vault content reaches the LLM"
 RECORDS = "What Tomo records (metadata only)"
 RESTS = "Where read content rests"
 SECRETS = "Credentials"
 NETWORK = "Summary of network surfaces"
+OWN = "What Claude Code sends, and how to turn it off"
 LAUNCHER = "`begin-tomo.sh` — host-side launcher"
 
 PINS = [
     # F8-AC1: what is protected
     (INBOX, EDITED, "For a change that replaces text or deletes a note, Tomo writes into the set what it read,"),
-    (INBOX, EDITED, "Changes that only add a line, or take out or redirect one link, are not compared: they work on the note as it stands then and leave the rest of it alone."),
+    (INBOX, EDITED, "Changes that only add an entry, such as a MOC link or a log line, or that take out or redirect one link, are not compared: they work on the note as it stands then and leave the rest of it alone. A new `up::` or `related::` line is checked: Hashi refuses it when the note has one by now."),
     (INBOX, EDITED, "Where the two differ, Hashi keeps your text, refuses that one change and applies the rest."),
     (INBOX, EDITED, "| The `up::` or `related::` line of a note | The line stays as you left it. If you added such a line where there was none, no second one is written. |"),
     (INBOX, EDITED, "| A tracker value in a daily note | Your value stays. |"),
@@ -53,6 +57,7 @@ PINS = [
     (INBOX, EDITED, "When the daily note already holds another value, the suggestion shows both, for example `6` (currently `7`), and is not ticked."),
     (INBOX, EDITED, "`(current value unknown)` means that Tomo could not tell."),
     (REVIEW, EDITED, "If you edited a block or the \"Tomo Review\" section since `/review` read the note, Hashi keeps it as it is, refuses that one change and applies the others."),
+    (REVIEW, EDITED, "Your text outside Tomo's blocks is never compared and never changed."),
     (GARDEN, EDITED, "If you change the line after that, Hashi keeps your line and refuses a fix that adds or replaces a parent."),
     (GARDEN, EDITED, "A fix that only removes a broken parent from an `up::` line is not refused: it takes just that link out of the line as it stands then."),
     (GARDEN, EDITED, "If the parent stands in the note's properties, Tomo expects the value from the scan, so any edit since the scan is kept and the fix is refused."),
@@ -63,7 +68,8 @@ PINS = [
     (INBOX, EDITED, "**Drop** keeps your text. The change is not tried again, and changes that need it are skipped too."),
     (INBOX, EDITED, "You decide in Tomo Hashi's Instruction Fixer; a new `/inbox` run is not needed."),
     (REVIEW, EDITED, "You decide in Hashi's Instruction Fixer with **Apply anyway** or **Drop**"),
-    (GARDEN, EDITED, "You decide in Hashi's Instruction Fixer with **Apply anyway** or **Drop**; for a parent in the properties only **Drop** is offered."),
+    (REVIEW, EDITED, "**Apply anyway** replaces the whole block, your edits in it included."),
+    (GARDEN, EDITED, "You decide in Hashi's Instruction Fixer with **Apply anyway** or **Drop**. Only **Drop** is offered for a parent in the properties, and for a new `up::` line when the note has one by now."),
     (NOTE, EDITED, "You decide in Hashi's Instruction Fixer: **Apply anyway** deletes the source with your new text in it, **Drop** keeps it."),
     (AMEND, "What Tomo refuses", "You decide in Hashi's Instruction Fixer: **Apply anyway** replaces the section with Tomo's text, **Drop** keeps yours."),
     (TROUBLE, REFUSED, "**Cause:** the note no longer holds what Tomo read. Nothing was written for this change, and your text is as you left it."),
@@ -111,10 +117,7 @@ PINS = [
         (INBOX, "Process inbox items"), (USAGE, "What Tomo never writes"), (CONCEPTS, "The documents Tomo writes"), (FAQ, "Can I delete old suggestions documents and instruction sets?"))),
     (README, "Cleanup", "or Tomo Hashi does with its setting **Clean up after full apply** (off by default)."),
     (PRIVACY, RESTS, "Hashi removes an applied instruction set and the document it was built from only if you turn on its setting **Clean up after full apply**."),
-    # the required version
-    (AMEND, "Before you start", "Update Tomo Hashi to 0.36.0 first: when your section changed in the meantime, that version lets you decide in Hashi, while an older one can only refuse the change."),
-    (SETUP, "Updating an Instance", "Apply the instruction sets that are waiting, then update Tomo Hashi to 0.36.0, then Tomo; the [release notes](release-notes.md) say why."),
-    (README, "Part of MiYo", "Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.36.0 or later; an older Hashi refuses sets that carry the new checks, so update Tomo Hashi first."),
+    # The required version of Hashi is pinned in test_amend_docs.py.
     # F8-AC3: the new reads
     (PRIVACY, REACHES, "A script reads the whole daily note of every day a tracker value is proposed for, to find the value that stands there now."),
     (PRIVACY, REACHES, "A script also reads every inbox note in full before the analysis and keeps only a fingerprint of its text."),
@@ -149,10 +152,7 @@ PINS = [
     (PRIVACY, REACHES, "The first time, the model also sees the names of all templates in your template folder."),
     (PRIVACY, REACHES, "the model sees the names, paths, topic words and parents of all candidate notes."),
     (PRIVACY, REACHES, "In every run the model sees your folder names with note counts, the titles of up to ten MOCs, example tags and the full text of the templates you mapped."),
-    (PRIVACY, REACHES, "In the **setup**, which is the first run and every run with `--confirm`, the model also reads:"),
-    (PRIVACY, REACHES, "the names of all tags your Kado key allows,"),
-    (PRIVACY, REACHES, "up to seven recent daily notes in full, to find your trackers,"),
-    (PRIVACY, REACHES, "about 20 notes in full, sampled from the inbox and your note folders, to find the callouts you use. When your templates show no relationship markers such as `up::`, it looks for them in such a sample too."),
+    (PRIVACY, REACHES, "In the **setup**, which is the first run and every run with `--confirm`, the model also reads: - the names of all tags your Kado key allows, - up to seven recent daily notes in full, to find your trackers, - about 20 notes in full, sampled from the inbox and your note folders, to find the callouts you use. When your templates show no relationship markers such as `up::`, it looks for them in such a sample too."),
     (PRIVACY, REACHES, "The model sees how many problems each folder has and the exclusions you set; a script writes the report with the names of your notes into your inbox."),
     (PRIVACY, REACHES, "the model reads in full the templates you mapped, or the template you name and the notes it includes."),
     (PRIVACY, REACHES, "The copy of the audio file is deleted afterwards."),
@@ -164,56 +164,62 @@ PINS = [
     (PRIVACY, REACHES, "**Claude's memory** — Claude may note down what could help in later sessions, and Claude Code loads these notes again at the start of a session. `/memory` turns this off."),
     (PRIVACY, REACHES, "During longer tasks it rereads the conversation from time to time, with the note text in it, and warns you about something you may have missed. Each time is one more request to the same model."),
     (PRIVACY, REACHES, "`/plugin disable cc-plugin-you-should-know@builtin` turns it off."),
-    (PRIVACY, REACHES, "**Tomo Context** — off unless you turned it on during the install or an update."),
-    (PRIVACY, REACHES, "While it is connected, every message you send carries the path of the note that is open in Obsidian and the text you have selected there, up to 100,000 characters."),
-    (PRIVACY, REACHES, "This comes from Tomo Hashi, not through Kado, so **Kado's deny rules do not apply to it**."),
+    (PRIVACY, REACHES, "**Tomo Context** — off unless you turned it on during the install or an update. While it is connected, every message you send carries the path of the note that is open in Obsidian and the text you have selected there, up to 100,000 characters. This comes from Tomo Hashi, not through Kado, so **Kado's deny rules do not apply to it**."),
     (PRIVACY, RECORDS, "carry **metadata only**: paths, names, dates, counts and states."),
     (PRIVACY, RECORDS, "One line per instruction set is about the places Tomo found for links in your MOCs. It holds the **counts** per kind of place, the numeric confidence **values** and the vault **paths** of the MOCs."),
     (PRIVACY, RECORDS, "The error output of a script is part of what the model sees, so the paths and names in it reach the Anthropic API with the rest of the session."),
     # what else stays on the machine, and for how long
     (PRIVACY, RESTS, "Claude Code deletes each one after 30 days, unless you set another number with `cleanupPeriodDays` in `home/.claude/settings.json`."),
-    (PRIVACY, RESTS, "So do the sub-agents of `/inbox`."),
-    (PRIVACY, RESTS, "`history.jsonl` holds everything you typed, and a folder `memory/` beside the transcripts holds the notes of Claude's memory. Both stay until you delete them."),
-    (PRIVACY, RESTS, "Earlier versions of files that Claude changed lie in `file-history/`, for 30 days like the transcripts."),
-    (PRIVACY, RESTS, "`items/` holds a summary of each item with the proposed entries, and of a long note sometimes the whole text. The next Pass 1 deletes it."),
-    (PRIVACY, RESTS, "The files behind the last suggestions document stay until the next one replaces them."),
+    (PRIVACY, RESTS, "In a `/review` run each of the three models writes its own session transcript in the container home as well, beside the transcript of the session you work in. So do the sub-agents of `/inbox`."),
+    (PRIVACY, RESTS, "`history.jsonl` holds everything you typed, and a folder `memory/` beside the transcripts holds the notes of Claude's memory. Both stay until you delete them. Earlier versions of files that Claude changed lie in `file-history/`, for 30 days like the transcripts."),
+    (PRIVACY, RESTS, "`items/` holds a summary of each item with the proposed entries, and of a long note sometimes the whole text. The next Pass 1 deletes it. The files behind the last suggestions document stay until the next one replaces them."),
     (PRIVACY, RESTS, "`note/` holds the template, your inbox note in full and the draft, until the draft is delivered or dropped. An interrupted run keeps them for the next `/note`."),
     (PRIVACY, RESTS, "**Other commands** keep their last lists, reports and drafts until the next run replaces them, for example the names of your MOCs, the results of an audit or an overview you asked for."),
-    (PRIVACY, RESTS, "**What piles up** — copies of the Tomo documents in your inbox (`inbox-cache/`), the new notes of past runs (`rendered/`), and the candidate notes, topics and proposals of every `/moc-propose` run. These files stay until you delete them."),
-    (PRIVACY, RESTS, "Do that only when no suggestions document, draft or review is waiting, because Tomo may still need them then."),
+    (PRIVACY, RESTS, "**What piles up** — copies of the Tomo documents in your inbox (`inbox-cache/`), the new notes of past runs (`rendered/`), and the candidate notes, topics and proposals of every `/moc-propose` run. These files stay until you delete them. Do that only when no suggestions document, draft or review is waiting, because Tomo may still need them then."),
     (PRIVACY, RESTS, "Whatever Tomo delivers rests here: suggestions documents with summaries of your notes, new notes, MOC proposals and audit reports with the names of your notes, the text of voice memos, templates and overviews you asked for."),
     (PRIVACY, RESTS, "`moc-structure-cache.yaml` — for every MOC and every note in the folders you configured the path, the title, topic words, the tags and the parent as the note names it; for MOCs also the headings, the first line of each callout Tomo may write into, and the links that lead to no note. It stays until the next `/explore-vault` or `/moc-propose` replaces it."),
     (PRIVACY, RESTS, "`discovery-cache.yaml` — the same about your MOCs only, and your folder names with note counts. It stays until the next `/explore-vault` replaces it."),
     (PRIVACY, RESTS, "`vault-config.yaml`, its readable copy `vault-config.md` with some MOC titles, `user-rules/`, `tag-handlers/`, `note-processes/` and `garden-audit-exclusions.yaml`. They stay until you change or delete them."),
     (PRIVACY, RESTS, "`garden-audit-pushback.yaml` — the path of each note whose audit advice you put off, and until when. An entry that has run out is removed at the next write."),
-    (PRIVACY, RESTS, "`vault-files.txt` and `inbox-files.txt` hold the paths of all notes your Kado key allows. They are renewed when you use `@` and they are out of date."),
-    (PRIVACY, RESTS, "`picker-debug.log` records what you typed after `@` and the first five paths it offered; it grows until you delete it."),
-    (PRIVACY, RESTS, "`backup-tomo.sh` archives `config/` and the whole Docker home, so a backup holds the transcripts too, and with them your Kado token and your Claude sign-in."),
-    (PRIVACY, RESTS, "The archives lie in `tomo-backups/` beside `instance/` unless you name another place, and the ten newest are kept unless you set another number. `tomo-tmp/`, `cache/` and `state/` are not in them."),
-    (PRIVACY, RESTS, "The same goes for every backup."),
+    (PRIVACY, RESTS, "`vault-files.txt` and `inbox-files.txt` hold the paths of all notes your Kado key allows. When you use `@`, Tomo renews a list that has become too old. `picker-debug.log` records what you typed after `@` and the first five paths it offered; it grows until you delete it."),
+    (PRIVACY, RESTS, "`backup-tomo.sh` archives `config/` and the whole Docker home, so a backup holds the transcripts too, and with them your Kado token and your Claude sign-in. The archives lie in `tomo-backups/` beside `instance/` unless you name another place, and the ten newest are kept unless you set another number. `tomo-tmp/`, `cache/` and `state/` are not in them."),
+    (PRIVACY, RESTS, "give it the same backup and sync rules, and do not share or commit it. The same goes for every backup."),
     (PRIVACY, SECRETS, "anyone who can read the instance directory or a backup can use them:"),
     (PRIVACY, SECRETS, "The Kado **bearer token** in `instance/.mcp.json`. It authenticates Tomo to the Kado gateway and is not transmitted anywhere else."),
     (PRIVACY, SECRETS, "Your **Claude sign-in** in `home/.claude/.credentials.json`. The installer copies it from your own `~/.claude/` if it finds one there."),
     (PRIVACY, SECRETS, "With Tomo Context, the **token of Tomo Hashi** in `tomo-install.json` and in `home/.claude/ide/`."),
+    # the summary at the top
+    (PRIVACY, SHORT, "**Note text goes to Anthropic.** When you run a command or ask something, the note text that Claude reads for it is sent there: [which text that is](#what-vault-content-reaches-the-llm)."),
+    (PRIVACY, SHORT, "**Kado's rules decide what Tomo can reach.** The one exception you turn on yourself: with [Tomo Context](#in-every-session), Tomo Hashi hands Claude what you select in the Obsidian editor."),
+    (PRIVACY, SHORT, "**Copies stay in the instance folder**, so protect it like your vault: [where they are and how long they stay](#where-read-content-rests)."),
+    (PRIVACY, SHORT, "**Tomo sends no usage data, Claude Code does:** [what it sends, and how to turn it off](#what-claude-code-sends-and-how-to-turn-it-off)."),
+    (PRIVACY, SHORT, "**In your vault, Tomo's commands write only into the inbox folder.** They write their documents there, set a state property in your inbox notes and delete nothing: [the full list](docs/usage.md#what-tomo-does-and-doesnt-change)."),
+    (PRIVACY, SHORT, "Only your Kado key enforces this, so [give it write access to the inbox alone](docs/setup.md#4-kado-connection)."),
     # every connection
-    (PRIVACY, LOCAL, "There is one way past Kado, and you have to turn it on: with **Tomo Context**, Tomo Hashi hands Claude what you select in the Obsidian editor"),
-    (PRIVACY, LOCAL, "**Tomo itself** has no telemetry, analytics or crash reporting."),
-    (PRIVACY, LOCAL, "**Claude Code**, the program Tomo runs in, also sends usage figures and error reports of its own, and Tomo does not turn that off."),
+    (PRIVACY, OWN, "**Tomo itself** has no telemetry, analytics or crash reporting. **Claude Code**, the program Tomo runs in, sends usage figures and error reports of its own, and Tomo does not turn that off."),
+    (PRIVACY, OWN, "According to its documentation, the usage figures never hold prompts or file paths, and known patterns of secrets, file paths, email addresses and other personal information are redacted in the error reports."),
     (PRIVACY, NETWORK, "| when you run a command, send a message or type `@`; while a session is open, the status line checks the connection about once a minute |"),
     (PRIVACY, NETWORK, "| Anthropic API | HTTPS | the Claude model that drives the workflows | when you run a command or send a message |"),
     (PRIVACY, NETWORK, "| Claude Code's own services | HTTPS | usage figures, to Anthropic and a logging service; error reports, to an error-tracking service; the connectors of your claude.ai account | while a session is open |"),
     (PRIVACY, NETWORK, "| Notifier on your machine | `127.0.0.1:9998` | shows Claude Code's notices on your desktop, such as \"Claude needs your permission\" | when Claude waits for you |"),
     (PRIVACY, NETWORK, "| Tomo Hashi, only with Tomo Context | `127.0.0.1:23027` by default | the path of the open note and the text you select | while a session is open |"),
     (PRIVACY, NETWORK, "| Docker Hub, Debian, npm; with voice also PyPI and `huggingface.co` | HTTPS | the parts of the container and the speech model | when the container image is built, and when you turn on voice |"),
-    (PRIVACY, NETWORK, "| Web pages and web search | HTTPS | what Claude looks up for your request | when Claude uses Claude Code's web tools; current versions do not ask you first |"),
-    (PRIVACY, NETWORK, "If you sign in with a claude.ai subscription, the connectors of that account, such as mail or calendar, are there in a Tomo session too. Claude can pass note text to a connector, or put it into a web search, when it uses one for your request."),
-    (PRIVACY, NETWORK, "You can turn all of this off by adding these keys to `home/.claude/settings.json`; an update of Tomo keeps them:"),
-    (PRIVACY, NETWORK, "`DISABLE_TELEMETRY` also turns off \"You should know\"."),
-    (PRIVACY, NETWORK, "If you say yes when Claude Code asks whether Anthropic may look at your session, or if you send `/feedback`, the conversation is uploaded with the note text in it."),
-    (PRIVACY, NETWORK, "How long Anthropic keeps what it receives, and whether it may train models with it, depends on your Claude account and its privacy settings."),
+    (PRIVACY, NETWORK, "| Web pages and web search | HTTPS | what Claude looks up for your request | when Claude uses Claude Code's web tools, see below |"),
+    (PRIVACY, OWN, "If you sign in with a claude.ai subscription, the connectors of that account, such as mail or calendar, are there in a Tomo session too. Claude can pass note text to a connector, or put it into a web search, when it uses one for your request."),
+    (PRIVACY, OWN, "Whether you are asked before Claude Code opens a web page or searches depends on the permission mode. Manual mode asks, except for some documentation sites. Auto mode checks the request itself instead, and `--yolo` skips the question."),
+    (PRIVACY, OWN, "Unless you [choose a mode](docs/usage.md#launcher-flags-and-slash-commands) for the launcher, Tomo sets none, and current versions of Claude Code then start in auto mode where it is available."),
+    (PRIVACY, OWN, "Before it opens a page, Claude Code sends the name of the site to Anthropic for a safety check."),
+    # 5, 8: how to turn the optional ones off
+    (PRIVACY, OWN, "The usage figures, the error reports, the connectors and the web tools can be turned off in `home/.claude/settings.json`. The file exists already: add the three keys below inside its outer braces and keep the rest. If it has an `env` or a `permissions` key, put the entries into that one. An update of Tomo keeps them."),
+    (PRIVACY, OWN, "`DISABLE_TELEMETRY` also turns off \"You should know\" and [some other features](https://code.claude.com/docs/en/env-vars#features-that-need-feature-flag-fetching); Remote Control can become unavailable."),
+    (PRIVACY, OWN, "If you keep the web tools, `\"skipWebFetchPreflight\": true` turns off only the safety check."),
+    (PRIVACY, OWN, "If you say yes when Claude Code asks whether Anthropic may look at your session, or if you send `/feedback`, the conversation is uploaded with the note text in it."),
+    (PRIVACY, OWN, "How long Anthropic keeps what it receives, and whether it may train models with it, depends on your Claude account and its privacy settings."),
     (PRIVACY, NETWORK, "Port 10000 is open only while a session runs that you started with `--auth-port` or with `exposeAuthPort` set, for the sign-in inside the container. Other devices in your network can reach it then."),
     (PRIVACY, NETWORK, "The live walks (`scripts/live-walk/`) and the evals (`scripts/run-evals.sh`) are maintainer tooling too: they run Claude on test notes and use the Anthropic API."),
     # the same facts on the other pages
+    (README, "MiYo Tomo (友)", "It reads and writes your vault through [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) — no direct filesystem access to your Obsidian vault."),
+    (README, "Security Model", "Tomo's vault access goes through Kado MCP (5-gate permission chain). One exception, off by default: the IDE Bridge hands Claude the text you select in Obsidian, past Kado"),
     (README, "What Tomo Does", "the audio and the speech model stay on your machine, and the transcript is then processed like any other inbox note"),
     (README, "What Tomo Does", "The selected text comes from Hashi, not through Kado, so Kado's deny rules do not apply to it, see [PRIVACY.md](PRIVACY.md#in-every-session)"),
     (CONCEPTS, "Where your notes go", "When you run a command such as `/inbox` or ask about your vault, the text of the notes Tomo reads for it is sent to the Anthropic API, along with MOC names and some MOC structure."),
@@ -227,7 +233,7 @@ PINS = [
     (USAGE, "What Tomo writes itself", "[PRIVACY.md](../PRIVACY.md#where-read-content-rests) says what these files hold from your notes and how long they stay."),
     (USAGE, "What Tomo never writes", "Any other file outside the inbox folder."),
     (USAGE, LAUNCHER, "Reading and writing through Kado does not ask for permission: your Kado key decides what Tomo can reach."),
-    (USAGE, LAUNCHER, "| *(none)* | Interactive session in the permission mode Claude Code itself starts with: auto mode in current versions, a question before most actions in older ones. |"),
+    (USAGE, LAUNCHER, "| *(none)* | Interactive session. Tomo sets no permission mode here, so Claude Code starts in its own: auto mode in current versions, where it is available. |"),
     (SETUP, "Protect the instance like your vault", "Claude Code deletes a transcript after 30 days, and Tomo deletes some of its working files. The rest stays until you remove it."),
     (SETUP, "Backup and Restore", "`tomo-tmp/`, `state/` and `cache/` are left out too, so finish open suggestions, drafts and reviews before you move to a restored instance."),
     (SETUP, "Instance Git Repository", "`config/`, `cache/` and `state/` are not on that list. They hold titles and paths of your notes, so keep the repository private or add them."),
@@ -264,6 +270,11 @@ GONE = [
     (PRIVACY, "lives only in the instance's local"),
     (PRIVACY, "No other inbound or outbound network surfaces exist"),
     (PRIVACY, "opens no listening ports"),
+    (PRIVACY, "current versions do not ask you first"),
+    (PRIVACY, "known personal data is removed"),
+    (PRIVACY, "You can turn all of this off"),
+    (INBOX, "Changes that only add a line"),
+    (README, "All vault access"),
     (README, "no cloud round-trips"),
     (README, "vault content still flows solely through Kado"),
     (CONCEPTS, "Tomo sends nothing on its own"),
@@ -338,6 +349,35 @@ def test_no_inner_name_of_hashi_or_tomo(page, heading):
 @pytest.mark.parametrize("name", ["expected_line", "update_tracker", "body_sha256", "schema_version 5", "state/x.json"])
 def test_an_inner_name_would_be_found(name):
     assert INNER_NAMES.search(f"The set carries {name} here.")
+
+
+SWITCHES = {
+    "env": {"DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1"},
+    "disableClaudeAiConnectors": True,
+    "permissions": {"deny": ["WebFetch", "WebSearch"]},
+}
+
+
+def _settings_block(text: str) -> dict:
+    """The one JSON block of that section, read as Claude Code reads it."""
+    blocks = re.findall(r"^```json\n(.*?)^```$", _section(text, OWN), re.M | re.S)
+    assert len(blocks) == 1, f"{len(blocks)} JSON blocks, expected one"
+    return json.loads(blocks[0])
+
+
+def test_the_settings_to_copy_are_valid_and_complete():
+    assert _settings_block(PRIVACY.read_text(encoding="utf-8")) == SWITCHES
+
+
+@pytest.mark.parametrize("old, new", [('"1" },', '"1", },'), ('"WebSearch"', '"Websearch"'), ("true,\n", "true\n"),
+                                      ('"DISABLE_TELEMETRY": "1", ', "")], ids=["comma", "name", "no-comma", "missing"])
+def test_a_broken_settings_block_is_noticed(old, new):
+    text = PRIVACY.read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    try:
+        assert _settings_block(text.replace(old, new)) != SWITCHES
+    except json.JSONDecodeError:
+        pass
 
 
 def _anchors(path: Path) -> set[str]:

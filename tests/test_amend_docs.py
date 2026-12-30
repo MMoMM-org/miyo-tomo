@@ -584,7 +584,7 @@ def test_guide_and_release_note_say_update_hashi_first():
                                        "that version lets you decide in Hashi, while an older one can only refuse "
                                        "the change.")
     _pinned(SETUP, "Updating an Instance", "Apply the instruction sets that are waiting, then update Tomo Hashi to "
-                                           "0.36.0, then Tomo;")
+                                           "0.36.0, then Tomo; the [release notes](release-notes.md) say why.")
     for executor_word in ("wire v5", "v5 set"):
         assert executor_word not in _flat(_text(SETUP)), f"setup.md names {executor_word!r}"
 

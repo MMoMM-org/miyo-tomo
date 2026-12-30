@@ -5,32 +5,39 @@ describes Tomo's trust contract: what runs where, what vault data reaches the
 LLM, and what is recorded. It complements the MiYo Constitution (Privacy &
 Security, L1/L2) and the `PRIVACY.md` pages of Kado and Tomo Hashi.
 
+## In short
+
+- **Note text goes to Anthropic.** When you run a command or ask something, the
+  note text that Claude reads for it is sent there:
+  [which text that is](#what-vault-content-reaches-the-llm).
+- **Kado's rules decide what Tomo can reach.** The one exception you turn on
+  yourself: with [Tomo Context](#in-every-session), Tomo Hashi hands Claude what
+  you select in the Obsidian editor.
+- **Copies stay in the instance folder**, so protect it like your vault:
+  [where they are and how long they stay](#where-read-content-rests).
+- **Tomo sends no usage data, Claude Code does:**
+  [what it sends, and how to turn it off](#what-claude-code-sends-and-how-to-turn-it-off).
+- **In your vault, Tomo's commands write only into the inbox folder.** They write
+  their documents there, set a state property in your inbox notes and delete
+  nothing: [the full list](docs/usage.md#what-tomo-does-and-doesnt-change). Only
+  your Kado key enforces this, so
+  [give it write access to the inbox alone](docs/setup.md#4-kado-connection).
+
 ## Local-first by design
 
 - Tomo runs inside a **Docker container** with sandbox isolation. It has no
   direct filesystem access to your Obsidian vault.
-- **All** vault access by Tomo (read, search, write) goes through the **Kado MCP
-  gateway**, reached over the loopback interface (`127.0.0.1`) on the host unless
-  you entered another host during the install. Kado enforces its own
-  default-deny, per-path and per-capability permission model — Tomo never
-  bypasses it.
-- There is one way past Kado, and you have to turn it on: with **Tomo Context**,
-  Tomo Hashi hands Claude what you select in the Obsidian editor, see
-  [In every session](#in-every-session).
-- **Tomo itself** has no telemetry, analytics or crash reporting. It talks to
-  Kado and, through Claude Code, to the Anthropic API for the Claude model.
-  **Claude Code**, the program Tomo runs in, also sends usage figures and error
-  reports of its own, and Tomo does not turn that off. The
-  [Summary of network surfaces](#summary-of-network-surfaces) names the
-  connections and how to turn off the ones you do not need.
+- Tomo reads, searches and writes the vault through the **Kado MCP gateway**,
+  reached over the loopback interface (`127.0.0.1`) on the host unless you entered
+  another host during the install. Kado enforces its own default-deny, per-path
+  and per-capability permission model — Tomo never bypasses it.
 
 ## What vault content reaches the LLM
 
 Tomo's workflows are **user-initiated**: vault content reaches the Claude model
-only when you run a command such as `/inbox` or send Claude a message. This is
-the intended design: you trigger the run, and the model needs your note content
-and the target MOCs' structure to propose accurate placements. Tomo proposes;
-you confirm before anything is applied.
+only when you run a command such as `/inbox` or send Claude a message. The model
+needs your note content and the target MOCs' structure to propose accurate
+placements; you confirm before anything is applied.
 
 ### `/inbox`
 
@@ -131,8 +138,6 @@ Canvas) and write it to your inbox:
 - **Template fetches** — when a companion skill retrieves a note template
   from the vault to fill or extend, that template's content reaches the
   model, including any text you wrote into it.
-- **No new network surface** — companion mode adds no connection to those in the
-  [Summary of network surfaces](#summary-of-network-surfaces).
 
 ### `/review`
 
@@ -380,9 +385,9 @@ of the container.
       put off, and until when. An entry that has run out is removed at the next
       write.
 - **Lists for the `@` picker, in `cache/`.** `vault-files.txt` and
-  `inbox-files.txt` hold the paths of all notes your Kado key allows. They are
-  renewed when you use `@` and they are out of date. `picker-debug.log` records
-  what you typed after `@` and the first five paths it offered; it grows until you
+  `inbox-files.txt` hold the paths of all notes your Kado key allows. When you use
+  `@`, Tomo renews a list that has become too old. `picker-debug.log` records what
+  you typed after `@` and the first five paths it offered; it grows until you
   delete it.
 - **The folder `state/`** in the instance workspace. It holds no note text:
     - `source-baselines.json` — the path of each inbox note Tomo analysed, with
@@ -418,8 +423,7 @@ them, because anyone who can read the instance directory or a backup can use the
 - The Kado **bearer token** in `instance/.mcp.json`. It authenticates Tomo to the
   Kado gateway and is not transmitted anywhere else.
 - Your **Claude sign-in** in `home/.claude/.credentials.json`. The installer copies
-  it from your own `~/.claude/` if it finds one there. Claude Code uses it for its
-  connections to Anthropic.
+  it from your own `~/.claude/` if it finds one there.
 - With Tomo Context, the **token of Tomo Hashi** in `tomo-install.json` and in
   `home/.claude/ide/`.
 
@@ -433,16 +437,38 @@ them, because anyone who can read the instance directory or a backup can use the
 | Notifier on your machine | `127.0.0.1:9998` | shows Claude Code's notices on your desktop, such as "Claude needs your permission" | when Claude waits for you |
 | Tomo Hashi, only with Tomo Context | `127.0.0.1:23027` by default | the path of the open note and the text you select | while a session is open |
 | Docker Hub, Debian, npm; with voice also PyPI and `huggingface.co` | HTTPS | the parts of the container and the speech model | when the container image is built, and when you turn on voice |
-| Web pages and web search | HTTPS | what Claude looks up for your request | when Claude uses Claude Code's web tools; current versions do not ask you first |
+| Web pages and web search | HTTPS | what Claude looks up for your request | when Claude uses Claude Code's web tools, see below |
 
-According to the documentation of Claude Code, its usage figures never hold
-prompts or file paths, and known personal data is removed from its error reports.
+One port listens on your machine: the launcher starts the notifier on
+`127.0.0.1:9998`, which only your own machine can reach. Port 10000 is open only
+while a session runs that you started with `--auth-port` or with `exposeAuthPort`
+set, for the sign-in inside the container. Other devices in your network can reach
+it then.
+
+### What Claude Code sends, and how to turn it off
+
+**Tomo itself** has no telemetry, analytics or crash reporting. **Claude Code**,
+the program Tomo runs in, sends usage figures and error reports of its own, and
+Tomo does not turn that off. According to its documentation, the usage figures
+never hold prompts or file paths, and known patterns of secrets, file paths, email
+addresses and other personal information are redacted in the error reports.
+
 If you sign in with a claude.ai subscription, the connectors of that account, such
 as mail or calendar, are there in a Tomo session too. Claude can pass note text to
 a connector, or put it into a web search, when it uses one for your request.
 
-You can turn all of this off by adding these keys to `home/.claude/settings.json`;
-an update of Tomo keeps them:
+Whether you are asked before Claude Code opens a web page or searches depends on
+the permission mode. Manual mode asks, except for some documentation sites. Auto
+mode checks the request itself instead, and `--yolo` skips the question. Unless you
+[choose a mode](docs/usage.md#launcher-flags-and-slash-commands) for the launcher,
+Tomo sets none, and current versions of Claude Code then start in auto mode where
+it is available. Before it opens a page, Claude Code sends the name of the site to
+Anthropic for a safety check.
+
+The usage figures, the error reports, the connectors and the web tools can be
+turned off in `home/.claude/settings.json`. The file exists already: add the three
+keys below inside its outer braces and keep the rest. If it has an `env` or a
+`permissions` key, put the entries into that one. An update of Tomo keeps them.
 
 ```json
 {
@@ -452,19 +478,16 @@ an update of Tomo keeps them:
 }
 ```
 
-`DISABLE_TELEMETRY` also turns off "You should know".
+`DISABLE_TELEMETRY` also turns off "You should know" and
+[some other features](https://code.claude.com/docs/en/env-vars#features-that-need-feature-flag-fetching);
+Remote Control can become unavailable. If you keep the web tools,
+`"skipWebFetchPreflight": true` turns off only the safety check.
 
 If you say yes when Claude Code asks whether Anthropic may look at your session,
 or if you send `/feedback`, the conversation is uploaded with the note text in it.
 How long Anthropic keeps what it receives, and whether it may train models with
 it, depends on your Claude account and its privacy settings. Claude Code's page on
 [data usage](https://code.claude.com/docs/en/data-usage) explains both.
-
-One port listens on your machine: the launcher starts the notifier on
-`127.0.0.1:9998`, which only your own machine can reach. Port 10000 is open only
-while a session runs that you started with `--auth-port` or with `exposeAuthPort`
-set, for the sign-in inside the container. Other devices in your network can reach
-it then.
 
 ### Maintainer tooling (not shipped)
 

@@ -1,5 +1,5 @@
 # moc_entry_place.py — the places of all entries that one set writes into one MOC.
-# version: 0.1.0
+# version: 0.1.1
 """Gives every MOC entry of a set an anchor that Hashi finds, where the entry can be seen (spec 052 ADR-4, contract 5).
 
 Hashi runs the entries of a set by id, each in the note the earlier ones left. A place that is right for one entry
@@ -19,6 +19,7 @@ from collections.abc import Collection, Iterator
 
 from lib import hashi_link
 from lib import moc_structure
+from lib.moc_hidden_text import hides
 from lib.new_section_place import Note, Place, footer_places, last_line, last_lines, read, section_places
 
 _PREFERRED_HEADINGS = {"key concepts", "concepts", "notes"}
@@ -85,10 +86,11 @@ def fits(content: str, entries: list[tuple[dict, Place | None]]) -> bool:
             origin[done.at:done.at] = [-1] * done.count
         text = done.text
     note = read(text)
-    if any(i in note.hidden for i, number in enumerate(source) if number >= 0 and entries[number][1]):
-        return False
     sections = {number: action["new_section"] for number, (action, _place) in enumerate(entries) if action.get("new_section")}
-    return not _taken_over(note, source, sections, {number for number in sections if entries[number][1]})
+    if _taken_over(note, source, sections, {number for number in sections if entries[number][1]}):
+        return False
+    # Last, because it costs the most: up to 256 readings of the note.
+    return not hides(note.lines, [i for i, number in enumerate(source) if number >= 0 and entries[number][1]])
 
 
 def _put(action: dict, place: Place) -> None:
@@ -122,7 +124,8 @@ def place_entries(
         for place in places if waiting else ():
             # A section whose heading exists needs no anchor. It keeps one for the case that the heading is gone by
             # then, so the place must hold for a heading that is missing too.
-            if fits(content, trial(waiting, place, False)) and fits(content, trial(waiting, place, True)):
+            # Without a section among them the second trial is the first one again.
+            if fits(content, trial(waiting, place, False)) and (not section or fits(content, trial(waiting, place, True))):
                 for action in waiting:
                     _put(action, place)
                 return len(waiting)

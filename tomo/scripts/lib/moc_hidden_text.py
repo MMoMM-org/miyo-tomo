@@ -1,5 +1,5 @@
 # moc_hidden_text.py — the lines of a note that Obsidian does not show as text.
-# version: 0.1.0
+# version: 0.2.0
 """Tells where an entry or a heading would stand unseen: in properties, code, a comment, a formula or HTML (spec 052).
 
 Hashi writes where Tomo names a place, and it knows neither comments nor formulas nor HTML. So a place is checked here
@@ -14,7 +14,7 @@ Design notes: docs/tomo/scripts/lib/moc_hidden_text.md
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from itertools import product
 
 _CLOSED = "\x00"      # put before a mark that opens nothing in one reading; no note holds it
@@ -75,7 +75,22 @@ def _readings(lines: Sequence[str]) -> Iterator[str]:
         yield "\n".join(_CLOSED + line if i in closed else line for i, line in enumerate(lines))
 
 
+def _spans(lines: Sequence[str]) -> Iterator[range]:
+    """The lines of each hidden part, reading after reading."""
+    for text in _readings([line.replace(_CLOSED, "") for line in lines]):
+        line = at = 0                         # the lines are counted on from the part before, not from the top again
+        for found in _HIDDEN_RE.finditer(text):
+            first = line + text.count("\n", at, found.start())
+            line, at = first + text.count("\n", found.start(), found.end()), found.end()
+            yield range(first, line + 1)
+
+
 def hidden(lines: Sequence[str]) -> set[int]:
     """The lines that hold what Obsidian does not show as text."""
-    return {line for text in _readings([line.replace(_CLOSED, "") for line in lines]) for found in _HIDDEN_RE.finditer(text)
-            for line in range(text.count("\n", 0, found.start()), text.count("\n", 0, found.end()) + 1)}
+    return {line for span in _spans(lines) for line in span}
+
+
+def hides(lines: Sequence[str], wanted: Collection[int]) -> bool:
+    """Whether ``hidden(lines)`` holds one of the lines ``wanted``. Stops at the first reading that says so: a note
+    with eight marks of doubt has 256 readings, and an open comment near its top hides a line in the first."""
+    return any(line in span for span in _spans(lines) for line in wanted)

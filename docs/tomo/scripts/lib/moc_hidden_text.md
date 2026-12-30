@@ -64,6 +64,12 @@ Measured on 100,000 random notes of such marks, each with an entry appended, aga
 for Tomo and hidden in Obsidian (0.05 %; 4.9 % before v0.1.0), all with a comment, code or HTML inside or right below a
 list item. About 9 % were hidden for Tomo only, which costs a place and no entry.
 
+WHY `hides` beside `hidden` (v0.2.0): `moc_entry_place.fits` wants to know of a few written lines whether one is
+hidden, for every place it tries. `hidden` reads all readings to name all lines. `hides` goes through the same parts in
+the same order and stops at the first that holds one of the lines. With an open comment near the top that is the first
+reading, not the 256th. Both read from `_spans`, so they cannot say different things. The lines of a part are counted on
+from the part before: counting from the top for every part took most of the time in a note with many code blocks.
+
 Known limits: lists are not read. What begins in a list item ends with the item, but counts as open here to its closing
 mark, which is the careful side. A place can still lie in hidden text when a comment or code begins in a list item and
 is closed outside of it, or when a second mark further down is never closed either.

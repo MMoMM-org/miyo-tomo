@@ -1,5 +1,5 @@
 # new_section_place.py — where Hashi could write a new section into a MOC.
-# version: 0.5.0
+# version: 0.5.1
 """Names the places for a new heading that leave every entry under its own (spec 052 ADR-4).
 
 A heading takes everything below it, up to the next one of its level. An entry can go right below a heading or a
@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
+from functools import cached_property
 from typing import NamedTuple
 
 from lib import hashi_anchor
@@ -45,10 +46,14 @@ class Place(NamedTuple):
 class Note:
     """A MOC as Hashi and Obsidian read it."""
     lines: list[str]
-    hidden: set[int]                      # what Obsidian does not show as text
     headings: list[tuple]                 # (line, level, text), as Hashi parses them
     callouts: dict[int, str]              # per first line of a callout outside code: its type, in small letters
     template: bool                        # the text a MOC will be made from
+
+    @cached_property
+    def hidden(self) -> set[int]:
+        """What Obsidian does not show as text. Read when it is asked for: a trial of a place may not need it."""
+        return hidden(self.lines)
 
     def is_text(self, index: int) -> bool:
         """Whether the line holds something a heading above it would take over."""
@@ -64,7 +69,7 @@ def read(content: str, template: bool = False) -> Note:
     masked = hashi_anchor.non_body_mask(lines)                    # in code no callout begins
     callouts = {i: found.group(1).lower() for i, line in enumerate(lines)
                 if not masked[i] and (found := _CALLOUT_RE.match(line))}
-    return Note(lines, hidden(lines), hashi_anchor.headings(content), callouts, template)
+    return Note(lines, hashi_anchor.headings(content), callouts, template)
 
 
 def placement_for(anchor_type: str | None, placement: str) -> str:

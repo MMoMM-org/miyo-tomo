@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_moc_entry_place.py — the places of all entries a set writes into one MOC (052 T3.5).
 
 SDD ADR-4, consumer contract 5. What must hold is said about the MOC after Hashi applied the set: nothing of the MOC
@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tomo" / "scripts")
 
 from lib import hashi_link  # noqa: E402
 from lib.moc_entry_place import entry_places, fits, place_entries, section_place  # noqa: E402
-from lib.moc_hidden_text import hidden  # noqa: E402
+from lib.moc_hidden_text import hidden, hides  # noqa: E402
 from lib.new_section_place import Place, last_lines, read, section_places  # noqa: E402
 
 FOOTERS = {"video", "calendar", "puzzle", "compass"}
@@ -274,6 +274,25 @@ def test_a_note_without_a_letter_is_named_by_all_its_lines():
 def shown(text):
     lines = text.split("\n")
     return len(lines) - 1 not in hidden(lines)
+
+
+def test_the_hidden_parts_are_named_by_their_lines():
+    """Several parts in one note: each is counted on from the one before."""
+    note = "%% a %%\nx\n```\ny\n```\nz\n\n<div>\nw\n\nv\n%%\nu"
+    assert hidden(note.split("\n")) == {0, 2, 3, 4, 7, 8, 9, 11, 12}
+
+
+@pytest.mark.parametrize("note", [
+    "%% a %%\nx\n```\ny\n```\nz\n\n<div>\nw\n\nv\n%%\nu", "x\n<br>\n%%\n\ny\n<br>\n%%\n\n- [[Old]]", "---\na: b\n---\n\n# N\n\n- [[Old]]",
+    "x\n<br>\n\n" * 7 + "x\n<br>\n- x\n$$\nf\n\n- [[Old]]", "x\n<br>\n\n" * 6 + "x\n<br>\n%%\n\ny\n<br>\n%%\n\n- [[Old]]", "# N\n\n- [[Old]]"])
+def test_asking_for_some_lines_says_what_reading_all_of_them_says(note):
+    """`fits` asks for the lines it wrote, and the answer comes with the first reading that hides one."""
+    lines = note.split("\n")
+    found = hidden(lines)
+    seen = [i for i in range(len(lines)) if i not in found]
+    assert [i for i in range(len(lines)) if hides(lines, [i])] == sorted(found)
+    assert not hides(lines, seen) and not hides(lines, [])
+    assert all(hides(lines, [*seen, i]) and hides(lines, [i, *seen]) for i in found)
 
 
 def test_two_marks_of_doubt_are_read_in_every_combination():

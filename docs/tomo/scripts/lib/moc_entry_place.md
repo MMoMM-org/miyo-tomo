@@ -92,6 +92,23 @@ into. Its own place is Pass 1's decision.
 One trial per place, each a pass over the MOC per entry. A set has a handful of entries per MOC and a MOC a few hundred
 lines. 8,000 random sets are placed in about two seconds.
 
+The dear part of a trial is the question what Obsidian hides: a note with eight marks of doubt is read 256 times
+(`moc_hidden_text`). In v0.1.0 every trial asked it for the whole note, and asked it first. A long MOC with an open
+comment near its top, eight `<br>` and many headings has a place per heading, each of them hidden, and one entry took
+25 seconds or more. Since v0.1.1:
+
+- `fits` asks last what is hidden, after the anchors and the headings, which cost one pass each.
+- It asks for the written lines only (`moc_hidden_text.hides`), and the answer comes with the first reading that hides
+  one. With an open comment that is the first of the 256.
+- The entries without a section are tried once per place. The second trial gives a section a name no note has, so
+  without a section in `waiting` it is the first trial again.
+- `Note.hidden` is read when it is asked for, so a trial that fails earlier does not pay for it.
+
+None of this changes an answer: the conditions are the same, in another order, and each is asked without regard to the
+others. Measured too: 30,000 random sets, 14,000 of them with comments, tags and formula marks strewn in, got the same
+anchors and the same text as with v0.1.0. The note above went from 25 seconds to 1; a place that fits still costs all
+its readings, once.
+
 ## Known Limits
 
 - An entry right below a heading can stand right above a formula (`## Notes`, then `$$`). Below a list item Obsidian
@@ -100,8 +117,14 @@ lines. 8,000 random sets are placed in about two seconds.
 
 - A section whose heading exists is left to Hashi, which takes the first heading of that text. If Obsidian does not
   show that heading (it stands in a comment or in HTML), the entry lands there. No anchor can change that.
-- Two sections in one set, one of which exists as a small heading at the very end of the note: the entry of the first
-  is written at the end, and the place of the second (after the last line) would now take it in. The second section gets
-  no place. The other order of the ids would work, but the builder numbers the entries before any MOC is read.
+- Two sections in one set, one of which exists as a heading whose list ends the note: its entry is written at the
+  end, and the place of the other one (after the last line) would now take it in. The sections of a set get one place
+  together, so none of them gets an anchor. The one whose heading exists needs none; the other one is reported by Hashi.
+  The heading can be a small one at the very end (`### Sleep` as the last line). It can also be the MOC's title:
+  `# Sleep` and nothing else, or `# Sleep` and a list, with the sections Sleep, then Food. Hashi takes the title for
+  the section Sleep and writes its entry below the title or the list; `## Food` after the last line would stand above
+  that entry and take it. The other order of the ids would work (Food, then Sleep: both after the last line), but the
+  builder numbers the entries before any MOC is read. With a text below the title (`# Sleep`, a blank line, `text`) both
+  have a place: the entry of Sleep stays right below the title, and Food goes after the text.
 - An entry that fails in Hashi (its note was not filed) leaves the note as it was. The places were checked for the whole
   set. Sections of one name share one anchor, so the next entry writes the heading at the same place.

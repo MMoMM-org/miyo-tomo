@@ -92,6 +92,10 @@ and Hashi would not find it.
 Moved to `lib/moc_hidden_text.py` in v0.5.0, because the entries without a section need the same answer:
 `docs/tomo/scripts/lib/moc_hidden_text.md`.
 
+Since v0.5.1 `Note.hidden` is read when it is first asked for, not when the note is read. `moc_entry_place.fits` reads
+a note per trial and asks for a few lines only, often not at all (`docs/tomo/scripts/lib/moc_entry_place.md`, WHAT It
+Costs).
+
 WHY code is read twice: Hashi counts every line that begins with three code marks as a start or an end, Obsidian does
 not. Below the last line both must see text: Hashi looks there for the heading when the next entry of the section comes,
 and the user looks in Obsidian.

@@ -29,7 +29,7 @@ phase: 5
 
 This phase proves the behaviour from reading to applying, and closes the spec.
 
-- [ ] **T5.0 `/review` keeps the approval when a set is refused or partly applied** `[activity: backend-api]`
+- [x] **T5.0 `/review` keeps the approval when a set is refused or partly applied** `[activity: backend-api]`
 
   1. **Prime:** `lib/review_state.py`, `lib/review_delivery.py`, `lib/review_instructions_deliver.py`, `review-session.py`, `review-instructions.py`, the `/review` skill, their WHY pages, `docs/release-notes.md` ("A delivered `/review`"), `tests/test_052_rebuild_review.py`. `[ref: PRD/F7-AC5]` `[ref: SDD/Deployment View]`
   2. **Test:** (a) a delivered review whose set was deleted while no action of it was applied is offered again under the period and with a bare `/review`, and a new set is built from the document as the user edited it, without a new Pass 1; a set the user deleted after it was applied stays finished and is not offered. (b) A review whose own set is partly applied can be continued to a new delivery that holds only what is not done; what was applied is neither written a second time nor lost; the second run asks about edited blocks as before.

@@ -14,6 +14,8 @@ This version needs Tomo Hashi 0.36.0 or later. Read [How to update](#how-to-upda
 - **An inbox note is deleted only when Tomo is certain about its text.** Otherwise it stays, and the instruction set names it under "Not deleted".
 - **A note that cannot be filed gets no link in a MOC**, so no MOC links to the wrong note.
 - **`/review` asks before it replaces a block you edited.**
+- **`/review` offers a review again** when its instruction set was refused or applied only in part. The new set holds what is missing, and `Discard` ends the review.
+- **The port for the sign-in inside the container** (`--auth-port`) can be reached from your own machine only.
 
 Audio files and attachments are not compared. What is protected and what is not: [Process inbox items → If you edit a note before you apply](workflows/inbox.md#if-you-edit-a-note-before-you-apply).
 

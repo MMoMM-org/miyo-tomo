@@ -33,6 +33,8 @@ PINS = [
     (NEW, "is deleted only when Tomo is certain about its text.** Otherwise it stays, and the instruction set names it under \"Not deleted\"."),
     (NEW, "gets no link in a MOC**, so no MOC links to the wrong note."),
     (NEW, "- **`/review` asks before it replaces a block you edited.**"),
+    (NEW, "- **`/review` offers a review again** when its instruction set was refused or applied only in part. The new set holds what is missing, and `Discard` ends the review."),
+    (NEW, "- **The port for the sign-in inside the container** (`--auth-port`) can be reached from your own machine only."),
     (NEW, "Audio files and attachments are not compared. What is protected and what is not: [Process inbox items → If you edit a note before you apply]("),
     (UPDATE, "Build no new instruction set between steps 2 and 3."),
     (UPDATE, "If you update Tomo first, your older Hashi applies nothing of a set that carries the new checks."),

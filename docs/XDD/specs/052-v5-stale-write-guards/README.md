@@ -80,6 +80,8 @@
 | 2026-12-30 | Phase 4 closed; T5.0 and T5.4 added to phase 5 | Owner: the two `/review` weaknesses (edits lost when a refused set is rebuilt, a dead end after a partly applied set) are fixed on this branch, and port 10000 is bound to this machine. Telemetry (#338), the backup advice (#339) and the smaller findings (#332 to #337) are issues. |
 | 2026-12-30 | A deleted, never applied `/review` set no longer counts as an abort; `Discard` ends the review | Owner, replacing the choice of 2026-11-12: a refused set and one deleted on purpose cannot be told apart, and no approval may be lost. |
 | 2026-12-30 | T5.5 added: faults found by the end-to-end run are fixed on this branch | Owner. A note without a Placement line behind a daily-only note got its neighbour's MOC section (specs 016 and 022). The wording "claimed by another approved item" stays for the eval run before the merge. |
+| 2026-12-30 | Model escalation: T5.1 opus → opus@max | Trigger: second review FAIL in a row (one mark covered both a fixed fault and an accepted gap; the test on Kado's error text missed three places) |
+| 2026-12-30 | T5.5 widened: no deletion without a look at the top of the note; two more wrong bindings fixed | The SDD's source-state table demands the first. The others came up while tracing the numbering: a source could be guessed by name and another note of that name deleted, and a new MOC could get the wrong note of a source (#324). |
 
 ## Context
 

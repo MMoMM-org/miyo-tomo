@@ -1,4 +1,4 @@
-# version: 0.3.1
+# version: 0.3.2
 """render_moc_actions.py — create_moc, link_to_moc and extend_moc action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns every
@@ -13,6 +13,7 @@ import re
 from collections import Counter
 
 from lib.kado_client import KadoError
+from lib.new_section_place import placement_for
 from lib.obsidian_filename import sanitize_stem
 from lib.render_emit import _inbox_join, _next_id, _wikilink
 from lib.render_helpers import _moc_stem, _stem, exact_stem_paths
@@ -90,16 +91,6 @@ def _section_text(value: object) -> str:
     return re.sub(r"^[#\s]+", "", re.split(r"[\r\n]", value, maxsplit=1)[0]).strip()
 
 
-def _placement(anchor: dict, section: str) -> str:
-    """Where the entry goes at its anchor. A callout cannot hold a new heading, so `inside` becomes what the
-    suggestions document says about such a section: before the footer, or at the end of the MOC (a `line`).
-    After a heading, the new section would part that heading from its own entries."""
-    placement = anchor.get("placement", "after")
-    if section and placement == "inside":
-        return "after" if anchor.get("type") == "line" else "before"
-    return placement
-
-
 def _link_to_moc_action(
     counter: list[int], target_moc: str, source_title: str,
     anchor: dict | None = None, author_id: str | None = None,
@@ -122,6 +113,7 @@ def _link_to_moc_action(
         "value": (anchor or {}).get("value"),
     }
     section = _section_text((anchor or {}).get("new_section"))
+    placement = (anchor or {}).get("placement", "after")
     return {
         "id": _next_id(counter),
         "action": "link_to_moc",
@@ -134,7 +126,7 @@ def _link_to_moc_action(
         # specific entry must be collected inside a callout's body — none
         # of today's emission paths produce that.
         "anchor": stamped_anchor,
-        "placement": _placement(anchor or {}, section),
+        "placement": placement_for(stamped_anchor["type"], placement) if section else placement,
         # The heading the entry belongs under (spec 052 ADR-4). Hashi looks for
         # it and writes it when it is missing. The wire knows no null here.
         **({"new_section": section} if section else {}),

@@ -26,10 +26,9 @@ WHY `new_section` is cleaned here: a model can answer with a sentence below the 
 the text as one heading, so only the first line counts, without leading marks. Nothing left means no section, and the
 entry goes to the anchor. The key is absent then, because the wire knows no null.
 
-WHY `inside` becomes `before` with a new section: a callout cannot hold a heading Hashi would find again, and it refuses
-the pair. No document Tomo writes leads to it, but a suggestions wire edited by hand can. `before` is what the document
-says for a callout ("before the footer"). For a line it says "at the end of the MOC", so there it becomes `after`. At a heading
-it is `before` too (v0.3.1): `after` would put the new section between that heading and its own entries.
+WHY the placement of a new section can differ from the document's: see `docs/tomo/scripts/lib/new_section_place.md`. The
+document says "before the footer" for a callout and "at the end of the MOC" for a line, so `inside` becomes `before` or
+`after`. No document Tomo writes holds `inside` with a new section, but a suggestions wire edited by hand can.
 
 WHY an entry names its own note: two notes with one title used to share one entry, and the second note was missing in
 the MOC. `authors_by_item` gives each entry the action of its item. Dedup is per note, so a note that is both an

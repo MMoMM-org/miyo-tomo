@@ -44,3 +44,8 @@ withheld whole.
 - **No client keeps everything.** With `client is None` (offline render) nothing
   can be verified and nothing is withheld; the check is a guard, not a gate on
   rendering. Items of any other action pass through untouched.
+
+## A New Section Is Resolved Apart From an Entry (spec 052 T3.5, v0.8.0)
+
+WHY both answers are taken from one read: a MOC can get plain entries and new sections in one run. An entry goes below a
+heading, a section must not (`docs/tomo/scripts/lib/new_section_place.md`).

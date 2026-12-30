@@ -26,6 +26,7 @@ import yaml
 
 import hashi_stand_in as hashi
 import producer_sweep_kit as kit
+from note_fake_vault import split_frontmatter
 from producer_sweep_kit import DAILY, DAY, INBOX, MOCS, NOTES, SCRIPTS, Bench
 from test_052_rebuild_inbox import (
     InboxVault, audit, captured, parser, promoter, reducer, renderer, triage)
@@ -43,6 +44,10 @@ SLEEP, NAP, DREAM, REST, DAYLOG, CAPTURE, OLD = (
 PICTURE, MEMO, MOC, LOG = f"{INBOX}bed.png", f"{INBOX}Nap.m4a", f"{MOCS}Nights.md", "Efforts/Log.md"
 DOC, WIRE = f"{INBOX}2026-12-27_1200_suggestions.md", f"{INBOX}2026-12-27_1200_suggestions.json"
 
+# The numbers are ones that nothing else in a run is likely to be, so that a bare one shows where it does not belong.
+HELD, WANTED, OTHER = 7070707, 6060606, 8080808
+KADO_SAYS = "private-answer"          # in every error of the fake Kado, where the real client puts what Kado answered
+
 VAULT = {
     "T/whole.md": "---\ntags: [{{tags}}]\n---\n# {{title}}\n\nup:: {{up}}\n\n{{body}}\n",
     "T/gist.md": "---\ntags: [{{tags}}]\n---\n# {{title}}\n\nup:: {{up}}\n\n{{summary}}\n",
@@ -56,7 +61,7 @@ VAULT = {
     CAPTURE: "---\ntags: [MiYo/Tsukai/Tomo]\ncategory: feature\n---\nShipped the private-lamp.\n",
     OLD: "An old list about private-shoes.\n",
     MOC: "# Nights\n\nup:: [[Home]]\n\n> [!blocks] Key\n> - [[Old sleep]]\n\n> [!compass] Way\n> [[Home]]\n",
-    DAILY: "# Day\nSleep:: 7\n\n> [!note] Evening\n> Calm:: private-calm\n\n## Habit\n- [ ] Walk\n\n## Daily Log\n- start\n",
+    DAILY: f"# Day\nSleep:: {HELD}\n\n> [!note] Evening\n> Calm:: private-calm\n\n## Habit\n- [ ] Walk\n\n## Daily Log\n- start\n",
     LOG: "# Log\n\n## Captures\n\n- earlier\n\n## End\n",
 }
 BLOCK = "### Shipped\n\n- the private-lamp"
@@ -77,12 +82,14 @@ HANDLER = {"id": "tsukai", "enabled": True, "match": {"tag_prefix": "MiYo/Tsukai
 
 
 SECTION = {"type": "callout", "value": None, "placement": "before", "new_section": "Short sleep"}
+# A note without an anchor stands behind the daily-only `DAYLOG` here, and that is a case of its own: it must not get the place of
+# its neighbour (`test_a_note_without_a_place_does_not_get_that_of_its_neighbour`). So the other tests name a place for each note.
 CALLOUT = {"type": "callout", "value": "[!blocks] Key", "placement": "inside"}
 
 
-def note(title: str, template: str = "T/whole.md", anchor: dict = SECTION, **more) -> dict:
+def note(title: str, template: str = "T/whole.md", anchor: dict | None = SECTION, **more) -> dict:
     return {"kind": "create_atomic_note", "suggested_title": title, "template": template, "location": NOTES,
-            "candidate_mocs": [{"path": MOC, "score": 0.9, "pre_check": True, "anchor": anchor}],
+            "candidate_mocs": [{"path": MOC, "score": 0.9, "pre_check": True, **({"anchor": anchor} if anchor else {})}],
             "tags_to_add": ["sleep"], "atomic_note_worthiness": 0.9, "classification": None, "summary": f"About {title}.", **more}
 
 
@@ -102,12 +109,10 @@ ANALYSED = {
     NAP: [note("Naps", audio_peer=MEMO)],
     DREAM: [note("Stairs", "T/gist.md")],
     REST: [note("Resting")],
-    DAYLOG: [of_day(tracker("Sleep", 6, "inline_field"), tracker("Calm", "private-very", "callout_body"), tracker("Walk", True, "checkbox"),
+    DAYLOG: [of_day(tracker("Sleep", WANTED, "inline_field"), tracker("Calm", "private-very", "callout_body"), tracker("Walk", True, "checkbox"),
                     {"kind": "log_entry", "content": "Walked private-miles", "position": "after_last_line", "time": None})],
     OLD: [note("Shoes", anchor=CALLOUT)],
 }
-MOVED = {name: f"{NOTES}{name}.md" for name in ("Bad night", "Naps", "Stairs", "Resting")}
-
 
 _RENDERED: dict[tuple, str] = {}
 
@@ -131,12 +136,24 @@ def called(action: dict) -> str:
     return f"{verb} {action[what].rsplit('/', 1)[-1].removesuffix('.md')}" if what else verb
 
 
+def refusal(tool: str) -> KadoToolError:
+    """As `kado_client` raises it: with Kado's own words behind the client's."""
+    return KadoToolError(f'{tool} returned an error: {{"code": "FORBIDDEN", "message": "{KADO_SAYS}"}}', code="FORBIDDEN")
+
+
 class RunVault(InboxVault):
     """With the embeds of each note, as Kado takes them from Obsidian, and a listing that knows every folder."""
 
     def list_notes(self, path, **_kw):
         return [{"path": p, "links": [{"kind": "embed", "target": raw} for bang, raw in _EMBED_RE.findall(self.text(p)) if bang]}
                 for p in sorted(self.files) if p.startswith(path) and p.endswith(".md")]
+
+    def write_frontmatter(self, path, *args, **kw):
+        """Obsidian changes no properties where text stands in their place. Without Kado's words: what is printed of those is
+        asked by `test_what_kado_answers_is_not_printed`."""
+        if path in self.files and not isinstance(split_frontmatter(self.text(path))[0], dict):
+            raise KadoToolError("kado-write returned an error", code="INTERNAL_ERROR")
+        return super().write_frontmatter(path, *args, **kw)
 
 
 class InboxRun:
@@ -170,9 +187,9 @@ class InboxRun:
         assert not code or (may_fail and code == 1), (mod.__name__, code, err)
         return out
 
-    def unreadable(self, *paths: str) -> None:
-        """Kado gives out no text of these notes from now on, and of every other again."""
-        self.vault.fail = {("read_note", path): KadoToolError("kado-read returned an error", code="FORBIDDEN") for path in paths}
+    def unreadable(self, *paths: str, call: str = "read_note") -> None:
+        """Kado gives out no text of these notes from now on, and of every other again. ``call``: another thing it refuses."""
+        self.vault.fail = {(call, path): refusal("kado-write" if call.startswith("write") else "kado-read") for path in paths}
 
     # ── The user ─────────────────────────────────────────────────────────────
 
@@ -273,7 +290,16 @@ class InboxRun:
 
     @property
     def relay(self) -> list[str]:
-        path = self.root / "tomo-tmp" / "withheld-deletes.md"
+        """What step 4 of synthesis-conductor.md passes on about notes and changes."""
+        return self._relayed("withheld-deletes.md")
+
+    @property
+    def attachment_relay(self) -> list[str]:
+        """And about attachments."""
+        return self._relayed("withheld-attachments.md")
+
+    def _relayed(self, name: str) -> list[str]:
+        path = self.root / "tomo-tmp" / name
         return path.read_text(encoding="utf-8").split("\n")[:-1] if path.exists() else []
 
     @property

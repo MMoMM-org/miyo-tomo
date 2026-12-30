@@ -14,6 +14,7 @@ All data is synthetic; every file goes to tmp_path.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -85,6 +86,19 @@ def test_a_line_the_user_changed_before_the_set_goes_on_from_there(delivered, na
     assert not_applied == ({"up": "expected"} if name == "a parent more in the property" else {})
     gone = {"[[Gone]]"} if drive is garden else set()
     assert set(re.findall(r"\[\[\w+\]\]|mine", read[WALK])) - gone <= set(re.findall(r"\[\[\w+\]\]|mine", after[WALK]))
+
+
+def test_a_property_the_user_added_before_the_set_is_left_out_with_the_line_that_needs_it(tmp_path, monkeypatch, capsys):
+    """ADR-7: Tomo adds a property only where there is none, and the old parent stays in `up::` when it has no other place."""
+    _drive, one, note, change, place, _left = LINES["a property that was not there"]
+    notes = {WALK: edited(note, change), NIGHTS: "# Nights\n\n> [!blocks] Key\n"}
+    [made] = pass_2(Bench(tmp_path, monkeypatch, capsys), "moc-proposal", {"confirmed_items": [{**one, "supporting_items": ["Walk"]}]},
+                    notes, relationships=place)
+    assert [action["action"] for action in made["actions"]] == ["create_moc", "link_to_moc"]
+    assert {entry["field"]: entry["cause"] for entry in made["tomo"]["left_out"]} == {PEER: "property-exists", UP: "parent-cannot-move"}
+    relay = (Path("tomo-tmp") / "withheld-deletes.md").read_text(encoding="utf-8")
+    assert "**Not changed:** `related::` in [[Walk]] — the note already has this property" in relay
+    assert "**Not changed:** `up::` in [[Walk]] — its present link would be lost" in relay and "Mine" not in relay
 
 
 def test_nothing_is_written_for_a_moc_that_could_not_be_created(delivered):  # noqa: F811

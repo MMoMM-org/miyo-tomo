@@ -1,116 +1,30 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_end_to_end.py — one whole `/inbox` with a user who goes on writing, up to the set Hashi applied (052 T5.1).
 
-PRD F1 to F6, SDD "Runtime View" and its traced examples. `inbox_run_kit` runs the scripts of both passes on six inbox notes:
-three go under a new heading of a MOC, one has a picture and a log entry, one is the transcript of a recording, one sets a tracker of each syntax, one is only to be
-deleted; a seventh goes to a tag handler. The user edits at one of three moments: `during` the analysis (the texts are recorded,
-the document is not written), `between` the passes, `after` the set was built. `hashi_stand_in` then applies the set.
-
-Every scenario names what the set lacks compared with a run without an edit, what Tomo tells the user, and what Hashi does not
-apply; everything else must be applied. `settled` checks what holds for all of them:
-
-- no line the user has written is gone, except a value the suggestions document showed and the user approved to replace;
-- a source is deleted only when it is as the analysts read it, or a filed note holds all of its text;
-- followed by hand, the readable file leaves the same notes (`by_hand_kit`);
-- no note text and no value in what the scripts print, in the lines for the user, in `state/` and in Hashi's log.
+PRD F4 to F6, SDD "Runtime View" and "which state counts for a source". `inbox_run_kit` runs the scripts of both passes on six inbox
+notes: three go under a new heading of a MOC, one has a picture and a log entry, one is the transcript of a recording, one sets a
+tracker of each syntax, one is only to be deleted; a seventh goes to a tag handler. `inbox_run_checks` says when the user edits and
+what must hold after every run. Here: no edit, the text of a source, and the set applied again. The trackers and the places the set
+writes to stand in `test_052_end_to_end_trackers.py` and `test_052_end_to_end_places.py`, relationship lines and review blocks in
+`test_052_end_to_end_lines.py`.
 
 All data is invented; every file goes to tmp_path.
 """
 from __future__ import annotations
 
-import re
-
 import pytest
 
 import hashi_stand_in as hashi
-from by_hand_kit import User
+from inbox_run_checks import BODY, FAILED, IS, LINE, MOMENTS, NEEDS, SOURCES, WHOLE, drive, settled, swap
 from inbox_run_kit import (
-    ASSETS, CAPTURE, DAILY, DAYLOG, DOC, DREAM, LOG, MEMO, MOC, NAP, NOTES, OLD, PICTURE, REST, SLEEP, VAULT, InboxRun, of_day, tracker)
+    ASSETS, CAPTURE, DAILY, DAYLOG, DREAM, HELD, KADO_SAYS, MEMO, MOC, NAP, NOTES, OLD, OTHER, REST, SLEEP, WANTED, InboxRun)
 from producer_sweep_kit import Bench
-from test_052_sets_by_hand import as_compared
-
-SOURCES = (SLEEP, NAP, DREAM, REST, DAYLOG, CAPTURE, OLD)
-WHOLE = {"file Bad night", "file Naps", "file Stairs", "file Resting", "file bed.png", "enter Bad night", "enter Naps", "enter Stairs",
-         "enter Resting", "set Sleep", "set Calm", "set Walk", "log the entry", "log Bad night", "insert into Log", "delete Sleep",
-         "delete Nap", "delete Nap.m4a", "delete Dream", "delete Rest", "delete Day", "delete Capture", "delete Old"}
-MOMENTS = ("during", "between", "after")
-BODY, LINE, NEEDS = "expected_body_sha256", "expected_value", "skipped-dependency"
 
 
 @pytest.fixture
 def start(tmp_path, monkeypatch, capsys):
     return lambda **kw: InboxRun(Bench(tmp_path, monkeypatch, capsys), **kw)
-
-
-def drive(run: InboxRun, edits: dict, moment: str, *, trackers=("Sleep", "Calm", "Walk")) -> InboxRun:
-    """The run up to the set that stands in the inbox, with the user's edits at their moment."""
-    def user(now: str) -> None:
-        for path, change in edits.items() if now == moment else ():
-            run.edit(path, change)
-    run.triage()
-    run.setup()
-    run.recorded = run.files
-    user("during")
-    run.suggest()
-    run.approve(trackers=trackers)
-    user("between")
-    run.synthesize()
-    run.built = run.files
-    user("after")
-    return run
-
-
-def settled(run: InboxRun, *, relink: bool = False) -> dict[str, str]:
-    """Hashi applies the set. Returns what it did not simply apply, after the checks that hold for every scenario."""
-    before, actions, md, relay = run.files, run.doc["actions"], run.readable, run.relay
-    left = run.apply(relink=relink)
-    _nothing_is_lost(run, before, relink)
-    if not relink:
-        _by_hand(run, before, actions, md)
-    assert {line for line in md.split("\n") if "**Not deleted:**" in line} == {line for line in relay if "**Not deleted:**" in line}
-    assert [source["path"] for source in run.doc["tomo"]["sources"]] == [DOC], "Hashi's clean-up takes every note that is named here"
-    _nothing_is_told(run, relay)
-    return left
-
-
-def _nothing_is_lost(run: InboxRun, before: dict, relink: bool) -> None:
-    filed = ["\n".join(hashi.body(text)) for path, text in run.files.items() if path not in before]
-    for path in (p for p in SOURCES if p in before and p not in run.files):
-        text = "\n".join(hashi.body(before[path]))
-        assert text == "\n".join(hashi.body(run.recorded[path])) or any(f"\n{text}\n" in f"\n{note}\n" for note in filed), path
-    moved = {a["source"] for a in run.doc["actions"] if "destination" in a and a.get("applied")}
-    shown = {f"{field}:: {value}" for field, value in re.findall(r"^- \*\*(\w+)\*\* → .* \(currently `(.*)`\)$", before[DOC], re.M)}
-    for path in (p for p in before.keys() - moved - {*SOURCES, MEMO} if p != run.set_path and not (relink and _of_tomo(p))):
-        gone = set(before[path].split("\n")) - set(run.files[path].split("\n"))
-        assert all(line.removeprefix("> ") in shown or line == "- [ ] Walk" or line.rstrip().endswith("::") for line in gone), (path, gone)
-
-
-def _of_tomo(path: str) -> bool:
-    """A template, or a document of Tomo's that is no note of the user."""
-    return path.startswith("T/") or re.search(r"_(suggestions|instructions)\.\w+$", path) is not None
-
-
-def _by_hand(run: InboxRun, before: dict, actions: list[dict], md: str) -> None:
-    """The user knows a source as Tomo read it: in Pass 1, or in Pass 2 when the new note holds that text. Blanks and line ends
-    are nothing the user wrote. The lines that only tell what is not in the file ask for nothing."""
-    expected = {a["source_path"]: a[BODY] for a in actions if BODY in a}
-    read = {path: next((texts[path] for texts in (before, run.recorded, run.built)
-                        if path in texts and hashi.seen(texts[path], {"action": "delete_source", "source_path": path})[2] == wanted), None)
-            for path, wanted in expected.items()}
-    assert None not in read.values(), "a deletion rests on a text that Tomo never read"
-    user = User(before, {**before, **read}).follow(re.sub(r"^- ⚠️ .*\n", "", md, flags=re.M))
-    by_hand, by_hashi = (as_compared(actions, {p: t for p, t in files.items() if not _of_tomo(p)}) for files in (user.files(), run.files))
-    assert by_hand == by_hashi
-    assert sorted(user.ticked) == sorted(i for i, kind in run.done.outcomes.items() if kind in (hashi.APPLIED, hashi.DONE))
-
-
-def _nothing_is_told(run: InboxRun, relay: list[str]) -> None:
-    state = "".join(path.read_text(encoding="utf-8") for path in (run.root / "state").glob("*"))
-    assert "body_sha256" in state
-    for where, text in {"printed": run.printed, "relay": "".join(relay), "state": state, "log": "".join(run.done.log),
-                        "report": str(run.doc["tomo"])}.items():
-        assert not re.search(r"private|mine|:: ", text), where
 
 
 # ── Nobody edits ─────────────────────────────────────────────────────────────
@@ -130,7 +44,7 @@ def test_without_an_edit_everything_is_applied(start, relink):
     assert run.files[MOC].split("\n")[7:13] == ["", "## Short sleep", "", "- [[Stairs]]", "- [[Naps]]", "- [[Resting]]"]
     assert ("![[bed 2.png]]" in run.files[f"{NOTES}Bad night.md"]) == relink
     daily = run.files[DAILY]
-    assert "Sleep:: 6\n" in daily and "> Calm:: private-very\n" in daily and "- [x] Walk\n" in daily
+    assert f"Sleep:: {WANTED}\n" in daily and "> Calm:: private-very\n" in daily and "- [x] Walk\n" in daily
 
 
 def test_each_change_names_what_it_needs_and_what_was_read(start):
@@ -140,10 +54,10 @@ def test_each_change_names_what_it_needs_and_what_was_read(start):
     needs = {name: sorted(ids[i] for i in a["depends_on"]) for name, a in named.items() if a.get("depends_on")}
     assert needs == {
         "enter Bad night": ["file Bad night"], "enter Naps": ["file Naps"], "enter Stairs": ["file Stairs"], "enter Resting": ["file Resting"],
-        "delete Sleep": ["file Bad night", "file bed.png", "log Bad night"], "delete Nap": ["file Naps"], "delete Nap.m4a": ["delete Nap", "file Naps"], "delete Dream": ["file Stairs"],
-        "delete Rest": ["file Resting"], "delete Day": ["log the entry", "set Calm", "set Sleep", "set Walk"],
+        "delete Sleep": ["file Bad night", "file bed.png", "log Bad night"], "delete Nap": ["file Naps"], "delete Nap.m4a": ["delete Nap", "file Naps"],
+        "delete Dream": ["file Stairs"], "delete Rest": ["file Resting"], "delete Day": ["log the entry", "set Calm", "set Sleep", "set Walk"],
         "delete Capture": ["insert into Log"]}
-    assert [named[f"set {field}"].get("expected_value") for field in ("Sleep", "Calm", "Walk")] == ["7", "private-calm", None]
+    assert [named[f"set {field}"].get("expected_value") for field in ("Sleep", "Calm", "Walk")] == [str(HELD), "private-calm", None]
     assert {n for n, a in named.items() if BODY in a} == {n for n in WHOLE if n.startswith("delete") and n != "delete Nap.m4a"}
 
 
@@ -223,6 +137,88 @@ def test_a_source_kado_does_not_give_out_is_deleted_only_when_its_text_is_filed(
     assert settled(run) == {} and {DREAM, REST, NAP, MEMO} <= set(run.files) and SLEEP not in run.files
 
 
+def test_a_source_read_only_in_pass_2_goes_when_that_text_is_filed_whole(start):
+    """ADR-8, SDD "No usable entry, body filed whole": the null entry of Pass 1 does not count against it."""
+    run = _with_pass_1_reading_all_but(start(), REST)
+    assert '"body_sha256": null' in run.read("state/source-baselines.json")
+    assert set(run.named) == WHOLE and run.relay == []
+    assert run.named["delete Rest"][BODY] == hashi.seen(run.built[REST], {"action": "delete_source", "source_path": REST})[2]
+    assert settled(run) == {} and REST not in run.files
+
+
+def _with_pass_1_reading_all_but(run: InboxRun, *paths: str) -> InboxRun:
+    run.triage()
+    run.unreadable(*paths)
+    run.setup()
+    run.unreadable()
+    run.recorded = run.files
+    run.suggest()
+    run.approve()
+    run.synthesize()
+    run.built = run.files
+    return run
+
+
+@pytest.mark.parametrize("what", ["a note is unreadable", "the record is damaged", "the record cannot be saved"])
+def test_no_warning_says_that_a_note_stays_which_is_deleted(start, what):
+    """T5.5, fault 3: `Rest` is filed whole and goes (ADR-8), so before the analysis nobody can promise that it stays. A damaged
+    record says so of the notes of earlier runs, for which ADR-8 holds just the same."""
+    run, record = start(), "state/source-baselines.json"
+    if what == "the record is damaged":
+        run.write(record, "{")
+    elif what == "the record cannot be saved":
+        (run.root / record).mkdir(parents=True)
+    _with_pass_1_reading_all_but(run, *([REST] if what == "a note is unreadable" else []))
+    warned = [line for line in run.read("tomo-tmp/setup-warnings.txt").split("\n") if "has no description" not in line and line]
+    assert warned and "delete Rest" in run.named
+    assert not [line for line in warned if "will not delete" in line], warned
+
+
+@pytest.mark.parametrize("when, call, path", [
+    ("setup", "read_note", REST), ("suggest", "read_note", DAILY), ("suggest", "write_frontmatter", REST), ("synthesize", "read_note", REST),
+    ("synthesize", "read_note", MOC), ("synthesize", "read_note", DAILY), ("synthesize", "read_note", "T/gist.md")])
+def test_what_kado_answers_is_not_printed(start, when, call, path):
+    """T5.5, fault 4: what Kado says about an error can name anything of the vault."""
+    run = start()
+    for step in ("triage", "setup", "suggest", "approve", "synthesize"):
+        run.unreadable(*([path] if step == when else []), call=call)
+        try:
+            getattr(run, step)()
+        except AssertionError:                                    # without the template the coverage check stops the run
+            assert path == "T/gist.md"
+    assert KADO_SAYS not in run.printed + "".join(run.relay + run.attachment_relay)
+
+
+# ── Text where the properties stand ──────────────────────────────────────────
+
+TEXT_AT_TOP = "the text between the two --- lines at its top counts as properties, which are not filed, so it would be lost"
+READ_AGAIN = (SLEEP, NAP, DREAM, REST)                             # Pass 2 reads these to make a note of them
+
+
+def write_at_top(text: str) -> str:
+    return f"---\nmine of today\n---\n{hashi.properties(text)[1]}"
+
+
+@pytest.mark.parametrize("moment", ["during", "between"])
+@pytest.mark.parametrize("path", READ_AGAIN, ids=[EXTENDED[path] for path in READ_AGAIN])
+def test_text_in_the_place_of_the_properties_keeps_its_source(start, path, moment):
+    """The row "Text instead of properties": that text is neither filed nor part of the hash."""
+    run = drive(start(), {path: write_at_top}, moment)
+    kept = [EXTENDED[path], *(["delete Nap.m4a"] if path == NAP else [])]
+    assert WHOLE - set(run.named) == set(kept)
+    assert run.relay[0].startswith(f"- ⚠️ **Not deleted:** [[{EXTENDED[path][7:]}]] — {TEXT_AT_TOP}") and len(run.relay) == len(kept)
+    assert settled(run) == {} and "mine of today" in run.files[path]
+
+
+@pytest.mark.xfail(strict=True, reason="found by this test, not decided: the text is deleted with the source")
+@pytest.mark.parametrize("path, moment", [*((path, moment) for path in (DAYLOG, CAPTURE, OLD) for moment in ("during", "between")), (DREAM, "after")])
+def test_text_in_the_place_of_the_properties_keeps_a_source_that_is_not_read_again(start, path, moment):
+    """Pass 2 reads no source of which it makes no note, and the hash Hashi compares leaves that place out at every moment."""
+    run = drive(start(), {path: write_at_top}, moment)
+    run.apply()
+    assert "mine of today" in "".join(run.files.values())
+
+
 def test_when_a_note_cannot_be_made_no_set_is_delivered(start):
     """The template is gone since: the coverage check stops the run before the upload, so every source stays."""
     with pytest.raises(AssertionError, match="instructions_diff"):
@@ -230,165 +226,19 @@ def test_when_a_note_cannot_be_made_no_set_is_delivered(start):
     assert not [path for path in run.files if path.endswith("_instructions.json")] and set(SOURCES) <= set(run.files)
 
 
-# ── A tracker ────────────────────────────────────────────────────────────────
-
-
-def swap(old: str, new: str):
-    def change(text: str) -> str:
-        assert text.count(old) == 1, old
-        return text.replace(old, new)
-    return change
-
-
-TRACKERS = {  # field, what the user writes: value shown and expected when written during the analysis; what Hashi says when later
-    "another number": ("Sleep", swap("Sleep:: 7", "Sleep:: 8"), "8", LINE),
-    "a zero": ("Sleep", swap("Sleep:: 7", "Sleep:: 0"), "0", LINE),
-    "nothing": ("Sleep", swap("Sleep:: 7", "Sleep::"), "", LINE),
-    "the proposed number": ("Sleep", swap("Sleep:: 7", "Sleep:: 6"), None, "skipped-already"),
-    "another text": ("Calm", swap("private-calm", "mine"), "mine", LINE),
-    "a tick": ("Walk", swap("[ ]", "[x]"), None, "skipped-already"),
-}
-
-
-@pytest.mark.parametrize("moment", MOMENTS)
-@pytest.mark.parametrize("name", TRACKERS)
-def test_a_tracker_the_user_set_is_shown_or_kept(start, name, moment):
-    """SDD "a tracker (traced)": F2-AC1, F2-AC3, F2-AC6."""
-    field, change, shown, outcome = TRACKERS[name]
-    there_before = moment == "during" and shown is None
-    run = drive(start(), {DAILY: change}, moment, trackers=[f for f in ("Sleep", "Calm", "Walk") if f != field or not there_before])
-    mine, document = run.files[DAILY], run.files[DOC]
-    assert WHOLE - set(run.named) == ({f"set {field}"} if there_before else set())
-    assert (f"- **{field}** → " in document) != there_before == (f"- [[2026-12-27]]: **{field}** is " in document)
-    if moment == "during" and not there_before:
-        assert run.named[f"set {field}"][LINE] == shown
-    left = settled(run)
-    if moment == "during":
-        assert left == {}
-    else:
-        assert left == {f"set {field}": outcome, **({"delete Day": NEEDS} if outcome == LINE else {})}
-        user_line = next(line for line in mine.split("\n") if line.lstrip("> ").startswith(f"{field}:")) if field != "Walk" else "- [x] Walk"
-        assert user_line in run.files[DAILY].split("\n")
-
-
-def test_what_is_not_ticked_is_not_in_the_set_and_its_source_stays_until_it_is_asked_for(start):
-    """F2-AC2."""
-    run = drive(start(), {}, "after", trackers=("Calm", "Walk"))
-    assert WHOLE - set(run.named) == {"set Sleep"} and settled(run) == {}
-    assert "Sleep:: 7\n" in run.files[DAILY]
-
-
-def test_two_values_for_one_tracker_are_both_left_out_and_both_sources_kept(start):
-    """F2-AC8."""
-    run = start()
-    run.analysed = {**run.analysed, NAP: [*run.analysed[NAP], of_day(tracker("Sleep", 5, "inline_field"))]}
-    run.triage()
-    run.setup()
-    run.recorded = run.files
-    run.suggest()
-    run.approve()
-    run.tick(("→ `5`", "Accept"))
-    run.synthesize()
-    run.built = run.files
-    assert WHOLE - set(run.named) == {"set Sleep", "delete Day", "delete Nap", "delete Nap.m4a"}
-    assert [line.split(" — ")[0] for line in run.relay] == [
-        "- ⚠️ **Not deleted:** [[Day]]", "- ⚠️ **Not deleted:** [[Nap]]", "- ⚠️ **Not deleted:** [[Nap.m4a]]",
-        *(f"- ⚠️ **Not changed:** `Sleep` in [[2026-12-27]] (from [[{stem}]])" for stem in ("Day", "Nap"))]
-    assert settled(run) == {} and "Sleep:: 7\n" in run.files[DAILY]
-
-
-@pytest.mark.parametrize("now, left", [("Sleep::", {}), ("Sleep:: ", {}), ("Sleep:: 0", {"set Sleep": LINE, "delete Day": NEEDS}),
-                                       ("Sleep:: false", {"set Sleep": LINE, "delete Day": NEEDS})])
-@pytest.mark.parametrize("was", ["no note", "no value"])
-def test_a_tracker_that_had_no_value(start, was, now, left):
-    """F2-AC7: the user begins the daily note between the passes."""
-    day = VAULT[DAILY].replace("Sleep:: 7", now).replace("private-calm", "")
-    run = start(**({"without": (DAILY,)} if was == "no note" else {"files": {DAILY: day.replace(now, "Sleep:: ")}}))
-    drive(run, {DAILY: day} if run.files.get(DAILY) != day else {}, "between")
-    assert {run.named[f"set {field}"][LINE] for field in ("Sleep", "Calm")} == {""}
-    assert settled(run) == left
-
-
-# ── The places a set writes to ───────────────────────────────────────────────
-
-FOOTER, HEADING = "> [!compass] Way", "## Captures"
-ENTRIES = {"enter Stairs", "enter Naps", "enter Resting"}
-DAY = {"set Sleep", "set Calm", "set Walk", "log the entry", "log Bad night"}
-NAP_LINE = "- ⚠️ **Not filed:** [[Naps]] — there is already a note at its place. Its entry in [[Nights]] is left out too"
-PICTURE_LINE = "- ⚠️ **Not filed:** [[Bad night]] — a file it embeds could not be filed. Its entry in [[Nights]] is left out too"
-NO_DAY = "there is no daily note for this day"
-FAILED = "failed"
-NAP_LEFT = {"file Naps", "enter Naps", "delete Nap", "delete Nap.m4a"}
-
-# name: the edit; per moment what the set lacks, beginnings of the lines the user gets, and what Hashi does not apply.
-PLACES = {
-    "text in the MOC": ({MOC: swap("# Nights\n", "# Nights\n\nmine\n")}, {m: (set(), [], {}) for m in MOMENTS}),
-    "text in every daily section": ({DAILY: swap("- start\n", "- start\n- mine\n")}, {m: (set(), [], {}) for m in MOMENTS}),
-    "text where the group goes": ({LOG: swap("- earlier\n", "- earlier\n- mine\n")}, {m: (set(), [], {}) for m in MOMENTS}),
-    "the new heading, with an entry": ({MOC: swap(FOOTER, f"### short sleep\n\n- mine\n\n{FOOTER}")}, {m: (set(), [], {}) for m in MOMENTS}),
-    "the place of the new heading": ({MOC: swap(FOOTER, "> [!compass] Mine")}, {
-        "during": (set(), [], {}), "between": (set(), [], {}), "after": (set(), [], dict.fromkeys(ENTRIES, FAILED))}),
-    "the MOC is gone": ({MOC: None}, {
-        **{m: (ENTRIES | {"enter Bad night"}, [f"- ⚠️ **Not changed:** the entry for [[{title}]] in [[Nights]] — there is no note of that name"
-                                               for title in ("Stairs", "Naps", "Resting", "Bad night")], {}) for m in ("during", "between")},
-        "after": (set(), [], dict.fromkeys(ENTRIES | {"enter Bad night"}, FAILED))}),
-    "a note at the place of a new one": ({f"{NOTES}Naps.md": "# mine\n"}, {
-        "between": (NAP_LEFT, ["- ⚠️ **Not deleted:** [[Nap]] — ", "- ⚠️ **Not deleted:** [[Nap.m4a]] — ", NAP_LINE], {}),
-        "after": (set(), [], {"file Naps": FAILED, "enter Naps": NEEDS, "delete Nap": NEEDS, "delete Nap.m4a": NEEDS})}),
-    "notes at the places of all three": ({f"{NOTES}{name}.md": f"# mine {name}\n" for name in ("Stairs", "Naps", "Resting")}, {
-        "after": (set(), [], {**{f"file {name}": FAILED for name in ("Stairs", "Naps", "Resting")}, **dict.fromkeys(ENTRIES, NEEDS),
-                              "delete Dream": NEEDS, "delete Nap": NEEDS, "delete Nap.m4a": NEEDS, "delete Rest": NEEDS})}),
-    "a file at the place of the picture": ({f"{ASSETS}bed.png": "mine"}, {
-        "between": ({"file bed.png", "file Bad night", "enter Bad night", "delete Sleep"}, ["- ⚠️ **Not deleted:** [[Sleep]] — ", PICTURE_LINE], {}),
-        "after": (set(), [], {"file bed.png": FAILED, "delete Sleep": NEEDS})}),
-    "the picture is gone": ({PICTURE: None}, {m: (set(), [], {"file bed.png": FAILED, "delete Sleep": NEEDS}) for m in MOMENTS}),
-    "the heading of the group": ({LOG: swap(HEADING, "## Mine")}, {
-        "during": ({"insert into Log", "delete Capture"}, [], {}),
-        **{m: (set(), [], {"insert into Log": FAILED, "delete Capture": NEEDS}) for m in ("between", "after")}}),
-    "the daily note is gone": ({DAILY: None}, {
-        "between": (DAY | {"delete Day", "delete Sleep"}, [
-            "- ⚠️ **Not deleted:** [[Day]] — ", "- ⚠️ **Not deleted:** [[Sleep]] — ",
-            *(f"- ⚠️ **Not changed:** {what} [[2026-12-27]] — {NO_DAY}" for what in (
-                "`Sleep` in", "`Calm` in", "`Walk` in", "the log entry in", "the link to [[Bad night]] in the log of"))], {}),
-        "after": (set(), [], {**dict.fromkeys(DAY, FAILED), "delete Day": NEEDS, "delete Sleep": NEEDS})}),
-    "a source is gone": ({REST: None}, {
-        "between": ({"file Resting", "enter Resting", "delete Rest"}, ["- ⚠️ **Not filed:** [[Rest]] — there is no note at its place"], {}),
-        "after": (set(), [], {"delete Rest": "skipped-already"})}),
-}
-
-
-@pytest.mark.parametrize("name, moment", [(name, moment) for name, (_edits, at) in PLACES.items() for moment in at])
-def test_an_edit_at_a_place_costs_only_what_is_written_there(start, name, moment):
-    """F5-AC1 to F5-AC5."""
-    edits, at = PLACES[name]
-    lacks, lines, left = at[moment]
-    run = drive(start(), edits, moment)
-    assert WHOLE - set(run.named) == lacks and set(run.named) <= WHOLE
-    assert len(run.relay) == len(lines) and all(told.startswith(line) for told, line in zip(run.relay, lines)), run.relay
-    assert settled(run) == left
-    assert run.files.get(MOC, "").lower().count("# short sleep") == (0 if MOC not in run.files or left.keys() >= ENTRIES else 1)
-
-
-def test_during_the_analysis_a_note_whose_name_is_taken_gets_another(start):
-    run = drive(start(), {f"{NOTES}Naps.md": "# mine\n", f"{ASSETS}bed.png": "mine"}, "during")
-    assert WHOLE - set(run.named) == {"file Naps", "enter Naps"}
-    assert set(run.named) - WHOLE == {"file Naps (2)", "enter Naps (2)"}
-    assert settled(run) == {} and run.files[f"{NOTES}Naps.md"] == "# mine\n" and run.files[f"{ASSETS}bed.png"] == "mine"
-
-
 # ── Again ────────────────────────────────────────────────────────────────────
 
 
 def test_applied_again_nothing_is_made_twice_and_what_was_refused_is_checked_anew(start):
     """F6-AC6; the PRD's edge case of an edit that is taken back."""
-    run = drive(start(), {DAILY: swap("Sleep:: 7", "Sleep:: 8"), DREAM: lambda text: f"{text}mine\n", f"{NOTES}Naps.md": "# mine\n"}, "after")
+    run = drive(start(), {DAILY: swap(IS, f"Sleep:: {OTHER}"), DREAM: lambda text: f"{text}mine\n", f"{NOTES}Naps.md": "# mine\n"}, "after")
     first = {"set Sleep": LINE, "delete Day": NEEDS, "delete Dream": BODY, "file Naps": FAILED, "enter Naps": NEEDS, "delete Nap": NEEDS,
              "delete Nap.m4a": NEEDS}
     assert settled(run) == first
     before = run.files
     assert run.apply() == first and {p: t for p, t in run.files.items() if p != run.set_path} == {
         p: t for p, t in before.items() if p != run.set_path}
-    run.edit(DAILY, swap("Sleep:: 8", "Sleep:: 7"))
+    run.edit(DAILY, swap(f"Sleep:: {OTHER}", IS))
     run.edit(f"{NOTES}Naps.md", None)
     assert run.apply() == {"delete Dream": BODY}
     assert run.files[MOC].count("- [[Naps]]") == run.files[MOC].count("## Short sleep") == 1

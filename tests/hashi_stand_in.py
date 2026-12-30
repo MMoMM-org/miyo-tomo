@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """hashi_stand_in.py — applies a delivered instruction set to notes in memory, as Hashi 0.36.0 does (052 T5.1).
 
 Tomo cannot run Hashi in its suite, and "nothing the user wrote is lost" is only visible after a set was applied. This is
@@ -251,7 +251,7 @@ def _do(files: dict, action: dict, relink: bool) -> None:
     if kind in MOVES:
         return _move(files, action, relink)
     if kind == "skip":
-        raise Outcome(DONE)
+        return None
     path = _path(action)
     if path not in files:
         raise Outcome(DONE if kind == "delete_source" else FAILED, "note missing")

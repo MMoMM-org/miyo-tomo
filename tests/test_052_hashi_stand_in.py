@@ -150,6 +150,11 @@ def test_a_set_hashi_does_not_accept_applies_nothing(change):
         hashi.apply({}, as_set(actions))
 
 
+def test_a_skip_is_applied_and_changes_nothing():
+    run = hashi.apply({NOTE: "Text.\n"}, as_set([{"id": "I01", "action": "skip", "source_path": NOTE, "reason": "x"}]))
+    assert run.outcomes == {"I01": "applied"} and run.files == {NOTE: "Text.\n"}
+
+
 def test_a_need_that_is_not_in_the_set_withholds():
     run = hashi.apply({NOTE: "Text.\n"}, as_set([deletion("Text.\n", depends_on=["I09"])]))
     assert run.outcomes == {"I02": "skipped-dependency"} and NOTE in run.files

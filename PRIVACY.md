@@ -41,23 +41,45 @@ only when you run a command such as `/inbox`. During `/inbox`:
 - **Note paths and titles** — appear in the per-item result so links and
   placements can be surfaced for your review.
 
-Some notes are read by scripts only, so that your own edits are not overwritten
-later:
+Scripts read some notes in full, to find the right place for a change and to
+protect your own edits:
 
 - **Daily notes** — A script reads the whole daily note of every day a tracker
   value is proposed for, to find the value that stands there now. The
   suggestions document shows that value beside the proposed one. Where it could
   not, the script looks again when it builds the instruction set.
 - **Inbox notes** — A script also reads every inbox note in full before the
-  analysis and keeps only a fingerprint of its text.
+  analysis and keeps only a fingerprint of its text. It reads the note again
+  when it builds the instruction set and writes the new note from it.
 - **Notes that get a parent** — When `/inbox` builds the instruction set of an
   approved `/garden-audit` report, a script reads in full each note whose parent
-  line a fix adds to or rewrites; the same goes for notes that get a new MOC as
-  parent.
+  line a fix adds to or rewrites; the same goes for the notes that a new or an
+  extended MOC is to list.
+- **MOCs that get an entry** — When it builds an instruction set, a script reads
+  the whole MOC to find the place for the entry.
+- **Notes your tag handlers write to** — A script reads the whole target note to
+  look for the place the handler names. If the handler has an output format, the
+  model reads the section at that place too.
 
-The scripts hand none of these texts and values to the model. If you ask Tomo
+The scripts hand none of these texts and values to the model. What the model
+reads itself is named above. If you ask Tomo
 about a suggestions document or an instruction set, the model reads the file
 and sees the values in it.
+
+Other commands read notes too:
+
+- **`/note`** — the template and the inbox note you name reach the model in full.
+- **`/moc-propose`** — for each candidate note whose topics Tomo does not know
+  yet, the model gets the first 800 characters. A script reads the notes of a
+  proposed MOC in full to find the parent they have now.
+- **`/explore-vault`** — a script reads every MOC and every note in the folders
+  you configured in full and keeps their titles, tags, topics and links for later
+  runs. `/moc-propose` repeats this when that data is out of date. During the
+  setup the model reads your templates and up to seven recent daily notes.
+- **`/garden-audit`** — the scan reads no note text: it uses that data and the
+  list of links Kado gives it.
+- **Voice memos** — a script copies the audio file into the container and turns
+  it into text there; the model writes that text into your inbox.
 
 During **companion mode** — when you ask Tomo in conversation to compose or
 compile an artifact (an overview, list, summary, comparison, a Bases view, or a
@@ -240,6 +262,8 @@ what to do with them:
   approved, in your wording; a review of a week, month or quarter without a
   note yet adds that new note. They stay in the inbox after you applied them,
   like every other document Tomo delivers — removing them is yours to do.
+  Hashi removes an applied instruction set and the document it was built from
+  only if you turn on its setting **Clean up after full apply**.
   A review you discard stays there too: Tomo only marks it `discarded` in its
   frontmatter, deletes nothing, and no longer lists it.
   An `/amend` instruction set and its readable file hold your new text, the
@@ -251,9 +275,12 @@ what to do with them:
   the tracker value, and the value of a property it changes. The readable
   instructions can name such a value too, and the suggestions document and its
   `.json` show the current tracker values.
-- **Fingerprints in an instruction set.** Of longer texts the set holds only a
-  fingerprint (SHA-256), from which the text cannot be read back: the inbox note
-  to delete, the block or section of a `/review`, and the section an `/amend`
+- **Places in an instruction set.** To say where an entry goes, the set and its
+  readable instructions quote the note: a heading, the first line of a callout,
+  or the last line or lines of a MOC. A fix for a link names that link.
+- **Fingerprints in an instruction set.** Of these longer texts the set holds
+  only a fingerprint (SHA-256), from which the text cannot be read back: the
+  inbox note to delete, the block or section of a `/review`, and the section an `/amend`
   replaces. When you choose **Apply anyway**, Hashi puts the value or the
   fingerprint of the text it showed you into the set.
 - **The folder `state/`** in the instance workspace. It holds no note text:
@@ -263,11 +290,14 @@ what to do with them:
     - `review-blocks.json` — the path of each periodic note, Tomo's section
       markers in it and up to five fingerprints per block.
     - `moc-squelch.json` — the topic words of MOC proposals you declined, so
-      that they do not come back at once.
+      that they do not come back at once. A topic is removed after a few more
+      runs of `/moc-propose`.
     - `inbox-cost-history.jsonl` — run ids, times and counts of `/inbox` runs.
 
-Beyond the review's working files, Tomo does not remove any of this; whether and
-when to remove it is **your choice**. Because the transcripts and the working folder can hold your journal
+Tomo deletes only its own working files, among them the drafts of `/note` and
+`/amend`, and the entries in `state/` that expire as described. Tomo does not
+remove the rest, above all the transcripts and the documents in your inbox;
+whether and when to remove it is **your choice**. Because the transcripts and the working folder can hold your journal
 as plainly as the vault does, protect the instance directory — both `instance/`
 and `home/` — **like your vault**: keep it on an encrypted disk (for example a
 FileVault-protected volume), give it the same backup and sync rules, and do not

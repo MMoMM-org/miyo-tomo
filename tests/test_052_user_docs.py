@@ -18,6 +18,9 @@ INBOX, REVIEW, GARDEN, NOTE, AMEND = (FLOWS / f"{n}.md" for n in ("inbox", "revi
 TROUBLE = REPO / "docs" / "troubleshooting.md"
 FAQ = REPO / "docs" / "faq.md"
 MOC = FLOWS / "moc-propose.md"
+USAGE = REPO / "docs" / "usage.md"
+CONCEPTS = REPO / "docs" / "concepts.md"
+ROUTING = REPO / "docs/XDD/reference/tier-2/workflows/inbox-change-detection.md"
 SETUP = REPO / "docs" / "setup.md"
 README = REPO / "README.md"
 PRIVACY = REPO / "PRIVACY.md"
@@ -31,6 +34,8 @@ RESTS = "Where read content rests"
 
 PINS = [
     # F8-AC1: what is protected
+    (INBOX, EDITED, "For a change that replaces text or deletes a note, Tomo writes into the set what it read,"),
+    (INBOX, EDITED, "Changes that only add a line, or take out or redirect one link, are not compared: they work on the note as it stands then and leave the rest of it alone."),
     (INBOX, EDITED, "Where the two differ, Hashi keeps your text, refuses that one change and applies the rest."),
     (INBOX, EDITED, "| The `up::` or `related::` line of a note | The line stays as you left it. If you added such a line where there was none, no second one is written. |"),
     (INBOX, EDITED, "| A tracker value in a daily note | Your value stays. |"),
@@ -40,9 +45,10 @@ PINS = [
     (INBOX, EDITED, "When the daily note already holds another value, the suggestion shows both, for example `6` (currently `7`), and is not ticked."),
     (INBOX, EDITED, "`(current value unknown)` means that Tomo could not tell."),
     (REVIEW, EDITED, "If you edited a block or the \"Tomo Review\" section since `/review` read the note, Hashi keeps it as it is, refuses that one change and applies the others."),
-    (GARDEN, EDITED, "If you change the line after that, Hashi keeps your line and refuses the fix."),
+    (GARDEN, EDITED, "If you change the line after that, Hashi keeps your line and refuses a fix that adds or replaces a parent."),
+    (GARDEN, EDITED, "A fix that only removes a broken parent from an `up::` line is not refused: it takes just that link out of the line as it stands then."),
     (GARDEN, EDITED, "If the parent stands in the note's properties, Tomo expects the value from the scan, so any edit since the scan is kept and the fix is refused."),
-    (GARDEN, EDITED, "A fix for a dead link changes only that link."),
+    (GARDEN, EDITED, "A fix for a dead link changes only that link, in the note as it stands then."),
     (NOTE, EDITED, "If you change the text of the source after `/note` read it, Hashi keeps the source and refuses only the deletion; the new note is still filed."),
     # F8-AC1: what a refusal means and where to decide it
     (INBOX, EDITED, "**Apply anyway** makes this one change after all. For an inbox note that means: the note is deleted, with the text you added."),
@@ -75,6 +81,8 @@ PINS = [
     (INBOX, "What a re-run redoes (and what it leaves alone)", "a plain `/inbox` stays idle; `/inbox --pass2` detects the change and re-synthesises just that one."),
     (FAQ, "Why does `/inbox` run the same pass again?", "`/inbox --pass2` builds a set again if you deleted it but kept its suggestions document, or edited that document afterwards."),
     (FAQ, "Can I delete old suggestions documents and instruction sets?", "If you remove only the instruction set, the next `/inbox --pass2` builds it again."),
+    (ROUTING, "4. The change classes (what triage catches, and how)", "a plain `/inbox` does not read a document in state `approved` and stays **idle**"),
+    (ROUTING, "5b. When multiple changes are pending at once", "| drifted-covered doc **+** new note, plain `/inbox` | **suggest** (the doc is in state `approved` and is not read) | the re-render → `/inbox --pass2` |"),
     (GARDEN, "Work through a report", "Tomo builds an instruction set from a report only once;"),
     (MOC, "Work through a proposal", "Tomo builds an instruction set from a proposal only once;"),
     (TROUBLE, WHOLE_SET, "If the message says that the set may target a newer Tomo, update Hashi instead."),
@@ -82,30 +90,50 @@ PINS = [
     (TROUBLE, LEFT_OUT, "Tomo leaves a change out when it cannot make it safely, and names it with the reason in the instruction set and in its report."),
     (TROUBLE, LEFT_OUT, "**Not deleted** — the inbox note stays, because Tomo is not certain that all of its text was filed. Check it, then delete it yourself."),
     (TROUBLE, LEFT_OUT, "**Not changed** — for example the note could not be read, has no certain place for a new line, or two approved entries set the same tracker to different values."),
+    (TROUBLE, LEFT_OUT, "**Not extended** — the MOC that was to get more notes was not found, its name exists more than once, or Tomo could not check it."),
     # F8-AC2: what is not covered
     (INBOX, EDITED, "**Audio files and attachments.** Hashi has no text to compare there and deletes such a file without a check."),
     (INBOX, EDITED, "**Trackers that are a checkbox.** A box is ticked or not, so no value can get lost."),
     (INBOX, EDITED, "**An edit in the same moment.** A change that reaches the note within the milliseconds in which Hashi itself writes or deletes can be missed."),
+    (INBOX, EDITED, "Hashi can compare only what Obsidian has saved. After you typed in an open note, wait about two seconds before you apply."),
+    (INBOX, EDITED, "With **Clean up after full apply** turned on, Hashi removes the suggestions document and the instruction set after the last change, without checking whether you edited them."),
+    (INBOX, EDITED, "They go where Obsidian's **Deleted files** setting sends them; that can be for good."),
     (INBOX, EDITED, "**Changes you make by hand.** If you follow the readable instructions yourself, nothing compares for you: look at the note before you replace or delete something."),
+    *((page, heading, "Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default.") for page, heading in (
+        (INBOX, "Process inbox items"), (USAGE, "What Tomo never writes"), (CONCEPTS, "The documents Tomo writes"), (FAQ, "Can I delete old suggestions documents and instruction sets?"))),
+    (README, "Cleanup", "or Tomo Hashi does with its setting **Clean up after full apply** (off by default)."),
+    (PRIVACY, RESTS, "Hashi removes an applied instruction set and the document it was built from only if you turn on its setting **Clean up after full apply**."),
     # the required version
-    (AMEND, "Before you start", "Update Tomo Hashi to 0.36.0 first: an older Hashi refuses instruction sets that say what Tomo read, and nothing of such a set is applied."),
+    (AMEND, "Before you start", "Update Tomo Hashi to 0.36.0 first: when your section changed in the meantime, that version lets you decide in Hashi, while an older one can only refuse the change."),
     (SETUP, "Updating an Instance", "Apply the instruction sets that are waiting, then update Tomo Hashi to 0.36.0, then Tomo; the [release notes](release-notes.md) say why."),
     (README, "Part of MiYo", "Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.36.0 or later; an older Hashi refuses sets that carry the new checks, so update Tomo Hashi first."),
     # F8-AC3: the new reads
     (PRIVACY, REACHES, "A script reads the whole daily note of every day a tracker value is proposed for, to find the value that stands there now."),
     (PRIVACY, REACHES, "A script also reads every inbox note in full before the analysis and keeps only a fingerprint of its text."),
-    (PRIVACY, REACHES, "When `/inbox` builds the instruction set of an approved `/garden-audit` report, a script reads in full each note whose parent line a fix adds to or rewrites; the same goes for notes that get a new MOC as parent."),
-    (PRIVACY, REACHES, "The scripts hand none of these texts and values to the model."),
+    (PRIVACY, REACHES, "When `/inbox` builds the instruction set of an approved `/garden-audit` report, a script reads in full each note whose parent line a fix adds to or rewrites; the same goes for the notes that a new or an extended MOC is to list."),
+    (PRIVACY, REACHES, "It reads the note again when it builds the instruction set and writes the new note from it."),
+    (PRIVACY, REACHES, "When it builds an instruction set, a script reads the whole MOC to find the place for the entry."),
+    (PRIVACY, REACHES, "A script reads the whole target note to look for the place the handler names. If the handler has an output format, the model reads the section at that place too."),
+    (PRIVACY, REACHES, "**`/note`** — the template and the inbox note you name reach the model in full."),
+    (PRIVACY, REACHES, "the model gets the first 800 characters. A script reads the notes of a proposed MOC in full to find the parent they have now."),
+    (PRIVACY, REACHES, "a script reads every MOC and every note in the folders you configured in full and keeps their titles, tags, topics and links for later runs."),
+    (PRIVACY, REACHES, "During the setup the model reads your templates and up to seven recent daily notes."),
+    (PRIVACY, REACHES, "the scan reads no note text: it uses that data and the list of links Kado gives it."),
+    (PRIVACY, REACHES, "a script copies the audio file into the container and turns it into text there; the model writes that text into your inbox."),
+    (PRIVACY, REACHES, "The scripts hand none of these texts and values to the model. What the model reads itself is named above."),
     # F8-AC3: old values and fingerprints in a set
     (PRIVACY, RESTS, "**Old values in an instruction set.** So that Hashi can compare, the set holds as text what Tomo read in short places: the whole `up::` or `related::` line, the tracker value, and the value of a property it changes."),
     (PRIVACY, RESTS, "The readable instructions can name such a value too, and the suggestions document and its `.json` show the current tracker values."),
-    (PRIVACY, RESTS, "**Fingerprints in an instruction set.** Of longer texts the set holds only a fingerprint (SHA-256), from which the text cannot be read back: the inbox note to delete, the block or section of a `/review`, and the section an `/amend` replaces."),
+    (PRIVACY, RESTS, "To say where an entry goes, the set and its readable instructions quote the note: a heading, the first line of a callout, or the last line or lines of a MOC. A fix for a link names that link."),
+    (PRIVACY, RESTS, "**Fingerprints in an instruction set.** Of these longer texts the set holds only a fingerprint (SHA-256), from which the text cannot be read back: the inbox note to delete, the block or section of a `/review`, and the section an `/amend` replaces."),
     (PRIVACY, RESTS, "When you choose **Apply anyway**, Hashi puts the value or the fingerprint of the text it showed you into the set."),
     # F8-AC3: state/
     (PRIVACY, RESTS, "**The folder `state/`** in the instance workspace. It holds no note text:"),
     (PRIVACY, RESTS, "`source-baselines.json` — the path of each inbox note Tomo analysed, with the run, the time and the fingerprint. Entries older than 180 days are removed at the next write."),
     (PRIVACY, RESTS, "`review-blocks.json` — the path of each periodic note, Tomo's section markers in it and up to five fingerprints per block."),
-    (PRIVACY, RESTS, "`moc-squelch.json` — the topic words of MOC proposals you declined, so that they do not come back at once."),
+    (PRIVACY, RESTS, "`moc-squelch.json` — the topic words of MOC proposals you declined, so that they do not come back at once. A topic is removed after a few more runs of `/moc-propose`."),
+    (PRIVACY, RESTS, "Tomo deletes only its own working files, among them the drafts of `/note` and `/amend`, and the entries in `state/` that expire as described."),
+    (PRIVACY, RESTS, "Tomo does not remove the rest, above all the transcripts and the documents in your inbox; whether and when to remove it is **your choice**."),
     (PRIVACY, RESTS, "`inbox-cost-history.jsonl` — run ids, times and counts of `/inbox` runs."),
 ]
 
@@ -117,6 +145,12 @@ GONE = [
     (INBOX, "and the next `/inbox` run sees an approved doc nothing covers"),
     (FAQ, "the next `/inbox` builds it again"),
     (TROUBLE, "and run `/inbox`. This also holds"),
+    (GARDEN, "Hashi keeps your line and refuses the fix"),
+    (INBOX, "nothing does it for you"),
+    (USAGE, "neither does Hashi today"),
+    (README, "nothing is archived automatically"),
+    (PRIVACY, "Tomo does not remove any of this"),
+    (AMEND, "an older Hashi refuses instruction sets"),
     # Not true of every set: one without a change that is compared applies in 0.35.0 as well.
     (AMEND, "older Hashi releases refuse every instruction set"),
     (SETUP, "refuse every instruction set this version of Tomo writes"),
@@ -191,7 +225,7 @@ def _anchors(path: Path) -> set[str]:
     return {re.sub(r"[^\w\- ]", "", re.sub(r"\]\([^)]*\)", "", h).lower()).replace(" ", "-") for h in heads}
 
 
-PAGES = [FAQ, MOC, INBOX, REVIEW, GARDEN, NOTE, AMEND, TROUBLE, SETUP, README, PRIVACY]
+PAGES = [FAQ, MOC, USAGE, CONCEPTS, INBOX, REVIEW, GARDEN, NOTE, AMEND, TROUBLE, SETUP, README, PRIVACY]
 
 
 @pytest.mark.parametrize("page", PAGES, ids=_name)

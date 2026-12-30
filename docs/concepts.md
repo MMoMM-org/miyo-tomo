@@ -41,7 +41,7 @@ After that, `/inbox` reports `idle` for this work. See [Process inbox items](wor
 | **Instruction set** | `<inbox>/<YYYY-MM-DD_HHMM>_instructions.md` | The actions to apply, each with an `Applied` checkbox |
 | **`instructions.json`** | Next to the instruction set | The same actions for Tomo Hashi. The format is in the [contract](instructions-json.md) |
 
-These documents stay in your inbox until you remove them. If you do, remove a suggestions document together with its instruction set. See step 5 in [Process inbox items](workflows/inbox.md) for why.
+These documents stay in your inbox until you remove them. Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default. If you do it yourself, remove a suggestions document together with its instruction set. See step 5 in [Process inbox items](workflows/inbox.md) for why.
 
 ## Terms
 

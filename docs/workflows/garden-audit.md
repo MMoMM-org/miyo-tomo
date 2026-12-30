@@ -41,7 +41,7 @@ Nothing happens until `Approved` is ticked. Approving also pauses the report's a
 
 ## If you edit a note before you apply
 
-Tomo reads a note's `up::` line when `/inbox` builds the instruction set, and adds or replaces only the parent you approved; other links on the line stay. If you change the line after that, Hashi keeps your line and refuses the fix. If the parent stands in the note's properties, Tomo expects the value from the scan, so any edit since the scan is kept and the fix is refused. A fix for a dead link changes only that link.
+Tomo reads a note's `up::` line when `/inbox` builds the instruction set, and adds or replaces only the parent you approved; other links on the line stay. If you change the line after that, Hashi keeps your line and refuses a fix that adds or replaces a parent. A fix that only removes a broken parent from an `up::` line is not refused: it takes just that link out of the line as it stands then. If the parent stands in the note's properties, Tomo expects the value from the scan, so any edit since the scan is kept and the fix is refused. A fix for a dead link changes only that link, in the note as it stands then.
 
 You decide in Hashi's Instruction Fixer with **Apply anyway** or **Drop**; for a parent in the properties only **Drop** is offered. See [Troubleshooting → Hashi Refused a Change](../troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
 

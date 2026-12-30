@@ -580,8 +580,9 @@ def test_guide_says_how_to_discard_a_delivered_set(sentence):
 
 def test_guide_and_release_note_say_update_hashi_first():
     """F5-AC5, ADR-3: the guide, and the release note in setup.md's update section."""
-    _pinned(GUIDE, "Before you start", "Update Tomo Hashi to 0.36.0 first: an older Hashi refuses instruction sets "
-                                       "that say what Tomo read, and nothing of such a set is applied.")
+    _pinned(GUIDE, "Before you start", "Update Tomo Hashi to 0.36.0 first: when your section changed in the meantime, "
+                                       "that version lets you decide in Hashi, while an older one can only refuse "
+                                       "the change.")
     _pinned(SETUP, "Updating an Instance", "Apply the instruction sets that are waiting, then update Tomo Hashi to "
                                            "0.36.0, then Tomo;")
     for executor_word in ("wire v5", "v5 set"):

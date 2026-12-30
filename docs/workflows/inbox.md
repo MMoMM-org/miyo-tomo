@@ -23,7 +23,7 @@ This is the day-to-day loop. When new items have landed in your inbox folder (vo
 
     ![Tomo Hashi's preview of the same instruction set: one file with seven actions, each row a checkbox, the action number, its kind (move_note, link_to_moc, delete_source, skip) and its target, above the Execute and Cancel buttons.](../images/inbox-hashi-preview.png)
 
-5. **Clean up when you're ready — nothing does it for you.** An applied instruction set and the suggestions doc it came from **stay in your inbox**, and so do abandoned ones you never approved. There is no automatic removal, and nothing re-processes them in the meantime: re-running `/inbox` reports `idle` with the reason *"All approved items already covered by existing instructions"*.
+5. **Clean up when you're ready.** An applied instruction set and the suggestions doc it came from **stay in your inbox**, and so do abandoned ones you never approved. Tomo never removes them. Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default. Nothing re-processes them in the meantime: re-running `/inbox` reports `idle` with the reason *"All approved items already covered by existing instructions"*.
 
     **One thing to know if you do delete them: delete the pair, not just one half.** The leftover instruction set is what records that the work is done. If you remove it and leave its approved suggestions doc behind, a plain `/inbox` stays idle, but the next `/inbox --pass2` builds the instruction set again. Deleting both, or neither, is always safe.
 
@@ -44,7 +44,7 @@ This is the day-to-day loop. When new items have landed in your inbox folder (vo
 
 ## If you edit a note before you apply
 
-You can go on working in your notes while an instruction set waits. Tomo writes into the set what it read, and Tomo Hashi compares that with the note right before it writes. Where the two differ, Hashi keeps your text, refuses that one change and applies the rest.
+You can go on working in your notes while an instruction set waits. For a change that replaces text or deletes a note, Tomo writes into the set what it read, and Tomo Hashi compares that with the note right before it writes. Where the two differ, Hashi keeps your text, refuses that one change and applies the rest. Changes that only add a line, or take out or redirect one link, are not compared: they work on the note as it stands then and leave the rest of it alone.
 
 | What you changed | What happens when you apply |
 |---|---|
@@ -72,6 +72,8 @@ Step by step: [Troubleshooting → Hashi Refused a Change](../troubleshooting.md
 - **Audio files and attachments.** Hashi has no text to compare there and deletes such a file without a check.
 - **Trackers that are a checkbox.** A box is ticked or not, so no value can get lost.
 - **An edit in the same moment.** A change that reaches the note within the milliseconds in which Hashi itself writes or deletes can be missed.
+- **Text that is not saved yet.** Hashi can compare only what Obsidian has saved. After you typed in an open note, wait about two seconds before you apply.
+- **Tomo's own documents.** With **Clean up after full apply** turned on, Hashi removes the suggestions document and the instruction set after the last change, without checking whether you edited them. They go where Obsidian's **Deleted files** setting sends them; that can be for good.
 - **Changes you make by hand.** If you follow the readable instructions yourself, nothing compares for you: look at the note before you replace or delete something.
 
 ## When an attachment's name is already taken

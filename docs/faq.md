@@ -44,7 +44,7 @@ If you have not applied yet, edit the suggestions document and run `/inbox --pas
 
 ### Can I delete old suggestions documents and instruction sets?
 
-Yes, but delete both halves together. If you remove only the instruction set, the next `/inbox --pass2` builds it again. Tomo never removes them for you. See step 5 in [Process inbox items](workflows/inbox.md).
+Yes, but delete both halves together. If you remove only the instruction set, the next `/inbox --pass2` builds it again. Tomo never removes them for you. Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default. See step 5 in [Process inbox items](workflows/inbox.md).
 
 ### Should I run `/clear` between passes?
 

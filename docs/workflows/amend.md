@@ -4,7 +4,7 @@
 
 ## Before you start
 
-Update Tomo Hashi to 0.36.0 first: an older Hashi refuses instruction sets that say what Tomo read, and nothing of such a set is applied.
+Update Tomo Hashi to 0.36.0 first: when your section changed in the meantime, that version lets you decide in Hashi, while an older one can only refuse the change.
 
 Tomo can only change a note its Kado key can read. Tomo itself writes only to your inbox, so the key needs no write access anywhere else; see [Setup → Kado Connection](../setup.md#4-kado-connection) for the recommended write scope.
 

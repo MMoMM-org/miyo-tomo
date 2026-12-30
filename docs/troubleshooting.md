@@ -285,13 +285,14 @@ If the message says that the set may target a newer Tomo, update Hashi instead.
 
 ### Something You Approved Is Not in the Instruction Set
 
-**Symptom:** the instruction set, or the report of `/inbox`, has a line that starts with **Not deleted**, **Not changed**, **Not filed** or **Not created**.
+**Symptom:** the instruction set, or the report of `/inbox`, has a line that starts with **Not deleted**, **Not changed**, **Not filed**, **Not created** or **Not extended**.
 
 **Cause:** Tomo leaves a change out when it cannot make it safely, and names it with the reason in the instruction set and in its report.
 
 - **Not deleted** — the inbox note stays, because Tomo is not certain that all of its text was filed. Check it, then delete it yourself.
 - **Not changed** — for example the note could not be read, has no certain place for a new line, or two approved entries set the same tracker to different values. Make the change by hand if you still want it.
 - **Not filed** or **Not created** — for example there is already a note at that place. Links to it are left out too.
+- **Not extended** — the MOC that was to get more notes was not found, its name exists more than once, or Tomo could not check it. Nothing was changed for its notes.
 
 ### An Attachment Move Was Refused — "Inconsistent state"
 

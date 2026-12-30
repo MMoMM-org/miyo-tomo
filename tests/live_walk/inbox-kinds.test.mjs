@@ -123,6 +123,7 @@ describe("the vault steps of these walks", () => {
 			{ tick_box: { file: ".*_suggestions\\.md", label: "Approved" } },
 			{ tick_box: { file: ".*_suggestions\\.md", below: "**Source:** [[Walk Autolyse]]", label: "Approve" } },
 			{ replace_lines: { file: ".*_suggestions\\.md", find: "\\*\\*Placement:\\*\\* .*", with: "", count: 3 } },
+			{ replace_lines: { file: ".*_suggestions\\.md", find: "x", with: "" } },
 			{ edit_seed: { path: DAILY, find: "Reading:: 30", with: "" } },
 			{ occupy_destination: { source: SOURCE } },
 		]) assert.equal(validateWalk(withVault(vault)).steps[1].kind, "vault");

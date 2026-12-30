@@ -116,6 +116,17 @@ def test_the_link_setting_is_set_and_the_rest_of_obsidians_settings_kept(own_gol
         "alwaysUpdateLinks": expected, "readableLineLength": False}
 
 
+@pytest.mark.parametrize("folder", [".obsidian", ".obsidian/plugins/miyo-kado"])
+def test_settings_that_lie_outside_the_copy_are_refused_and_not_written(own_golden, run_root, tmp_path, folder):  # noqa: F811
+    outside = tmp_path / "outside"
+    (own_golden / folder).rename(outside)
+    (own_golden / folder).symlink_to(outside)
+    before = tree_hash(outside)
+    code, out, *_ = prepare(own_golden, run_root, "--link-updates", "ask", seeds=[])
+    assert code == 2 and "leads out of the vault copy" in out["error"], out
+    assert tree_hash(outside) == before and not (run_root / "vault").exists() and not (run_root / "key").exists()
+
+
 def test_without_the_flag_obsidians_settings_stay(own_golden, run_root):  # noqa: F811
     settings = own_golden / ".obsidian" / "app.json"
     settings.unlink(missing_ok=True)
@@ -165,6 +176,14 @@ def test_a_setup_with_anything_else_in_it_is_refused(setup, break_it):
         inst.read_setup(str(setup))
 
 
+def test_a_linked_config_is_refused(setup, tmp_path):
+    """It could be the owner's own file."""
+    (setup / "vault-config.yaml").rename(tmp_path / "mine.yaml")
+    (setup / "vault-config.yaml").symlink_to(tmp_path / "mine.yaml")
+    with pytest.raises(Refusal, match="vault-config.yaml"):
+        inst.read_setup(str(setup))
+
+
 def test_install_takes_a_setup_or_the_owners_file_never_both_or_none(run_root, setup):  # noqa: F811
     base = ["install", "--root", str(run_root), "--name", "x", "--vault", "x", "--port", "41234", "--key-file", "x", "--login", "token"]
     for more in ([], ["--setup", str(setup), "--review-block-from", str(setup / "vault-config.yaml")]):
@@ -204,6 +223,11 @@ def test_lines_are_replaced_whole_and_counted():
     for count in (1, 3):
         with pytest.raises(user.EditError, match=f"2 lines match, not {count}"):
             user.replace_lines("a 1\n a 1\nb\r\na 2", r"a \d", "c", count)
+
+
+def test_without_a_count_any_number_of_lines_is_right():
+    assert user.replace_lines("a 1\nb\na 2", r"a \d", "", None) == "\nb\n"
+    assert user.replace_lines("b", r"a \d", "", None) == "b"
 
 
 def listing(kado, *paths):  # noqa: F811

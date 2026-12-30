@@ -1176,3 +1176,32 @@ test("a seeded note left alone is not a changed file", async () => {
 	assert.equal(await run(["run", "test-amend"], h.deps), 0, h.out.join("\n"));
 	assert.equal(readResult(world, resultDirs(world)[0], "changed-files.txt"), "");
 });
+
+// ---- a walk that runs /inbox (spec 052 T5.2a) ----------------------------------
+
+test("an inbox walk: the edits after the delivery reach the run's own vault copy, and its background agents are no abort", async () => {
+	const note = "Atlas/202 Notes/Walk/a.md";
+	const world = await makeWorld({ walkDef: {
+		name: WALK, kind: "inbox", setup: "inbox", set_check: "required", seed: [{ kind: "note", path: note, fixture: "a.md" }],
+		steps: [{ send: "/inbox" }, { expect_in_reply: "Pass 2 complete" }, { vault: { edit_seed: { path: note, find: "a", with: "b" } } }],
+		end: "Pass 2 complete", limits: WALK_DEF.limits,
+	} });
+	await fs.mkdir(path.join(world.layout.walksDir, "_seed"));
+	await fs.writeFile(path.join(world.layout.walksDir, "_seed", "a.md"), "a\n");
+	await fs.mkdir(path.join(world.layout.walksDir, "_setup", "inbox"), { recursive: true });
+	const result = (text, cost) => ({ type: "result", result: text, total_cost_usd: 0.75, model_usage_since_last_result: { m: { costUSD: cost } }, subagent_stats: { started_in_background: 1 } });
+	const events = [
+		{ type: "system", subtype: "task_started", task_type: "local_agent", task_id: "a" }, result("Waiting.", 0.5),
+		{ type: "system", subtype: "task_notification", task_id: "a" }, result("Pass 2 complete", 0.25),
+	];
+	const turn = { events, timedOut: false, stdout: events.map((e) => JSON.stringify(e)).join("\n"), code: 0 };
+	const proc = hostProcess({ py: { "user-edit": () => ({ code: 0, stdout: JSON.stringify({ ok: true, path: note }) }) } });
+	const h = harness(world, { proc, env: fakeEnvironment(world, { turns: [turn], seedFiles: { [note]: "a\n" } }) });
+	assert.equal(await run(["run", WALK], h.deps), 0, h.out.join("\n"));
+	const edit = proc.calls.find((call) => call.args[1] === "user-edit").args;
+	const vault = edit[edit.indexOf("--vault") + 1];
+	assert.match(vault, /\/run-[^/]+\/vault$/);
+	assert.ok(vault.startsWith(world.top));
+	// The live line counts every result of the turn, as the record does.
+	assert.ok(h.out.some((line) => line.startsWith("turn 1  /inbox") && line.endsWith("$0.7500")), h.out.join("\n"));
+});

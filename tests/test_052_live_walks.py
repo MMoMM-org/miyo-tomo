@@ -21,6 +21,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hashi_stand_in as hashi  # noqa: E402
@@ -113,8 +114,8 @@ def traces(run: DryRun) -> list[str]:
     return turns
 
 
-def of_inbox(name: str, tmp_path, monkeypatch, capsys) -> dict:
-    run = DryRun(Bench(tmp_path, monkeypatch, capsys), name).play()
+def of_inbox(name: str, tmp_path, monkeypatch, capsys, sure: bool = True) -> dict:
+    run = DryRun(Bench(tmp_path, monkeypatch, capsys), name, sure=sure).play()
     return {"turns": traces(run), "files": run.files, "changed": run.changed, "run": run}
 
 
@@ -164,6 +165,22 @@ def test_the_dry_run_passes_every_grader_and_the_set_check(name, played, tmp_pat
     vault = tmp_path / "g" / "vault"
     checked = checks.validate_set(vault, "2026-W41") if name == REVIEW else checks.validate_inbox_sets(vault, run["changed"], walk_file(name).get("sets", 1))
     assert checked["ok"], checked["errors"]
+
+
+@pytest.mark.parametrize("name", [GUARDS, UNTOUCHED])
+def test_an_analyst_that_ticks_no_moc_costs_no_paid_run(name, tmp_path, monkeypatch, capsys):
+    """Below a score of 0.5 the box of the MOC is empty and there is no Placement line; the walk ticks it and gives the place."""
+    run = of_inbox(name, tmp_path, monkeypatch, capsys, sure=False)
+    assert run["run"].shown.count("- [ ] [[Atlas/202 Notes/Walk/Maps/") >= 1 and "**Placement:**" not in run["run"].shown
+    assert {n: r["detail"] for n, r in grade(name, run, tmp_path / "g").items() if not r["passed"]} == {}
+    for path, text in run["files"].items():
+        if re.search(r"/\d{4}-\d{2}-\d{2}_\d{4}_(?!suggestions|instructions)", path) and path.endswith(".md"):
+            assert yaml.safe_load(text.split("---\n")[1])["tags"] == ["topic/bread"], path
+    files = run["files"]
+    for path in sorted(p for p in files if p.endswith(SET)) if name == UNTOUCHED else ():
+        done = hashi.apply(files, json.loads(files[path]))
+        assert set(done.outcomes.values()) == {hashi.APPLIED}, done.outcomes
+        files = {**done.files, path: json.dumps(done.doc)}
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -285,6 +302,7 @@ def test_a_changed_run_turns_the_grader_red(name, grader, mutate, played, tmp_pa
 
 
 HARMLESS = [
+    *((GUARDS, f"{field}-expects-what-was-shown", in_file(SET, r'"reason": "said so"', '"reason": "{said} so: {5}"')) for field in ("water", "reading")),
     (GUARDS, "four-analysts", with_tool(0, "Agent", agent("inbox-analyst"))),
     (UNTOUCHED, "three-analysts", with_tool(2, "Agent", agent("inbox-analyst"))),
     *((REVIEW, "answer-reached-the-script", in_turns("deliver --stem x --section-choice s1=replace", json.dumps(f"deliver --stem x {flag}")[1:-1]))

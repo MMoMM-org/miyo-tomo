@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.4.1
 """live_walk_kado.py — `probe` and `vault-action`: the live walk's calls to the run's own Kado (spec 049 T2.4).
 
 Why this file exists: before a walk starts, the runner must know that the run's
@@ -52,7 +52,7 @@ vault-action --port P --key-file F --action '<json>'
     {"replace": {"path", "find", "with"}}  `find` is literal text; its first
         occurrence is replaced; absent text is `ok: false`.
     {"tick_box": {"file", "label", "below"?}} and
-    {"replace_lines": {"file", "find", "with", "count"}}  (spec 052; what they
+    {"replace_lines": {"file", "find", "with", "count"?}}  (spec 052; what they
         change says `live_walk_user.py`). `file` is a regex on the whole name of
         a file directly in the inbox, because a document of `/inbox` carries the
         time in its name; of several the last by name is meant, the newest. No
@@ -120,7 +120,7 @@ ACTION_FIELDS = {
     "create": ({"path", "content"}, set()),
     "replace": ({"path", "find", "with"}, set()),
     "tick_box": ({"file", "label"}, {"below"}),
-    "replace_lines": ({"file", "find", "with", "count"}, set()),
+    "replace_lines": ({"file", "find", "with"}, {"count"}),
 }
 BY_NAME = ("tick_box", "replace_lines")      # they name their file by a pattern, not by its path
 
@@ -405,7 +405,7 @@ def _edit(name: str, body: dict) -> Callable[[str], Tuple[str, dict]]:
     if name == "tick_box":
         return lambda text: (tick_box(text, label=body["label"], below=body.get("below")), {})
     if name == "replace_lines":
-        return lambda text: (replace_lines(text, body["find"], body["with"], body["count"]), {})
+        return lambda text: (replace_lines(text, body["find"], body["with"], body.get("count")), {})
     if name == "tick":
         return lambda text: tick_text(text, approve=body.get("approve", False), sections=body["sections"],
                                       items=body["items"])

@@ -1,6 +1,5 @@
 ---
-title: {{title}}
-tags:{{tags}}
+tags: [{{tags}}]
 ---
 
 > [!connect] Your way around

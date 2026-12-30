@@ -70,8 +70,16 @@ ANALYSED = {
 DAYS = {"inbox-guards": of_day(Sleep=6, Water=5, Reading=40), "inbox-untouched": of_day(Water=4)}
 
 
+def unsure(action: dict) -> dict:
+    """The same note from an analyst that rates the MOC below 0.5: not ticked, and so without a place. Its title and tag are
+    ones a careless template turns into broken properties."""
+    [moc] = action["candidate_mocs"]
+    return {**action, "suggested_title": f"{action['suggested_title']} - \"at once\"", "tags_to_add": ["topic/bread"],
+            "candidate_mocs": [{"path": moc["path"], "score": 0.4, "pre_check": False}]}
+
+
 class DryRun(kit.InboxRun):
-    def __init__(self, bench: Bench, name: str):
+    def __init__(self, bench: Bench, name: str, *, sure: bool = True):
         self.walk = json.loads((WALKS / f"{name}.json").read_text(encoding="utf-8"))
         seeds = {}
         for seed in self.walk["seed"]:
@@ -82,6 +90,8 @@ class DryRun(kit.InboxRun):
         bench.monkeypatch.setattr("lib.kado_client.KadoClient", self.vault)
         self.vault.graph_audit = lambda **_kw: {"orphans": [], "deadLinks": [{"source": "Private/Mine.md", "target": "Gone", "count": 1}], "total": {}}
         self.analysed = {f"{INBOX}{stem}.md": actions for stem, actions in {**ANALYSED, "Walk Day": [DAYS.get(name)]}.items()}
+        if not sure:
+            self.analysed = {path: [unsure(a) if a and "location" in a else a for a in actions] for path, actions in self.analysed.items()}
         (self.root / "config" / "tag-handlers" / "tsukai.json").unlink()
         for text, place in ((t, install.SETUP_FILES[n]) for n, t in install.read_setup(str(WALKS / "_setup" / self.walk["setup"])).items()):
             self.write(str(place), text)
@@ -155,7 +165,7 @@ class DryRun(kit.InboxRun):
             path = max(p for p in self.vault.files if re.fullmatch(body["file"], p.removeprefix(INBOX)))
             text = self.vault.text(path)
             new = (user.tick_box(text, label=body["label"], below=body.get("below")) if name == "tick_box"
-                   else user.replace_lines(text, body["find"], body["with"], body["count"]))
+                   else user.replace_lines(text, body["find"], body["with"], body.get("count")))
             if new != text:                                                 # a box Tomo ticked itself stays so
                 self.edit(path, new)
 

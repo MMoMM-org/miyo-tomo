@@ -72,6 +72,15 @@
       "vault": {
         "tick_box": {
           "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Jar]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
           "below": "**Water** →",
           "label": "Accept"
         }
@@ -111,6 +120,15 @@
           "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
           "below": "**Source:** [[Walk Crumb]]",
           "label": "Approve"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Crumb]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
         }
       }
     },

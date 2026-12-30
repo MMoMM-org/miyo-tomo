@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """live_walk_vault.py — `live_walk.py prepare-vault`: one walk's own vault copy, Kado key and port (spec 049 T2.2, PRD F2-AC1, F4-AC9).
 
 Why this file exists: every live walk runs against a fresh copy of the golden
@@ -75,6 +75,7 @@ Refused with exit 2, before anything is written:
     outside the copy;
   - an inbox seed without `--empty-inbox`, with a path outside the inbox, with
     an empty or dot segment, or whose content does not fit its extension;
+  - an `.obsidian` or Kado plugin folder that is a link out of the copy;
   - `--empty-inbox` when the copy's inbox is itself a symbolic link;
   - a note seed whose path is refused as above or seeded twice, whose file
     already exists in the copy, or whose folder (through a symbolic link)
@@ -376,6 +377,13 @@ def _write_kado(vault: Path, kado: dict, key: str, port: int) -> None:
     os.replace(tmp, path)
 
 
+def _refuse_linked_settings(vault: Path) -> None:
+    """The key, the port and Obsidian's settings are written there: a link in the golden copy would carry them out of the run."""
+    for rel in (APP_SETTINGS.parent, KADO_DATA.parent):
+        if not is_under(vault / rel, vault):
+            raise Refusal(f"{rel} of the golden copy leads out of the vault copy")
+
+
 def _empty_inbox(vault: Path) -> None:
     """Remove everything below the copy's inbox; a link in it is removed, never followed."""
     inbox = vault / INBOX
@@ -410,6 +418,7 @@ def prepare_vault(golden_arg: str, dest_arg: str, port: int, seeds_text: str, em
     kado = _read_kado(golden)
     try:
         shutil.copytree(golden, dest, symlinks=True)
+        _refuse_linked_settings(dest)
         if empty_inbox:
             _empty_inbox(dest)
         if link_updates is not None:

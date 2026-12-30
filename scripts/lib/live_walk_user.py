@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """live_walk_user.py — what the user does to a note during a live walk, and `live_walk.py user-edit` (spec 052 T5.2a).
 
 Why this file exists: a walk through `/inbox` plays a user who ticks boxes in a document whose name holds the time, and
@@ -68,11 +68,12 @@ def tick_box(text: str, *, label: str, below: Optional[str]) -> str:
     raise EditError("no box of that label is there")
 
 
-def replace_lines(text: str, find: str, new: str, count: int) -> str:
-    """Every line ``find`` matches as a whole replaced by ``new``; another number than ``count`` is an error."""
+def replace_lines(text: str, find: str, new: str, count: Optional[int]) -> str:
+    """Every line ``find`` matches as a whole replaced by ``new``; another number than ``count`` is an error,
+    None takes any."""
     wanted, lines = re.compile(find), text.split("\n")
     found = [i for i, line in enumerate(lines) if wanted.fullmatch(line.rstrip("\r"))]
-    if len(found) != count:
+    if count is not None and len(found) != count:
         raise EditError(f"{len(found)} lines match, not {count}")
     for i in found:
         lines[i] = new + ("\r" if lines[i].endswith("\r") else "")

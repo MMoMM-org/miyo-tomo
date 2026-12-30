@@ -66,8 +66,26 @@
       "vault": {
         "tick_box": {
           "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Autolyse]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
           "below": "**Source:** [[Walk Folding]]",
           "label": "Approve"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Folding]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
         }
       }
     },
@@ -82,10 +100,28 @@
     },
     {
       "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Scoring]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
+        }
+      }
+    },
+    {
+      "vault": {
         "replace_lines": {
           "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
           "find": "\\*\\*Placement:\\*\\* .*",
-          "with": "**Placement:** new section `## Walk dough` (before the footer)",
+          "with": ""
+        }
+      }
+    },
+    {
+      "vault": {
+        "replace_lines": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "find": "- \\[x\\] \\[\\[Atlas/202 Notes/Walk/Maps/Walk Bread \\(MOC\\)\\]\\]",
+          "with": "- [x] [[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]\n**Placement:** new section `## Walk dough` (before the footer)",
           "count": 3
         }
       }

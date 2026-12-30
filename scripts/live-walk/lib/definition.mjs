@@ -1,4 +1,4 @@
-// version: 0.7.0
+// version: 0.7.1
 // definition.mjs — loads a walk file (scripts/live-walk/walks/<name>.json) and
 // validates it statically, so that a walk which could only fail, or could
 // write outside the inbox, is refused before a container, a vault copy or a
@@ -62,7 +62,7 @@
 //   limits   {max_turns: positive integer, max_cost_usd: positive number,
 //            turn_timeout_s: positive number}
 //
-// Vault actions (a Kado write into the inbox only):
+// Vault actions (checked in vault-actions.mjs; a Kado write into the inbox only):
 //   tick     {path_from: "doc_path", approve?: boolean,
 //            sections: "first-with-items" | [heading, ...], items: integer >= 1}
 //            Its path comes from the run's trace, so the inbox check for a
@@ -73,8 +73,9 @@
 //   tick_box {file, label, below?}    the first box `- [ ] <label>` below the
 //            first line that holds the literal text `below`, before the next
 //            heading; without `below` the first box of that label
-//   replace_lines  {file, find, with, count}  every line the regex `find`
-//            matches as a whole becomes `with`; other than `count` lines fail
+//   replace_lines  {file, find, with, count?}  every line the regex `find`
+//            matches as a whole becomes `with`; other than `count` lines fail,
+//            without `count` any number is right, none included
 //            `file` is a regex on the whole name of an inbox file, because a
 //            document of /inbox carries the time in its name; the newest is meant
 // Edits the user makes in the vault copy itself (live_walk_user.py), for what
@@ -92,7 +93,12 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-export const INBOX_FOLDER = "100 Inbox";
+import { INBOX_FOLDER, isInboxPath, validateVault } from "./vault-actions.mjs";
+import { assertRegexCompiles, CONTROL_CHARACTER, isNonEmptyString, isPlainObject, WalkError } from "./walk-checks.mjs";
+
+export { INBOX_FOLDER, isInboxPath, USER_EDITS } from "./vault-actions.mjs";
+export { WalkError } from "./walk-checks.mjs";
+
 export const LIMIT_NAMES = Object.freeze(["max_turns", "max_cost_usd", "turn_timeout_s"]);
 
 const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits", "disallowed_tools", "shared_graders", "set_check", "setup", "link_updates", "sets"]);
@@ -105,9 +111,6 @@ export const WALK_KINDS = Object.freeze(["review", "amend", "inbox", "garden-aud
 /** The kinds whose dialogue runs /inbox: they start with an empty inbox, need a setup, and their agents may run in the background. */
 export const INBOX_KINDS = Object.freeze(["inbox", "garden-audit"]);
 const STEP_FIELDS = new Set(["send", "expect", "answer", "expect_end_of_pass", "expect_in_reply", "vault"]);
-/** The vault actions the helper plays on the vault copy's files (`user-edit`); every other one goes through the run's Kado. */
-export const USER_EDITS = Object.freeze(["edit_seed", "occupy_destination"]);
-const VAULT_ACTIONS = new Set(["tick", "replace", "create", "tick_box", "replace_lines", ...USER_EDITS]);
 const SEED_KINDS = new Set(["dailies", "note", "inbox"]);
 export const SEED_FOLDER = "_seed";
 export const SETUP_FOLDER = "_setup";
@@ -115,22 +118,8 @@ export const LINK_UPDATES = Object.freeze(["ask", "always"]);
 const INBOX_FIXTURE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(md|png)$/;
 const FIXTURE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.md$/;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const CONTROL_CHARACTER = /[\u0000-\u001f]/;
 /** Date.UTC maps years 0-99 onto 1900-1999; no walk reviews a year before 1000. */
 const MIN_YEAR = 1000;
-
-/** A walk definition that cannot be run; `reason` is the stable code. */
-export class WalkError extends Error {
-	constructor(reason, message, field = null) {
-		super(field ? `${field}: ${message}` : message);
-		this.name = "WalkError";
-		this.reason = reason;
-		this.field = field;
-	}
-}
-
-const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const isNonEmptyString = (value) => typeof value === "string" && value.length > 0;
 
 /** Reads, parses and validates the walk at `walkPath`; throws WalkError. */
 export function loadWalk(walkPath) {
@@ -348,15 +337,6 @@ function validateSeed(seed, periodRange, kind) {
 
 // ---- steps -----------------------------------------------------------------
 
-function assertRegexCompiles(source, field) {
-	if (!isNonEmptyString(source)) throw new WalkError("invalid_regex", "a pattern must be a non-empty string", field);
-	try {
-		new RegExp(source);
-	} catch (error) {
-		throw new WalkError("invalid_regex", `pattern does not compile (${error.message})`, field);
-	}
-}
-
 function validateSteps(steps, seed) {
 	if (!Array.isArray(steps) || steps.length === 0) throw new WalkError("missing_steps", "a walk needs at least one step", "steps");
 	const validated = steps.map((step, index) => validateStep(step, `steps[${index}]`, seed));
@@ -406,85 +386,6 @@ function validateAnswer(answer, field) {
 	if (!hasOption && !hasFree) throw new WalkError("answer_empty", "an answer needs option or free", field);
 	if (hasOption) assertRegexCompiles(answer.option, `${field}.option`);
 	else if (!isNonEmptyString(answer.free)) throw new WalkError("answer_empty", "a free answer needs non-empty text", `${field}.free`);
-}
-
-// ---- vault actions ---------------------------------------------------------
-
-/** True when `target` lies strictly below the inbox folder (shared with the runtime tick check in dialogue.mjs). */
-export function isInboxPath(target) {
-	if (!isNonEmptyString(target)) return false;
-	if (target.includes("\\") || CONTROL_CHARACTER.test(target)) return false;
-	// An absolute path starts with an empty segment, refused below.
-	const segments = target.split("/");
-	if (segments.some((segment) => segment === ".." || segment === "." || segment === "")) return false;
-	return segments.length > 1 && segments[0] === INBOX_FOLDER;
-}
-
-function rejectUnknownFields(action, allowed, field) {
-	for (const key of Object.keys(action)) {
-		if (!allowed.includes(key)) throw new WalkError("invalid_vault_action", `unknown field "${key}"`, `${field}.${key}`);
-	}
-}
-
-const TEXT_FIELDS = Object.freeze({ create: ["path", "content"], replace: ["path", "find", "with"], tick_box: ["file", "label", "below"], replace_lines: ["file", "find", "with"], edit_seed: ["path", "find", "with"], occupy_destination: ["source"] });
-/** `with` and `content` may be empty; `below` may be left out. */
-const MAY_BE_EMPTY = new Set(["with", "content"]);
-
-/** The actions of spec 052: a document by the pattern of its name, a seeded note, the destination of a seeded source. */
-function validateNewVaultAction(name, action, field, seed) {
-	for (const key of TEXT_FIELDS[name]) {
-		if (key === "below" && !(key in action)) continue;
-		if (typeof action[key] !== "string" || (action[key] === "" && !MAY_BE_EMPTY.has(key))) throw new WalkError("invalid_vault_action", `${key} must be ${MAY_BE_EMPTY.has(key) ? "text" : "non-empty text"}`, `${field}.${key}`);
-	}
-	if (name === "tick_box" || name === "replace_lines") assertRegexCompiles(action.file, `${field}.file`);
-	if (name === "replace_lines") {
-		assertRegexCompiles(action.find, `${field}.find`);
-		if (!Number.isInteger(action.count) || action.count < 1) throw new WalkError("invalid_vault_action", "count must be a whole number of at least 1", `${field}.count`);
-	}
-	if (name === "edit_seed" && !seed.some((entry) => entry.kind !== "dailies" && entry.path === action.path && entry.path.endsWith(".md"))) {
-		throw new WalkError("not_seeded", `"${action.path}" is not a note this walk seeds`, `${field}.path`);
-	}
-	if (name === "occupy_destination" && !seed.some((entry) => entry.kind === "inbox" && entry.path === action.source && entry.path.endsWith(".md"))) {
-		throw new WalkError("not_seeded", `"${action.source}" is not an inbox note this walk seeds`, `${field}.source`);
-	}
-}
-
-function validateVault(vault, field, seed) {
-	const actions = isPlainObject(vault) ? Object.keys(vault) : [];
-	if (actions.length !== 1 || !VAULT_ACTIONS.has(actions[0])) {
-		throw new WalkError("unknown_vault_action", `a vault step holds exactly one of ${[...VAULT_ACTIONS].join(", ")}`, field);
-	}
-	const name = actions[0];
-	const action = vault[name];
-	const actionField = `${field}.${name}`;
-	if (!isPlainObject(action)) throw new WalkError("invalid_vault_action", "a vault action must be an object", actionField);
-	if (name === "tick") {
-		validateTick(action, actionField);
-		return;
-	}
-	rejectUnknownFields(action, name === "replace_lines" ? [...TEXT_FIELDS[name], "count"] : TEXT_FIELDS[name], actionField);
-	if (name !== "create" && name !== "replace") {
-		validateNewVaultAction(name, action, actionField, seed);
-		return;
-	}
-	if (!isInboxPath(action.path)) {
-		throw new WalkError("vault_path_outside_inbox", `"${action.path}" does not lie under "${INBOX_FOLDER}/"`, `${actionField}.path`);
-	}
-	const textFields = name === "create" ? ["content"] : ["find", "with"];
-	for (const key of textFields) {
-		if (typeof action[key] !== "string") throw new WalkError("invalid_vault_action", `${key} must be text`, `${actionField}.${key}`);
-	}
-	if (name === "replace" && action.find.length === 0) throw new WalkError("invalid_vault_action", "find must not be empty", `${actionField}.find`);
-}
-
-function validateTick(tick, field) {
-	rejectUnknownFields(tick, ["path_from", "approve", "sections", "items"], field);
-	if (tick.path_from !== "doc_path") throw new WalkError("invalid_vault_action", 'path_from must be "doc_path"', `${field}.path_from`);
-	if ("approve" in tick && typeof tick.approve !== "boolean") throw new WalkError("invalid_vault_action", "approve must be true or false", `${field}.approve`);
-	const sections = tick.sections;
-	const sectionsValid = sections === "first-with-items" || (Array.isArray(sections) && sections.length > 0 && sections.every(isNonEmptyString));
-	if (!sectionsValid) throw new WalkError("invalid_vault_action", 'sections must be "first-with-items" or a list of headings', `${field}.sections`);
-	if (!Number.isInteger(tick.items) || tick.items < 1) throw new WalkError("tick_items_below_one", "a tick must name at least one item (items >= 1)", `${field}.items`);
 }
 
 // ---- disallowed tools -------------------------------------------------------

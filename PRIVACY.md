@@ -362,7 +362,8 @@ of the container.
   `.json` show the current tracker values.
 - **Places in an instruction set.** To say where an entry goes, the set and its
   readable instructions quote the note: a heading, the first line of a callout,
-  or the last line or lines of a MOC. A fix for a link names that link.
+  the head of a table, or the last line or lines of a MOC. A fix for a link names
+  that link.
 - **Fingerprints in an instruction set.** Of these longer texts the set holds
   only a fingerprint (SHA-256), from which the text cannot be read back: the
   inbox note to delete, the block or section of a `/review`, and the section an `/amend`

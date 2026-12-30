@@ -136,7 +136,7 @@ PINS = [
     # F8-AC3: old values and fingerprints in a set
     (PRIVACY, RESTS, "**Old values in an instruction set.** So that Hashi can compare, the set holds as text what Tomo read in short places: the whole `up::` or `related::` line, the tracker value, and the value of a property it changes."),
     (PRIVACY, RESTS, "The readable instructions can name such a value too, and the suggestions document and its `.json` show the current tracker values."),
-    (PRIVACY, RESTS, "To say where an entry goes, the set and its readable instructions quote the note: a heading, the first line of a callout, or the last line or lines of a MOC. A fix for a link names that link."),
+    (PRIVACY, RESTS, "To say where an entry goes, the set and its readable instructions quote the note: a heading, the first line of a callout, the head of a table, or the last line or lines of a MOC. A fix for a link names that link."),
     (PRIVACY, RESTS, "**Fingerprints in an instruction set.** Of these longer texts the set holds only a fingerprint (SHA-256), from which the text cannot be read back: the inbox note to delete, the block or section of a `/review`, and the section an `/amend` replaces."),
     (PRIVACY, RESTS, "When you choose **Apply anyway**, Hashi puts the value or the fingerprint of the text it showed you into the set."),
     # F8-AC3: state/

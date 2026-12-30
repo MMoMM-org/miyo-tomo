@@ -1,5 +1,5 @@
 # new_section_place.py — where Hashi writes a new section into a MOC.
-# version: 0.2.0
+# version: 0.2.1
 """Finds a place for a new heading that leaves every existing entry under its own (spec 052 ADR-4).
 
 A heading takes everything below it, up to the next one of its level. An entry can go right below a heading; a new
@@ -26,7 +26,7 @@ _NO_TEXT_RE = re.compile(r"^[\s|:*_+-]*$")                      # blank, a rule,
 _HIDDEN_RE = re.compile(r"^ {0,3}(?:%%[^%\n]*(?:%%|$.*?(?:%%|\Z))"
                         r"|\$\$[^$\n]*(?:\$\$|$.*?(?:^[^$\n]*\$\$ *$|\Z))"
                         r"|<!--.*?(?:-->|\Z))", re.M | re.S)
-_TEMPLATE_RE = re.compile(r"\{\{|<%")                           # another text once the MOC is there
+_UNSAFE_RE = re.compile(r"\{\{|<%|^ {0,3}<")    # another text once the MOC is there; HTML takes in the heading below it
 
 
 def placement_for(anchor_type: str | None, placement: str) -> str:
@@ -70,7 +70,7 @@ def section_place(content: str, footers: Collection[str]) -> dict | None:
     last = max((i for i, line in enumerate(lines) if i not in heads and not hashi_anchor.is_blank(line)), default=None)
     if last is not None and body[last] and last not in hidden:
         text = lines[last]
-        firm = not _NO_TEXT_RE.match(text) and not _TEMPLATE_RE.search(text)
+        firm = not _NO_TEXT_RE.match(text) and not _UNSAFE_RE.search(text)
         nested = next((h[1] for h in headings if h[0] > last), 1) > 2     # a smaller heading below would go under it
         # Hashi takes the first line that contains the text.
         if firm and not nested and sum(text in line for line in lines) == 1:

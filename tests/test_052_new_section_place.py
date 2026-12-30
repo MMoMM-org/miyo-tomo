@@ -109,6 +109,11 @@ MOCS = {
     "open html comment": ("## A\n\n- [[Old]]\n\n<!-- a\n\n- [[New]]\n", ("heading", "A", "before")),
     "open formula": ("## A\n\n- [[Old]]\n\n$$\nx = 1\n", ("heading", "A", "before")),
     "mark in prose, then an open comment": ("## A\n\nSure, 100 %%\n\n%%\n- [[Old]]\n", ("heading", "A", "before")),
+    # Obsidian reads a heading right below an HTML line as part of the HTML.
+    "html block at the end": ("## A\n\n<details>\n\n- [[Old]]\n\n</details>\n", ("heading", "A", "before")),
+    "html line break at the end": ("## A\n\n- [[Old]]\n\n<br>\n", ("heading", "A", "before")),
+    "html image at the end": ("## A\n\n- [[Old]]\n\n   <img src=\"a.png\">\n", ("heading", "A", "before")),
+    "less-than at the end": ("## A\n\na < b\n", ("line", "a < b", "after")),
 }
 
 

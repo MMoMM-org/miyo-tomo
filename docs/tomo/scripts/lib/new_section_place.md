@@ -57,8 +57,9 @@ never closed either.
 
 Hashi takes the first line that contains the anchor's text. So the text must stand in one line only, also not as a part
 of another. Blank lines, rules, a table's second row and empty items say too little. In code, a comment or a formula a
-heading would be text. A template token is another text once the MOC exists. Headings below the last line are
-fine when they are of level one or two; a smaller one would be nested.
+heading would be text. A template token is another text once the MOC exists. A line that begins with HTML (`</details>`,
+`<br>`) takes a heading right below it into the HTML, so Obsidian shows none. Headings below the last line are fine when
+they are of level one or two; a smaller one would be nested.
 
 ## WHY No Place Is an Answer
 

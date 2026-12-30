@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.49.0
+# version: 0.50.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -27,7 +27,7 @@ import sys
 # Put the script dir on the path so `lib.*` resolves both when run as a
 # hyphenated top-level script and when loaded via spec_from_file_location.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E402
-from lib import section_ids, source_run_ids  # noqa: E402
+from lib import approved_groups, section_ids, source_run_ids  # noqa: E402
 from lib.item_key import derive as derive_item_key  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
@@ -93,6 +93,7 @@ from lib.tag_handler_doc import (  # noqa: E402, F401 — D-08 re-export
     _walk_tag_handler_decisions,
     parse_tag_handler_groups,
     parse_tag_handler_keep_source,
+    shown_groups,
 )
 from lib.attachment_conflicts_doc import (  # noqa: E402, F401 — D-08 re-export
     RE_ATTACHMENT_CONFLICT_SOURCE,
@@ -1184,6 +1185,12 @@ def main() -> int:
         print(json.dumps(proposals, ensure_ascii=False, indent=2))
         return 0
 
+    def _add_groups(output: dict, shown: list[dict], run_ids: list[str]) -> None:
+        """Put in the approved tag-handler groups, with the text and place this document showed (spec 052)."""
+        if output["approved_tag_handler_group_ids"]:
+            _doc_path = args.suggestions_doc or _default_doc_path(filename, text)
+            output.update(approved_groups.of_document(shown, run_ids, _doc_path))
+
     # ── ADR-026: JSON-only precedence ─────────────────────────────
     # When the vault _suggestions.json sibling was edited (its emit_digest no
     # longer matches a recomputation), it is the SOLE authoritative source:
@@ -1197,6 +1204,7 @@ def main() -> int:
             # directly — build_from_wire's verbatim passthrough already
             # reproduces it, no post-hoc restore needed (spec 035).
             _out = build_from_wire(_wire, _load_moc_template())
+            _add_groups(_out, _wire.get("tag_handler_groups") or [], _out["source_run_ids"])
             print(json.dumps(_out, indent=2, ensure_ascii=False))
             print(
                 "suggestions-json: edited wire is authoritative (JSON-only path)",
@@ -1212,6 +1220,7 @@ def main() -> int:
         if _p is not None and _f is not None:
             # F9: same passthrough as the primary flow above — no restore.
             _out = build_from_wire_companion(_p, _f, _load_moc_template())
+            _add_groups(_out, _p.get("tag_handler_groups") or [], source_run_ids.from_wires(_p))
             print(json.dumps(_out, indent=2, ensure_ascii=False))
             print(
                 "companion: both wires edited — JSON-only merge (build_from_wire_companion)",
@@ -1716,6 +1725,7 @@ def main() -> int:
         "total_skipped": len(skipped_items),
     }
 
+    _add_groups(output, shown_groups(text), source_run_ids.from_markdown(text))
     print(json.dumps(output, indent=2, ensure_ascii=False))
     return 0
 

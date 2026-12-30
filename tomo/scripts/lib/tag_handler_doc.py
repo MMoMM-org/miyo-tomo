@@ -1,7 +1,7 @@
-# version: 0.1.0
+# version: 0.2.0
 """tag_handler_doc.py — read the Tag-Handler Updates section of a suggestions document.
 
-Returns the group ids the owner approved and the ones whose source they kept.
+Returns the group ids the owner approved, the ones whose source they kept, and what each block says about its group.
 
 Rationale: docs/tomo/scripts/lib/tag_handler_doc.md
 """
@@ -10,6 +10,7 @@ import re
 from lib.suggestion_md import (
     RE_CHECKED,
     RE_UNCHECKED,
+    RE_WIKILINK,
 )
 
 
@@ -21,6 +22,39 @@ from lib.suggestion_md import (
 RE_TAG_HANDLER_GROUP_ID = re.compile(
     r"\*\*Group:\*\*\s*`([^`]+)`", re.IGNORECASE
 )
+# The other fields the renderer writes below it: **Target:** [[…]], **Sources (2):** [[…]], [[…]]
+_RE_FIELD = re.compile(r"\*\*(Target|Marker|Handler|Sources)\b[^*]*\*\*\s*(.*)")
+
+
+def _blocks(text: str) -> list[tuple[str, list[str]]]:
+    """The group blocks of the section: the id of each, and the lines below it. A new id starts a new block."""
+    blocks: list[tuple[str, list[str]]] = []
+    in_section = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped == "## Tag-Handler Updates":
+            in_section = True
+        elif in_section and stripped.startswith("## "):
+            break                               # the next section of the document
+        elif in_section and (found := RE_TAG_HANDLER_GROUP_ID.search(stripped)):
+            blocks.append((found.group(1).strip(), []))
+        elif blocks:
+            blocks[-1][1].append(stripped)
+    return blocks
+
+
+def _decision(lines: list[str]) -> tuple[bool, bool]:
+    """(approved, keep source), as the last box of each says. Any other box is part of the group's text."""
+    approved = keep_source = False
+    for line in lines:
+        ticked = RE_CHECKED.match(line)
+        box = ticked or RE_UNCHECKED.match(line)
+        label = box.group(1).lower() if box else ""
+        if "keep source" in label:
+            keep_source = bool(ticked)
+        elif "approve" in label:
+            approved = bool(ticked)
+    return approved, keep_source
 
 
 def _walk_tag_handler_decisions(text: str) -> list[tuple[str, bool, bool]]:
@@ -38,67 +72,7 @@ def _walk_tag_handler_decisions(text: str) -> list[tuple[str, bool, bool]]:
     when the section is absent. Shared by the two public extractors below so the
     section is parsed identically for both decisions.
     """
-    lines = text.splitlines()
-    in_section = False
-    records: list[tuple[str, bool, bool]] = []
-    current_id: str | None = None
-    current_approved: bool = False
-    current_keep_source: bool = False
-
-    def _flush() -> None:
-        nonlocal current_id, current_approved, current_keep_source
-        if current_id is not None:
-            records.append((current_id, current_approved, current_keep_source))
-        current_id = None
-        current_approved = False
-        current_keep_source = False
-
-    for line in lines:
-        stripped = line.strip()
-
-        if stripped == "## Tag-Handler Updates":
-            in_section = True
-            continue
-        if in_section and stripped.startswith("## "):
-            # Next top-level section ends Tag-Handler Updates.
-            _flush()
-            break
-        if not in_section:
-            continue
-
-        gm = RE_TAG_HANDLER_GROUP_ID.search(stripped)
-        if gm:
-            # New group block — flush the previous one first.
-            _flush()
-            current_id = gm.group(1).strip()
-            continue
-
-        if current_id is None:
-            continue
-
-        # Decision checkboxes: Approve toggles inclusion; Keep source files suppresses
-        # source deletion; Skip leaves the group out.
-        cb = RE_CHECKED.match(stripped)
-        if cb:
-            label = cb.group(1).lower()
-            if "keep source" in label:
-                current_keep_source = True
-                continue
-            if "approve" in label:
-                current_approved = True
-                continue
-        cb_un = RE_UNCHECKED.match(stripped)
-        if cb_un:
-            label = cb_un.group(1).lower()
-            if "keep source" in label:
-                current_keep_source = False
-                continue
-            if "approve" in label:
-                current_approved = False
-                continue
-
-    _flush()
-    return records
+    return [(gid, *_decision(lines)) for gid, lines in _blocks(text)]
 
 
 def parse_tag_handler_groups(text: str) -> list[str]:
@@ -121,3 +95,28 @@ def parse_tag_handler_keep_source(text: str) -> list[str]:
     harmless downstream. Returns ids in document order.
     """
     return [gid for gid, _, keep in _walk_tag_handler_decisions(text) if keep]
+
+
+def shown_groups(text: str) -> list[dict]:
+    """Every group block in the form of the wire's ``tag_handler_groups``, without the text of the group."""
+    shown = []
+    for gid, lines in _blocks(text):
+        approved, keep_source = _decision(lines)
+        shown.append({"group_id": gid, "approved": approved, "keep_source": keep_source, **_fields(lines)})
+    return shown
+
+
+def _fields(lines: list[str]) -> dict:
+    """The first line of each field counts: the renderer's own stand above the text, which can hold the same."""
+    found: dict[str, str] = {}
+    for line in lines:
+        if field := _RE_FIELD.match(line):
+            found.setdefault(field.group(1), field.group(2))
+    paths = {name: [f"{link.strip().removesuffix('.md')}.md" for link in RE_WIKILINK.findall(found.get(name, ""))]
+             for name in ("Target", "Sources")}
+    return {"handler": _in_code(found.get("Handler", "")), "target_path": next(iter(paths["Target"]), None),
+            "marker": _in_code(found.get("Marker", "")), "source_paths": paths["Sources"]}
+
+
+def _in_code(value: str) -> str:
+    return value[1:-1] if len(value) > 1 and value[0] == value[-1] == "`" else value

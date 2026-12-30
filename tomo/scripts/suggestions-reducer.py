@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.72.1
+# version: 1.73.0
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -61,6 +61,7 @@ from lib.tracker_proposals import (  # noqa: E402 — I38 existence + spec 052 T
     proposal_text,
 )
 from lib.section_ids import heading_of  # noqa: E402 — spec 052 T5.5
+from lib import approved_groups  # noqa: E402 — spec 052 T5.5
 from lib.link_members import LINK_MEMBER_MARKER  # noqa: E402 — spec 042 T2.2 link member suffix
 from lib.slugify import slugify  # noqa: E402 — F-43 T3.1 MOC proposal filename
 from lib.cost_history import (  # noqa: E402 — spec 034 T6.1
@@ -2925,6 +2926,8 @@ def main() -> int:
     out_path.write_text(
         json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    # The next run writes its own over the files of the groups; Pass 2 can be later (spec 052).
+    approved_groups.remember(out_path.parent, args.run_id, tag_handler_updates)
 
     # spec 034 T6.1: this process is the terminal deterministic step of the two
     # actions that reach it (suggest, fan-resolve), so the run's cost-history

@@ -1,8 +1,8 @@
-# guard_state.py — reading and writing the two state files of the stale-write guards.
-# version: 0.1.1
-"""The file handling that ``source_baselines`` and ``review_block_log`` share (spec 052).
+# guard_state.py — reading and writing what Tomo keeps about earlier runs.
+# version: 0.2.0
+"""The file handling that ``source_baselines``, ``review_block_log`` and ``approved_groups`` share (spec 052).
 
-Both keep hashes in a small JSON file, ``{"version": 1, "<section>": {<vault path>: {…}}}``. Losing such a
+Each keeps one small JSON file, ``{"version": 1, "<section>": {<vault path or run id>: {…}}}``. Losing such a
 file only means that Tomo is no longer certain, so a damaged, unreadable or unwritable file stops no run:
 each is named on stderr, by path and error class, never with file content.
 
@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -21,14 +22,28 @@ from lib.note_io import atomic_write_text
 VERSION = 1
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+_TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+_MAX_AGE = timedelta(days=180)
 
 
 def is_sha256(value: object) -> bool:
     return isinstance(value, str) and _SHA256.fullmatch(value) is not None
 
 
+def time_text(when: datetime) -> str:
+    return when.strftime(_TIME_FORMAT)
+
+
+def is_recent(text: object, now: datetime) -> bool:
+    """Whether an entry of that time is kept. Not without a usable time: it would otherwise never go."""
+    try:
+        return now - datetime.strptime(text, _TIME_FORMAT).replace(tzinfo=timezone.utc) <= _MAX_AGE
+    except (TypeError, ValueError):
+        return False
+
+
 def load(path: Path, section: str) -> Optional[Dict[str, dict]]:
-    """The section's mapping per vault path; empty when the file is missing or, with a warning, damaged.
+    """The section's mapping per key; empty when the file is missing or, with a warning, damaged.
 
     None, with a warning, when the file cannot be read: its entries may be intact, so do not save over them.
     """

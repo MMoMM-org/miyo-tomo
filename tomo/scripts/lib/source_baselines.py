@@ -1,5 +1,5 @@
 # source_baselines.py — which text of an inbox source a run worked from.
-# version: 0.3.0
+# version: 0.3.1
 """Records the body hash of every inbox source before the analysts read it, and looks it up when the
 instruction set is built (spec 052).
 
@@ -14,7 +14,7 @@ Design notes: docs/tomo/scripts/lib/source_baselines.md
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -24,8 +24,6 @@ from lib.kado_client import KadoError
 from lib.text_at_top import has_text_at_top
 
 _SECTION = "sources"
-_TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-_MAX_AGE = timedelta(days=180)
 
 # why_uncertain's answers
 NOT_RECORDED = "not-recorded"
@@ -52,7 +50,7 @@ def record(client, run_id: str, paths: Iterable[str], registry: Path) -> List[st
             why = why or _why_of(runs[run_id])
             if _hash_of(runs[run_id]) != found:
                 found = None
-        runs[run_id] = {"body_sha256": found, "read_at": now.strftime(_TIME_FORMAT), **({"why": why} if why else {})}
+        runs[run_id] = {"body_sha256": found, "read_at": guard_state.time_text(now), **({"why": why} if why else {})}
     guard_state.save(registry, _SECTION, _without_old_runs(sources, now))
     return unread
 
@@ -118,9 +116,4 @@ def _without_old_runs(sources: Dict[str, dict], now: datetime) -> Dict[str, dict
 
 
 def _is_recent(entry: object, now: datetime) -> bool:
-    """False without a usable time as well: such an entry would otherwise never go."""
-    try:
-        read_at = datetime.strptime(entry["read_at"], _TIME_FORMAT).replace(tzinfo=timezone.utc)
-    except (KeyError, TypeError, ValueError):
-        return False
-    return now - read_at <= _MAX_AGE
+    return isinstance(entry, dict) and guard_state.is_recent(entry.get("read_at"), now)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.77.2
+# version: 0.78.0
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -53,7 +53,7 @@ from lib.basename_census import make_basename_census  # noqa: E402
 from lib.vault_folder_lookup import VaultFolderLookup  # noqa: E402
 from lib.profile_conventions import resolve_conventions  # noqa: E402
 from lib.certain_deletions import SourceStates, look_at_unread, withhold_uncertain_deletes  # noqa: E402
-from lib import left_out, set_check  # noqa: E402
+from lib import approved_groups, left_out, set_check  # noqa: E402
 from lib.left_out_notices import dropped_source_notices, guard_notices, left_out_notices  # noqa: E402
 from lib.new_moc_parents import made_parents, mocs_not_created  # noqa: E402
 from lib.relationship_producers import relationships_of  # noqa: E402
@@ -338,11 +338,10 @@ def main() -> int:
     p.add_argument(
         "--tag-handler-groups-dir",
         default="tomo-tmp/tag-handler-groups",
-        help="Directory of tag-handler group-result JSONs (spec 024 T4.1). Each "
-             "group whose group_id is approved in the suggestions doc becomes one "
-             "insert_under_marker action. Default: cwd-relative "
-             "tomo-tmp/tag-handler-groups (instance runtime); absent/empty → no "
-             "such actions. Host/tests override.",
+        help="Directory of tag-handler group-result JSONs (spec 024 T4.1), for a "
+             "caller whose parsed file does not hold the approved groups. Those of "
+             "suggestion-parser.py do (spec 052), and then it is not read. Default: "
+             "cwd-relative tomo-tmp/tag-handler-groups (instance runtime).",
     )
     p.add_argument(
         "--cost-history",
@@ -363,8 +362,8 @@ def main() -> int:
     daily_updates = suggestions.get("daily_updates", [])
     skipped = suggestions.get("skipped", [])
     # spec 024 T4.1: approved tag-handler group ids (from suggestion-parser) +
-    # the group-result JSONs they map to. Either being empty means no
-    # insert_under_marker actions are emitted.
+    # the groups they map to. Either being empty means no insert_under_marker
+    # actions are emitted.
     approved_tag_handler_group_ids = suggestions.get(
         "approved_tag_handler_group_ids", []
     )
@@ -384,7 +383,7 @@ def main() -> int:
     attachment_conflict_remedies = suggestions.get(
         "attachment_conflict_remedies", []
     )
-    tag_handler_groups = _load_tag_handler_groups(args.tag_handler_groups_dir)
+    tag_handler_groups = approved_groups.of_parsed(suggestions, args.tag_handler_groups_dir)
 
     cfg = load_config(args.config)
     cfg["daily_notes.tracker_fields"] = load_tracker_fields(args.shared_ctx)

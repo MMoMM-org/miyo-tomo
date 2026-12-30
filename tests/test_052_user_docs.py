@@ -104,6 +104,7 @@ PINS = [
     (TROUBLE, LEFT_OUT, "Tomo leaves a change out when it cannot make it safely, and names it with the reason in the instruction set and in its report."),
     (TROUBLE, LEFT_OUT, "**Not deleted** — the inbox note stays, because Tomo is not certain that all of its text was filed. Check it, then delete it yourself."),
     (TROUBLE, LEFT_OUT, "**Not changed** — for example the note could not be read, has no certain place for a new line, or two approved entries set the same tracker to different values."),
+    (TROUBLE, LEFT_OUT, "When Tomo cannot find the merged text of tagged notes any more, the suggestions document still shows it."),
     (TROUBLE, LEFT_OUT, "**Not extended** — the MOC that was to get more notes was not found, its name exists more than once, or Tomo could not check it."),
     # F8-AC2: what is not covered
     (INBOX, EDITED, "**Audio files and attachments.** Hashi has no text to compare there and deletes such a file without a check."),
@@ -175,6 +176,7 @@ PINS = [
     (PRIVACY, RESTS, "In a `/review` run each of the three models writes its own session transcript in the container home as well, beside the transcript of the session you work in. So do the sub-agents of `/inbox`."),
     (PRIVACY, RESTS, "`history.jsonl` holds everything you typed, and a folder `memory/` beside the transcripts holds the notes of Claude's memory. Both stay until you delete them. Earlier versions of files that Claude changed lie in `file-history/`, for 30 days like the transcripts."),
     (PRIVACY, RESTS, "`items/` holds a summary of each item with the proposed entries, and of a long note sometimes the whole text. The next Pass 1 deletes it. The files behind the last suggestions document stay until the next one replaces them."),
+    (PRIVACY, RESTS, "`tag-handler-runs.json` keeps the texts that tag handlers put together for each suggestions document, because you can approve an older one later. Entries older than 180 days are removed at the next write."),
     (PRIVACY, RESTS, "`note/` holds the template, your inbox note in full and the draft, until the draft is delivered or dropped. An interrupted run keeps them for the next `/note`."),
     (PRIVACY, RESTS, "**Other commands** keep their last lists, reports and drafts until the next run replaces them, for example the names of your MOCs, the results of an audit or an overview you asked for."),
     (PRIVACY, RESTS, "**What piles up** — copies of the Tomo documents in your inbox (`inbox-cache/`), the new notes of past runs (`rendered/`), and the candidate notes, topics and proposals of every `/moc-propose` run. These files stay until you delete them. Do that only when no suggestions document, draft or review is waiting, because Tomo may still need them then."),

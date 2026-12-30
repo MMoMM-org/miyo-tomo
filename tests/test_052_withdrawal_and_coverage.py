@@ -426,7 +426,7 @@ def test_every_cause_has_its_own_words():
               if k.startswith("CAUSE_")} - {left_out.NO_CHANGE}
     causes |= {relationship_producers.CAUSE_PARENT_CANNOT_MOVE, garden_relationship_lines.CAUSE_NO_USABLE_LINK}
     assert causes | {left_out.DEPENDENCY_LEFT_OUT, left_out.PART_LEFT_OUT, "child-missing", "non-markdown-asset",
-                     "member-unclear", "source-unclear"} == set(_REASONS)
+                     "member-unclear", "source-unclear", "text-not-found"} == set(_REASONS)
     assert len(set(_REASONS.values())) == len(_REASONS)
 
 

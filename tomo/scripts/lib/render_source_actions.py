@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.4.0
 """render_source_actions.py — tag-handler insert and delete_source action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns the two
@@ -15,6 +15,7 @@ import logging
 import sys
 from pathlib import Path
 
+from lib import left_out
 from lib.render_emit import _next_id, _origin_key
 from lib.render_helpers import _ensure_md_extension, names_its_note, resolve_source_path
 
@@ -52,6 +53,8 @@ def _tag_handler_group_has_resolvable_target(group: dict) -> bool:
 
 # On a delete whose path was made up from a display name; `certain_deletions` takes the delete out.
 GUESSED_PATH = "guessed_path"
+# Why an approved group has no insert: the text its document showed is not on record any more.
+TEXT_NOT_FOUND = "text-not-found"
 
 
 def _mark(guessed: bool) -> dict:
@@ -400,6 +403,7 @@ def _build_insert_under_marker_actions(
     groups: list[dict],
     approved_group_ids: list[str],
     counter: list[int],
+    left_out_changes: list[dict] | None = None,
 ) -> tuple[list[dict], dict[str, str]]:
     """Emit one insert_under_marker action per APPROVED tag-handler group (T4.1).
 
@@ -428,6 +432,10 @@ def _build_insert_under_marker_actions(
     consumer — it names this id in `depends_on` so a delete never outlives the
     insert that justifies it. A group that produces no action (not approved, or
     unresolvable target) has no entry in the map.
+
+    A group without a text (`lib/approved_groups.py`) gets a record in
+    `left_out_changes` instead of an action, under an id its deletes wait for:
+    `withdraw_dependents` takes them out with it and names each source.
     """
     if not groups or not approved_group_ids:
         return [], {}
@@ -438,6 +446,13 @@ def _build_insert_under_marker_actions(
         gid = group_id(group)
         if gid not in approved:
             continue
+        if not group.get("composed_block"):
+            insert_action_ids_by_group[gid] = _next_id(counter)
+            if left_out_changes is not None:
+                left_out_changes.append(left_out.record(
+                    "insert_under_marker", group.get("target_path") or "", _marker_to_anchor_value(group.get("marker") or ""),
+                    TEXT_NOT_FOUND, insert_action_ids_by_group[gid]))
+            continue
         if not _tag_handler_group_has_resolvable_target(group):
             # Shared gate with delete loop (site 4, line ~1799, ADR-5): both
             # must agree that target_path is resolvable before proceeding.
@@ -445,7 +460,7 @@ def _build_insert_under_marker_actions(
         target_path = group.get("target_path")
 
         resolved_anchor = group.get("resolved_anchor")
-        content = group.get("composed_block") or ""
+        content = group["composed_block"]
 
         if resolved_anchor:
             # Structured path (spec 025): pass resolved_anchor through byte-exact.

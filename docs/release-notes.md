@@ -33,7 +33,7 @@ Hashi 0.36.0 refuses a set from before the update as a whole when it deletes an 
 
 - A set without such a change is applied as usual.
 - A set that is older still, from a Tomo without `/amend`, is applied as before, without the new checks.
-- A suggestions document from before the update stays valid. If the daily note holds a tracker value that the document does not show, Tomo leaves that tracker out and names it under "Not changed".
+- A suggestions document from before the update stays valid. If the daily note holds a tracker value that the document does not show, Tomo leaves that tracker out and names it under "Not changed". The merged text for its [tagged notes](workflows/inbox.md#tagged-notes-from-miyo-tools) is inserted only until Tomo has written a newer suggestions document. After that Tomo names it there too, and `/inbox` suggests it again.
 
 ### Rebuild a set that was refused
 

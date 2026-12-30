@@ -50,3 +50,8 @@ approved changes.
 
 It names the source without its folder, so Tomo looked at the top of the inbox only. "There is no note at its place"
 would be wrong for a note in a subfolder.
+
+## A Text That Cannot Be Found (spec 052 T5.5, v0.5.0)
+
+WHY the line names `/inbox`: the captures carry no mark, so the next Pass 1 offers them again, as long as they are in the
+inbox. WHY not "older document": the text can also be missing because the run id in the document was changed.

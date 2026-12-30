@@ -401,3 +401,9 @@ observation, so the withholding is visible.
 A replacing insert is matched by its marker, a merged change by the id of the action that makes it, and an approved
 handler text without its group is missing. A parent line into a MOC that is not created is refused. See
 `docs/tomo/scripts/lib/instructions_diff_left_out.md`.
+
+## Version 0.28.0 — the groups come from the parsed file (spec 052 T5.5)
+
+`--groups-dir` still works and `synthesis-conductor.md` still passes it, but it only counts for a parsed file that names no
+groups. Before, renderer and check read the same wrong files and agreed. The check now also compares the text of each
+insert and refuses one nobody approved. See `docs/tomo/scripts/lib/instructions_diff_left_out.md`.

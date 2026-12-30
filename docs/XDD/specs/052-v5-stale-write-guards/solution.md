@@ -512,6 +512,7 @@ The baseline is recorded before the analysts start. An edit made while they work
 | Current tracker value unknown, or a document from before the update | Pass 2 reads it. No value: proceed. A value: leave the change out and say so |
 | Relationship target not readable | Leave the change out and say so. No guess from an empty text |
 | Marker line missing | ADR-7 |
+| A suggestions document is approved after a newer Pass 1 replaced the files of the analysis | It is read by the files of its own run: its wire, and the record of its tag-handler groups in `tomo-tmp/`. What neither knows is left out and named |
 | Hashi: expectation does not hold | This action is refused; dependents are skipped |
 | Hashi: place not found | Failed as today |
 

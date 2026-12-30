@@ -291,7 +291,10 @@ of the container.
     - **`/inbox`** — `items/` holds a summary of each item with the proposed
       entries, and of a long note sometimes the whole text. The next Pass 1
       deletes it. The files behind the last suggestions document stay until the
-      next one replaces them.
+      next one replaces them. `tag-handler-runs.json` keeps the texts that tag
+      handlers put together for each suggestions document, because you can approve
+      an older one later. Entries older than 180 days are removed at the next
+      write.
     - **`/note`** — `note/` holds the template, your inbox note in full and the
       draft, until the draft is delivered or dropped. An interrupted run keeps
       them for the next `/note`.

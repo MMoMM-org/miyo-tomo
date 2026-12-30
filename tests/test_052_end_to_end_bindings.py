@@ -78,7 +78,6 @@ def test_a_document_is_not_read_by_the_numbers_of_a_later_run(start, json_file, 
     assert settled(run) == {} and hashi.properties(run.files[BROOK])[1] == BROOK_TEXT
 
 
-@pytest.mark.xfail(raises=AssertionError, strict=True, reason="open in T5.5: the text of a group is taken from the files of the last run")
 def test_a_document_inserts_the_text_it_showed_and_not_that_of_a_later_run(start):
     run = decided_after_a_later_run(start())
     assert BLOCK in run.shown and LATER_BLOCK not in run.shown

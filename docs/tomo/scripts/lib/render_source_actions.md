@@ -36,3 +36,12 @@ Whether the text of a source is certain is decided for all deletions in `certain
 
 Every place that builds a delete asks `names_its_note`. A path the item carries, or a source with a folder in it, is the
 note's own. See `lib/certain_deletions.md`.
+
+## A Group Without a Text (spec 052 T5.5, v0.4.0)
+
+WHY it gets an id but no action: its deletions name that id, and `withdraw_dependents` takes everything out that waits for
+a change in `left_out_changes`. So no second rule is needed to keep the sources, also those another section wants to
+delete, and each is named to the user.
+
+WHY an empty `composed_block` counts as none: an insert of nothing would let the sources go although nothing of them is
+in the note.

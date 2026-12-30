@@ -44,6 +44,7 @@ PINS = [
     (OLD_SETS, "- A set without such a change is applied as usual."),
     (OLD_SETS, "- A set that is older still, from a Tomo without `/amend`, is applied as before, without the new checks."),
     (OLD_SETS, "- A suggestions document from before the update stays valid."),
+    (OLD_SETS, "The merged text for its [tagged notes](workflows/inbox.md#tagged-notes-from-miyo-tools) is inserted only until Tomo has written a newer suggestions document. After that Tomo names it there too, and `/inbox` suggests it again."),
     (OLD_SETS, "If the daily note holds a tracker value that the document does not show, Tomo leaves that tracker out and names it under \"Not changed\"."),
     (REBUILD, "Update Tomo first, then follow the steps for the command that built the set."),
     (REBUILD, "If a part of the set was applied before the update, do not rebuild it, unless it is from `/review`: carry out the rest by hand with the readable instructions."),

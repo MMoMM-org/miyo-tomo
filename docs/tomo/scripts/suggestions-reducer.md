@@ -2076,3 +2076,9 @@ segment.
 WHY it is the first suggestion's number: the hint behind a tracker, `(S02)`, sends the user to a heading. It held the
 source's count, which stood for another note once the two had run apart. A source without a suggestion has no heading,
 so the field is null and the hint is left out.
+
+## The Groups of a Document Are Kept Under Its Run (spec 052 T5.5, v1.73.0)
+
+WHY the reducer writes them: it is the one that decides which groups the document shows, after the filter for stale ones
+and with their guard, and it has the run id. A `--fan-resolve` document shows none, so nothing is written for it. See
+`docs/tomo/scripts/lib/approved_groups.md`.

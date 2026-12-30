@@ -782,9 +782,12 @@ Cheapest fix is a guard at the CLI boundary, where it is deterministic: reject a
 before the next live run over a subfolder-heavy inbox, since that is the first time the
 analyst meets these paths at scale.
 
-## Cross-run document join — a stale structured doc can bind a wrong anchor
+## ~~Cross-run document join — a stale structured doc can bind a wrong anchor~~ — FIXED
 
-**Found 2026-09-08** by T6.4a's implementer, as the assumption its diff could not verify.
+**Found 2026-09-08** by T6.4a's implementer, as the assumption its diff could not verify. **Fixed
+2026-12-30** in spec 052 T5.5: each document is read by the files of its own run, pairwise as asked
+for below. See `docs/tomo/scripts/lib/suggestions_doc_source.md` and, for the tag-handler groups,
+`docs/tomo/scripts/lib/approved_groups.md`.
 
 `suggestion-parser.py` resolves both `_own_doc_path` and the companion `_resolve_doc` by falling
 back to a **single cwd-relative filename** (`tomo-tmp/suggestions-doc.json`,

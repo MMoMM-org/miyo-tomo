@@ -61,8 +61,15 @@ Both comparisons are by link target (v0.3.2). A line keeps the user's spelling, 
 
 ## WHY an Approved Text Without Its Group Is Missing
 
-The groups are files of the analysis. When one is gone, renderer and check both saw nothing, and the approved text was
-lost behind "RESULT: OK".
+The groups were read from files of the analysis. When one was gone, renderer and check both saw nothing, and the approved
+text was lost behind "RESULT: OK". The parser now hands on every approved group (`approved_groups.md`). One without its
+text needs its record, `text-not-found`, and an insert does not make up for it.
+
+## WHY the Text of an Insert Is Compared (v0.4.0)
+
+An older document got the text of a newer run for the same note and heading, and the check, which looked at these two
+only, passed. For the same reason an insert that belongs to no approved group and replaces no line is a mismatch: until
+then nothing counted it.
 
 ## WHY a New MOC's Line Can Be Missed Now (v0.3.0)
 

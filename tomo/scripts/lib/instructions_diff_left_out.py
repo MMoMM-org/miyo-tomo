@@ -1,4 +1,4 @@
-# version: 0.3.8
+# version: 0.4.0
 """instructions_diff_left_out.py — settle the left-out records against what was approved.
 
 The renderer records every approved change it left out or made another way in
@@ -230,26 +230,31 @@ def settle_member_relationships(
 
 
 def missing_inserts(parsed: dict, groups: list[dict] | None, instrs: dict, records: LeftOutRecords) -> list[str]:
-    """The approved tag-handler groups without their insert and without a record for it."""
+    """The approved tag-handler groups without their insert and without a record for it, and inserts nobody approved."""
     approved = set(parsed.get("approved_tag_handler_group_ids") or [])
     inserts = [a for a in instrs.get("actions") or []
                if a.get("action") == "insert_under_marker" and not a.get("expected_absent_marker")]
-    usable = {group_id(g) for g in groups or [] if g.get("target_path")}
+    usable = {group_id(g) for g in groups or [] if g.get("target_path") or not g.get("composed_block")}
     missing = [f"insert_under_marker for {name}: its text is not there any more [MISSING]"
                for name in sorted(approved - usable)]
     for group in groups or []:
-        target = group.get("target_path")
-        if not target or group_id(group) not in approved:
+        if group_id(group) not in approved & usable:
             continue
+        target, text = group.get("target_path") or "", group.get("composed_block")
         anchor = group.get("resolved_anchor")
         change = (target, anchor["value"] if anchor else _marker_to_anchor_value(group.get("marker") or ""))
-        found = next((a for a in inserts if left_out.change_of(a) == change), None)
+        found = next((a for a in inserts if left_out.change_of(a) == change and _holds(a, text)), None)
         if found is not None:
             inserts = [a for a in inserts if a is not found]
             records.claim(found)
         elif records.take("insert_under_marker", same_path(target), change[1]) is None:
             missing.append(f"insert_under_marker {target} [MISSING]")
-    return missing
+    return missing + [f"insert_under_marker {a.get('target_path')} was never approved" for a in inserts]
+
+
+def _holds(insert: dict, text: str | None) -> bool:
+    """Whether the insert writes the text that was approved. The renderer can put an empty line before it."""
+    return bool(text) and (insert.get("content") or "").removeprefix("\n") == text.removeprefix("\n")
 
 
 def lines_into_withheld_mocs(parsed: dict, clashes: list[dict], instrs: dict, parent_marker: str) -> list[str]:

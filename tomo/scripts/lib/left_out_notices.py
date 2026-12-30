@@ -1,5 +1,5 @@
 # left_out_notices.py — the sentence the user reads for a change that is not in the set.
-# version: 0.4.2
+# version: 0.5.0
 """Turns the records of ``left_out`` into lines for the instruction document and the shell report (spec 052),
 and the reports of the guards into lines for the shell report: the document has a section of its own for each.
 
@@ -39,6 +39,8 @@ _REASONS = {
     "relationship-not-configured": "your vault configuration does not say clearly how this line is written",
     "single-link-only": "the line takes only one new link, and another one was chosen",
     "source-unclear": "several notes in the inbox have that name, and Tomo cannot tell for which one you ticked it",
+    "text-not-found": "Tomo cannot find the text of this suggestion any more. As long as its notes are in the inbox, `/inbox` "
+                      "suggests it again",
     "tracker-has-value": "the daily note has a value there that the suggestions did not show",
     "tracker-not-configured": "your vault configuration does not say how this tracker is written",
     "tracker-two-values": "another approved entry sets it to a different value",
@@ -57,7 +59,7 @@ def _subject(entry: dict) -> str:
     if kind in ("remove_up_link", "resolve_dead_link"):
         return f"the link to `{field}` in {note}"
     if kind == "insert_under_marker":
-        return f"the text for {note}"
+        return f"the text for {note}" if entry["note"] else "the text of a tag handler"
     if entry["cause"] == left_out.PART_LEFT_OUT:
         return f"a part of `{field}` in {note}"
     origin = f" (from [[{entry['source']}]])" if entry.get("source") else ""

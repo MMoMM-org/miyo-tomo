@@ -1,4 +1,4 @@
-# version: 0.38.1
+# version: 0.38.2
 """render_actions.py — instruction-set action builders (public facade).
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -384,7 +384,7 @@ def build_actions(
     )
     out.extend(daily_actions)
     insert_actions, insert_action_ids_by_group = _build_insert_under_marker_actions(
-        tag_handler_groups or [], approved_tag_handler_group_ids or [], counter,
+        tag_handler_groups or [], approved_tag_handler_group_ids or [], counter, left_out_changes,
     )
     out.extend(insert_actions)
     out.extend(_build_delete_source_actions(

@@ -1380,3 +1380,9 @@ because they tell about documents that were delivered. The rest is in `lib/set_c
 
 WHY `look_at_unread` gets a function: a document whose only decision is a ticked deletion, or an approved tag-handler
 group, made no Kado client before. Now it needs one, but only when a deletion is left to look at.
+
+## The Groups Come From the Parsed File (spec 052 T5.5, v0.78.0)
+
+WHY `--tag-handler-groups-dir` is no longer read in a run: its files belong to the last Pass 1, not to the document. The
+option stays for a caller whose parsed file does not name the approved groups. See
+`docs/tomo/scripts/lib/approved_groups.md`.

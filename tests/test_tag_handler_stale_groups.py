@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_tag_handler_stale_groups.py — stale tag-handler group leak (both fixes).
 
 Root cause: tag-handler-groups/ is per-run staging carrying no run_id. A group whose
@@ -18,6 +18,8 @@ import importlib.util
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
@@ -115,3 +117,14 @@ def test_reset_pass1_removes_tag_handler_staging(tmp_path):
     assert out.returncode == 0, out.stderr
     assert not groups.exists(), "tag-handler-groups/ must be removed"
     assert not (tmp / "tag-handler-group-stubs.json").exists(), "stubs must be removed"
+
+
+@pytest.mark.parametrize("mode, stays", [("--pass1", True), ("--pass2", True), ("--fan-resolve", True), ("--all", False)])
+def test_reset_keeps_the_texts_an_open_document_needs(tmp_path, mode, stays):
+    """An older suggestions document in the vault can be approved after the reset (lib/approved_groups.py)."""
+    kept = tmp_path / "tag-handler-runs.json"
+    kept.write_text("{}", encoding="utf-8")
+    out = subprocess.run(["bash", str(REPO_ROOT / "scripts" / "reset-tomo-tmp.sh"), mode, "--instance", str(tmp_path)],
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert kept.exists() == stays

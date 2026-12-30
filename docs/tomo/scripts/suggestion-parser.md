@@ -1637,3 +1637,12 @@ the same proposal again on every run.
 WHY two edited wires keep an approved main note unless the companion has an approved one of the same source: the
 companion's version replaces a deferred note. Dropped without a replacement, the main note was not filed, and its
 accepted daily entry counted as all there was of the source and deleted it.
+
+## The Approved Groups Travel in the Output (spec 052 T5.5, v0.50.0)
+
+WHY `tag_handler_groups` stands beside the ids: an id is the same in every run, and the files behind it belong to the last
+one. The parser knows the run of the document, so it looks the groups up, also for an edited wire. The key is there
+whenever a group is approved. See `docs/tomo/scripts/lib/approved_groups.md`.
+
+WHY `main` adds it and not `build_from_wire`: neither the wire nor the document holds the place of a group, and
+`build_from_wire` gets the wire alone.

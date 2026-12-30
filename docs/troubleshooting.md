@@ -292,7 +292,7 @@ If the message says that the set may target a newer Tomo, update Hashi instead.
 **Cause:** Tomo leaves a change out when it cannot make it safely, and names it with the reason in the instruction set and in its report.
 
 - **Not deleted** — the inbox note stays, because Tomo is not certain that all of its text was filed. Check it, then delete it yourself.
-- **Not changed** — for example the note could not be read, has no certain place for a new line, or two approved entries set the same tracker to different values. Make the change by hand if you still want it.
+- **Not changed** — for example the note could not be read, has no certain place for a new line, or two approved entries set the same tracker to different values. Make the change by hand if you still want it. When Tomo cannot find the merged text of tagged notes any more, the suggestions document still shows it.
 - **Not filed** or **Not created** — for example there is already a note at that place. Links to it are left out too.
 - **Not extended** — the MOC that was to get more notes was not found, its name exists more than once, or Tomo could not check it. Nothing was changed for its notes.
 
@@ -586,7 +586,7 @@ What each mode clears:
 | Mode | Removes | Keeps |
 |------|---------|-------|
 | `--pass2` | `parsed-suggestions.json`, `rendered/` | Pass 1 state, suggestions doc, voice transcripts |
-| `--pass1` | All Pass-1 + Pass-2 outputs (`items/`, `shared-ctx.json`, `inbox-state.jsonl`, all `suggestions*` files, `.run_id`, `voice/summary.json`) | `archive/` (run history), `voice/` (transcript models) |
+| `--pass1` | All Pass-1 + Pass-2 outputs (`items/`, `shared-ctx.json`, `inbox-state.jsonl`, all `suggestions*` files, `.run_id`, `voice/summary.json`) | `archive/` (run history), `voice/` (transcript models), `tag-handler-runs.json` (texts of tag handlers for open suggestions documents) |
 | `--all` | Everything in `tomo-tmp/` including `archive/` and `voice/` | (nothing) |
 
 Use `--pass2` between iterations of suggestions.md edits + Pass 2 testing. Use `--pass1` when changing analyst behavior (skill edits, prompt changes, config that affects Pass-1 emission). Use `--all` only when you want true zero state.

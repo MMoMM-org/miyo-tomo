@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.27.0
+# version: 0.28.0
 """instructions-diff.py — Reconcile parsed-suggestions.json with instructions.json.
 
 Pass-2 coverage audit: every approved suggestion should produce a
@@ -52,6 +52,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 # The audit's logic lives in lib/instructions_diff_*.py (#216); this file keeps
 # the CLI (args, file loading, exit code). Every name below is re-exported so
 # callers that load this script by path keep reaching it here.
+from lib import approved_groups
 from lib.item_key import derive as _item_key  # noqa: F401
 from lib.instructions_diff_keys import (  # noqa: F401
     _confirmed_key,
@@ -89,24 +90,6 @@ from lib.instructions_diff_garden import (  # noqa: F401
 from lib.instructions_diff_report import ACTION_ORDER, run_diff  # noqa: F401
 
 
-def _load_tag_handler_groups(groups_dir: str | None) -> list[dict]:
-    """Load tag-handler group-result JSONs from `groups_dir` (mirrors the
-    renderer's loader). Returns [] when the dir is missing/empty so an absent
-    registry leaves coverage unchanged."""
-    if not groups_dir:
-        return []
-    d = Path(groups_dir)
-    if not d.is_dir():
-        return []
-    groups: list[dict] = []
-    for f in sorted(d.glob("*.json")):
-        try:
-            groups.append(json.loads(f.read_text(encoding="utf-8")))
-        except (OSError, json.JSONDecodeError):
-            continue
-    return groups
-
-
 def load_json(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -132,14 +115,14 @@ def main() -> int:
     )
     p.add_argument(
         "--groups-dir", default="tomo-tmp/tag-handler-groups",
-        help="Dir of tag-handler group-result JSONs (default: tomo-tmp/tag-handler-groups). "
-             "Used to count expected delete_source for approved tag-handler groups.",
+        help="Dir of tag-handler group-result JSONs (default: tomo-tmp/tag-handler-groups), for a "
+             "parsed file that does not hold the approved groups itself.",
     )
     args = p.parse_args()
 
     parsed = load_json(Path(args.suggestions))
     instrs = load_json(Path(args.instructions))
-    tag_handler_groups = _load_tag_handler_groups(args.groups_dir)
+    tag_handler_groups = approved_groups.of_parsed(parsed, args.groups_dir)
 
     rc, _obs = run_diff(parsed, instrs, tag_handler_groups)
     return rc

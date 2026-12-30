@@ -181,6 +181,8 @@ def test_full_mirror_matches_markdown_parse_with_daily_and_tag_handler():
     doc = _doc_with_sections()
     with tempfile.TemporaryDirectory() as td:
         expected = _without_item_key(_markdown_output_full(doc, Path(td)))
+    # Neither way takes the approved groups from the document or the wire: `main` adds them (test_052_approved_groups.py).
+    assert expected.pop("tag_handler_groups")
     wire = render.build_wire_payload(doc)
     actual = _without_item_key(parser.build_from_wire(wire, ""))
     assert actual == expected, (

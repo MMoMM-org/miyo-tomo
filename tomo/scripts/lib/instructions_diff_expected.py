@@ -1,4 +1,4 @@
-# version: 0.3.3
+# version: 0.3.4
 """instructions_diff_expected.py — both sides of the Pass-2 coverage comparison.
 
 Extracted from instructions-diff.py (#216). `derive_expected` re-derives what
@@ -241,22 +241,24 @@ def derive_expected(parsed: dict, tag_handler_groups: list[dict] | None = None) 
                 daily_only_keys.append(key)
                 expected_deletions.append(_stem(key))
     # Paired with move_note: every confirmed atomic note with a source_path
-    # AND keep_source=False expects a paired delete on its origin. Dedup on
+    # expects a paired delete on its origin, unless one of the notes made of
+    # that origin has keep_source: the user keeps the file, not the note. Dedup on
     # the item_key (the full source_path, ADR-1), not the bare stem — two
     # confirmed items sharing a filename in different subfolders are two
     # distinct origins, each owed its own paired delete; a stem-keyed dedup
     # would drop the second one's expected deletion silently.
     paired_origins_seen: set[str] = set()
     audio_peers_seen: set[str] = set()
+    kept_origins = [_confirmed_key(it) for it in confirmed if it.get("source_path") and it.get("keep_source")]
     for item in confirmed:
         if item.get("action") == "create_moc":
-            continue
-        if item.get("keep_source"):
             continue
         sp = item.get("source_path")
         if not sp:
             continue
         key = _confirmed_key(item)
+        if _same_note_as_any(key, kept_origins):
+            continue
         if key not in paired_origins_seen:
             paired_origins_seen.add(key)
             expected_deletions.append(_stem(sp))
@@ -271,20 +273,21 @@ def derive_expected(parsed: dict, tag_handler_groups: list[dict] | None = None) 
             expected_deletions.append(peer)
     # (4) tag-handler group sources — one expected delete per source_path of
     # each approved, non-kept group. Keyed by the same group_id the renderer
-    # uses; deduped against sources 1-3 to mirror the renderer's emit dedup.
+    # uses; deduped against sources 1-3 to mirror the renderer's emit dedup,
+    # by the note and not by its bare name: two folders can hold that name.
     approved_groups = set(parsed.get("approved_tag_handler_group_ids") or [])
     kept_groups = set(parsed.get("tag_handler_keep_source_group_ids") or [])
-    th_seen = set(expected_deletions)
+    going = [*(_confirmed_key(sk) for sk in skipped if sk.get("disposition") == "delete_source"), *daily_only_keys, *paired_origins_seen]
     for group in (tag_handler_groups or []):
         gid = group_id(group)
         if gid not in approved_groups or gid in kept_groups:
             continue
         for sp in group.get("source_paths") or []:
-            stem = _stem(sp)
-            if stem in th_seen:
+            key = _item_key(sp)
+            if _same_note_as_any(key, going):
                 continue
-            th_seen.add(stem)
-            expected_deletions.append(stem)
+            going.append(key)
+            expected_deletions.append(_stem(sp))
     counts["delete_source"] = len(expected_deletions)
 
     # Attachment moves (spec 031 ADR-5/ADR-6): mirror the renderer's GLOBAL

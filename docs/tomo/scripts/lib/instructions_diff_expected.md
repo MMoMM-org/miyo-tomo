@@ -39,3 +39,17 @@ source of the item. Other ids do not count: an entry in a new MOC waits for the 
 
 WHY an entry counts for its `source_note_title` alone: joined entries are gone, so nothing has to be read from the text.
 An action that joins two notes is one entry and leaves the second one missing.
+
+## Why Deletions Are Expected per File (spec 052 T5.5)
+
+WHY one note that keeps the source is enough: a source can yield several notes, and each has its own "Keep source files"
+box. The renderer deletes a file only when none of its notes keeps it. The check skipped only the note with the tick and
+still expected a deletion for the other one. A correct set was stopped then and nothing was delivered. A wrong set, which
+deleted the kept file, would have passed. In 420 random documents with sources of one or two notes this stopped 87.
+
+WHY the sources of tag-handler groups are compared by path: two folders of the inbox can hold one name. By the bare name
+the check counted both files once and stopped the set. The renderer compares paths too.
+
+A note that names its source without the folder counts as a note of the file with that name, as for daily entries
+(`_same_note_as_any`). If the inbox has two such files, the check can stop a correct set; it never lets a deletion through
+that nobody asked for.

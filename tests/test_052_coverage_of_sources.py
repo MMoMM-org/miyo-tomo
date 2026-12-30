@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_coverage_of_sources.py — the coverage check knows a note and its source as the renderer does (spec 052 T5.5).
 
 A source can yield several notes, and two sources in two folders can have one name. Looked up by the source alone, the check took one note
-for the other and stopped a correct set; and it let one through in which a note was missing.
+for the other and stopped a correct set; and it let one through in which a note was missing. The same with deletions, which it counted per
+note and per bare name.
 """
 from __future__ import annotations
 
 import copy
+import json
 
 import pytest
 
-import producer_sweep_kit  # noqa: F401  puts the scripts on the path
+from inbox_run_checks import drive, settled
+from inbox_run_kit import NOTES, WIRE, InboxRun, note
+from producer_sweep_kit import INBOX, Bench
+from tagged_notes_kit import A, LOG, ONE, Inbox
 
 from lib.instructions_diff_report import run_diff  # noqa: E402
+from lib.render_source_actions import group_id  # noqa: E402
 
 WALKS, TRIP = "100 Inbox/Walks.md", "100 Inbox/Trip.md"
 
 
-def item(number: int, title: str, *mocs: str, source: str = WALKS) -> dict:
-    return {"id": f"S0{number}", "title": title, "source_path": source[10:-3], "item_key": source, "parent_mocs": list(mocs)}
+def item(number: int, title: str, *mocs: str, source: str = WALKS, **more) -> dict:
+    return {"id": f"S0{number}", "title": title, "source_path": source[10:-3], "item_key": source, "parent_mocs": list(mocs), **more}
 
 
 def filed(number: int, title: str | None, source: str = WALKS) -> dict:
@@ -82,3 +88,76 @@ def test_the_line_of_the_missing_note_says_so(capsys):
     assert checked(TWO, [MORNING, LINK, DELETE], {}) == 1
     lines = [line for line in capsys.readouterr().out.split("\n") if "file=[" in line]
     assert [("Morning" in line, "file=[OK]" in line) for line in lines] == [(True, True), (False, False)]
+
+
+# ── What goes ────────────────────────────────────────────────────────────────
+
+def keep_evening(text: str) -> str:
+    wire = json.loads(text)
+    [one] = [one for one in wire["suggestions"] if one["title"] == "Evening walk"]
+    one["keep_source"] = True
+    return json.dumps(wire)
+
+
+@pytest.mark.parametrize("edits, how", [
+    ({}, {"ticks": (("Evening walk", "Keep source files"),)}), ({WIRE: keep_evening}, {"in_hashi": True}),
+], ids=["in the document", "in Hashi"])
+def test_a_source_that_one_of_its_notes_keeps_stays(tmp_path, monkeypatch, capsys, edits, how):
+    """The box stands at every note. With one of two ticked the renderer keeps the file, but the check expected its deletion for the other
+    note, and no set was delivered."""
+    run = InboxRun(Bench(tmp_path, monkeypatch, capsys), files={WALKS: "Along the private-dike.\n"},
+                   analysed={WALKS: [note("Morning walk"), note("Evening walk")]})
+    drive(run, edits, "between", **how)
+    assert settled(run) == {} and WALKS in run.files
+    assert {f"{NOTES}Morning walk.md", f"{NOTES}Evening walk.md"} <= run.files.keys()
+
+
+def test_two_captures_of_one_name_both_go(tmp_path, monkeypatch, capsys):
+    """They lie in two folders of the inbox. The check counted the name once and stopped the run."""
+    run = Inbox(Bench(tmp_path, monkeypatch, capsys))
+    namesake = f"{INBOX}sub/{A.removeprefix(INBOX)}"
+    run.approve(run.suggest(ONE, {A: "log/Tomo", namesake: "log/Tomo"}))
+    built = run.synthesize()
+    assert list(built.inserted) == [LOG] and sorted(built.deleted) == sorted([A, namesake])
+
+
+TAPE = {"audio_peer": "100 Inbox/Walks.m4a"}
+NAMESAKE = "100 Inbox/sub/Walks.md"
+BOTH = [filed(1, "Morning"), filed(2, "Evening")]
+GROUP = {"handler": "log", "target_path": "Log.md", "marker": "## Captures", "composed_block": "x", "source_paths": [WALKS, NAMESAKE]}
+INSERT = {"id": "I07", "action": "insert_under_marker", "target_path": "Log.md", "anchor": {"type": "heading", "value": "Captures"}, "content": "x"}
+CAPTURES = [INSERT, deleted(8), deleted(9, NAMESAKE)]
+
+
+def marked(disposition: str) -> dict:
+    return {"source_path": "Walks", "item_key": WALKS, "disposition": disposition}
+
+
+@pytest.mark.parametrize("items, skipped, groups, actions, code", [
+    ([item(1, "Morning"), item(2, "Evening", keep_source=True)], [], [], BOTH, 0),
+    ([item(1, "Morning"), item(2, "Evening", keep_source=True)], [], [], [*BOTH, deleted(8)], 1),
+    ([item(1, "Morning", keep_source=True, **TAPE), item(2, "Evening", **TAPE)], [], [], BOTH, 0),
+    ([item(1, "Morning", keep_source=True, **TAPE), item(2, "Evening", **TAPE)], [], [], [*BOTH, deleted(8), deleted(9, TAPE["audio_peer"])], 1),
+    ([item(1, "Morning"), item(2, "Evening", source=TRIP, keep_source=True)], [], [], [filed(1, "Morning"), filed(2, "Evening", TRIP), deleted(8)], 0),
+    ([item(1, "Morning"), {**item(2, "Evening", keep_source=True), "item_key": None}], [], [], BOTH, 0),
+    ([item(1, "Morning"), item(2, "Evening")], [], [], BOTH, 1),
+    ([], [], [GROUP], CAPTURES, 0),
+    ([], [], [GROUP], [INSERT, deleted(8)], 1),
+    ([], [], [GROUP, {**GROUP, "target_path": "Other.md"}], [*CAPTURES, {**INSERT, "id": "I06", "target_path": "Other.md"}], 0),
+    ([item(1, "Morning")], [], [GROUP], [filed(1, "Morning"), *CAPTURES], 0),
+    ([], [marked("delete_source")], [GROUP], CAPTURES, 0),
+    ([], [marked("skip")], [GROUP], [*CAPTURES, {"id": "I06", "action": "skip", "source_path": WALKS}], 0),
+], ids=["one keeps it", "one keeps it, and it goes", "with a recording", "with a recording, and both go", "another source is kept", "one keeps it, by its name only",
+        "none goes",
+        "two captures", "one of the captures stays", "two handlers take them", "a capture is a note's source too",
+        "a capture is marked to go too", "a capture is a skipped note too"])
+def test_a_deletion_is_expected_once_per_file_that_nobody_keeps(items, skipped, groups, actions, code):
+    parsed = {"confirmed_items": items, "skipped": skipped, "approved_tag_handler_group_ids": [group_id(group) for group in groups]}
+    assert run_diff(copy.deepcopy(parsed), {"profile": "miyo", "actions": copy.deepcopy(actions), "tomo": {}}, copy.deepcopy(groups))[0] == code
+
+
+def test_of_a_daily_entry_and_two_captures_of_one_name_each_file_goes_once():
+    day = {"date": "2026-12-20", "log_entries": [{"accepted": True, "content": "x", "source_stem": "Walks", "source_item_key": WALKS}]}
+    parsed = {"daily_updates": [day], "approved_tag_handler_group_ids": [group_id(GROUP)]}
+    actions = [{"id": "I01", "action": "update_log_entry", "date": "2026-12-20"}, *CAPTURES]
+    assert run_diff(parsed, {"profile": "miyo", "actions": actions, "tomo": {}}, [GROUP])[0] == 0

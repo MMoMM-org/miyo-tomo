@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: What the user sees: current values and documentation"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 4
 ---
@@ -68,7 +68,7 @@ This phase shows the current value where the user decides, and documents what is
   4. **Validate:** the rebuild path in the release notes is tried on a fake vault before it is written down.
   5. **Success:** a safe change-over `[ref: PRD/F7-AC5]`
 
-- [ ] **T4.5 Small faults in the readable file** `[activity: backend-api]` `[parallel: true]`
+- [x] **T4.5 Small faults in the readable file** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** the readable-file findings listed under "State of T4.1" above; `lib/render_md.py`, `lib/render_new_sections.py`, `lib/moc_entry_place.py`. `[ref: SDD/User Interface & UX]`
   2. **Test:** a tracker that replaces a value says so and names the old value; the supporting items of a new MOC read as a list of links and promise no action that does not follow; an ordinary entry into a new MOC whose template ends in a placeholder gets no anchor that rendering replaces; a line with a backtick shows whole in the Anchor line and in "Add this line"; an entry under an existing heading does not split a list item from its indented continuation.
@@ -76,6 +76,7 @@ This phase shows the current value where the user decides, and documents what is
   4. **Validate:** RED for each on the old text; the by-hand test follows the new sentences to Hashi's result.
   5. **Success:** a user who applies by hand gets what Hashi writes `[ref: PRD/F2-AC1]`
 
-- [ ] **T4.4 Phase Validation** `[activity: validate]`
+- [x] **T4.4 Phase Validation** `[activity: validate]`
 
   - Run the full suite in parallel parts and ruff. Read every changed page once from the user's side.
+  - Result (2026-12-30, f21cc2db): 19,929 tests, 0 failing on Python 3.14 and 3.11; integration 26 passed, 13 skipped; ruff clean. No eval-gated file changed. The pages were compared with Tomo's code and Hashi bd029b2 statement by statement. Open for phase 5: two docs pictures show the old readable file (`inbox-instructions.png`, `inbox-hashi-preview.png`).

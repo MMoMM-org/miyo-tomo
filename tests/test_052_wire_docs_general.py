@@ -155,7 +155,6 @@ def test_an_entry_and_its_action_share_the_id_and_not_the_place(pairs, pass2):  
         ids, entries = [a["id"] for a in pair.doc["actions"]], re.split(r"^### (?=I\d+ )", pair.md, flags=re.M)[1:]
         shown = [entry.split(" ", 1)[0] for entry in entries]
         assert sorted(shown) == sorted(ids), pair.name
-        # The first bullet, not the next line: the anchor of a table row breaks its heading in two.
         assert {re.search(r"^- .*$", entry, re.M)[0] for entry in entries} == {"- [ ] Applied"}, pair.name
         same_order.add(shown == ids)
         for title, body in re.findall(r"^## (.*)\n((?:(?!## ).*\n?)*)", pair.md, re.M):

@@ -53,7 +53,7 @@ This phase proves the behaviour from reading to applying, and closes the spec.
   4. **Validate:** RED on the present code; the documents and sets of runs without a daily-only note stay byte-identical; an older suggestions document still parses as before.
   5. **Success:** what the user saw in the suggestions document is what the set does `[ref: PRD/F6-AC7]`
 
-- [ ] **T5.1 End to end on a fake vault** `[activity: testing]`
+- [x] **T5.1 End to end on a fake vault** `[activity: testing]`
 
   1. **Prime:** `tests/integration/test_036_delete_justification_e2e.py`, `tests/test_amend_e2e.py`, `tests/test_note_privacy.py`. `[ref: SDD/Quality Requirements]`
   2. **Test:** one `/inbox` run with three notes for a new MOC section, trackers, a tag handler and an attachment; an edit at each moment (while the analysis runs, between the passes, after the set) for each kind of change; the set and its report are as in the SDD's tables; no value and no text in stderr, relay files' causes or `state/`.
@@ -61,7 +61,7 @@ This phase proves the behaviour from reading to applying, and closes the spec.
   4. **Validate:** mutation sweep in a copy of the repo: remove each expectation, each dependency and each record once; every survivor gets a test or a reason.
   5. **Success:** nothing the user wrote is lost on Tomo's side `[ref: PRD/F5-AC1; F6-AC7]`
 
-- [ ] **T5.2a The walks for `/inbox`, `/garden-audit` and an edited `/review`** `[activity: testing]`
+- [x] **T5.2a The walks for `/inbox`, `/garden-audit` and an edited `/review`** `[activity: testing]`
 
   1. **Prime:** `scripts/live-walk/README.md`, `walk.mjs`, `lib/`, the walks and graders of spec 051, `tests/live_walk/`, the rows of T5.2. `[ref: SDD/Quality Requirements]`
   2. **Test:** Node tests for each new walk kind (what it seeds, what it checks, what it refuses); a walk file that could only fail is refused before anything is built; graders proven RED on a changed trace; the existing walks unchanged.

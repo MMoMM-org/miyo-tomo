@@ -37,13 +37,21 @@ This phase proves the behaviour from reading to applying, and closes the spec.
   4. **Validate:** RED for each on the present code; mutation of each new condition; the states table in the WHY page matches the code.
   5. **Success:** no approval is lost when a set has to be rebuilt `[ref: PRD/F7-AC5]`
 
-- [ ] **T5.4 The sign-in port listens on this machine only** `[activity: build-platform]` `[parallel: true]`
+- [x] **T5.4 The sign-in port listens on this machine only** `[activity: build-platform]` `[parallel: true]`
 
   1. **Prime:** `scripts/lib/begin-tomo.sh.template` (auth port), its tests, `PRIVACY.md` (network surfaces), `docs/setup.md`, `README.md`. `[ref: SDD/Cross-Cutting Concepts]`
   2. **Test:** with `--auth-port` and with `exposeAuthPort` the port is published on `127.0.0.1` only; without them it is not published; `PRIVACY.md` no longer says that other devices can reach it.
   3. **Implement:** the publish flag, the help text, the page.
   4. **Validate:** RED on the present template; the launcher renders and passes its syntax check under bash 3.2.
   5. **Success:** no open port in the user's network (owner's decision, 2026-12-30)
+
+- [ ] **T5.5 Faults the end-to-end run found** `[activity: backend-api]`
+
+  1. **Prime:** `suggestions-reducer.py` (section ids, about 2534 and 2681), `suggestion-parser.py` (`load_doc_anchor_map`, `item_keys_by_section_id`, about 1290-1325), `lib/pass1_baselines.py` (41, 84), `lib/render_io.py` (25), `lib/kado_client.py` (969), specs 016, 022 and 034 on section ids. `[ref: SDD/Error Handling]`
+  2. **Test:** a note without a Placement line behind a daily-only note keeps its own place, on the Markdown path and on the wire path; every other join over section ids binds the right note with one and several daily-only notes first, in the middle and last; a source unreadable in Pass 1 is announced without an untrue promise; no script prints Kado's error text.
+  3. **Implement:** one numbering for both sides of the join; the warning's wording; a neutral error line (path and cause code).
+  4. **Validate:** RED on the present code; the documents and sets of runs without a daily-only note stay byte-identical; an older suggestions document still parses as before.
+  5. **Success:** what the user saw in the suggestions document is what the set does `[ref: PRD/F6-AC7]`
 
 - [ ] **T5.1 End to end on a fake vault** `[activity: testing]`
 

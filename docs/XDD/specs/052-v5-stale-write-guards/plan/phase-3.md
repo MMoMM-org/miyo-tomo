@@ -75,7 +75,7 @@ This phase puts the expectations on the wire, for every producer in one step.
   4. **Validate:** RED per required field.
   5. **Success:** no set without the checks passes `[ref: PRD/F7-AC1]`
 
-- [ ] **T3.2 Relationship lines** `[activity: backend-api]` `[parallel: true]`
+- [x] **T3.2 Relationship lines** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/render_up_preservation.py`, `lib/render_garden_actions.py`, extension path in `lib/render_moc_actions.py`, `garden-audit-parser.py`; test files `test_instruction_render_up_preservation.py`, `test_042_t4_4_extension_render.py`, `test_instructions_diff_garden.py`. `[ref: SDD/Complex Logic; SDD/ADR-7]`
   2. **Test:** each producer with the line present, empty, missing and unreadable; `/garden-audit` reads the note before it builds; orphan with a broken parent, and with a dead link on the marker line, give one action; two new MOCs claiming one child give one line; a failed read leaves the change out instead of assuming an empty line.

@@ -24,3 +24,13 @@ a model and can hold such a line too.
 
 WHY the walk became `_blocks` and `_decision`: decisions and fields come from the same blocks, and a second walk of the
 section would be a copy. 200,000 random and damaged sections gave the same decisions before and after.
+
+## WHY a Heading Does Not Always End the Section (v0.2.1)
+
+The model writes the text of a group freely, and the document shows it as it is. A text with a `## ` heading ended the
+section for the parser: the decision of this group and every group below it were not read. Approved texts were left out
+without a word, the coverage check said OK because nothing was approved, and the JSON file, which is built with the same
+reader, had only one of the groups, not ticked. So a heading ends the section only when no decision line of a group
+follows. The names of the next sections would not do: a text can hold `## Suggestions` too.
+
+A document without that line, for example one written by hand, is read as before.

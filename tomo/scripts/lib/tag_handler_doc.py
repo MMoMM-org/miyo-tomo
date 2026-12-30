@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.2.1
 """tag_handler_doc.py — read the Tag-Handler Updates section of a suggestions document.
 
 Returns the group ids the owner approved, the ones whose source they kept, and what each block says about its group.
@@ -22,19 +22,25 @@ from lib.suggestion_md import (
 RE_TAG_HANDLER_GROUP_ID = re.compile(
     r"\*\*Group:\*\*\s*`([^`]+)`", re.IGNORECASE
 )
+# The line above the boxes of a group, as `suggestions-reducer.render_tag_handler_group` writes it.
+_DECISION = "**Decision (tag-handler update):**"
 # The other fields the renderer writes below it: **Target:** [[…]], **Sources (2):** [[…]], [[…]]
 _RE_FIELD = re.compile(r"\*\*(Target|Marker|Handler|Sources)\b[^*]*\*\*\s*(.*)")
 
 
 def _blocks(text: str) -> list[tuple[str, list[str]]]:
-    """The group blocks of the section: the id of each, and the lines below it. A new id starts a new block."""
+    """The group blocks of the section: the id of each, and the lines below it. A new id starts a new block.
+
+    A heading with a decision of a group still to come stands in the text of a group, which can hold any line.
+    """
     blocks: list[tuple[str, list[str]]] = []
     in_section = False
-    for line in text.splitlines():
-        stripped = line.strip()
+    lines = [line.strip() for line in text.splitlines()]
+    last_decision = max((at for at, line in enumerate(lines) if line == _DECISION), default=-1)
+    for at, stripped in enumerate(lines):
         if stripped == "## Tag-Handler Updates":
             in_section = True
-        elif in_section and stripped.startswith("## "):
+        elif in_section and at > last_decision and stripped.startswith("## "):
             break                               # the next section of the document
         elif in_section and (found := RE_TAG_HANDLER_GROUP_ID.search(stripped)):
             blocks.append((found.group(1).strip(), []))

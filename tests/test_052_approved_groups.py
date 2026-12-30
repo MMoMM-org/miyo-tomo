@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_approved_groups.py — an approved tag-handler group is what its document showed, or nothing (spec 052 T5.5).
 
 The text of a group and its place in the note stood only in files that every Pass 1 writes again, under the same ids. So a document
@@ -125,6 +125,38 @@ def test_a_merged_companion_leaves_the_groups_to_the_main_document(inbox, hashi)
                                 *(["--suggestions-json", "page.json", "--fan-resolve-json", "fan.json"] if hashi else [])))
     assert found["source_run_ids"] == [ONE, TWO]
     assert ["aaaaaa" in group["composed_block"] for group in found["tag_handler_groups"]] == [True, True]
+
+
+@BY
+@pytest.mark.parametrize("heading", ["##", "## Suggestions of"])
+def test_a_heading_in_a_text_does_not_end_the_section(inbox, heading, hashi):
+    """The model writes the text freely. After such a heading no decision was read any more: this group and the next were left out
+    without a word, and Hashi showed only one of them, not ticked."""
+    run = inbox()
+    run.heading = heading
+    doc = run.suggest(ONE, {**FIRST, WALK: ""})
+    wire = json.loads(run.vault.text(f"{doc[:-3]}.json"))["tag_handler_groups"]
+    assert [(one["target_path"], one["approved"]) for one in wire] == [(LOG, True), (ROWS, True)]
+    run.approve(doc, hashi=hashi)
+    built = run.synthesize()
+    assert set(built.inserted) == {LOG, ROWS} and built.inserted[LOG].startswith(f"{heading} 2026-") and built.relay == []
+
+
+@BY
+def test_what_follows_the_section_decides_nothing_about_it(inbox, hashi):
+    """The ticks of the ordinary suggestions stand below the last group, which the user has declined."""
+    run = inbox()
+    run.heading = "##"
+    doc = run.suggest(ONE, {A: "log/Tomo", WALK: ""})
+    if hashi:
+        wire = json.loads(run.vault.text(f"{doc[:-3]}.json"))
+        wire["tag_handler_groups"][0]["approved"] = False
+        run.vault.files[f"{doc[:-3]}.json"] = json.dumps(wire).encode("utf-8")
+    else:
+        run.edit(doc, "- [x] Approve\n", "- [ ] Approve\n")
+    run.approve(doc, hashi=hashi)
+    built = run.synthesize()
+    assert built.inserted == {} and built.deleted == [WALK]
 
 
 TWIN = LOG.replace("Efforts/", "Efforts-")

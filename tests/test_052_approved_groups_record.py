@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_approved_groups_record.py — the groups kept per run, and which of them a document is given (spec 052 T5.5).
 
 `approved_groups` alone; whole runs are in `test_052_approved_groups.py`. All data is invented; every file goes to tmp_path.
@@ -101,9 +101,9 @@ def test_a_document_without_groups_adds_nothing_and_one_with_all_declined_says_s
 @pytest.mark.parametrize("name", ["Lamp", "Größe", "a, b", "x (y)"])
 def test_the_document_tells_the_same_about_a_group_as_the_json_file(name):
     """So that both ways lead to the same lines. The text of the group can hold lines like those of the renderer."""
-    text = "**Target:** [[Elsewhere]]\n**Handler:** `x`\n**Marker:** `y`\n**Sources (1):** [[z]]"
+    text = "**Target:** [[Elsewhere]]\n**Handler:** `x`\n**Marker:** `y`\n**Sources (1):** [[z]]\n\n## Suggestions\n\n- [ ] Approve\n"
     group = {**GROUP, "source_paths": [f"{INBOX}{name}.md", f"{INBOX}sub/{name}.md"], "composed_block": text}
-    page = reducer.render_tag_handler_updates_block([group, {**GROUP, "handler": "rows", "target_path": ROWS}])
+    page = reducer.render_tag_handler_updates_block([group, {**GROUP, "handler": "rows", "target_path": ROWS, "composed_block": text}])
     wire = [{**SHOWN, "source_paths": group["source_paths"]}, {
         **SHOWN, "group_id": "th-rows-efforts-rows-md", "handler": "rows", "target_path": ROWS}]
     assert shown_groups(page) == wire

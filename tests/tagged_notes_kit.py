@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """tagged_notes_kit.py — whole `/inbox` runs over notes that tag handlers take, one after the other (spec 052 T5.5).
 
 `Inbox` holds a vault in memory and runs every script through its `main`, with the arguments of the skills. A test puts several
@@ -77,13 +77,15 @@ class Inbox:
 
     # ── Pass 1 ───────────────────────────────────────────────────────────────
 
+    heading = "###"                          # what the model puts above a text
+
     def composed(self, stub: dict, run_id: str) -> dict:
         """What the model writes for one group: other words in every run, and for a table the head it has at that time."""
         said = [f"{Path(path).stem} as told by {run_id[-6:]}" for path in stub["source_paths"]]
         group = {"schema_version": "1", **{key: stub[key] for key in (
             "handler", "target_path", "marker", "source_paths", "placement", "output_format") if stub.get(key)}}
         if not stub.get("output_format"):
-            return {**group, "composed_block": f"### {run_id[:10]}\n\n" + "\n".join(f"- {line}" for line in said)}
+            return {**group, "composed_block": f"{self.heading} {run_id[:10]}\n\n" + "\n".join(f"- {line}" for line in said)}
         head = "\n".join(line for line in self.vault.text(ROWS).split("\n") if line.startswith("|")).split("\n")[:2]
         return {**group, "composed_block": "\n".join(f"| {run_id[8:10]} | {line} |" for line in said),
                 "resolved_anchor": {"type": "block", "value": "\n".join(head), "placement": "after"}}

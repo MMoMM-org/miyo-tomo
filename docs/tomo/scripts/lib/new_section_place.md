@@ -5,10 +5,10 @@
 
 ## WHY a Section Needs Places of Its Own
 
-The resolver's tier for a MOC with headings puts an entry right below one. `## Sleep` written there takes over
-everything that follows: `- [[Old]]` stood under `Key Concepts` and stands under `Sleep` afterwards. So a section never
-goes `after` a heading, and never `inside` a callout, which Hashi refuses. `placement_for` holds this rule once. The
-builder applies it to what the document says, the resolver to what it leaves in place.
+An entry goes right below a heading or an editable callout, above the entries that are there. `## Sleep` written at that
+place takes over everything that follows: `- [[Old]]` stood under `Key Concepts` and stands under `Sleep` afterwards. So
+a section never goes `after` a heading, and never `inside` a callout, which Hashi refuses. `placement_for` holds this
+rule for what the document says. A place found here brings its own placement.
 
 ## WHY This Order
 
@@ -16,8 +16,23 @@ builder applies it to what the document says, the resolver to what it leaves in 
 2. At the end of the note, which is what the document says without a footer.
 3. Before the last heading of level one or two. A heading further down would be nested under the section, so it is only
    used when there is no other. The note's title is no candidate.
+4. After the last callout, when nothing but blank lines, rules and callouts follows it.
 
-An editable callout still comes first, in the resolver, as for every entry.
+## WHY an Editable Callout Is No Better Than No Place
+
+It is where entries go, so the entries stand below it. A section at the callout would take them all over, in every MOC
+from the shipped template. When the first three places fail, an editable callout may still be there, but in random notes
+text followed it more often than not. Then the entry gets no place: Hashi reports it, and no heading loses an entry.
+Without text below it the last callout does no harm, hence the fourth place.
+
+## WHY the Entries of the Same Set Count
+
+One set can also write entries without a section into the MOC, before or after the section. In the MiYo profile the
+footer callouts are editable, so such an entry can go below the very callout the section goes before, and would stand in
+the section. At the end of the note both can go after the same line, and the later one comes to stand above. The resolver
+therefore places these entries first and names their callouts and lines. No section goes above one of them, and none to
+the end of the note when an entry goes there. An entry that goes into a callout stays in it, and one right below a heading
+is safe, because a section goes before a heading.
 
 ## WHICH Callout Is the Footer
 
@@ -29,8 +44,8 @@ An editable callout still comes first, in the resolver, as for every entry.
   Of two equal callouts it would write at the upper one, whatever was checked here.
 - **It stands in no comment.** Hashi does not know comments, and nobody would see the entry.
 
-If one of these fails, the next place decides. With a heading between the footer callouts (`## Related` in the LYT
-layout) only those below it are the footer, and the section goes below that heading.
+If one of these fails, the next place decides. With a heading between the footer callouts (`## Related` in the shipped
+template) only those below it are the footer, and the section goes below that heading.
 
 ## WHAT a Comment or a Formula Hides
 

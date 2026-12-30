@@ -11,11 +11,13 @@ All data is synthetic; every file goes to tmp_path.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
-from test_052_certain_deletions_pass2 import pass2  # noqa: F401
+from test_052_certain_deletions_pass2 import CFG, ir, pass2  # noqa: F401
 from test_052_one_entry_per_note import FOOTER, SECTION, build, entries, note  # noqa: F401
 from test_052_withdrawal_and_coverage import vault  # noqa: F401
 
@@ -23,8 +25,14 @@ from lib import hashi_anchor  # noqa: E402
 from lib.new_section_place import placement_for, section_place  # noqa: E402
 from lib.render_resolve import resolve_section_names  # noqa: E402
 
+TOMO = Path(__file__).resolve().parents[1] / "tomo"
 LINE = {**SECTION, "type": "line", "placement": "after"}
 ENTRY = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
+DEFAULT = ir.CONFIG_DEFAULTS["callouts.editable"]
+MIYO = list(yaml.safe_load((TOMO / "profiles/miyo.yaml").read_text(encoding="utf-8"))["callout_defaults"]["editable"])
+TEMPLATE = re.sub(r"{{\w+}}", "x", (TOMO / "config/templates/t_moc_tomo.md").read_text(encoding="utf-8")
+                  .replace("{{body}}", "- [[Old]]"))
+KEY, WAY = "[!blocks] Key Concepts", "[!connect] Your way around"
 
 
 def applied(moc, actions):
@@ -43,11 +51,11 @@ def applied(moc, actions):
                        "callout": lambda i: not masked[i] and lines[i].rstrip().lower() == f"> {anchor['value']}".lower()
                        }[anchor["type"]]
             index = next(i for i in range(len(lines)) if matches(i))
-            if action["placement"] == "after":
+            if action["placement"] != "before":
                 index += 1
                 while anchor["type"] == "callout" and lines[index].startswith(">"):
                     index += 1
-            new = [action["line_to_add"]]
+            new = ["> " * (action["placement"] == "inside") + action["line_to_add"]]
             lines[index:index] = [f"## {section}", "", *new, ""] if section else new
         moc = "\n".join(lines)
     return moc
@@ -114,13 +122,21 @@ MOCS = {
     "html line break at the end": ("## A\n\n- [[Old]]\n\n<br>\n", ("heading", "A", "before")),
     "html image at the end": ("## A\n\n- [[Old]]\n\n   <img src=\"a.png\">\n", ("heading", "A", "before")),
     "less-than at the end": ("## A\n\na < b\n", ("line", "a < b", "after")),
+    # A callout for entries is no place for a section: the entries below it would be the section's.
+    "entries below an editable callout": (f"# Nights\n\n> {KEY}\n\n- [[Old]]\n- [[Older]]\n\n> {FOOTER}\n", ("callout", FOOTER, "before")),
+    "editable callout at the top": (f"> {WAY}\n> up:: [[Home]]\n\nText\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
+    "shipped template": (TEMPLATE, ("callout", "[!puzzle] Related Topics", "before")),
+    # Nothing else is firm, and no text follows the callout.
+    "callout with an empty last line": (f"# Nights\n\n> {WAY}\n> up:: [[Home]]\n\n> {KEY}\n> \n", ("callout", KEY, "after")),
+    "rule below the last callout": (f"# Nights\n\n- [[Old]]\n\n> {KEY}\n> - [[Older]]\n\n---\n", ("callout", KEY, "after")),
 }
 
 
-@pytest.mark.parametrize("anchor", [SECTION, LINE], ids=["callout", "line"])
+@pytest.mark.parametrize("anchor,editable", [(SECTION, DEFAULT), (LINE, MIYO)], ids=["callout", "line"])
 @pytest.mark.parametrize("moc,place", MOCS.values(), ids=MOCS)
-def test_no_entry_changes_its_heading(build, moc, place, anchor):  # noqa: F811
-    """Two notes: the first entry writes the section, the second one joins it."""
+def test_no_entry_changes_its_heading(build, monkeypatch, moc, place, anchor, editable):  # noqa: F811
+    """Two notes: the first entry writes the section, the second one joins it. Which callouts are editable changes nothing."""
+    monkeypatch.setitem(CFG, "callouts.editable", editable)
     result = build([note("S01", "Dreams", anchor=anchor), note("S02", "Naps", anchor=anchor)], moc=moc)
     found = entries(result)
     assert [(a["anchor"]["type"], a["anchor"]["value"], a["placement"]) for a in found] == [place] * 2
@@ -145,9 +161,12 @@ def test_a_heading_from_the_document_keeps_its_entries(build, placement):  # noq
     assert (after["- [[Old]]"], after["- [[Dreams]]"]) == ([["Nights", "Key Concepts"]], [["Nights", "Sleep"]])
 
 
-def test_without_a_safe_place_the_user_decides(build):  # noqa: F811
-    """No heading, and the last line stands twice: a guess could part the text, so Hashi reports the entry."""
-    result = build([note("S01", "Dreams")], moc="# Nights\n\nText\n\n- a\n\nText\n")
+@pytest.mark.parametrize("moc", ["# Nights\n\nText\n\n- a\n\nText\n", f"# Nights\n\n> {KEY}\n\n- [[Old]]\n\n---\n"],
+                         ids=["last line twice", "entries below an editable callout"])
+def test_without_a_safe_place_the_user_decides(build, monkeypatch, moc):  # noqa: F811
+    """No heading and no firm last line: a guess could take entries over, also at the callout, so Hashi reports the entry."""
+    monkeypatch.setitem(CFG, "callouts.editable", DEFAULT)
+    result = build([note("S01", "Dreams")], moc=moc)
     (found,) = entries(result)
     assert found["anchor"]["value"] is None and "write `## Sleep` where it fits" in result.md
 
@@ -159,13 +178,77 @@ def test_an_entry_without_a_new_section_goes_where_it_went(build):  # noqa: F811
         ("heading", "Key Concepts", "after"), ("line", "- [[Old]]", "after")]
 
 
-def test_the_rule_holds_for_what_the_resolver_leaves_in_place():
-    """An editable callout brings no placement of its own; `inside` can come from any other builder."""
-    client = SimpleNamespace(read_note=lambda _path: {"content": "> [!blocks] Key Concepts\n"})
+@pytest.mark.parametrize("moc", ["entries below an editable callout", "editable callout at the top", "shipped template"])
+@pytest.mark.parametrize("position", [0, 2], ids=["entry first", "entry last"])
+def test_an_entry_beside_a_new_section_goes_to_its_callout(build, monkeypatch, moc, position):  # noqa: F811
+    monkeypatch.setitem(CFG, "callouts.editable", DEFAULT)
+    moc, place = MOCS[moc]
+    notes = [note("S01", "Dreams"), note("S02", "Naps")]
+    notes.insert(position, note("S03", "Walks", anchor=None))
+    (alone,), found = entries(build([note("S03", "Walks", anchor=None)], moc=moc)), entries(build(notes, moc=moc))
+    entry = found.pop(position)
+    assert (entry["anchor"], entry["placement"]) == (alone["anchor"], alone["placement"])
+    assert entry["anchor"]["value"] in (KEY, WAY) and entry["placement"] == "after"
+    assert [(a["anchor"]["type"], a["anchor"]["value"], a["placement"]) for a in found] == [place] * 2
+    found.insert(position, entry)
+    after = homes(applied(moc, found))
+    assert after["- [[Walks]]"] == homes(applied(moc, [alone]))["- [[Walks]]"]
+    assert after["- [[Dreams]]"] == after["- [[Naps]]"] and after["- [[Naps]]"][0][-1] == "Sleep"
+
+
+ANCHORS = {"s": (None, "before"), "e": (None, "after"), "i": (KEY, "inside")}
+
+
+def resolved(moc, editable, kinds):
+    """One set for ``moc``, as the resolver leaves it. "s" is an entry for the section `Sleep`, "e" one without; "i" goes into
+    the callout Key Concepts, as Pass 1 may say."""
+    actions = [{"id": f"I0{number}", "action": "link_to_moc", "target_moc": "N", "target_moc_path": "N.md",
+                "anchor": {"type": "callout", "value": ANCHORS[kind][0]}, "placement": ANCHORS[kind][1],
+                "line_to_add": f"- [[{kind}{number}]]", **({"new_section": "Sleep"} if kind == "s" else {})}
+               for number, kind in enumerate(kinds, 1)]
+    resolve_section_names(actions, SimpleNamespace(read_note=lambda _path: {"content": moc}), editable)
+    return actions
+
+
+# Where the entries of the set go is where a section would take them in: at the footer, or at the end of the note.
+BESIDE = {
+    "their callout is the footer": (f"## A\n\n- [[Old]]\n\n> {FOOTER}\n", MIYO, "e", ("heading", "A", "before")),
+    "their callout is one of two footers": (f"## A\n\n> [!video] Do\n\n> {FOOTER}\n", MIYO, "e", ("callout", FOOTER, "before")),
+    "their callout ends the note": (f"## A\n\n> {KEY}\n> - [[Old]]\n", DEFAULT, "e", ("heading", "A", "before")),
+    "their callout also stands in code": (f"```\n> {KEY}\n```\n\n## A\n\n> {KEY}\n> - [[Old]]\n", DEFAULT, "e", ("heading", "A", "before")),
+    "they go into the last callout": (f"# N\n\n> {KEY}\n> - [[Old]]\n", DEFAULT, "i", ("callout", KEY, "after")),
+    "one goes into the last callout, one below it": (f"# N\n\n> {KEY}\n> - [[Old]]\n", DEFAULT, "ei", None),
+    "they go before the footer": (f"# N\n\nText\n\n> {FOOTER}\n> [[Home]]\n", DEFAULT, "e", ("line", "> [[Home]]", "after")),
+    "they go to the end of the note": ("# N\n\nText\n", DEFAULT, "e", None),
+    "they go below a heading": ("# N\n\n## A\n\n- [[Old]]\n", DEFAULT, "e", ("line", "- [[Old]]", "after")),
+    "they go below the heading that ends the note": ("# N\n\nAbout naps\n\n## A\n", DEFAULT, "e", ("line", "About naps", "after")),
+}
+
+
+@pytest.mark.parametrize("order", ["{}ss", "s{}s", "ss{}"])
+@pytest.mark.parametrize("moc,editable,kinds,place", BESIDE.values(), ids=BESIDE)
+def test_a_new_section_takes_no_entry_of_its_own_set(moc, editable, kinds, place, order):
+    found = resolved(moc, editable, order.format(kinds))
+    beside = [a for a in found if "new_section" not in a]
+    assert [(a["anchor"], a["placement"]) for a in beside] == [(a["anchor"], a["placement"]) for a in resolved(moc, editable, kinds)]
+    places = {(a["anchor"]["type"], a["anchor"]["value"], a["placement"]) for a in found if "new_section" in a}
+    if place is None:
+        assert {value for _type, value, _placement in places} == {None}
+        return
+    assert places == {place}
+    after, alone = applied(moc, found), applied(moc, beside)
+    for line in (a["line_to_add"] for a in beside):
+        assert homes(after).get(line) == homes(alone).get(line)
+        assert (f"> - [[Old]]\n> {line}\n" in after) == (f"> - [[Old]]\n> {line}\n" in alone)      # the callout stays in one piece
+
+
+def test_a_place_brings_its_own_placement():
+    """`inside` can come from any other builder, and Hashi refuses it for a section."""
     action = {"id": "I1", "action": "link_to_moc", "target_moc": "N", "target_moc_path": "N.md", "placement": "inside",
               "anchor": {"type": "callout", "value": None}, "new_section": "Sleep"}
-    assert resolve_section_names([action], client, ["blocks"]) == 1
-    assert (action["anchor"]["value"], action["placement"]) == ("[!blocks] Key Concepts", "before")
+    client = SimpleNamespace(read_note=lambda _path: {"content": f"> {KEY}\n"})
+    assert resolve_section_names([action], client, DEFAULT) == 1
+    assert (action["anchor"], action["placement"]) == ({"type": "line", "value": f"> {KEY}"}, "after")
 
 
 def test_the_lowest_heading_is_the_last_choice():

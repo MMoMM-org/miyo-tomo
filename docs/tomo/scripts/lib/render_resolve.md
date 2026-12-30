@@ -45,7 +45,13 @@ withheld whole.
   can be verified and nothing is withheld; the check is a guard, not a gate on
   rendering. Items of any other action pass through untouched.
 
-## A New Section Is Resolved Apart From an Entry (spec 052 T3.5, v0.8.0)
+## A New Section Is Resolved Apart From an Entry (spec 052 T3.5, v0.9.0)
 
-WHY both answers are taken from one read: a MOC can get plain entries and new sections in one run. An entry goes below a
-heading, a section must not (`docs/tomo/scripts/lib/new_section_place.md`).
+WHY a section never gets an entry's anchor: below a heading or an editable callout stand the entries it would take over
+(`docs/tomo/scripts/lib/new_section_place.md`). v0.8.0 still used the editable callout, against the document's "before
+the footer".
+
+WHY the entries come first, whatever their order in the set: a section must keep clear of the places they go to. Their
+own anchors are the same as before.
+
+WHY the bodies are kept and not the anchors: the place of a section depends on the set. Each MOC is still read once.

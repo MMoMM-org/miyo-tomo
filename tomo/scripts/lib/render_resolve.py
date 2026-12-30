@@ -1,4 +1,4 @@
-# version: 0.8.0
+# version: 0.9.0
 """render_resolve.py — post-build resolution + filtering passes for the action list.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). These passes
@@ -14,7 +14,7 @@ import re
 import sys
 
 import lib.moc_structure as moc_structure
-from lib.new_section_place import placement_for, section_place
+from lib.new_section_place import section_place
 from lib.render_helpers import _moc_stem, _stem, exact_stem_paths, resolve_source_path
 from lib.render_io import read_template
 from lib.vault_paths import path_key
@@ -62,11 +62,12 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
          anchor on the last non-blank, non-heading body line with type=line and
          placement="after". Returns None when no usable body line exists.
 
-    An action with new_section takes tier 1 like the others. Without an editable
-    callout its place is `new_section_place.section_place`: a heading written
-    below tier 2's anchor would take over that heading's entries.
+    An action with new_section takes none of the four. Its place is always
+    `new_section_place.section_place`: a heading written at an entry's anchor
+    would take over the entries below it. Entries are resolved first, because a
+    section must not take in an entry of its own set either.
 
-    The four-way selection is run against the live MOC body first, then (for
+    Both selections run against the live MOC body first, then (for
     not-yet-existing in-set MOCs) against the create_moc's `template` body —
     same selection rules apply.
 
@@ -75,7 +76,8 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
       - client is None (offline / test mode) or editable_callouts is empty
       - target_moc_path is null
       - neither the MOC nor its template yields a callout, heading, footer, or
-        usable body line
+        usable body line, or, for a new section, a place where no entry changes
+        its heading. An editable callout is no substitute then.
       - Kado read fails for both the MOC and (where applicable) the template
 
     Returns the count of actions resolved.
@@ -134,12 +136,6 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
             return None
         return moc_structure.strip_gt_prefix(lines[idx].rstrip())
 
-    def _pick_both(content: str) -> dict[bool, dict | None]:
-        """The anchor of an entry without (False) and with (True) a new section."""
-        callout = _pick_editable_callout(moc_structure.parse_editable_callouts(content, editable_set))
-        place = {"type": "callout", "value": callout} if callout else section_place(content, FOOTER_CALLOUTS)
-        return {False: _pick_anchor(content), True: place}
-
     def _pick_anchor(content: str) -> dict | None:
         """Four-tier anchor resolution. Returns the anchor decision as a dict
         (type/value plus optional placement), or None when nothing is anchorable.
@@ -188,37 +184,35 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
             return {"type": "line", "value": body_lines[-1], "placement": "after"}
         return None
 
-    # Cache of anchor decisions keyed by live MOC path (read each MOC once).
-    nothing: dict[bool, dict | None] = {False: None, True: None}
-    moc_body_cache: dict[str, dict[bool, dict | None]] = {}
+    # Bodies by live MOC path, None when the read failed (read each MOC once).
+    moc_body_cache: dict[str, str | None] = {}
 
-    def _resolve_from_moc(path: str) -> dict[bool, dict | None]:
-        if path in moc_body_cache:
-            return moc_body_cache[path]
-        try:
-            result = client.read_note(path)
-            content = result.get("content", "") or ""
-        except Exception:  # noqa: BLE001
-            moc_body_cache[path] = nothing
-            return nothing
-        res = _pick_both(content)
-        moc_body_cache[path] = res
-        return res
+    def _moc_body(path: str) -> str | None:
+        if path not in moc_body_cache:
+            try:
+                moc_body_cache[path] = client.read_note(path).get("content", "") or ""
+            except Exception:  # noqa: BLE001
+                moc_body_cache[path] = None
+        return moc_body_cache[path]
 
-    # Cache of anchor decisions keyed by template name (templates are usually
-    # shared across many in-set create_moc actions — read each at most once).
-    template_body_cache: dict[str, dict[bool, dict | None]] = {}
+    # Bodies by template name (templates are usually shared across many in-set
+    # create_moc actions — read each at most once).
+    template_body_cache: dict[str, str | None] = {}
 
-    def _resolve_from_template(template: str) -> dict[bool, dict | None]:
-        if template in template_body_cache:
-            return template_body_cache[template]
-        body = read_template(client, template)
-        if body is None:
-            template_body_cache[template] = nothing
-            return nothing
-        res = _pick_both(body)
-        template_body_cache[template] = res
-        return res
+    def _template_body(template: str) -> str | None:
+        if template not in template_body_cache:
+            template_body_cache[template] = read_template(client, template)
+        return template_body_cache[template]
+
+    # Per MOC: the callouts and lines its entries without a section go to.
+    entries: dict[str, list[tuple[str, str]]] = {}
+
+    def _resolve_in(content: str | None, action: dict) -> dict | None:
+        if content is None:
+            return None
+        if action.get("new_section"):
+            return section_place(content, FOOTER_CALLOUTS, entries.get(path_key(action["target_moc_path"]), ()))
+        return _pick_anchor(content)
 
     # Index in-set create_moc actions by destination so the template-body
     # fallback can find the template a not-yet-existing MOC will be built from.
@@ -234,7 +228,7 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
                 create_moc_by_dest[path_key(dest)] = a
 
     resolved = 0
-    for a in actions:
+    for a in sorted(actions, key=lambda action: bool(action.get("new_section"))):      # the entries first
         if a.get("action") != "link_to_moc":
             continue
         anchor = a.get("anchor")
@@ -242,29 +236,28 @@ def resolve_section_names(actions: list[dict], client, editable_callouts: list[s
             continue
         if anchor.get("type") not in ("callout", "line"):
             continue  # heading anchors are populated upstream, not here
-        if anchor.get("value"):
-            continue  # already set (honor-guard — leave populated anchors untouched)
         path = a.get("target_moc_path")
         if not path:
             continue
-        has_section = bool(a.get("new_section"))
-        res = _resolve_from_moc(path)[has_section]
-        if res is None:
-            # Template-body fallback: in-set create_moc landing at this path
-            # (the live MOC doesn't exist yet, so resolve against its template).
-            create = create_moc_by_dest.get(path_key(path))
-            if create:
-                template = create.get("template")
-                if template:
-                    res = _resolve_from_template(template)[has_section]
-        if res:
-            anchor["type"] = res["type"]
-            anchor["value"] = res["value"]
-            if res.get("placement"):
-                a["placement"] = res["placement"]
-            if has_section:
-                a["placement"] = placement_for(anchor["type"], a["placement"])
-            resolved += 1
+        if not anchor.get("value"):  # honor-guard — leave populated anchors untouched
+            res = _resolve_in(_moc_body(path), a)
+            if res is None:
+                # Template-body fallback: in-set create_moc landing at this path
+                # (the live MOC doesn't exist yet, so resolve against its template).
+                create = create_moc_by_dest.get(path_key(path))
+                if create:
+                    template = create.get("template")
+                    if template:
+                        res = _resolve_in(_template_body(template), a)
+            if res:
+                anchor["type"] = res["type"]
+                anchor["value"] = res["value"]
+                if res.get("placement"):
+                    a["placement"] = res["placement"]
+                resolved += 1
+        # What goes right below a heading stays there: a section goes before one, never after.
+        if not a.get("new_section") and anchor.get("value") and anchor["type"] != "heading":
+            entries.setdefault(path_key(path), []).append((anchor["value"], a.get("placement") or "after"))
     return resolved
 
 

@@ -36,7 +36,7 @@ def tick(md, action_id):
 def test_the_readable_file_shows_one_heading_with_its_entries(build):  # noqa: F811
     items = [note("S01", "Dreams"), note("S02", "Naps"), note("S03", "Walks", anchor=None),
              note("S04", "Yawns", anchor={**SECTION, "new_section": "sleep"})]
-    result = build(items, moc=f"# Nights\n\n> {FOOTER}\n")
+    result = build(items, moc=f"# Nights\n\n## Key\n\n> {FOOTER}\n")
     lines = result.md.split("\n")
     heads = [line for line in lines if line.startswith("### ")]
     group = "### Section `Sleep` in [[Nights]]"

@@ -2019,13 +2019,6 @@ resolved them (`kado-graph`, `KadoClient.graph`):
   The link is kept as valid. Keeping a link the user set is the safe side;
   dropping it is not reversible from the instruction set.
 
-`outgoing` cannot say which of the child's links is the `up::` link; it is a
-flat, deduplicated path list that can include the note itself. So the target
-name still comes from `extract_first_up_marker`, and the graph only answers
-"does this name resolve". `dangling` is called only when `outgoing` has no
-match, so the common case stays one call — the same count as the `byName`
-search it replaces.
-
 The child's own path is still found with `resolve_stem_to_path`: there is no
 source note to start a graph walk from. That substring risk is unchanged and
 out of scope here.

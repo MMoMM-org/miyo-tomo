@@ -106,7 +106,8 @@ def test_only_the_ikigai_walk_and_the_german_walk_start_without_a_command(loaded
 
 
 def test_the_seed_folder_holds_exactly_the_seeded_notes():
-    assert sorted(p.name for p in SEED.iterdir()) == sorted(SEEDS.values())
+    # The files of the walks of spec 052 start with "walk" (tests/test_052_live_walks.py).
+    assert sorted(p.name for p in SEED.iterdir() if not p.name.startswith("walk")) == sorted(SEEDS.values())
 
 
 @pytest.mark.parametrize("target, anchor", [(IKIGAI, "Hintergrund: Ikigai"), (IKIGAI, "Kritik"), (SAUERTEIG, "Hintergrund")])

@@ -1,0 +1,70 @@
+# The whole configuration of the walks that run /inbox: every folder lies in one place of the vault copy, all names are invented.
+profile: miyo
+profile_version: "1.0"
+concepts:
+  inbox: "100 Inbox/"
+  atomic_note:
+    base_path: "Atlas/202 Notes/Walk/Notes/"
+  map_note:
+    paths:
+      - "Atlas/202 Notes/Walk/Maps/"
+    tags:
+      - "type/others/moc"
+  calendar:
+    base_path: "Atlas/202 Notes/Walk/"
+    granularities:
+      daily:
+        enabled: true
+        path: "Atlas/202 Notes/Walk/Daily/"
+  template: "Atlas/202 Notes/Walk/Templates/"
+  asset: "Atlas/202 Notes/Walk/Assets/"
+naming:
+  calendar_patterns:
+    daily: "YYYY-MM-DD"
+templates:
+  base_path: "Atlas/202 Notes/Walk/Templates/"
+  mapping:
+    atomic_note: "walk_note_template.md"
+    map_note: "walk_moc_template.md"
+tags:
+  prefixes: {}
+relationships:
+  parent:
+    marker: "up::"
+    format: "up:: {{link}}"
+    position: "connect_callout"
+    location_type: "inline"
+    multi: true
+    separator: ", "
+  peer:
+    marker: "related::"
+    format: "related:: {{link}}"
+    position: "connect_callout"
+    location_type: "inline"
+    multi: true
+    separator: ", "
+daily_log:
+  enabled: true
+  section: "Daily Log"
+  heading_level: 2
+  date_sources: [content, frontmatter, filename]
+  cutoff_days: 3650
+trackers:
+  daily_note_trackers:
+    section: "Habit"
+    today_fields:
+      - name: "Sleep"
+        type: "integer"
+        syntax: "inline_field"
+        description: "Hours slept"
+        positive_keywords: ["slept"]
+      - name: "Water"
+        type: "integer"
+        syntax: "inline_field"
+        description: "Glasses of water"
+        positive_keywords: ["water"]
+      - name: "Reading"
+        type: "integer"
+        syntax: "inline_field"
+        description: "Minutes of reading"
+        positive_keywords: ["reading"]

@@ -1,0 +1,31 @@
+# What /explore-vault would find: two notes whose parent does not exist, and the MOC they can go to.
+entries:
+  - path: "Atlas/202 Notes/Walk/Notes/Walk Rye.md"
+    stem: "Walk Rye"
+    title: "Walk Rye"
+    kind: "note"
+    tags: []
+    topics: ["rye", "flour"]
+    up_state: "broken"
+    up_target: "Walk Grains (MOC)"
+    up_source: "inline"
+    up_value: "[[Walk Grains (MOC)]]"
+    up_broken_reason: "unresolved"
+  - path: "Atlas/202 Notes/Walk/Notes/Walk Spelt.md"
+    stem: "Walk Spelt"
+    title: "Walk Spelt"
+    kind: "note"
+    tags: []
+    topics: ["spelt", "flour"]
+    up_state: "broken"
+    up_target: "Walk Grains (MOC)"
+    up_source: "inline"
+    up_value: "[[Walk Grains (MOC)]]"
+    up_broken_reason: "unresolved"
+  - path: "Atlas/202 Notes/Walk/Maps/Walk Bread (MOC).md"
+    stem: "Walk Bread (MOC)"
+    title: "Walk Bread (MOC)"
+    kind: "moc"
+    tags: ["type/others/moc"]
+    topics: ["bread", "baking"]
+    up_state: "ok"

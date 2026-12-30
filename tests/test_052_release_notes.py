@@ -59,7 +59,7 @@ PINS = [
     (REBUILD, "Tick what you want in the new document, `Approved` in a report or `Accept` in a proposal included, and run `/inbox`."),
     (REBUILD, "The new note is finished and waits in your inbox. Move it by hand to the place the readable instructions name, then delete the source note yourself."),
     (REBUILD, "Its property `tomo` stays when you move it yourself; you can remove it. Delete both files of the set afterwards."),
-    (REBUILD, "Keep the review document: Tomo builds the new set from it, with your edits. What was applied already is not sent again."),
+    (REBUILD, "Keep the review document: Tomo builds the new set from it, with your edits. What your note already holds unchanged is not sent again."),
     (REBUILD, "Delete both files of the set. Their names start with the period, for example `2026-W13_review_instructions.json`."),
     (REBUILD, "Run `/review`. Tomo offers this review again: choose `Continue`."),
     (REBUILD, "Tomo asks for each of its earlier blocks whether to keep or replace it, because it has no record of them yet."),

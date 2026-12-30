@@ -1,5 +1,5 @@
 # review_instructions_run.py — the context of one review-instructions run: what it read and the plan built from it.
-# version: 0.4.0
+# version: 0.4.1
 """The ``Run`` of ``review-instructions.py`` and the builder that fills it (split out of the script at spec 046
 T6.4, constitution L2 file size).
 
@@ -145,10 +145,15 @@ def build_run(args: argparse.Namespace, stage: Path, meta: rdl.ReviewMeta, vault
     template = rtr.template(vault, setup, target)
     anchor, choices = getattr(args, "place_anchor", None), getattr(args, "choices", None) or {}
     block_log = rbe.log_path(args.config)
-    finished = rl.finished(held.data if held is not None else None, target.text) if meta.built_again() else rl.nothing_finished
+    finished = rl.nothing_finished
+    if meta.built_again():
+        rl.carry_over(meta.data, held.data if held is not None else None)
+        finished = rl.finished(meta.data, target.text)
     plan = ra.build_review_plan(read.parsed.approved_review(), setup, target, template, anchor=anchor,
                                 choices=choices, edited=rbe.checker(block_log, target.path), finished=finished,
                                 run_id=meta.run_id, generated=meta.generated)
+    if meta.built_again():
+        rl.settle(meta.data, plan.parts)
     extra, overwritable = _set_problems(held, meta)
     counts = read.parsed.section_counts()
     problems, notices = rdl.classify(plan, extra, counts, choices)

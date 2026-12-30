@@ -29,7 +29,7 @@ The first row that fits decides. "Complete" means that `doc_mark` is in `steps_d
 | 2/3 | any | begun or complete | emptied | `failed-delivery` |
 | 2/3 | any | none, or never began | emptied | not listed |
 | 3a | any | present, never began, not `applied_reported` | every action finished | `open` |
-| 3b | approved | complete, `applied_reported` | gone | not listed |
+| 3b | approved | `applied_reported`, complete or made by `start` | gone | not listed |
 | 3b | approved | complete | gone, and the note holds every block delivered | not listed |
 | 3b | approved | complete | gone, and the note does not | `open`, `delivered_before` |
 | 3 | any | begun, not complete | any | `failed-delivery` |
@@ -265,6 +265,11 @@ No new state was added. `open` has the offers the user needs, Continue and Disca
 sentence and the way on are the same. The key is only present when true.
 
 This replaces the reading of 2026-11-12 that a deleted set is the user's abort. An abort now takes one `Discard`.
+
+A lost record (`meta.json` gone, no set) stays `failed-delivery`: nothing proves that the delivery completed. Resume works
+since the document's path comes from the listing ([review_doc_read.md](review_doc_read.md)); it sends only what the
+note lacks. The record `start` makes for a reported review without one holds `applied_reported` alone; such a
+review is finished too when its set goes, and read `failed-delivery` before.
 
 ### WHY `delivers_again` Is Asked by `deliver`
 

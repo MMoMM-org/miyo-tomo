@@ -169,8 +169,9 @@ def _is_delivery_without_its_last_step(record: rdl.ReviewMeta, approved_without_
 
 
 def _is_delivery_complete_and_set_deleted(record: rdl.ReviewMeta, approved_without_set: bool) -> bool:
-    """Step 3b: ``doc_mark`` recorded, the document approved, and the set deleted."""
-    return approved_without_set and rdl.DOC_MARK in record.steps_done
+    """Step 3b: the document approved and the set deleted, after a delivery recorded as complete or as applied (a
+    record ``start`` made for a reported review holds nothing else)."""
+    return approved_without_set and (rdl.DOC_MARK in record.steps_done or applied_reported(record.data))
 
 
 def review_state(doc: dict, meta: Optional[dict], set_json: Optional[dict] = None, *,

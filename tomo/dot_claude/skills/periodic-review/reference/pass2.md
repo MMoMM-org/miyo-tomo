@@ -1,7 +1,9 @@
 # Periodic Review — Pass 2
-# version: 0.5.0
+# version: 0.5.1
 
 Steps 6 to 9 of the periodic-review skill (`SKILL.md` beside `reference/`). Its Rules apply.
+
+Add `--doc-path "<doc_path>"`, with the entry's `doc_path`, to every `parse`, `preview` and `deliver` call of steps 6 to 8.
 
 ## Conflict sentences
 
@@ -94,7 +96,7 @@ python3 scripts/review-instructions.py deliver --stem <stem>
 Add `--place-anchor "<heading>"` when a heading was chosen in step 7, and the section choice flags of the last `preview` of step 7, unchanged. Branch on `status` first:
 - `delivered` or `resumed` → report `target`, `place`, `paths.set_json`, `paths.set_md` and `paths.note` when set, and "Next: review and apply the instruction set in Hashi, or by hand with the readable instructions." Then the step 7 notice lines for `notices` and `target_appeared`.
 - `refused` → `name-taken` with `step` `note` → say a note at `exists_path` is not Tomo's and nothing was overwritten; stop. `name-taken` with `step` `set_json` or `set_md` → say an earlier instruction set of this review waits at `exists_path` and nothing was overwritten; for a fresh delivery the user applies that set in Hashi, or deletes it in Obsidian (with `step` `set_json` also the readable instructions beside it), then runs `/review` and chooses Resume; stop. `set-exists` or `set-withdrawn` → as in step 7. `replan-differs`, `anchor-needed` or `choices-needed` → the lines below. Any other → the step 7 lines; nothing was written.
-  - `name-taken` with `step` `note` for an entry with `delivered_before` → say instead that the new note at `exists_path` was changed since Tomo wrote it, that nothing was overwritten, and that the user moves or deletes it in Obsidian and runs `/review` again; stop.
+  - `name-taken` with `step` `note` for an entry with `delivered_before` → say instead that the new note at `exists_path` may hold changes of the user's, that nothing was overwritten, and that the user moves or deletes it in Obsidian and runs `/review` again; stop.
   - `replan-differs` → say the vault changed since the stopped delivery: the target note or its place is not what the first attempt wrote for; nothing more was written, and Resume would refuse again. Ask `1 Drop · 2 Abort`; Drop → step 9 with `<stem>`, Abort → stop.
   - `anchor-needed` → say the stopped delivery used a chosen heading that is asked again: print `headings` as a numbered list and ask: Which number, or 0 Abort? A number → rerun `preview` of step 7 with that heading as `--place-anchor`, keep it for this step and branch on the rerun by the step 7 list. 0 → stop.
   - `choices-needed` → say the stopped delivery was begun with section choices that are asked again: rerun `preview` of step 7 and branch by its list.
@@ -115,7 +117,7 @@ python3 scripts/review-instructions.py drop --stem <stem>
 
 Branch on `status` first:
 - `withdrawn` → say the set was withdrawn (nothing for Hashi to apply) and name every file in `paths` so the user can delete them in Obsidian.
-- `dropped` → say only the stage was removed (`removed`); nothing was in the inbox.
+- `dropped` → say only the stage was removed (`removed`); nothing was in the inbox. For a `failed-delivery` entry then run the `discard` call of step 1 with the entry's `stem` and `doc_path`, and branch on its `status` as there.
 - `refused` → one line per problem:
   - `already-applied` → say Hashi already applied an action of this review, so nothing is withdrawn and nothing more is delivered; stop.
   - `setup-missing`, `setup-invalid` or `inbox-not-configured` → as the `refused` line of step 7: show `problems` and `errors` verbatim and stop.

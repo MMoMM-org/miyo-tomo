@@ -1416,3 +1416,11 @@ since T3.5 a later twin is a collision too.
 Start over would make a new one of a finished period, so the offer is Discard. A `done` section shows its lines like every
 other one; without the sentence the user would take them for text that is written a second time. `name-taken` on the new
 note says something else for a review delivered before: the note there is most likely Tomo's own with the user's edits.
+
+## WHY Pass 2 Passes `--doc-path`, and Drop Without a Record Discards (spec 052 T5.0, pass2.md 0.5.1)
+
+The scripts find the document through `meta.json`; when that is lost or the document was renamed, only the listing knows the
+path. The rule stands once at the top and covers every rerun, because the skill cannot see beforehand which case it is.
+
+`drop` without a record only removes the stage. The document still says approved, so the review came back on every
+`/review` after the user had dropped it. `discard` marks the document, which is what the listing reads.

@@ -1,5 +1,5 @@
 # review_landed.py — what of a delivered review is in the periodic note already, so that nothing is written twice.
-# version: 0.1.0
+# version: 0.2.0
 """Answers, for a delivery that ran to its end, what of it reached the user's note (spec 052 T5.0).
 
 A set that Hashi refused is deleted by the user, and so is one that was applied. Only the note tells them apart, so
@@ -11,7 +11,8 @@ The answer errs to one side: "landed" is only said when every block is there unc
 the user one question, a wrong "landed" would cost them their approved review.
 
 ``finished`` is the same question per block, for the delivery that follows: a block is not sent again when the note
-holds its text, or when the set at the path carries it as applied or dropped. ``own_note`` recognises the new note a
+holds its text, or when an earlier set applied or dropped it. That is recorded before the set is written over
+(``carry_over``, ``settle``), because the user may remove the block or the set later. ``own_note`` recognises the new note a
 delivery staged in the inbox, so that only an unchanged one is replaced.
 
 Kado is only read. No clock, no file I/O.
@@ -36,7 +37,8 @@ from lib.review_doc_parse import SECTION_KEY
 from lib.review_doc_read import doc_path_of, read_document
 from lib.review_vault import Vault
 
-BLOCKS, NOTES = "delivered_blocks", "delivered_notes"     # meta.json: section key -> hash; hashes of the staged note
+# meta.json: the blocks of the last delivery and those finished by any, section key -> hash; hashes of the staged note
+BLOCKS, FINISHED, NOTES = "delivered_blocks", "finished_blocks", "delivered_notes"
 Finished = Callable[[str, Sequence[str]], bool]           # (start marker, lines) -> whether it is not sent again
 
 _SECTION = re.compile(r"%% tomo:(\S+) ")
@@ -141,18 +143,36 @@ def _from_document(vault: Vault, meta: dict, plan: dict) -> Dict[str, Optional[s
 
 # ---------------------------------------------------------------- block by block
 
-def finished(set_json: Optional[dict], note_text: Optional[str]) -> Finished:
-    """Whether a planned block needs no action: the note holds exactly it, or ``set_json`` applied or dropped it."""
+def carry_over(meta: dict, set_json: Optional[dict]) -> None:
+    """Record the blocks ``set_json`` applied or dropped, before the next set is written over it. One hash per
+    section, the last one: a text the user went back to is not finished because it once was."""
     done = [a for a in actions_of(set_json) or [] if is_finished(a) and a.get("action") in rdl.BLOCK_ACTIONS]
-    known = _hashes(rbe.blocks_in(note_text or ""))
     try:
-        for marker, hashes in _hashes((m, lines) for _, m, lines in rbe.delivered({"actions": done}, "")).items():
-            known.setdefault(marker, set()).update(hashes)
+        _finish(meta, {_key(marker): _hash(lines) for _, marker, lines in rbe.delivered({"actions": done}, "")})
     except (KeyError, TypeError, AttributeError):
         pass                      # a set somebody rewrote by hand: only the note counts
-    for hashes in known.values():
-        hashes.discard(None)
-    return lambda marker, lines: _hash(lines) in known.get(marker.rstrip(rht.JS_WS), ())
+
+
+def settle(meta: dict, plans: Sequence[rsp.SectionPlan]) -> None:
+    """Record the planned blocks that turned out finished, also those only the note tells of: the user may remove
+    one later."""
+    _finish(meta, {_key(p.start_marker): _hash(p.lines) for p in plans if p.mode == rsp.DONE})
+
+
+def _finish(meta: dict, blocks: Dict[str, Optional[str]]) -> None:
+    earlier = meta.get(FINISHED) if isinstance(meta.get(FINISHED), dict) else {}
+    meta[FINISHED] = {**earlier, **{key: value for key, value in blocks.items() if value is not None}}
+
+
+def finished(meta: dict, note_text: Optional[str]) -> Finished:
+    """Whether a planned block needs no action: the note holds exactly it, or it is what an earlier set of this review
+    applied or dropped last (``carry_over``, ``settle``)."""
+    here, decided = _hashes(rbe.blocks_in(note_text or "")), meta.get(FINISHED) or {}
+
+    def answer(marker: str, lines: Sequence[str]) -> bool:
+        value = _hash(lines)
+        return value is not None and (value in here.get(marker.rstrip(rht.JS_WS), ()) or decided.get(_key(marker)) == value)
+    return answer
 
 
 def nothing_finished(marker: str, lines: Sequence[str]) -> bool:

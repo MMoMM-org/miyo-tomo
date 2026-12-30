@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_review_keeps_approval.py — a delivered review whose set is gone or partly applied is delivered again from
 the document as the user edited it (052 T5.0, PRD F7-AC5).
 
@@ -318,9 +318,13 @@ SAID = [
             "`stem` and `doc_path`, Abort → stop, the document stays open."),
     (PASS2, "For `mode` `done`, say that an earlier set of this review applied or dropped these lines and that they are "
             "not sent again."),
+    (PASS2, 'Add `--doc-path "<doc_path>"`, with the entry\'s `doc_path`, to every `parse`, `preview` and `deliver` call of '
+            "steps 6 to 8."),
+    (PASS2, "nothing was in the inbox. For a `failed-delivery` entry then run the `discard` call of step 1 with the entry's "
+            "`stem` and `doc_path`, and branch on its `status` as there."),
     (PASS2, "Leave it out for `mode` `done` in that entry as well."),
-    (PASS2, "for an entry with `delivered_before` → say instead that the new note at `exists_path` was changed since Tomo "
-            "wrote it, that nothing was overwritten, and that the user moves or deletes it in Obsidian and runs `/review` "
+    (PASS2, "for an entry with `delivered_before` → say instead that the new note at `exists_path` may hold changes of "
+            "the user's, that nothing was overwritten, and that the user moves or deletes it in Obsidian and runs `/review` "
             "again; stop."),
     ("docs/troubleshooting.md", "- For a delivered review, delete both files of the set, keep the review document and run "
                                 "`/review`. Tomo offers the review again: choose `Continue`. Your edits in the document stay."),

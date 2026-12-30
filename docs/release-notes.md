@@ -59,7 +59,7 @@ The new note is finished and waits in your inbox. Move it by hand to the place t
 
 **A delivered `/review`**
 
-Keep the review document: Tomo builds the new set from it, with your edits. What was applied already is not sent again.
+Keep the review document: Tomo builds the new set from it, with your edits. What your note already holds unchanged is not sent again.
 
 1. Delete both files of the set. Their names start with the period, for example `2026-W13_review_instructions.json`.
 2. Run `/review`. Tomo offers this review again: choose `Continue`.

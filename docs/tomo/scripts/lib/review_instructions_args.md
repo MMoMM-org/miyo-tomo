@@ -32,3 +32,8 @@ Until a Choice Answers It").
 The "Tomo Review" section has no row in the mapping and so no `s<n>` key, but it stops as `block-edited` like a
 mapped section. Its key takes `keep` and `replace` only: `skip` and `review` answer stops it never has, so they are
 the skill's mistake (exit 2) and not a changed note.
+
+## WHY `--doc-path` (spec 052 T5.0)
+
+`preview` and `deliver` take the listed path as `parse` does; see [review_doc_read.md](review_doc_read.md), "WHY a Record
+Can Be Made From the Document". `drop` and `status` do not: without a record there is nothing to withdraw.

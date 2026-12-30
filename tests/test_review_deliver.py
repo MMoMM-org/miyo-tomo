@@ -111,7 +111,7 @@ def test_cli_parse_preview_and_deliver_parse_through_one_reader_with_pass1_links
     assert seen == [(expected, sections)] * 3
     # the reader is the lib's, not a private copy in either script
     assert not hasattr(doc_mod, "_read_document")
-    assert doc_mod.read_document is rdr.read_document and ins.read_document is rdr.read_document
+    assert doc_mod.read_review is rdr.read_review and ins.read_review is rdr.read_review
 
 
 def test_cli_reader_answers_not_found_and_stops_on_kado(doc_mod, ins, instance, monkeypatch, capsys):
@@ -1012,7 +1012,7 @@ def test_cli_exit_codes_and_a_bare_class_name_on_stderr(doc_mod, ins, instance, 
 
     def boom(*_args, **_kw):
         raise RuntimeError(f"secret {MARKER}")
-    monkeypatch.setattr(ins, "read_document", boom)
+    monkeypatch.setattr(ins, "read_review", boom)
     monkeypatch.setattr(ins, "KadoClient", fake)
     assert ins.main(["--profiles-dir", "profiles", "deliver", "--stem", STEM]) == 1
     out, err = capsys.readouterr()

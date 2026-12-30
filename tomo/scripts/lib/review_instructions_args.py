@@ -1,10 +1,10 @@
 # review_instructions_args.py — the argparse pieces of review-instructions.py: the stem and the plan flags.
-# version: 0.2.0
+# version: 0.3.0
 """Argument types and flags of ``review-instructions.py`` (spec 045 T4.2; spec 046 ADR-12, T5.5; split out of the
 script at spec 046 T6.2).
 
 ``stem_arg`` is the ``--stem`` type (``review_state.safe_stem``). ``add_plan_flags(cmd)`` adds what ``preview``
-and ``deliver`` share: ``--place-anchor`` and the section choices — ``--section-choice <key>=skip|review|keep|replace``
+and ``deliver`` share: ``--doc-path``, ``--place-anchor`` and the section choices — ``--section-choice <key>=skip|review|keep|replace``
 and ``--confirm-moved <key>``, both collected by ``ChoiceFlag`` into one ``{key: choice}`` under ``choices``. The key
 ``tomo-review`` takes ``keep`` and ``replace`` only. Another value, a key that is neither that nor
 ``review_doc_parse.SECTION_KEY`` and a key given twice (also
@@ -53,6 +53,7 @@ class ChoiceFlag(argparse.Action):
 
 def add_plan_flags(cmd: argparse.ArgumentParser) -> None:
     """``--place-anchor`` and the two section choice flags of ``preview`` and ``deliver``."""
+    cmd.add_argument("--doc-path", help="The document's vault path as listed (default: the recorded one)")
     cmd.add_argument("--place-anchor", help="The heading the user chose instead of the configured anchor")
     cmd.add_argument("--section-choice", action=ChoiceFlag, dest="choices", metavar="KEY=CHOICE",
                      help="Answer a section stop: skip (leave it out), review (put it into Tomo Review), keep or "

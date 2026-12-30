@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-instructions.py — Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
-# version: 0.10.0
+# version: 0.11.0
 """Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
 
 ``preview`` builds the plan from the approved document and the target note as they are now and prints it; nothing is
@@ -10,8 +10,9 @@ failed delivery resumes without a duplicate. ``drop`` withdraws a begun delivery
 state.
 
 Usage (cwd = instance root):
-    python3 scripts/review-instructions.py preview --stem <period>_review [--place-anchor H] [CHOICES]
-    python3 scripts/review-instructions.py deliver --stem <period>_review [--place-anchor H] [CHOICES]
+    python3 scripts/review-instructions.py preview --stem <period>_review [--doc-path P] [--place-anchor H] [CHOICES]
+    python3 scripts/review-instructions.py deliver --stem <period>_review [--doc-path P] [--place-anchor H] [CHOICES]
+        --doc-path: the document's path from the listing; used when it was renamed or meta.json is lost
         CHOICES: [--section-choice <key>=skip|review|keep|replace ...] [--confirm-moved <key> ...] — answers to
                  section stops; <key> tomo-review (keep|replace) is the "Tomo Review" section
     python3 scripts/review-instructions.py drop    --stem <period>_review
@@ -108,7 +109,7 @@ from lib import review_kado_conflict as rkc  # noqa: E402
 from lib import review_stage  # noqa: E402
 from lib import review_state as rs  # noqa: E402
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
-from lib.review_doc_read import doc_path_of, read_document  # noqa: E402
+from lib.review_doc_read import doc_path_of, read_review  # noqa: E402
 from lib.review_instructions_run import NotFound, Refused, Run  # noqa: E402
 from lib.review_vault import Stopped, Vault  # noqa: E402
 from lib import review_config as rc  # noqa: E402
@@ -120,16 +121,15 @@ KADO_WRITE_FAILED, SET_CHANGED = rid.KADO_WRITE_FAILED, "set-changed"
 
 def load_run(args: argparse.Namespace) -> Run:
     """Read the document, then everything ``lib/review_instructions_run.build_run`` reads; build the plan."""
-    meta_data = rs.read_meta(Path(args.tmp), args.stem)
-    doc_path = doc_path_of(meta_data)
+    recorded = rs.read_meta(Path(args.tmp), args.stem)
+    doc_path = doc_path_of(recorded, args.doc_path)
     if doc_path is None:
         raise NotFound()
-    meta = rdl.ReviewMeta(meta_data or {})
     vault = Vault(KadoClient)
-    read = read_document(vault, doc_path, meta.data)
+    meta, read = read_review(vault, args.stem, recorded, args.doc_path)
     if read is None:
         raise NotFound(doc_path)
-    return rir.build_run(args, Path(args.tmp) / args.stem, meta, vault, read)
+    return rir.build_run(args, Path(args.tmp) / args.stem, rdl.ReviewMeta(meta), vault, read)
 
 
 # ---------------------------------------------------------------- preview

@@ -1,5 +1,5 @@
 # review_delivery.py — what a /review delivery needs around the plan: problem classes, meta adapter, set paths, peers.
-# version: 0.8.0
+# version: 0.8.1
 """The delivery-side helpers of ``review-instructions.py`` (spec 045; ADR-11, ADR-13).
 
 ``classify(plan)`` splits a ``ReviewPlan``'s problems into ``(problems,
@@ -179,8 +179,8 @@ class ReviewMeta:
         return self.data.get(BUILT_AGAIN) is True
 
     def begin_again(self) -> None:
-        """Open a complete delivery for another one of the same review: nothing done yet, the document's path and
-        its Pass 1 record kept."""
+        """Open a complete delivery for another one of the same review: nothing done yet, the document's path,
+        its Pass 1 record and the finished blocks kept."""
         self.data["steps_done"], self.failed_step = [], ""
         self.data.pop(DELIVERED_PLAN, None)
         self.data.pop(SET_REPLACED, None)
@@ -196,6 +196,7 @@ class ReviewMeta:
 
 
 def save_meta(stage: Path, meta: ReviewMeta) -> None:
+    Path(stage).mkdir(parents=True, exist_ok=True)          # a record made from the document has no stage yet
     atomic_write_text(Path(stage) / META_FILE, json.dumps(meta.data, ensure_ascii=True, indent=2) + "\n")
 
 
@@ -343,6 +344,7 @@ def save_payloads(stage: Path, paths: Dict[str, str], payloads: Dict[str, str]) 
     """Persist the vault path and the text of every uploaded step the first attempt builds."""
     data = {"paths": {step: paths[step] for step in UPLOADED if step in paths},
             "payloads": {step: payloads[step] for step in UPLOADED if step in payloads}}
+    Path(stage).mkdir(parents=True, exist_ok=True)
     atomic_write_text(Path(stage) / PAYLOADS_FILE, json.dumps(data, ensure_ascii=True, indent=2) + "\n")
 
 

@@ -60,3 +60,19 @@ decides what a usable list is (anything but a list means no mapping, spec
 whether a document has sections. Its reasons are in
 `docs/tomo/scripts/lib/review_doc_parse.md`, "WHY Sections Are Read Only
 When meta.json Expects Them".
+
+## WHY a Record Can Be Made From the Document (spec 052 T5.0)
+
+`meta.json` lies in `tomo-tmp`, which may be cleaned. An approved review without it was listed, and its Resume or
+Continue ended in `not-found`, because the path was read from the record only. The listing finds the document by its
+frontmatter and names its path, so the skill passes it as `--doc-path`, and `read_review` makes the rest of
+the record from the document: period, kind, run, mode, and the mapped sections from the `%%sN%%` marks on
+their headings and boxes. Without the sections the items under them would be read as an unknown group and not land.
+
+An approved document counts as delivered, because the mark is the last step of a delivery. The review then goes the way of
+every delivered one: blocks the note holds are left out, a waiting set is not written over. What is lost is which items
+Pass 1 wrote, so `edited` and `deleted` are not counted, and what earlier sets finished.
+
+A path that is not the recorded one is only taken when the document there names this review: `--doc-path` comes from a
+model, and a wrong one must not deliver another note. `parse` writes nothing and
+shows such a document with its `frontmatter-broken` warning, as before. It also covers a document the user renamed.

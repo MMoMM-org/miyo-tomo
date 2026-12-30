@@ -35,14 +35,28 @@ edited block. A wrong "landed" would hide an approved review for good.
 
 ## WHY Blocks Are Left Out of the Next Delivery
 
-A block is finished when the note holds exactly the planned text, or when the set at the path carries an applied
-or dropped action with that text. The second rule matters when the user worked on the block afterwards: it was
+A block is finished when the note holds exactly the planned text, or when an earlier set of the review applied or
+dropped that text. The second rule matters when the user worked on the block afterwards: it was
 applied, the document still says the same, so there is nothing to ask and nothing to write. It also keeps a
 dropped change dropped, and a block the user removed removed. A section whose text the user changed in the
 document is not finished and lands again.
 
 The rule only holds for a review that was delivered before (`built_again` in `meta.json`). A rerun with a new
 Pass 1 keeps the behaviour of specs 045 and 046.
+
+### WHY the Finished Blocks Are Carried Over
+
+The set at the path is the only place that says "applied" or "dropped", and the next delivery writes over it. Read
+from the set alone, the answer was gone on the third delivery: a dropped change was sent again, and an applied block the
+user had removed came back. `finished_blocks` in `meta.json` therefore takes the decisions over before the set
+goes, and with them every block that only the note showed as finished. It is saved with the first step, so a delivery
+that breaks off keeps it.
+
+One hash per section is kept, the last one. With all of them, a text applied once, changed, applied, and changed
+back would count as finished while the note holds the other one. A new Pass 1 writes a new record without the field.
+
+What was applied by a set the user deleted, and then removed from the note before the next delivery, left no trace.
+It is sent again, and the preview shows it.
 
 ## WHY Hashes of the Staged Note
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.6.0
 """live_walk_checks.py — `grade`, `validate-set`, `scan-secrets`, `hash-state`: the checks of a live walk (spec 049 T2.5).
 
 Why this file exists: a walk is only worth its verdict if the checks after it
@@ -31,6 +31,7 @@ grade --turns <dir> --graders <dir> [--graders <dir> ...] [--vault <vault copy>]
 
 validate-set --vault <vault copy> [--kind review] --period <YYYY-Www | YYYY-MM | YYYY-Qn>
 validate-set --vault <vault copy> --kind amend --changed-files <file> [--optional]
+validate-set --vault <vault copy> --kind inbox --changed-files <file> [--sets <n>] [--optional]
   stdout: {"ok", "delivered", "set_json", "set_md", "schemas": [...], "errors": [...]}
   The delivered review set is `<INBOX>/<period>_review_instructions.json` with
   its readable `.md` beside it (`set_json`/`set_md` are vault-relative). `ok`
@@ -42,9 +43,14 @@ validate-set --vault <vault copy> --kind amend --changed-files <file> [--optiona
   among the lines of `--changed-files` (the runner's changed-files.txt), with its
   `.md` beside it; none or more than one is an error, and `set_json`/`set_md`
   are then null. With `--optional`, none is no error: `ok` true and
-  `delivered` false. `delivered` is true whenever a set file is named
+  `delivered` false. The sets of `/inbox` (spec 052) are every
+  `<INBOX>/<YYYY-MM-DD_HHMM>_instructions.json` of the changed list, exactly
+  `--sets` of them (default 1), each checked like the others; `set_json` and
+  `set_md` are then lists. `delivered` is true whenever a set file is named
   (a review set: always). Refused: a review check without `--period`, an amend check
-  without `--changed-files` or with `--period`, an unreadable changed list,
+  or inbox check
+  without `--changed-files` or with `--period`, `--sets` below 1 or for another
+  kind, an unreadable changed list,
   a period of another shape, a vault that is not a folder,
   a Python without jsonschema (imported only here, as PyYAML is only by `grade`,
   so a missing package costs one subcommand, never the whole entry point).
@@ -115,7 +121,7 @@ from pathlib import Path
 from typing import Iterable, List
 
 from live_walk_common import Refusal, real, require_module
-from live_walk_vault_graders import amend_sets, grade_changed, grade_vault, read_changed, vault_graders
+from live_walk_vault_graders import amend_sets, grade_changed, grade_vault, inbox_sets, read_changed, vault_graders
 
 REPO = Path(__file__).resolve().parents[2]
 INBOX = "100 Inbox"
@@ -229,6 +235,17 @@ def validate_amend_set(vault: Path, changed: List[str], optional: bool = False) 
     return _validate_pair(vault, set_json, set_json.removesuffix(".json") + ".md")
 
 
+def validate_inbox_sets(vault: Path, changed: List[str], sets: int, optional: bool = False) -> dict:
+    """Every set ``/inbox`` delivered among the changed paths, checked like a review set; exactly ``sets`` of them."""
+    found = inbox_sets(changed)
+    checked = [_validate_pair(vault, name, name.removesuffix(".json") + ".md") for name in found]
+    errors = [error for one in checked for error in one["errors"]]
+    if len(found) != sets and not (optional and not found):
+        errors.insert(0, f"{len(found)} changed {INBOX}/<YYYY-MM-DD_HHMM>_instructions.json (want exactly {sets})")
+    return {"ok": not errors, "delivered": bool(found), "set_json": found, "set_md": [one["set_md"] for one in checked],
+            "schemas": [_schema_label(p) for p in schema_paths()], "errors": errors}
+
+
 def _validate_pair(vault: Path, set_json: str, set_md: str) -> dict:
     schemas = schema_paths()
     errors: List[str] = []
@@ -251,11 +268,13 @@ def _validate_pair(vault: Path, set_json: str, set_md: str) -> dict:
 
 def cmd_validate_set(args: argparse.Namespace) -> dict:
     require_module("jsonschema", "validate-set")
-    if args.kind == "amend":
+    if args.sets is not None and (args.kind != "inbox" or args.sets < 1):
+        raise Refusal("--sets is a number of at least 1 and for an inbox check")
+    if args.kind != "review":
         if args.period is not None:
-            raise Refusal("an amend set is found from --changed-files; --period is for a review set")
+            raise Refusal(f"an {args.kind} set is found from --changed-files; --period is for a review set")
         if args.changed_files is None:
-            raise Refusal("an amend set check needs --changed-files")
+            raise Refusal(f"an {args.kind} set check needs --changed-files")
     else:
         if args.optional:
             raise Refusal("--optional is for an amend set; a review set is always required")
@@ -268,6 +287,8 @@ def cmd_validate_set(args: argparse.Namespace) -> dict:
         raise Refusal(f"--vault {vault} is not a folder")
     if args.kind == "review":
         return validate_set(vault, args.period)
+    if args.kind == "inbox":
+        return validate_inbox_sets(vault, read_changed(args.changed_files), args.sets or 1, optional=args.optional)
     return validate_amend_set(vault, read_changed(args.changed_files), optional=args.optional)
 
 
@@ -431,10 +452,11 @@ def register(subparsers) -> None:
     parser = subparsers.add_parser("validate-set", help="validate the delivered review set",
                                    description="Check the review set and its readable file against the schemas.")
     parser.add_argument("--vault", required=True, help="the walk's vault copy")
-    parser.add_argument("--kind", choices=("review", "amend"), default="review", help="the walk's kind (default review)")
+    parser.add_argument("--kind", choices=("review", "amend", "inbox"), default="review", help="the walk's kind (default review)")
     parser.add_argument("--period", help="YYYY-Www, YYYY-MM or YYYY-Qn (review)")
-    parser.add_argument("--changed-files", help="the run's changed-files.txt (amend)")
-    parser.add_argument("--optional", action="store_true", help="an amend walk that may deliver no set")
+    parser.add_argument("--changed-files", help="the run's changed-files.txt (amend, inbox)")
+    parser.add_argument("--optional", action="store_true", help="a walk that may deliver no set (amend, inbox)")
+    parser.add_argument("--sets", type=int, default=None, help="how many sets the walk delivers (inbox, default 1)")
     parser.set_defaults(func=cmd_validate_set)
 
     parser = subparsers.add_parser("scan-secrets", help="fail on any secret in the results",

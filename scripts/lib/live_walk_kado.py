@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """live_walk_kado.py — `probe` and `vault-action`: the live walk's calls to the run's own Kado (spec 049 T2.4).
 
 Why this file exists: before a walk starts, the runner must know that the run's
@@ -10,7 +10,7 @@ through Kado, never through the file system (F4-AC6, F4-AC7). Both talk to
 Kado through Tomo's own client, `tomo/scripts/lib/kado_client.py`, which waits
 out a 429.
 
-probe --port P --key-file F --owner-ports 23026,23027
+probe --port P --key-file F --owner-ports 23026,23027 [--read-paths '["<note>", …]']
   -> {ok, ready, write_ok, owner_refused: {"<port>": bool}, owner_status: {"<port>": str}, error?}
   ready    the run's Kado on 127.0.0.1:P answered an MCP `tools/list` with the
            key accepted, polled for at most READY_TIMEOUT_S (each poll waits
@@ -24,7 +24,11 @@ probe --port P --key-file F --owner-ports 23026,23027
            the run's key — it reads no note and writes nothing. HTTP 401/403
            or a refused connection is refused (true); any other answer,
            a 2xx included, is not (false). `owner_status` names what came back.
-  ok       ready and write_ok and every owner port refused.
+  unreadable  with `--read-paths` (spec 052) only: `[{path, error}]` for each of
+           these notes the run's key cannot read. A walk with a setup of its own
+           rests on its seeded notes; one Kado hides would only show as a wrong
+           result after paid turns.
+  ok       ready and write_ok, every owner port refused and no note unreadable.
   A run port that is one of the owner ports is refused (exit 2).
 
 vault-action --port P --key-file F --action '<json>'
@@ -47,9 +51,15 @@ vault-action --port P --key-file F --action '<json>'
     {"create": {"path", "content"}}   a new note; an existing one is not overwritten.
     {"replace": {"path", "find", "with"}}  `find` is literal text; its first
         occurrence is replaced; absent text is `ok: false`.
-  tick and replace read the note, write with `expectedModified`, and on a
+    {"tick_box": {"file", "label", "below"?}} and
+    {"replace_lines": {"file", "find", "with", "count"}}  (spec 052; what they
+        change says `live_walk_user.py`). `file` is a regex on the whole name of
+        a file directly in the inbox, because a document of `/inbox` carries the
+        time in its name; of several the last by name is meant, the newest. No
+        such file is `ok: false`.
+  Every action but create reads the note, writes with `expectedModified`, and on a
   CONFLICT whose cause `kado_conflict.retries` accepts (modified-mismatch,
-  heading-moved, unknown) re-read and re-apply, CONFLICT_ATTEMPTS writes in all.
+  heading-moved, unknown) re-reads and re-applies, CONFLICT_ATTEMPTS writes in all.
   Any other cause (editor-unsaved, already-exists, modified-required) stops at
   once, with no further read and conflict_retries 0.
   error is {kind, code?, cause?}: the class name, Kado's code, and for a
@@ -86,6 +96,7 @@ from pathlib import Path
 from typing import Callable, List, Optional, Tuple, Union
 
 from live_walk_common import REPO_ROOT, Refusal
+from live_walk_user import EditError, replace_lines, tick_box
 
 _TOMO_SCRIPTS = str(REPO_ROOT / "tomo" / "scripts")
 if _TOMO_SCRIPTS not in sys.path:
@@ -108,7 +119,10 @@ ACTION_FIELDS = {
     "tick": ({"path", "sections", "items"}, {"path_from", "approve"}),
     "create": ({"path", "content"}, set()),
     "replace": ({"path", "find", "with"}, set()),
+    "tick_box": ({"file", "label"}, {"below"}),
+    "replace_lines": ({"file", "find", "with", "count"}, set()),
 }
+BY_NAME = ("tick_box", "replace_lines")      # they name their file by a pattern, not by its path
 
 _CONTROL = re.compile(r"[\x00-\x1f]")
 _HEADING = re.compile(r"^## (.*)$")
@@ -301,7 +315,17 @@ def _remove_if_present(client: KadoClient, path: str) -> None:
         pass
 
 
-def probe(port: int, key: str, owner_ports: List[int]) -> dict:
+def _unreadable(port: int, key: str, paths: List[str]) -> List[dict]:
+    client, found = _client(port, key), []
+    for path in paths:
+        try:
+            client.read_note(path)
+        except KadoError as error:
+            found.append({"path": path, "error": _error_of(error)})
+    return found
+
+
+def probe(port: int, key: str, owner_ports: List[int], read_paths: Optional[List[str]] = None) -> dict:
     if port in owner_ports:
         raise Refusal(f"the run port {port} is one of the owner ports")
     ready = _wait_ready(port, key)
@@ -312,6 +336,9 @@ def probe(port: int, key: str, owner_ports: List[int]) -> dict:
            "owner_refused": refused, "owner_status": statuses}
     if error is not None:
         out["error"] = error
+    if read_paths and ready:
+        out["unreadable"] = _unreadable(port, key, read_paths)
+        out["ok"] = out["ok"] and not out["unreadable"]
     return out
 
 
@@ -319,7 +346,7 @@ def probe(port: int, key: str, owner_ports: List[int]) -> dict:
 
 def _check_action(action: object) -> Tuple[str, dict]:
     if not isinstance(action, dict) or len(action) != 1:
-        raise Refusal("an action holds exactly one of tick, create, replace")
+        raise Refusal(f"an action holds exactly one of {', '.join(ACTION_FIELDS)}")
     name, body = next(iter(action.items()))
     if name not in ACTION_FIELDS or not isinstance(body, dict):
         raise Refusal(f"unknown vault action {json.dumps(name)}")
@@ -327,6 +354,9 @@ def _check_action(action: object) -> Tuple[str, dict]:
     missing, unknown = required - body.keys(), body.keys() - required - optional
     if missing or unknown:
         raise Refusal(f"{name}: missing {sorted(missing)}, unknown {sorted(unknown)}")
+    if name in BY_NAME:
+        _check_by_name(name, body)
+        return name, body
     _require_inbox(body["path"])
     if name == "tick":
         sections, items = body["sections"], body["items"]
@@ -347,7 +377,35 @@ def _check_action(action: object) -> Tuple[str, dict]:
     return name, body
 
 
+def _check_by_name(name: str, body: dict) -> None:
+    texts = [key for key in body if key not in ("with", "count")]
+    if not all(isinstance(body[key], str) and body[key] for key in texts) or not isinstance(body.get("with", ""), str):
+        raise Refusal(f"{name}: {', '.join(sorted(texts))} must be non-empty text")
+    count = body.get("count", 1)
+    if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+        raise Refusal(f"{name}: count must be an integer >= 1")
+    for key in ("file", "find"):
+        try:
+            re.compile(body.get(key, ""))
+        except re.error as error:
+            raise Refusal(f"{name}: {key} is a bad pattern: {error}") from None
+
+
+def _find_file(client: KadoClient, pattern: str) -> str:
+    """The last by name of the files directly in the inbox whose whole name matches ``pattern``."""
+    wanted = re.compile(pattern)
+    found = [item["path"] for item in client.list_dir(INBOX_FOLDER, depth=1) if item.get("type") == "file"
+             and is_inbox_path(item.get("path")) and item["path"].count("/") == 1 and wanted.fullmatch(item["path"].split("/")[1])]
+    if not found:
+        raise EditError("no inbox file has a name of that pattern")
+    return max(found)
+
+
 def _edit(name: str, body: dict) -> Callable[[str], Tuple[str, dict]]:
+    if name == "tick_box":
+        return lambda text: (tick_box(text, label=body["label"], below=body.get("below")), {})
+    if name == "replace_lines":
+        return lambda text: (replace_lines(text, body["find"], body["with"], body["count"]), {})
     if name == "tick":
         return lambda text: tick_text(text, approve=body.get("approve", False), sections=body["sections"],
                                       items=body["items"])
@@ -366,8 +424,8 @@ def _update(client: KadoClient, path: str, edit: Callable[[str], Tuple[str, dict
         try:
             note = client.read_note(path)
             new, detail = edit(note["content"])
-        except TickError as error:
-            return {**out, "error": {"kind": "TickError", "message": str(error)}}
+        except (TickError, EditError) as error:
+            return {**out, "error": {"kind": type(error).__name__, "message": str(error)}}
         except KadoError as error:
             return {**out, "error": _error_of(error)}
         out["attempts"] = attempt + 1
@@ -387,6 +445,13 @@ def _update(client: KadoClient, path: str, edit: Callable[[str], Tuple[str, dict
 def vault_action(port: int, key: str, action: object) -> dict:
     name, body = _check_action(action)
     client = _client(port, key)
+    if name in BY_NAME:
+        try:
+            return _update(client, _find_file(client, body["file"]), _edit(name, body))
+        except EditError as error:
+            return {"ok": False, "path": None, "attempts": 0, "conflict_retries": 0, "error": {"kind": type(error).__name__, "message": str(error)}}
+        except KadoError as error:
+            return {"ok": False, "path": None, "attempts": 0, "conflict_retries": 0, "error": _error_of(error)}
     path = body["path"]
     if name == "create":
         out = {"ok": False, "path": path, "attempts": 1, "conflict_retries": 0}
@@ -424,7 +489,13 @@ def _run_probe(args: argparse.Namespace) -> dict:
     owners = [_port(part.strip()) for part in args.owner_ports.split(",") if part.strip()]
     if not owners:
         raise Refusal("--owner-ports names no port")
-    return probe(_port(args.port), _read_key(args.key_file), owners)
+    try:
+        read = json.loads(args.read_paths)
+    except ValueError:
+        read = None
+    if not isinstance(read, list) or not all(isinstance(path, str) and path for path in read):
+        raise Refusal("--read-paths is not a JSON list of paths")
+    return probe(_port(args.port), _read_key(args.key_file), owners, read)
 
 
 def _run_vault_action(args: argparse.Namespace) -> dict:
@@ -444,10 +515,11 @@ def register(subparsers) -> None:
     probe_parser.add_argument("--port", required=True)
     probe_parser.add_argument("--key-file", required=True)
     probe_parser.add_argument("--owner-ports", required=True, help="comma-separated, e.g. 23026,23027")
+    probe_parser.add_argument("--read-paths", default="[]", help="JSON list of notes the run's key must be able to read")
     probe_parser.set_defaults(func=_run_probe)
 
     action_parser = subparsers.add_parser(
-        "vault-action", help="tick, create or replace a note in the inbox through the run's Kado",
+        "vault-action", help="tick, create or edit a note in the inbox through the run's Kado",
         description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     action_parser.add_argument("--port", required=True)
     action_parser.add_argument("--key-file", required=True)

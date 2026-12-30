@@ -1,4 +1,4 @@
-// version: 0.2.0
+// version: 0.2.1
 // python.mjs — the one place the live-walk runner starts live_walk.py and
 // reads its answer (spec 049). The helper's contract (one JSON object on
 // stdout, exit 0 usable, exit 2 refusal, stderr apart) is checked here
@@ -17,6 +17,8 @@ export const HELPER_TIMEOUTS_MS = Object.freeze({
 	probe: 180_000,
 	// At most 6 sends of up to 30 s each (live_walk_kado.py), plus margin.
 	"vault-action": 240_000,
+	// One file of the run's vault copy.
+	"user-edit": 60_000,
 	// Local file reads and pattern checks only.
 	grade: 120_000,
 	"validate-set": 60_000,

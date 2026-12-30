@@ -817,3 +817,45 @@ describe("withRunEnvironment --hold (spec 051)", () => {
 		assert.deepEqual(w.log, []);
 	});
 });
+
+// spec 052 T5.2a: what a walk with a setup of its own changes in the build, and that the other walks see none of it.
+describe("a walk that runs /inbox", () => {
+	const INBOX_WALK = Object.freeze({
+		...WALK, name: "inbox-guards", kind: "inbox", setup: "inbox", setup_dir: "/repo/walks/_setup/inbox", link_updates: "ask",
+		seed: [{ kind: "inbox", path: "100 Inbox/a.md", content: "x" }, { kind: "inbox", path: "100 Inbox/a.png", content_base64: "eA==" }, { kind: "note", path: "Atlas/b.md", content: "y" }],
+	});
+	const argsOf = (w, sub) => w.calls.find((call) => call.args[1] === sub).args.slice(2);
+	const play = async (walk, options) => {
+		const w = world(options);
+		const out = await withRunEnvironment(walk, w.opts, fnRecording(w), { deps: w.deps });
+		return { w, out };
+	};
+
+	it("empties the inbox, pins the link setting, reads its notes and takes nothing from the owner's instance", async () => {
+		const { w } = await play(INBOX_WALK);
+		assert.deepEqual(argsOf(w, "prepare-vault").slice(-3), ["--empty-inbox", "--link-updates", "ask"]);
+		assert.deepEqual(argsOf(w, "probe").slice(-2), ["--read-paths", '["100 Inbox/a.md","Atlas/b.md"]']);
+		const install = argsOf(w, "install");
+		assert.equal(install[install.indexOf("--setup") + 1], INBOX_WALK.setup_dir);
+		assert.ok(!install.includes("--review-block-from") && !w.seen.includes(REVIEW_SETUP));
+	});
+
+	it("aborts before the install when the run's key cannot read a seeded note, and names it", async () => {
+		const { w, out } = await play(INBOX_WALK, { python: { probe: () => pyAnswer({ ok: false, ready: true, write_ok: true, owner_refused: {}, unreadable: [{ path: "Atlas/b.md", error: { kind: "KadoToolError", code: "FORBIDDEN" } }] }) } });
+		assert.match(out.abort.reason, /cannot read seeded notes: Atlas\/b\.md \(FORBIDDEN\)/);
+		assert.ok(!w.log.includes("python install") && !w.log.includes("docker run"));
+	});
+
+	it("keeps the inbox of a review walk with a setup", async () => {
+		const { w } = await play({ ...INBOX_WALK, kind: "review", link_updates: null });
+		assert.ok(!argsOf(w, "prepare-vault").includes("--empty-inbox") && !argsOf(w, "prepare-vault").includes("--link-updates"));
+		assert.ok(argsOf(w, "install").includes("--setup"));
+	});
+
+	it("leaves every other walk's calls as they were", async () => {
+		const { w } = await play(WALK);
+		assert.deepEqual(argsOf(w, "prepare-vault").slice(-2), ["--seeds", JSON.stringify(WALK.seed)]);
+		assert.deepEqual(argsOf(w, "probe").slice(-2), ["--owner-ports", OWNER_KADO_PORTS.join(",")]);
+		assert.ok(argsOf(w, "install").includes("--review-block-from") && !argsOf(w, "install").includes("--setup"));
+	});
+});

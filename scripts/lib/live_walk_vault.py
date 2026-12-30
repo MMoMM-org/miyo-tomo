@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """live_walk_vault.py — `live_walk.py prepare-vault`: one walk's own vault copy, Kado key and port (spec 049 T2.2, PRD F2-AC1, F4-AC9).
 
 Why this file exists: every live walk runs against a fresh copy of the golden
@@ -31,7 +31,14 @@ What it does, in this order:
 `key_ref` in the result is the path of `<root>/key`. The key itself is never
 printed.
 
-Seeds (`--seeds`, a JSON list, default `[]`). Two kinds:
+With `--empty-inbox` (spec 052, a walk that runs `/inbox`) step 1 also removes
+everything below `100 Inbox/` of the copy: `/inbox` takes every note it finds,
+so notes of the test vault would be analysed, paid for and end up in the set.
+With `--link-updates ask|always` it sets `alwaysUpdateLinks` in the copy's
+`.obsidian/app.json` (Obsidian's "Automatically update internal links"); every
+other setting stays.
+
+Seeds (`--seeds`, a JSON list, default `[]`). Three kinds:
   `{"kind": "dailies", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` writes one
   neutral daily note per day from `from` to `to` (both included, at most
   `MAX_SEED_DAYS` days). The daily folder is the `folder` of
@@ -49,6 +56,9 @@ Seeds (`--seeds`, a JSON list, default `[]`). Two kinds:
   `100 Inbox/` and has no empty segment and none starting with `.`. The note
   is listed in `seeded`. A note path the copy already holds is refused, never
   overwritten.
+  `{"kind": "inbox", "path": "100 Inbox/<path>.md", "content": "<text>"}` and
+  `{"kind": "inbox", "path": "100 Inbox/<path>.png", "content_base64": "…"}`
+  (spec 052) write one source for `/inbox`, only with `--empty-inbox`.
 
 Refused with exit 2, before anything is written:
   - a port outside 1024–65535, or 23026, 23027 or 23030 (the owner's Kado,
@@ -63,6 +73,9 @@ Refused with exit 2, before anything is written:
   - dailies seeds when `daily-notes.json` names an absolute folder or one with
     a `..` segment, or when the daily folder (through a symbolic link) lies
     outside the copy;
+  - an inbox seed without `--empty-inbox`, with a path outside the inbox, with
+    an empty or dot segment, or whose content does not fit its extension;
+  - `--empty-inbox` when the copy's inbox is itself a symbolic link;
   - a note seed whose path is refused as above or seeded twice, whose file
     already exists in the copy, or whose folder (through a symbolic link)
     lies outside the copy.
@@ -73,6 +86,8 @@ removed.
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import json
 import os
 import re
@@ -80,7 +95,7 @@ import shutil
 import uuid
 from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 import yaml
 
@@ -91,11 +106,14 @@ VAULT_NAME = "vault"
 KEY_NAME = "key"
 KADO_DATA = PurePosixPath(".obsidian/plugins/miyo-kado/data.json")
 DAILY_NOTES_SETTINGS = PurePosixPath(".obsidian/daily-notes.json")
+APP_SETTINGS = PurePosixPath(".obsidian/app.json")
+LINK_UPDATES = {"ask": False, "always": True}
 LOCAL_HOST = "127.0.0.1"
 RESERVED_PORTS = (23026, 23027, 23030)
 PORT_MIN, PORT_MAX = 1024, 65535
-SEED_KINDS = ("dailies", "note")
+SEED_KINDS = ("dailies", "note", "inbox")
 SEED_FIELDS = {"dailies": {"kind", "from", "to"}, "note": {"kind", "path", "content"}}
+INBOX_CONTENT = {".md": "content", ".png": "content_base64"}
 INBOX = "100 Inbox"
 MAX_SEED_DAYS = 92
 DAILY_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
@@ -132,8 +150,26 @@ def _note_path(value) -> PurePosixPath:
     return PurePosixPath(value)
 
 
-def _parse_seeds(text: str) -> Tuple[List[Tuple[date, date]], List[Tuple[PurePosixPath, str]]]:
-    """The dailies seed ranges and the note seeds, or a refusal."""
+def _inbox_seed(seed: dict) -> Tuple[PurePosixPath, Union[str, bytes]]:
+    """An inbox seed's vault-relative path and content, or a refusal."""
+    value = seed.get("path")
+    segments = value.split("/") if isinstance(value, str) else []
+    if len(segments) < 2 or segments[0] != INBOX or "\\" in value or any(ord(char) < 32 for char in value) \
+            or any(segment == "" or segment.startswith(".") for segment in segments):
+        raise Refusal(f"inbox seed path {value!r} must lie below {INBOX}/ without empty or dot segments")
+    field = INBOX_CONTENT.get(PurePosixPath(value).suffix)
+    if field is None or set(seed) != {"kind", "path", field} or not isinstance(seed[field], str):
+        raise Refusal(f"inbox seed {value!r}: a .md seed needs `content`, a .png seed `content_base64`, and nothing else")
+    if field == "content":
+        return PurePosixPath(value), seed[field]
+    try:
+        return PurePosixPath(value), base64.b64decode(seed[field], validate=True)
+    except (binascii.Error, ValueError):
+        raise Refusal(f"inbox seed {value!r}: content_base64 is not base64") from None
+
+
+def _parse_seeds(text: str, empty_inbox: bool) -> Tuple[List[Tuple[date, date]], List[Tuple[PurePosixPath, Union[str, bytes]]]]:
+    """The dailies seed ranges and the note and inbox seeds in their order, or a refusal."""
     try:
         seeds = json.loads(text)
     except ValueError as error:
@@ -144,6 +180,14 @@ def _parse_seeds(text: str) -> Tuple[List[Tuple[date, date]], List[Tuple[PurePos
     for seed in seeds:
         if not isinstance(seed, dict) or seed.get("kind") not in SEED_KINDS:
             raise Refusal(f"unknown seed {seed!r}; known kinds: {', '.join(SEED_KINDS)}")
+        if seed["kind"] == "inbox":
+            if not empty_inbox:
+                raise Refusal("an inbox seed needs --empty-inbox: a source of that name could lie there already")
+            rel, content = _inbox_seed(seed)
+            if rel in {path for path, _ in notes}:
+                raise Refusal(f"inbox seed {seed['path']!r} is given twice")
+            notes.append((rel, content))
+            continue
         extra = set(seed) - SEED_FIELDS[seed["kind"]]
         missing = SEED_FIELDS[seed["kind"]] - set(seed)
         if extra or missing:
@@ -269,12 +313,12 @@ def _neutral_note(model_day: str, model_text: str, day: str) -> str:
     return "".join(parts)
 
 
-def _write_new(path: Path, text: str) -> None:
+def _write_new(path: Path, content: Union[str, bytes]) -> None:
     """Create `path` (never an existing one); a file left half-written is removed."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content.encode("utf-8") if isinstance(content, str) else content)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
@@ -303,7 +347,7 @@ def _write_dailies(vault: Path, ranges: List[Tuple[date, date]]) -> Tuple[List[s
     return seeded, skipped
 
 
-def _write_notes(vault: Path, notes: List[Tuple[PurePosixPath, str]]) -> List[str]:
+def _write_notes(vault: Path, notes: List[Tuple[PurePosixPath, Union[str, bytes]]]) -> List[str]:
     written = []
     for rel, content in notes:
         target = vault / rel
@@ -332,13 +376,44 @@ def _write_kado(vault: Path, kado: dict, key: str, port: int) -> None:
     os.replace(tmp, path)
 
 
-def prepare_vault(golden_arg: str, dest_arg: str, port: int, seeds_text: str) -> dict:
+def _empty_inbox(vault: Path) -> None:
+    """Remove everything below the copy's inbox; a link in it is removed, never followed."""
+    inbox = vault / INBOX
+    if inbox.is_symlink():
+        raise Refusal(f"{INBOX} of the golden copy is a symbolic link")
+    inbox.mkdir(exist_ok=True)
+    for child in list(inbox.iterdir()):
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+
+
+def _set_link_updates(vault: Path, always: bool) -> None:
+    path = vault / APP_SETTINGS
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError) as error:
+        raise Refusal(f"{APP_SETTINGS} of the golden copy is not readable: {type(error).__name__}") from None
+    if not isinstance(settings, dict):
+        raise Refusal(f"{APP_SETTINGS} of the golden copy is not a JSON object")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    _write_new(tmp, json.dumps({**settings, "alwaysUpdateLinks": always}, indent=2, ensure_ascii=False) + "\n")
+    os.replace(tmp, path)
+
+
+def prepare_vault(golden_arg: str, dest_arg: str, port: int, seeds_text: str, empty_inbox: bool = False,
+                  link_updates: Optional[str] = None) -> dict:
     port = _check_port(port)
-    ranges, notes = _parse_seeds(seeds_text)
+    ranges, notes = _parse_seeds(seeds_text, empty_inbox)
     golden, dest, key_file = _check_paths(golden_arg, dest_arg)
     kado = _read_kado(golden)
     try:
         shutil.copytree(golden, dest, symlinks=True)
+        if empty_inbox:
+            _empty_inbox(dest)
+        if link_updates is not None:
+            _set_link_updates(dest, LINK_UPDATES[link_updates])
         seeded, skipped = _write_dailies(dest, ranges)
         seeded += _write_notes(dest, notes)
         key = f"kado_{uuid.uuid4()}"
@@ -352,7 +427,7 @@ def prepare_vault(golden_arg: str, dest_arg: str, port: int, seeds_text: str) ->
 
 
 def _run(args: argparse.Namespace) -> dict:
-    return prepare_vault(args.golden, args.dest, args.port, args.seeds)
+    return prepare_vault(args.golden, args.dest, args.port, args.seeds, args.empty_inbox, args.link_updates)
 
 
 def register(subparsers) -> None:
@@ -364,4 +439,7 @@ def register(subparsers) -> None:
     parser.add_argument("--dest", required=True, help="<run root>/vault, not existing yet")
     parser.add_argument("--port", required=True, type=int, help="the run's Kado port")
     parser.add_argument("--seeds", default="[]", help="JSON list of seed entries (default [])")
+    parser.add_argument("--empty-inbox", action="store_true", help="remove everything below the copy's inbox first")
+    parser.add_argument("--link-updates", choices=tuple(LINK_UPDATES), default=None,
+                        help="Obsidian's 'Automatically update internal links' in the copy (default: as it is)")
     parser.set_defaults(func=_run)

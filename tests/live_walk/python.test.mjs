@@ -158,7 +158,7 @@ describe("callHelper: timeouts", () => {
 
 	it("has a timeout for every subcommand of live_walk.py", () => {
 		assert.deepEqual(Object.keys(HELPER_TIMEOUTS_MS).sort(), [
-			"grade", "hash-state", "install", "prepare-vault", "probe", "scan-secrets", "snapshot", "validate-set", "vault-action",
+			"grade", "hash-state", "install", "prepare-vault", "probe", "scan-secrets", "snapshot", "user-edit", "validate-set", "vault-action",
 		]);
 		for (const ms of Object.values(HELPER_TIMEOUTS_MS)) assert.ok(Number.isInteger(ms) && ms > 0);
 	});

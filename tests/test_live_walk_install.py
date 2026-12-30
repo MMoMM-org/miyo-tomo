@@ -559,3 +559,21 @@ def test_owner_git_and_claude_env_do_not_reach_the_installer(run_root, sandbox_e
     text = tree_text(run_root)
     assert "Sentinel Leak" not in text and "sentinel-leak@" not in text and "sentinel-api-key" not in text
     assert "Sentinel Leak" not in proc.stderr
+
+
+def test_a_setup_makes_the_instance_without_the_owners_file(run_root, sandbox_env):
+    """Spec 052 T5.2a, with the real installer and the setup the garden walk uses: every file lies where the scripts read it."""
+    setup = REPO / "scripts" / "live-walk" / "walks" / "_setup" / "garden"
+    env, *_ = sandbox_env()
+    name = "live-walk-" + run_root.name[len("tomo-live-walk-"):]
+    proc = subprocess.run([sys.executable, str(CLI), "install", "--root", str(run_root), "--name", name, "--vault", str(run_root / "vault"),
+                           "--port", str(PORT), "--key-file", str(run_root / "key"), "--setup", str(setup), "--login", "token"],
+                          capture_output=True, text=True, timeout=300, env=env)
+    out = json.loads(proc.stdout)
+    assert proc.returncode == 0, out
+    instance = Path(out["instance_path"])
+    config, given = (yaml.safe_load(p.read_text(encoding="utf-8")) for p in (instance / "config" / "vault-config.yaml", setup / "vault-config.yaml"))
+    assert {key: config[key] for key in given} == given and config["schema_version"] == 1
+    for file, place in inst.SETUP_FILES.items():
+        if file != "vault-config.yaml" and (setup / file).exists():
+            assert (instance / place).read_bytes() == (setup / file).read_bytes(), file

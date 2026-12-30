@@ -1,7 +1,7 @@
 """test_live_walk_cli.py — the entry-point contract of `live_walk.py` (spec 049 ADR-1).
 
 One JSON object on stdout, exit 0 for a result and exit 2 for wrong arguments or
-a refusal, stderr kept apart; nine subcommands, each registered by its module.
+a refusal, stderr kept apart; ten subcommands, each registered by its module.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ sys.path.insert(0, str(LIB))
 
 import live_walk  # noqa: E402
 
-SUBCOMMANDS = ("snapshot", "prepare-vault", "install", "probe", "vault-action",
+SUBCOMMANDS = ("snapshot", "prepare-vault", "install", "probe", "vault-action", "user-edit",
                "grade", "validate-set", "scan-secrets", "hash-state")
 
 
@@ -29,7 +29,7 @@ def run(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(CLI), *args], capture_output=True, text=True, timeout=60)
 
 
-def test_help_lists_all_nine_subcommands():
+def test_help_lists_all_ten_subcommands():
     proc = run("--help")
     assert proc.returncode == 0
     for name in SUBCOMMANDS:

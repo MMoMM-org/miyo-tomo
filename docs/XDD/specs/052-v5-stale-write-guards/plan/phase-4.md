@@ -33,6 +33,8 @@ phase: 4
 - Open: `current_value` on the suggestions wire, once Hashi has released it. Remove `without_current_values` in `suggestions-render.py`, extend the wire schema, turn round `test_the_wire_has_no_current_value`. Until then Hashi's editor shows neither the current value nor the block "Already in the daily note (nothing to do)".
 - The docs picture fixture holds no tracker line, so nothing was regenerated.
 - T4.2/T4.3 (from phase 3): `docs/instructions-json.md` still describes `link_to_moc` without `new_section` and `depends_on` (about lines 865, 878 to 883, 896 to 901), `add_relationship` and `update_tracker` without their expectations, "Tomo's intent wins" for trackers (about 480), and that Hashi ignores unknown fields. `README.md` and that file name Hashi 0.35.0. `PRIVACY.md`: `/garden-audit` reads notes in Pass 2.
+- Sentences in the readable file, all older (from the drift check of phase 3): a tracker that replaces 7 with 6 reads "Add to tracker section"; it can name the value it replaces. `render_md.py:207` prints a Python list of supporting items and promises actions that do not follow. An ordinary entry into a new MOC whose template ends in `{{body}}` gets that line as anchor, which rendering replaces.
+- Before the merge, with one full eval run: the "Not deleted" line for a place taken in the vault ("claimed by another approved item"), see phase 3.
 - T4.2: `PRIVACY.md` needs the full read of daily notes and the values shown in the document.
 
 ---

@@ -46,7 +46,7 @@ version: "1.3"
 
 ## Constraints
 
-- **CON-1:** Python 3 standard library only in `tomo/scripts`. No new dependency.
+- **CON-1:** Python 3 standard library in `tomo/scripts`, plus what the image already ships (`python3-yaml`, `python3-jsonschema`). No new dependency; `lib/set_check.py` also works without jsonschema.
 - **CON-2:** No eval-gated file changes: `synthesis-conductor.md`, `suggestion-conductor.md`, `suggest-handling/SKILL.md`, `inbox.md`, `settings.json`. All new work sits in scripts those files already call.
 - **CON-3:** Logs, stderr and the run log carry metadata only (Constitution L2). Old values exist in the instruction set, the suggestions document and its wire file, nowhere else.
 - **CON-4:** `tomo/schemas/hashi-instructions.schema.json` and `hashi-suggestions-wire.schema.json` stay byte-identical to Hashi's vendored copies. Hashi writes the released schema text from Tomo's handoff, as for v5.
@@ -348,11 +348,14 @@ def build(content, path, marker, *, add=(), remove=(), replace_all=None, resolve
     # (action, cause when left out). `add` appends, `remove` cuts one link each, `replace_all` sets the links.
 
 # lib/action_dependencies.py
-def annotate(actions: list[dict]) -> None
+def annotate(actions: list[dict], occupied=()) -> None     # adds to depends_on, never replaces; `occupied`: places already taken in the vault
 def withdraw(actions: list[dict], dropped_ids: set[str]) -> list[dict]     # to a fixpoint; returns what was withdrawn
 
 # lib/left_out.py
-def record(kind: str, note: str, field: str | None, cause: str, action_id: str | None, replaced_by: str | None = None) -> dict
+def record(kind: str, note: str, field: str | None, cause: str, action_id: str | None, replaced_by: str | None = None, merged_into: str | None = None, source: str | None = None) -> dict
+
+# lib/set_check.py
+def require_deliverable(instruction_set: dict | str, script: str) -> None     # raises when Hashi would refuse the set
 
 # lib/review_block_log.py
 def remember(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> None
@@ -407,7 +410,7 @@ def edited(log: Path, target: str, start_marker: str, lines: Sequence[str]) -> b
    - An expectation on a path that does not exist at the start is checked first directly after the action that creates it. No Tomo producer does this today.
    - Accepted residual (owner, 2026-12-27): an edit that lands on the same note between the read before and the read after a handler counts as the set's own change. The window is the handler's duration.
 4. A refused action never satisfies a dependency. Neither does an action with `dropped: true`, in this and every later run; it is not attempted again. For the clean-up after a full apply, handled means `applied`, `skipped-already`, `dropped`, or withheld because a dependency was dropped; only notes named by applied deletions go.
-5. `new_section`: see ADR-4. The heading text is compared without its `#`s, trimmed, after `toLowerCase()`. "Already done" is checked only within that section. `anchor` and `placement` stay required and are used when the heading is not found. A new heading is always `##`. `placement: "inside"` cannot hold a new heading: when the heading is not found, Hashi reports `failed` and writes nothing (2026-12-28). Tomo never sends `inside` together with `new_section`; it sends `before`, and `after` at a `line` anchor, where the document promises "at the end of the MOC".
+5. `new_section`: see ADR-4. The heading text is compared without its `#`s, trimmed, after `toLowerCase()`. "Already done" is checked only within that section. `anchor` and `placement` stay required and are used when the heading is not found. A new heading is always `##`. `placement: "inside"` cannot hold a new heading: when the heading is not found, Hashi reports `failed` and writes nothing (2026-12-28). Tomo never sends `inside` together with `new_section`; it sends `before`, and `after` at a `line` anchor, where the document promises "at the end of the MOC". At a heading it is always `before`, or the section would take over that heading's entries. When no place is safe, `anchor.value` stays null and Hashi reports this one entry as failed.
 6. "Apply anyway" stores the text just shown as the new expectation and runs this one action. The normal comparison then catches a change in between (F6-AC4). Its dependents wait for the next run of the set.
 7. `delete_source` reads the file from disk directly before trashing it.
 8. The comparison rule for each text stands under "Canonical texts" and in the shared vectors. The vectors decide.
@@ -647,12 +650,12 @@ Every PRD criterion has one owner. "Hashi" criteria are proven by its tests; Tom
 | F2-AC1, F2-AC3, F2-AC4 | `suggestions-reducer` | `tracker_values`, `current_value`, suffix; the editor view is Hashi's |
 | F2-AC2 | `render_inbox_actions` | existing accept filter |
 | F2-AC5, F2-AC6, F2-AC7 | Hashi | `expected_value` |
-| F2-AC8 | `render_inbox_actions` | conflicting proposals left out and reported through `left_out`; the source is kept |
+| F2-AC8 | `tracker_expectations` | conflicting proposals left out and reported through `left_out`; the source is kept |
 | F3-AC1, F3-AC2 | Hashi | `expected_block_sha256` |
 | F3-AC3, F3-AC4 | `review_section_plan` | ADR-9, `review_block_log` |
 | F4-AC1 to F4-AC4 | Hashi | `expected_body_sha256` on the canonical body |
-| F4-AC5 | `render_source_actions` | ADR-2, ADR-8 |
-| F4-AC6 | `render_source_actions` | same check on all four sites |
+| F4-AC5 | `certain_deletions` | ADR-2, ADR-8 |
+| F4-AC6 | `certain_deletions` | same check on all four sites |
 | F4-AC7 | `source_baselines` | no baseline, no deletion |
 | F5-AC1 | Hashi | per-action outcome |
 | F5-AC2 | `render_source_actions` | deletion depends on moves, assets and daily actions; Hashi already honours it |
@@ -671,7 +674,7 @@ Every PRD criterion has one owner. "Hashi" criteria are proven by its tests; Tom
 
 - `add_relationship` for a note without the line always fails today. ADR-7 ends that.
 - `read_note_body` returns an empty text when Kado fails, and the run goes on. The deletion that follows would lose the note. The new check on a missing read ends that.
-- An entry in the daily log can also point to the wrong note when a move fails (`update_log_link`). The PRD covers MOC entries only. Logged in the backlog.
+- An entry in the daily log can also point to the wrong note when a move fails (`update_log_link`). The PRD covers MOC entries only. The backlog entry comes with T4.3.
 - Hashi's `edit_frontmatter` puts values into its reasons today. Named in the handoff, not part of this spec.
 
 ### Technical Debt

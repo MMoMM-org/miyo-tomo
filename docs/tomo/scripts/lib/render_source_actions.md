@@ -45,3 +45,15 @@ delete, and each is named to the user.
 
 WHY an empty `composed_block` counts as none: an insert of nothing would let the sources go although nothing of them is
 in the note.
+
+## WHY a Deletion Finds Its Insert by Handler and Note (spec 052 T5.5, v0.4.1)
+
+The deletions of a tag-handler group wait for its insert. They were joined by `group_id`, and two notes whose paths differ
+only in punctuation give one id: the deletions of both groups then waited for the second insert. When Hashi refused the
+first one, for example because the user had renamed the heading, its text was in no note and its source was deleted all
+the same. The other way round, one group whose text was missing kept the sources of both.
+
+WHY a list of ids: a document from before v1.74.0 of the reducer can hold two groups for one note, a text of an earlier
+run and the new one. A deletion then waits for both.
+
+A pair without an entry still emits no deletion, see "fail-safe" in the code.

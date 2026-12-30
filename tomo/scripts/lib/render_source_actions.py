@@ -1,4 +1,4 @@
-# version: 0.4.0
+# version: 0.4.1
 """render_source_actions.py — tag-handler insert and delete_source action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns the two
@@ -72,7 +72,7 @@ def _build_delete_source_actions(
     approved_tag_handler_group_ids: list[str] | None = None,
     keep_source_group_ids: list[str] | None = None,
     daily_action_ids_by_origin: dict[str, list[str]] | None = None,
-    insert_action_ids_by_group: dict[str, str] | None = None,
+    insert_action_ids_by_group: dict[tuple, list[str]] | None = None,
     move_ids_by_origin: dict[str, list[str]] | None = None,
 ) -> list[dict]:
     """Emit delete_source actions from four sources:
@@ -102,11 +102,11 @@ def _build_delete_source_actions(
        "Keep source files", one delete_source per `source_path`. The group's
        insert_under_marker (emitted earlier) copies the captures into the
        target note, so the inbox sources are now redundant. Parity with (3),
-       but keyed by group_id rather than origin note.
+       but keyed by group rather than origin note.
        Every delete from site 4 carries `depends_on` (spec 036 T1.3): the id
        of that group's insert_under_marker action, looked up in
        `insert_action_ids_by_group` (the map `_build_insert_under_marker_actions`
-       returns) by `group_id(group)`. A group reaches this loop only after
+       returns) by `_handler_and_note(group)`. A group reaches this loop only after
        passing `_tag_handler_group_has_resolvable_target` (the same gate the
        insert builder applies), so the map always has an entry here. A source
        that already has a delete gets the insert's id added to it instead.
@@ -321,15 +321,15 @@ def _build_delete_source_actions(
         target = group.get("target_path") or ""
         handler = group.get("handler") or ""
         # depends_on names the insert_under_marker built for THIS group — the
-        # id _build_insert_under_marker_actions bucketed under the same gid.
+        # id _build_insert_under_marker_actions bucketed under the same key.
         # This gate (approved + resolvable target) mirrors the insert builder's
         # own gate, so the map is expected to have an entry here. If it doesn't
         # — a refactor, a partial-groups call, anything that breaks the mirror
         # — this delete has lost its justification and must be withheld, not
         # emitted with an empty depends_on (fail-safe, matching the audio-peer
         # branch above).
-        insert_id = insert_action_ids_by_group.get(gid)
-        if not insert_id:
+        insert_ids = insert_action_ids_by_group.get(_handler_and_note(group))
+        if not insert_ids:
             logger.warning(
                 "tag-handler group %s has no insert action (target_path=%s); "
                 "withholding its delete_source actions",
@@ -346,15 +346,14 @@ def _build_delete_source_actions(
             if full in emitted:
                 # Deleted already; that delete must wait for this insert too.
                 for deletion in emitted[full]:
-                    if insert_id not in deletion["depends_on"]:
-                        deletion["depends_on"].append(insert_id)
+                    deletion["depends_on"].extend(one for one in insert_ids if one not in deletion["depends_on"])
                 continue
             deletion = {
                 "id": _next_id(counter),
                 "action": "delete_source",
                 "source_path": full,
                 "reason": f"Source consolidated into {target} by {handler} handler.",
-                "depends_on": [insert_id],
+                "depends_on": list(insert_ids),
                 **_mark(not names_its_note(None, sp)),
             }
             emitted[full] = [deletion]
@@ -399,12 +398,17 @@ def _load_tag_handler_groups(groups_dir: str | None) -> list[dict]:
     return groups
 
 
+def _handler_and_note(group: dict) -> tuple:
+    """What makes a group: a run has one for each pair. Its `group_id` is not enough, two notes can give the same one."""
+    return group.get("handler"), group.get("target_path")
+
+
 def _build_insert_under_marker_actions(
     groups: list[dict],
     approved_group_ids: list[str],
     counter: list[int],
     left_out_changes: list[dict] | None = None,
-) -> tuple[list[dict], dict[str, str]]:
+) -> tuple[list[dict], dict[tuple, list[str]]]:
     """Emit one insert_under_marker action per APPROVED tag-handler group (T4.1).
 
     A group is emitted only when its `group_id` is in `approved_group_ids` (the
@@ -427,9 +431,9 @@ def _build_insert_under_marker_actions(
       placement="after" (top-of-section readability for heading anchors).
 
     Returns `(actions, insert_action_ids_by_group)` (spec 036 T1.3): the second
-    element maps each emitted group's `group_id(group)` to the id of the
-    insert_under_marker action built for it. The delete loop (site 4) is the
-    consumer — it names this id in `depends_on` so a delete never outlives the
+    element maps each emitted group's `_handler_and_note(group)` to the ids of the
+    insert_under_marker actions built for it, normally one. The delete loop (site 4) is the
+    consumer — it names them in `depends_on` so a delete never outlives the
     insert that justifies it. A group that produces no action (not approved, or
     unresolvable target) has no entry in the map.
 
@@ -441,17 +445,18 @@ def _build_insert_under_marker_actions(
         return [], {}
     approved = set(approved_group_ids)
     out: list[dict] = []
-    insert_action_ids_by_group: dict[str, str] = {}
+    insert_action_ids_by_group: dict[tuple, list[str]] = {}
     for group in groups:
         gid = group_id(group)
         if gid not in approved:
             continue
         if not group.get("composed_block"):
-            insert_action_ids_by_group[gid] = _next_id(counter)
+            action_id = _next_id(counter)
+            insert_action_ids_by_group.setdefault(_handler_and_note(group), []).append(action_id)
             if left_out_changes is not None:
                 left_out_changes.append(left_out.record(
                     "insert_under_marker", group.get("target_path") or "", _marker_to_anchor_value(group.get("marker") or ""),
-                    TEXT_NOT_FOUND, insert_action_ids_by_group[gid]))
+                    TEXT_NOT_FOUND, action_id))
             continue
         if not _tag_handler_group_has_resolvable_target(group):
             # Shared gate with delete loop (site 4, line ~1799, ADR-5): both
@@ -502,8 +507,5 @@ def _build_insert_under_marker_actions(
             "placement": placement,
             "content": content,
         })
-        # Last-write-wins on gid collision: an upstream duplicate group id
-        # would silently route a delete to a sibling group's insert. Nothing
-        # in this pipeline de-duplicates group ids, so this is not guarded.
-        insert_action_ids_by_group[gid] = action_id
+        insert_action_ids_by_group.setdefault(_handler_and_note(group), []).append(action_id)
     return out, insert_action_ids_by_group

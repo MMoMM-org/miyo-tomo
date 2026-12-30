@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# version: 0.2.0
-"""test_052_approved_groups_record.py — the groups kept per run, and which of them a document is given (spec 052 T5.5).
+# version: 0.3.0
+"""test_052_approved_groups_record.py — the groups kept per run, which of them a document is given, and what their notes wait for (052 T5.5).
 
-`approved_groups` alone; whole runs are in `test_052_approved_groups.py`. All data is invented; every file goes to tmp_path.
+`approved_groups` and the two builders alone; whole runs are in `test_052_approved_groups.py`. All data is invented; every file goes to tmp_path.
 """
 from __future__ import annotations
 
@@ -12,9 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from tagged_notes_kit import A, INBOX, LOG, ONE, ROWS, TWO, reducer
+from tagged_notes_kit import A, B, INBOX, LOG, ONE, ROWS, TWO, reducer
 
 from lib import approved_groups, guard_state  # noqa: E402
+from lib.render_source_actions import (  # noqa: E402
+    _build_delete_source_actions, _build_insert_under_marker_actions, group_id)
 from lib.tag_handler_doc import shown_groups  # noqa: E402
 
 GROUP = {"handler": "log", "target_path": LOG, "marker": "## Captures", "composed_block": "- x", "source_paths": [A]}
@@ -107,3 +109,20 @@ def test_the_document_tells_the_same_about_a_group_as_the_json_file(name):
     wire = [{**SHOWN, "source_paths": group["source_paths"]}, {
         **SHOWN, "group_id": "th-rows-efforts-rows-md", "handler": "rows", "target_path": ROWS}]
     assert shown_groups(page) == wire
+
+
+@pytest.mark.parametrize("second, waits", [
+    ({"target_path": ROWS}, {A: [0], B: [1]}), ({"handler": "rows"}, {A: [0], B: [1]}), ({"target_path": TWIN}, {A: [0], B: [1]}),
+    ({}, {A: [0, 1], B: [0, 1]}), ({"composed_block": None}, {A: [0, 1], B: [0, 1]}),
+    ({"target_path": ROWS, "source_paths": [A, B]}, {A: [0, 1], B: [1]}), ({"target_path": ROWS, "source_paths": [B, B]}, {A: [0], B: [1]}),
+], ids=["another note", "another handler", "another note with the same id", "an earlier text for the same note", "a text that is gone",
+        "the same source", "a source named twice"])
+def test_a_source_goes_only_after_every_text_it_can_be_in(second, waits):
+    """A document from before the update can hold two texts for one note. An id counts as well when its text was left out."""
+    groups = [GROUP, {**GROUP, "source_paths": [B], **second}]
+    ids, counter, records = [group_id(group) for group in groups], [0], []
+    inserts, found = _build_insert_under_marker_actions(groups, ids, counter, records)
+    made = sorted([one["id"] for one in inserts] + [one["id"] for one in records])
+    deletions = _build_delete_source_actions([], [], [], [], INBOX, counter, tag_handler_groups=groups, approved_tag_handler_group_ids=ids,
+                                             insert_action_ids_by_group=found)
+    assert {one["source_path"]: one["depends_on"] for one in deletions} == {path: [made[at] for at in where] for path, where in waits.items()}

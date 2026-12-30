@@ -15,7 +15,7 @@ import json
 
 import pytest
 
-from tagged_notes_kit import A, B, C, FIRST, LOG, ONE, ROWS, SWIM, TWO, WALK, Bench, Built, Inbox, handler, parser, reducer
+from tagged_notes_kit import A, B, C, FIRST, INBOX, LOG, ONE, ROWS, SWIM, TWO, WALK, Bench, Built, Inbox, handler, parser, reducer
 
 STORE = "tomo-tmp/tag-handler-runs.json"
 GONE = ("Tomo cannot find the text of this suggestion any more. As long as its notes are in the inbox, `/inbox` suggests "
@@ -180,6 +180,29 @@ def test_of_two_blocks_with_one_id_only_the_approved_one_is_inserted(inbox):
     run.approve(doc)
     built = run.synthesize()
     assert list(built.inserted) == [LOG] and sorted(built.deleted) == sorted([A, WALK])
+
+
+def test_a_source_waits_for_the_text_it_went_into(inbox):
+    """Both deletions waited for the second insert. With the first one refused by Hashi, its text was nowhere and its source gone."""
+    run = inbox()
+    run.approve(two_with_one_id(run))
+    actions = run.synthesize().doc["actions"]
+    inserts = {one["target_path"]: one["id"] for one in actions if one["action"] == "insert_under_marker"}
+    waits = {one["source_path"]: one["depends_on"] for one in actions if one["action"] == "delete_source"}
+    assert waits[A] == [inserts[LOG]] and waits[B] == [inserts[TWIN]] and inserts[LOG] != inserts[TWIN]
+
+
+@pytest.mark.parametrize("gone, source", [(LOG, A), (TWIN, B)], ids=["the first", "the second"])
+def test_of_two_groups_with_one_id_only_the_source_of_the_missing_text_stays(inbox, gone, source):
+    run = inbox()
+    doc = two_with_one_id(run)
+    page = json.loads(run.read("tomo-tmp/suggestions-doc.json"))
+    page["tag_handler_updates"] = [one for one in page["tag_handler_updates"] if one["target_path"] != gone]
+    run.write("tomo-tmp/suggestions-doc.json", json.dumps(page))
+    run.approve(doc)
+    built = run.synthesize()
+    assert set(built.inserted) == {LOG, TWIN} - {gone} and sorted(built.deleted) == sorted({A, B, WALK} - {source})
+    assert len(built.relay) == 2 and f"[[{source.removeprefix(INBOX).removesuffix('.md')}]]" in built.relay[0]
 
 
 def test_two_groups_with_one_id_stand_in_the_json_file_as_two(inbox):

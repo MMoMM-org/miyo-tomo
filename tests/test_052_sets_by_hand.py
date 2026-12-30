@@ -51,6 +51,7 @@ UNLINK_GONE = fix("resolve_dead_link", target="Gone", replace="")
 UNLINK_IN_MOC = {**UNLINK, "path": NIGHTS, "stem": "Nights"}
 PARENTS = ["[[Gone]]", "[[Lost]]", "[[Übersicht]]"]
 PROPERTY_GONE, PROPERTY_LOST = (fix("edit_frontmatter", up_value=PARENTS, up_target=name, choice="remove") for name in ("Gone", "Lost"))
+PROPERTY_ONLY = {**PROPERTY_GONE, "up_value": "[[Gone]]"}
 NEW_MOC = {"id": "S01", "action": "create_moc", "title": "Rest", "template": "T/note.md", "parent_mocs": ["Nights"], "parent_moc": "Nights",
            "destination": MOCS, "tags": []}
 MOC = {**NEW_MOC, "override_preserve_existing_up": False}
@@ -120,6 +121,7 @@ SETS = {
     "every form of a replaced link": (garden(REPLACE, walk="---\nsee: \"[[Lost]]\"\n---\n[[Lost]], [[Lost|that]], [[Lost#Part]], [[Lost and more]]\n"), {}),
     # Properties.
     "two broken parents in the properties": (garden(PROPERTY_GONE, PROPERTY_LOST, walk="---\nup:\n" + "".join(f"  - \"{p}\"\n" for p in PARENTS) + "---\n# Walk\n"), {}),
+    "the only parent in the properties is broken": (garden(PROPERTY_ONLY, walk="---\ntags: [a]\nup: \"[[Gone]]\"\n---\n# Walk\n"), {}),
     "a new parent becomes a property": (garden({**FILE, "target_moc": "Nights"}, walk="# Walk\n", place=PROPERTY), {}),
     "there is such a property by now": (garden(FILE, walk="# Walk\n", place=PROPERTY), {WALK: "---\nup: \"[[Mine]]\"\n---\n# Walk\n"}),
     # A line that is missing goes into the callout.
@@ -137,6 +139,10 @@ SETS = {
     "an entry inside a callout that holds nothing": (inbox(dreams(value="[!blocks] Key", placement="inside"), nights="> [!blocks] Key\n"), {}),
     "an entry below a heading": (inbox(dreams(type="heading", value="Notes"), nights="# Nights\n\n## Notes\n\n- [[Old]]\n"), {}),
     "an entry before the footer": (inbox(dreams(), NAP, nights="# Nights\n\n- [[Old]]\n\n> [!compass] Way\n> [[Home]]\n"), {}),
+    "a new section before the footer": (inbox(NAP, nights="# Nights\n\n## Next\n\n- [[Old]]\n\n> [!compass] Way\n> up:: [[Old]]\n"), {}),
+    "a new section before a heading": (inbox(dreams(), NAP, nights="# Nights\n\n## A\n\n- [[Old]]\n\n## B\n\n- [[Old]]\n"), {}),
+    "a MOC that is a heading only": (inbox(dreams(), NAP, nights="# Nights\n"), {}),
+    "a MOC that ends in a query": (inbox(dreams(), NAP, nights="# Nights\n\n```dataview\nLIST\nSORT file.name\n```\n"), {}),
     "the MOC has the entry already": (inbox(dreams(), NAP, nights="# Nights\n\n## Short sleep\n\n- [[Nap]]\n\n- [[Dreams]]\n"), {}),
     "the places of the notes are taken by now": (inbox(dreams(), NAP), {f"{NOTES}Dreams.md": "# Mine\n", f"{NOTES}Nap.md": "# Mine\n"}),
     # Daily notes.
@@ -147,6 +153,7 @@ SETS = {
     "a log with later times only": (inbox(days=[{"log_entries": ENTRIES["log_entries"][:1]}], daily="## Daily Log\n\n- 08:00: work\n"), {}),
     "no log": (inbox(days=[ENTRIES], daily="# Day\n"), {}),
     "a tracker line is missing": (inbox(item("S01", "Dreams", "Sleep", audio_peer="Sleep.m4a"), days=[TRACKERS], daily="Sleep:: 7\n"), {}),
+    "a box is unticked": (inbox(days=[{"trackers": [of_sleep(field="Walk", value="false", current_value="")]}], daily="- [x] Walk\n- [x] Walk\n"), {}),
     "the user has set a tracker since": (inbox(days=[TRACKERS], daily=DAY_NOTE), {DAILY: DAY_NOTE.replace("Sleep:: 7", "Sleep:: 8")}),
     "the user has made the changes since": (inbox(days=[TRACKERS], daily=DAY_NOTE), {
         DAILY: DAY_NOTE.replace("Sleep:: 7", "Sleep:: 6").replace("[ ]", "[x]")}),

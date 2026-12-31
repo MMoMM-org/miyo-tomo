@@ -85,6 +85,8 @@
 | 2026-12-30 | Model escalation: T5.5 opus → opus@max | Trigger: second review FAIL in a row (an older document approved after a newer Pass 1 inserted the newer run's tag-handler text) |
 | 2026-12-31 | T5.6 added: the "Delete [[…]]" box under the daily entries gets its meaning | Owner: it is there to delete a note that is outdated when its entries are not accepted. Until now no script read it. Accepted entries delete the note as before. |
 | 2026-12-31 | Model ladder: T5.5 stays on opus@max after two consecutive FAILs there | Owner's exception: two places left, each named and about one line. A further FAIL is asked again. |
+| 2026-12-31 | An accepted entry for the day keeps deleting its inbox note, also when the note's own suggestion was declined or left open | Owner, asked with the loss of the remaining text named. `Keep source files` keeps the note. The sentences that promised otherwise are corrected. |
+| 2026-12-31 | Live walk with Hashi 0.36.0; its next release (path check, five fixes, three rules agreed with Tomo) is not waited for | Owner. The guards are in 0.36.0. Tomo follows with the `link_to_moc` mirror and the marker `tomo-hashi-rendered` after that release. |
 
 ## Context
 

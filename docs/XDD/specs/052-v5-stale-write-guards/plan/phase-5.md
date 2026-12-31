@@ -45,7 +45,7 @@ This phase proves the behaviour from reading to applying, and closes the spec.
   4. **Validate:** RED on the present template; the launcher renders and passes its syntax check under bash 3.2.
   5. **Success:** no open port in the user's network (owner's decision, 2026-12-30)
 
-- [ ] **T5.5 Faults the end-to-end run found** `[activity: backend-api]`
+- [x] **T5.5 Faults the end-to-end run found** `[activity: backend-api]`
 
   1. **Prime:** `suggestions-reducer.py` (section ids, about 2534 and 2681), `suggestion-parser.py` (`load_doc_anchor_map`, `item_keys_by_section_id`, about 1290-1325), `lib/pass1_baselines.py` (41, 84), `lib/render_io.py` (25), `lib/kado_client.py` (969), specs 016, 022 and 034 on section ids. `[ref: SDD/Error Handling]`
   2. **Test:** a note without a Placement line behind a daily-only note keeps its own place, on the Markdown path and on the wire path; every other join over section ids binds the right note with one and several daily-only notes first, in the middle and last; a source unreadable in Pass 1 is announced without an untrue promise; no script prints Kado's error text.
@@ -69,7 +69,7 @@ This phase proves the behaviour from reading to applying, and closes the spec.
   4. **Validate:** dry run of every walk against fakes; expected cost and time per walk named; nothing is started live.
   5. **Success:** the owner can run T5.2 with a handful of commands `[ref: PRD/Success Metrics]`
 
-- [ ] **T5.6 The "Delete" box of a note that only feeds the daily note works** `[activity: backend-api]`
+- [x] **T5.6 The "Delete" box of a note that only feeds the daily note works** `[activity: backend-api]`
 
   1. **Prime:** `suggestions-reducer.py` (about 1129-1136, "Delete source notes"), `suggestion-parser.py`, `lib/daily_updates_doc.py`, `lib/render_source_actions.py`, `lib/certain_deletions.py`, `lib/instructions_diff_expected.py`, the decision inventory, `docs/workflows/inbox.md`, the skills `suggestions-doc-format` and `suggestions-doc-assist`. `[ref: SDD/User Interface & UX]`
   2. **Test:** box ticked and no entry of the note accepted → the note is deleted, under the same checks as every deletion (unchanged since Pass 1, nothing typed at the top, path certain), else "Not deleted" with the reason; box ticked and entries accepted → one deletion, as today; box not ticked and no entry accepted → the note stays; box not ticked and entries accepted → as today; two notes of one name; box and "Force Atomic Note" on one note; an older document parses as before.

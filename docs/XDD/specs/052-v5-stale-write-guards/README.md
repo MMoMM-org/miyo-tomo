@@ -5,10 +5,10 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-27 |
-| **Current Phase** | Ready |
+| **Current Phase** | Implemented |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
-| **Last Updated** | 2026-12-30 |
+| **Last Updated** | 2026-12-31 |
 
 ## Documents
 
@@ -87,6 +87,10 @@
 | 2026-12-31 | Model ladder: T5.5 stays on opus@max after two consecutive FAILs there | Owner's exception: two places left, each named and about one line. A further FAIL is asked again. |
 | 2026-12-31 | An accepted entry for the day keeps deleting its inbox note, also when the note's own suggestion was declined or left open | Owner, asked with the loss of the remaining text named. `Keep source files` keeps the note. The sentences that promised otherwise are corrected. |
 | 2026-12-31 | Live walk with Hashi 0.36.0; its next release (path check, five fixes, three rules agreed with Tomo) is not waited for | Owner. The guards are in 0.36.0. Tomo follows with the `link_to_moc` mirror and the marker `tomo-hashi-rendered` after that release. |
+| 2026-12-31 | Walked with Hashi 0.36.3 instead, which the test vault had by then | The path check and four fixes since 0.36.0 change no step of the checklist. 15 of 15 rows passed. |
+| 2026-12-31 | "Not deleted" for a taken place says "the place of the new note is taken or claimed twice" | Owner; full eval run GREEN 7/7 ($3.14). |
+| 2026-12-31 | `/review` missing its document while Obsidian indexes the vault becomes an issue (#352) | Owner. Nothing is lost, Tomo asks before it replaces the document. |
+| 2026-12-31 | Implementation complete | `close-out.md`: 45 of 45 criteria with executed evidence, one named gap on Hashi's side (F7-AC5). |
 
 ## Context
 

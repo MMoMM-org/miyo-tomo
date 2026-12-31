@@ -1,6 +1,6 @@
 ---
 title: "Phase 5: Integration, live walk and close-out"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 5
 ---
@@ -77,7 +77,7 @@ This phase proves the behaviour from reading to applying, and closes the spec.
   4. **Validate:** RED on the present code; documents without a tick give the same set as before; the wire Hashi reads stays valid.
   5. **Success:** the user can get rid of an outdated note without accepting its entries (owner, 2026-12-31)
 
-- [ ] **T5.2 Live walk with the owner** `[activity: testing]`
+- [x] **T5.2 Live walk with the owner** `[activity: testing]`
 
   1. **Prime:** `scripts/live-walk/README.md`, spec 051's `live-walk.md`. `[ref: SDD/Quality Requirements]`
   2. **Test:** rows, applied by the owner in the walk's own Obsidian (`--hold`): `up::` changed after delivery → stays, the rest applied; tracker 7 → 6 unticked, ticked, and changed afterwards; source extended → kept; a taken destination among three notes; an edited review block → question; "Apply anyway" and "Drop"; the set applied twice; one run without any edit → no refusal, with the link setting on "ask" and on "always".
@@ -85,7 +85,7 @@ This phase proves the behaviour from reading to applying, and closes the spec.
   4. **Validate:** every row has a result, evidence and the Hashi version; a failed row becomes a fix with a test, not a note.
   5. **Success:** 0 edits lost, 0 needless refusals `[ref: PRD/Success Metrics]`
 
-- [ ] **T5.3 Close-out and merge** `[activity: validate]`
+- [x] **T5.3 Close-out and merge** `[activity: validate]`
 
   1. **Prime:** spec 051's `close-out.md`. `[ref: SDD/Acceptance Criteria]`
   2. **Test:** every criterion traced to a test that ran in one pytest invocation, to a live row, or to Hashi's test by name.

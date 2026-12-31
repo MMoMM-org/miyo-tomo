@@ -135,7 +135,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 - [x] [Phase 2: Reading, withdrawal and the /review question](phase-2.md)
 - [x] [Phase 3: The extended wire (needs the Hashi release)](phase-3.md)
 - [x] [Phase 4: What the user sees: current values and documentation](phase-4.md)
-- [ ] [Phase 5: Integration, live walk and close-out](phase-5.md)
+- [x] [Phase 5: Integration, live walk and close-out](phase-5.md)
 
 **Dependency order:** Phase 1 → Phase 2 → Phase 3 → Phase 5. T4.1 needs only phase 1 until its wire field, the rest of phase 4 needs phase 3. **Phases 1 and 2 do not wait for Hashi. Phase 3 does.** **Merge condition:** Hashi's release and Kokoro's record.
 

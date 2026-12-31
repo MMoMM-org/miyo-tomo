@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_text_is_no_structure.py — a text in the suggestions document is a text, whatever its lines look like (spec 052 T5.5).
 
 The document is read back by its headings and boxes. A text in it can hold the same lines: a dev log with `### T5.5 done`, a list of done
@@ -17,7 +17,7 @@ import pytest
 import inbox_run_kit as k
 from inbox_run_checks import drive
 from producer_sweep_kit import MOCS, NOTES, Bench
-from tagged_notes_kit import A, LOG, ONE, WALK, Inbox
+from tagged_notes_kit import A, LOG, ONE, WALK, Inbox, promoter
 
 from lib import tag_handler_doc  # noqa: E402
 
@@ -115,3 +115,31 @@ def test_what_is_left_is_the_document_without_the_lines_of_the_section(before, a
 @pytest.mark.parametrize("text", ["", "a", "a\n", "a\n\n", "# x\r\n\r\ny", "## Suggestions\n\n### S01 — x\n"])
 def test_a_document_without_the_section_stays_as_it_is(text):
     assert tag_handler_doc.without_section(text) == text
+
+
+# ── The box that approves the document ───────────────────────────────────────
+
+@pytest.mark.parametrize("line", ["- [x] Approved the budget", "- [x] Approved", "  - [X] approved by Anna"])
+@pytest.mark.parametrize("by_the_user", [False, True], ids=["in a text", "written by the user"])
+def test_only_its_own_box_approves_a_document(bench, line, by_the_user):
+    """Any line like it did. The next `/inbox` then built the instruction set before the user had decided anything."""
+    run = Inbox(bench)
+    run.above = "" if by_the_user else f"{line}\n\n"
+    doc = run.suggest(ONE, {A: "log/Tomo", WALK: ""})
+    if by_the_user:
+        run.edit(doc, "## Suggestions\n", f"## Suggestions\n\n{line}\n")
+    assert line in run.vault.text(doc) and not promoter.check_tick(run.vault.text(doc), "suggestions")
+    plan = run.plan()
+    assert plan["approved_suggestions"] == [] and [one["path"] for one in plan["pending_approval"]] == [doc]
+    run.approve(doc)
+    assert promoter.check_tick(run.vault.text(doc), "suggestions") and [one["path"] for one in run.plan()["approved_suggestions"]] == [doc]
+
+
+@pytest.mark.parametrize("text, approved", [
+    ("- [ ] Approved — check this box\n\n- [x] Approved\n", False), ("- [x] Approved — check this box\n\n- [ ] Approved\n", True),
+    ("# Page\n\n- [X] Approved ✅ 2026-12-30\n", True), ("  - [x] approved\n", True), ("- [/] Approved\n- [x] Approved\n", False),
+    ("- [x] Approve\n", False), ("Approved\n", False), ("", False),
+])
+@pytest.mark.parametrize("doc_type", ["suggestions", "suggestions-fan", "garden-audit"])
+def test_the_first_box_decides(text, approved, doc_type):
+    assert promoter.check_tick(text, doc_type) == approved

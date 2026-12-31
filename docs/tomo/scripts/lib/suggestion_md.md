@@ -18,3 +18,12 @@ The rationale for individual helpers stays where it was written:
 `_wikilink_or_text` in "An Empty Wikilink Is Absence, Not a Value" and
 `_wikilink_display` in "A Source Link's DISPLAY Text Is Parsed, Not Its Target",
 both in `docs/tomo/scripts/suggestion-parser.md`.
+
+## WHY the First Box Approves a Document (v0.2.0)
+
+Triage and the state promoter each looked for `- [x] Approved` anywhere in the document. The text of a tag handler can hold
+a done task like `- [x] Approved the budget`, and the user can write one. The next `/inbox` then built the instruction
+set, with everything Tomo had ticked itself, before the user had decided anything. The box of the document stands at the
+top, above every text, so the first one decides, in whatever state it is.
+
+WHY one function: both scripts had the same pattern, each its own copy. A garden audit has the same box in the same place.

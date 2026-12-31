@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """suggestion_md.py — line primitives shared by the suggestions-document walkers.
 
 Checkbox, bold-field and wikilink patterns plus the helpers that read them,
@@ -30,6 +30,16 @@ RE_EMPTY_WIKILINK = re.compile(r"\[\[\s*\]\]")
 RE_WIKILINK_ALIASED = re.compile(
     r"\[\[([^\]#|]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]"
 )
+
+
+# The box at the top of a suggestions document or a garden audit, in whatever state.
+_RE_APPROVED = re.compile(r"^\s*-\s+\[(.)\]\s+Approved", re.MULTILINE | re.IGNORECASE)
+
+
+def is_approved(document: str) -> bool:
+    """Whether the user has ticked the box of the document. A text below it can hold a line like it, so the first one decides."""
+    box = _RE_APPROVED.search(document)
+    return box is not None and box.group(1) in "xX"
 
 
 def _is_checked(line: str) -> bool:

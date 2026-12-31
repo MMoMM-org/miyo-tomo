@@ -576,3 +576,5 @@ Pinned by `tests/test_inbox_triage_review_skip.py`.
 WHY: such a text can hold a line like `- [x] Force Atomic Note works again`. It counted as the tick of the last entry
 above it, and Pass 1 made a second document. The section is left out by the function the parser uses, see
 `docs/tomo/scripts/lib/tag_handler_doc.md`.
+
+WHY only the first `Approved` box counts (v0.42.0): see `docs/tomo/scripts/lib/suggestion_md.md`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.41.3
+# version: 0.42.0
 """inbox-triage.py — Deterministic inbox triage for /inbox routing.
 
 Replaces inbox-discovery.py. Scans inbox state via Kado, reads approval
@@ -56,6 +56,7 @@ from lib.kado_client import (  # noqa: E402
 )
 from lib.obsidian_filename import sanitize_stem  # noqa: E402
 from lib.run_id import generate as generate_run_id  # noqa: E402
+from lib.suggestion_md import is_approved  # noqa: E402
 from lib.tag_handler_doc import without_section  # noqa: E402
 from lib.vault_paths import nfc_lower  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402 — ADR-026 wire-edit check
@@ -84,7 +85,6 @@ resolve_item = _resolver_mod.resolve_item
 # runs and tests pass --registry-dir to override (their cwd has no config/ here).
 _DEFAULT_REGISTRY_DIR = Path("config/tag-handlers")
 
-_RE_APPROVED = re.compile(r"^\s*-\s+\[x\]\s+Approved", re.MULTILINE | re.IGNORECASE)
 _RE_ACCEPT = re.compile(r"^\s*-\s+\[x\]\s+Accept", re.MULTILINE | re.IGNORECASE)
 _RE_FORCE_ATOMIC = re.compile(
     r"^\s*-\s+\[x\]\s+Force Atomic Note",
@@ -1001,7 +1001,7 @@ def read_approval_state(
         approved = False
         garden_wire_cache: str | None = None
         if doc_type in ("suggestions", "suggestions-fan"):
-            approved = bool(_RE_APPROVED.search(body))
+            approved = is_approved(body)
         elif doc_type == "moc-proposal":
             approved = bool(_RE_ACCEPT.search(body))
         elif doc_type == "garden-audit":
@@ -1018,7 +1018,7 @@ def read_approval_state(
                 _warn_and_drift(vault_path, exc)
                 approved = False
             else:
-                approved = bool(_RE_APPROVED.search(body)) or _wire_approved(
+                approved = is_approved(body) or _wire_approved(
                     garden_wire_cache
                 )
                 # Suggest-before-approve gate (2026-07-24): even when approved, do NOT

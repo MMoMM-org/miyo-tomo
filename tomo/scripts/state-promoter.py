@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.4.0
 """state-promoter.py — Detect approval ticks and flip tomo.state via Kado.
 
 Two public functions:
@@ -40,6 +40,7 @@ from datetime import timezone
 
 from lib.kado_client import KadoClient, KadoConflictError, error_text
 from lib.kado_conflict import cause_of, retries
+from lib.suggestion_md import is_approved
 from lib.tomo_lifecycle import validate_transition
 
 
@@ -54,9 +55,6 @@ class PersistentConflictError(KadoConflictError):
 # Patterns
 # ---------------------------------------------------------------------------
 
-# suggestions / suggestions-fan: top-level header approval box
-_RE_APPROVED = re.compile(r"^\s*-\s+\[x\]\s+Approved", re.MULTILINE | re.IGNORECASE)
-
 # moc-proposal: any cluster's Accept checkbox
 _RE_ACCEPT = re.compile(r"^\s*-\s+\[x\]\s+Accept", re.MULTILINE | re.IGNORECASE)
 
@@ -68,8 +66,8 @@ _RE_ACCEPT = re.compile(r"^\s*-\s+\[x\]\s+Accept", re.MULTILINE | re.IGNORECASE)
 def check_tick(body: str, doc_type: str) -> bool:
     """Detect whether the user has ticked the approval/accept box.
 
-    - suggestions, suggestions-fan: looks for "- [x] Approved" line.
-    - garden-audit: looks for the top-level "- [x] Approved" line (ADR-1 revised —
+    - suggestions, suggestions-fan: the "- [ ] Approved" box at the top, which is the first one.
+    - garden-audit: the same box (ADR-1 revised —
       garden-audit now gates on an explicit approve box like suggestions).
     - moc-proposal: looks for ANY "- [x] Accept" line.
 
@@ -84,7 +82,7 @@ def check_tick(body: str, doc_type: str) -> bool:
         return False
 
     if doc_type in ("suggestions", "suggestions-fan", "garden-audit"):
-        return bool(_RE_APPROVED.search(body))
+        return is_approved(body)
     if doc_type == "moc-proposal":
         return bool(_RE_ACCEPT.search(body))
     # Unknown doc_type: log and return False

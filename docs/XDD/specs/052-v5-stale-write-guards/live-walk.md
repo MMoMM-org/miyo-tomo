@@ -129,8 +129,8 @@ Date: 2026-12-31  Tomo: 0.12.0  Kado: 1.6.1  Hashi: 0.36.3  claude: 2.1.316 (fro
 | 11 | No edit, link setting "always": no refusal | 2 | 3 | pass | run log 17:06: 4 applied, 0 failed; `alwaysUpdateLinks` true |
 | 12 | `up::` changed after the delivery: stays | 3 | 1, 2 | pass | run log 17:10 I01 refused; both links in the `up::` line |
 | 13 | The other change of that set: applied | 3 | 2 | pass | run log 17:10 I02 applied |
-| 14 | Edited `/review` block: asked before the delivery, the answer decides | 4 | none | open | first run aborted before the set, see below |
-| 15 | Optional: the block edited after the delivery: refused, stays | 4 with `--hold` | | | |
+| 14 | Edited `/review` block: asked before the delivery, the answer decides | 4 | none | pass | second run: `question-names-the-section`, `nothing-delivered-before-the-answer`, `set-expects-the-edited-block` ✓ |
+| 15 | Optional: the block edited after the delivery: refused, stays | 4 with `--hold` | | pass | run log 17:37: I01 refused, the block with the later edit unchanged; I02 (the new section) applied |
 
 | Run | Verdict line | Results folder |
 |---|---|---|
@@ -138,8 +138,9 @@ Date: 2026-12-31  Tomo: 0.12.0  Kado: 1.6.1  Hashi: 0.36.3  claude: 2.1.316 (fro
 | 2 | PASS, 4 turns, $0.89 | `20261231T154131Z-inbox-untouched` |
 | 3 | PASS, 2 turns, $0.27 | `20261231T160855Z-garden-up-line` |
 | 4 | ABORTED(behaviour): unexpected question, 2 turns, $0.33 | `20261231T161542Z-review-edited-block` |
+| 4, again | PASS, 5 turns, $0.37 | `20261231T163522Z-review-edited-block` |
 
-The folders lie under `tomo-tmp/live-walks/` (not in git); `after-apply/` in runs 1 to 3 holds the inbox and the walk's notes
+The folders lie under `tomo-tmp/live-walks/` (not in git); `after-apply/` in the four passed runs holds the inbox and the walk's notes
 after the owner's last step.
 
 **Run 4, first attempt.** The second `/review` found no review document 5 s after it was written, read the week again and

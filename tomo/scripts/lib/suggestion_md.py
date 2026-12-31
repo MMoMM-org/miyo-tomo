@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.3.1
 """suggestion_md.py — line primitives shared by the suggestions-document walkers.
 
 Checkbox, bold-field and wikilink patterns plus the helpers that read them,
@@ -32,13 +32,17 @@ RE_WIKILINK_ALIASED = re.compile(
 )
 
 
-# The box at the top of a suggestions document or a garden audit, in whatever state.
-_RE_APPROVED = re.compile(r"^\s*-\s+\[(.)\]\s+Approved", re.MULTILINE | re.IGNORECASE)
+# The box at the top of a suggestions document or a garden audit, in whatever state. A note goes on after the word.
+_RE_APPROVED = re.compile(r"^\s*-\s+\[(.)\]\s+Approved(?P<goes_on>[ \t]*(?:\w|\[\[))?", re.MULTILINE | re.IGNORECASE)
 
 
 def is_approved(document: str) -> bool:
-    """Whether the user has ticked the box of the document. A text below it can hold a line like it, so the first one decides."""
-    box = _RE_APPROVED.search(document)
+    """Whether the user has ticked the box of the document. A text below it can hold a line like it, so the first one decides.
+
+    `Approved the budget` is a note, unless there is no other: the user can have written into the label of the box.
+    """
+    boxes = list(_RE_APPROVED.finditer(document))
+    box = next((one for one in boxes if not one["goes_on"]), next(iter(boxes), None))
     return box is not None and box.group(1) in "xX"
 
 

@@ -248,3 +248,12 @@ def test_the_user_can_change_the_heading_of_a_companion_note(made):  # noqa: F81
     assert "### S02 — Made a\n" in text
     fan.write_text(text.replace("### S02 — Made a\n", "### S02 Made a\n"), encoding="utf-8")
     assert filed(page.built(*argv)) == {"Made nap": NAP, "Made a": A}
+
+
+def test_a_moc_of_a_companion_note_counts_as_it_stands_there(made):  # noqa: F811
+    page = made({A: [logs("In a")]})
+    tick(page, "— In a")
+    moc = "Atlas/200 Maps/C# [draft]"
+    page.built(*with_companion(page, {A: [plain("Made a", candidate_mocs=[{"path": f"{moc}.md", "score": 0.9, "pre_check": True}])]}, "Made a"))
+    [item] = json.loads((page.run.root / "parsed.json").read_text(encoding="utf-8"))["confirmed_items"]
+    assert item["parent_mocs"] == [moc]

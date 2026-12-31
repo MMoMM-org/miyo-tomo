@@ -1662,3 +1662,10 @@ The rules for where a part ends and what a box says are in `docs/tomo/scripts/li
 
 WHY a box in the list of MOCs has to begin with the link: `- [x] Ask [[Anna]]` there made a MOC of that note. A box without a
 link no longer takes the Placement line away from the MOC above it.
+
+WHY only the line `**Decision …**` ends that list (v0.52.1): any bold label did, also one of the user's (`**Important:** ask
+Anna`). The ticked MOCs below it were read as decisions about the note, and their links were lost without a word.
+
+WHY a MOC is compared with those the document offered (v0.53.0): a name can hold what ends a link. `[[…/[JIRA-1] Nights]]` was no
+link, so its tick was lost without a word. `[[…/C# nights]]` was a MOC `C`, and the entry went to whatever note was found
+under that name. The same rule as for the log links, see `docs/tomo/scripts/lib/daily_updates_doc.md`.

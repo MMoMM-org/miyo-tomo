@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.52.0
+# version: 0.53.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -126,6 +126,8 @@ from lib.attachment_conflicts_doc import (  # noqa: E402, F401 — D-08 re-expor
 RE_SECTION_HEADER = re.compile(r"^#{2,3}\s+([A-Z]\d+)[.:\s—–-]+", re.IGNORECASE)
 # As `suggestions-render.py` writes it. In a document with such a heading the others are lines of the user's.
 RE_RENDERED_HEADER = re.compile(r"^### S\d+ —(?:\s|$)")
+# The line above the boxes of a suggestion: **Decision (atomic note):**
+RE_DECISION_LINE = re.compile(r"\*\*Decision\b", re.IGNORECASE)
 
 
 
@@ -701,6 +703,20 @@ def _default_doc_path(markdown_path: str, doc_text: str = "") -> str:
     return fallback
 
 
+def offered_mocs(doc: dict) -> frozenset[str]:
+    """The MOCs the structured document proposes for a note, as its page links to them."""
+    return frozenset(
+        candidate["path"].removesuffix(".md") for section in doc.get("sections") or [] for action in section.get("actions") or []
+        for candidate in action.get("candidate_mocs") or [] if candidate.get("path"))
+
+
+def _moc_of(box: str, offered: Iterable[str]) -> str | None:
+    """The MOC a box in the list of MOCs links to, None for any other box. One that was offered counts as it stands there: a
+    name can hold what ends a link (`#`, `|`, a bracket)."""
+    link = RE_WIKILINK.match(box)
+    return next((moc for moc in offered if box.startswith(f"[[{moc}]]")), link.group(1).strip() if link else None)
+
+
 _DECISION_FIELDS = {
     "force atomic": "force_atomic", "approve": "approved", "keep source": "keep_source", "delete source": "delete_source",
 }
@@ -710,6 +726,7 @@ def parse_section(
     section_id: str,
     lines: list[str],
     doc_anchors: dict[str, dict] | None = None,
+    mocs: Iterable[str] = (),
 ) -> dict | None:
     """
     Parse one section and return a structured dict, or None on fatal error.
@@ -738,6 +755,8 @@ def parse_section(
       - "Summary"                        → summary
       - "Type"                           → type (strips leading # and backticks)
       - "Tags" / "Tag"                   → tags list
+
+    ``mocs`` are the `offered_mocs` of the document the page was rendered from.
 
     Approval checkboxes:
       - "Accept" or "Approve" checked    → approved = true
@@ -774,9 +793,9 @@ def parse_section(
     }
     doc_anchors = doc_anchors or {}
 
-    # State: when we see "Link to MOC:" header, subsequent checkboxes are
-    # MOC selections (not approve/skip). Reset when we hit a Decision header
-    # or another field.
+    # State: when we see "Link to MOC:" header, subsequent checkboxes that
+    # begin with a link are MOC selections. Reset when we hit a Decision
+    # header; any other line in the list is a note of the user's.
     in_moc_list = False
     # The MOC checkbox most recently seen while in_moc_list — its following
     # **Placement:** line (if any) binds to it for anchor override.
@@ -804,19 +823,16 @@ def parse_section(
 
             # MOC selection checkboxes (under "Link to MOC:" header)
             if in_moc_list:
-                link = RE_WIKILINK.match(text)
-                if not link:
-                    continue        # no MOC of the list, so the Placement line of the last one is still to come
-                wl = link.group(1).strip()
-                # Flush any prior checked MOC that had no Placement line — it
-                # falls back to its structured doc-JSON default.
-                if pending_moc:
-                    _bind_candidate_anchor(result, pending_moc, None, doc_anchors)
-                    pending_moc = None
-                if wl and cb_checked:
-                    result["parent_mocs"].append(wl)
-                    pending_moc = wl
-                continue
+                if moc := _moc_of(text, mocs):
+                    # Flush any prior checked MOC that had no Placement line — it
+                    # falls back to its structured doc-JSON default.
+                    if pending_moc:
+                        _bind_candidate_anchor(result, pending_moc, None, doc_anchors)
+                        pending_moc = None
+                    if cb_checked:
+                        pending_moc = moc
+                        result["parent_mocs"].append(moc)
+                    continue
 
             # Decision checkboxes (force-atomic/approve/skip/delete/keep-source)
             field = _DECISION_FIELDS.get(decision_of(text))
@@ -851,12 +867,13 @@ def parse_section(
         if key in ("placement", "other sections in this moc"):
             continue
 
-        # Any new field header ends the MOC checkbox region. Flush a still-
+        # The decision ends the MOC checkbox region. Flush a still-
         # pending checked MOC to its structured doc-JSON default anchor.
-        if pending_moc:
-            _bind_candidate_anchor(result, pending_moc, None, doc_anchors)
-            pending_moc = None
-        in_moc_list = False
+        if RE_DECISION_LINE.match(field_line):
+            if pending_moc:
+                _bind_candidate_anchor(result, pending_moc, None, doc_anchors)
+                pending_moc = None
+            in_moc_list = False
 
         if key == "source":
             src = RE_SOURCE.search(val)
@@ -1291,7 +1308,7 @@ def main() -> int:
             # Per-block ids carry a "#N" suffix (F-41); the anchor map is keyed
             # by the base section id.
             base_id = section_id.split("#", 1)[0]
-            item = parse_section(section_id, lines, doc_anchor_map.get(base_id))
+            item = parse_section(section_id, lines, doc_anchor_map.get(base_id), offered_mocs(_own_doc))
         except Exception as exc:  # noqa: BLE001
             print(
                 f"warning: skipping {section_id} — parse error: {exc}",
@@ -1450,7 +1467,7 @@ def main() -> int:
                 # by the base section id.
                 base_id = section_id.split("#", 1)[0]
                 item = parse_section(
-                    section_id, lines, resolve_anchor_map.get(base_id)
+                    section_id, lines, resolve_anchor_map.get(base_id), offered_mocs(_resolve_doc)
                 )
             except Exception as exc:  # noqa: BLE001
                 print(

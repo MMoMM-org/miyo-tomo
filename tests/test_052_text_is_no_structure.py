@@ -143,9 +143,12 @@ def test_only_its_own_box_approves_a_document(bench, line, by_the_user):
     ("- [ ] Approved — check this box\n\n- [x] Approved\n", False), ("- [x] Approved — check this box\n\n- [ ] Approved\n", True),
     ("# Page\n\n- [X] Approved ✅ 2026-12-30\n", True), ("  - [x] approved\n", True), ("- [/] Approved\n- [x] Approved\n", False),
     ("- [x] Approve\n", False), ("Approved\n", False), ("", False),
+    ("- [x] Approved the budget\n\n- [ ] Approved — check this box\n", False), ("- [ ] Approved by Anna?\n\n- [x] Approved\n\nWords.\n", True),
+    ("- [x] Approved [[Anna]]\n- [ ] Approved\n", False), ("- [x] Approved by me\n\n- [ ] Approved by Anna?\n", True),
 ])
 @pytest.mark.parametrize("doc_type", ["suggestions", "suggestions-fan", "garden-audit"])
 def test_the_first_box_decides(text, approved, doc_type):
+    """A note above it goes on after the word. When the user has written into the label of the box itself, the first of any kind is the best guess."""
     assert promoter.check_tick(text, doc_type) == approved
 
 
@@ -179,6 +182,19 @@ def test_a_link_the_document_did_not_offer(line, target):
     page = f"## Daily Notes Updates\n\n### [[2026-12-20]]\n\n**Possible Log Links (x):**\n{line}\n  - [x] Accept\n"
     [day] = daily_updates_doc.parse_daily_updates(page)
     assert [(one["target_stem"], one["accepted"]) for one in day["log_links"]] == ([(target, True)] if target else [])
+
+
+@pytest.mark.parametrize("done", ["", " ✅ 2026-12-30"], ids=["ticked by Tomo", "ticked by the user"])
+@pytest.mark.parametrize("name", ["Nights [draft]", "[JIRA-1] Nights", "C# nights", "Nights | days", "# nights"])
+def test_a_note_is_entered_in_the_moc_the_document_names(bench, name, done):
+    """With a bracket in the name the tick was lost without a word, and `C# nights` was read as a MOC `C`."""
+    moc = f"{MOCS}{name}.md"
+    offered = [{"path": moc, "score": 0.9, "pre_check": True}]
+    run = k.InboxRun(bench, files={moc: k.VAULT[k.MOC]}, analysed={k.NAP: [{**k.note("Naps"), "candidate_mocs": offered}]},
+                     without=(k.MOC, k.SLEEP, k.DREAM, k.REST, k.OLD, k.DAYLOG))
+    drive(run, {k.DOC: lambda text: text.replace(f"- [x] [[{moc[:-3]}]]", f"- [x] [[{moc[:-3]}]]{done}")} if done else {}, "between")
+    assert [(one["target_moc"], one["target_moc_path"]) for one in run.doc["actions"] if one["action"] == "link_to_moc"] == [(name, moc)]
+    assert settled(run, by_hand=False) == {} and "- [[Naps]]" in run.files[moc]
 
 
 @pytest.mark.parametrize("hashi", [False, True], ids=["in the document", "in Hashi"])
@@ -331,6 +347,21 @@ def test_a_box_decides_by_its_whole_label(decision, labels):
 ], ids=["headings of the user", "headings the user changed", "one nobody offered", "the next part", "written by hand", "written by hand, with ids"])
 def test_where_a_suggestion_begins_and_ends(page, offered, sections):
     assert dict(parser.split_into_sections(page, offered)) == sections
+
+
+@pytest.mark.parametrize("line", ["**Important:** ask Anna", "- **To do:** ask Anna", "Words."])
+def test_a_note_in_the_list_of_mocs_does_not_end_it(line):
+    """The ticks below it were read as decisions about the note, so the links to these MOCs were lost without a word."""
+    section = parser.parse_section("S01", ["**Link to MOC:**", line, "- [x] [[Nights]]", line, "- [x] [[Days]]", line, "**Decision (atomic note):**", "- [x] Approve"])
+    assert section["parent_mocs"] == ["Nights", "Days"] and section["approved"]
+
+
+@pytest.mark.parametrize("below, mocs", [
+    (["**Decision (atomic note):**", "- [x] Approve", "- [x] [[Anna]]"], ["Nights"]), (["- [x] [[Days]]", "- [x] Accept"], ["Nights", "Days"]),
+], ids=["a link below the decision", "written by hand, without that line"])
+def test_where_the_list_of_mocs_ends(below, mocs):
+    section = parser.parse_section("S01", ["**Link to MOC:**", "- [x] [[Nights]]", *below])
+    assert section["parent_mocs"] == mocs and section["approved"]
 
 
 def test_a_task_in_the_list_of_mocs_is_no_moc():

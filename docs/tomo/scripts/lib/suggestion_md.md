@@ -28,6 +28,10 @@ top, above every text, so the first one decides, in whatever state it is.
 
 WHY one function: both scripts had the same pattern, each its own copy. A garden audit has the same box in the same place.
 
+WHY a box that goes on after `Approved` is passed over (v0.3.1): the user can write `- [ ] Approved by Anna?` above the box, and
+their tick below it did not count then. Tomo writes `Approved — check this box …`, Hashi writes `Approved`. When there is no such box,
+the user has written into its label, and the first of any kind decides.
+
 ## WHY a Note of the User Decides Nothing (v0.3.0)
 
 The document is the user's to edit, so it can hold notes of their own. Three loose rules read them as structure:

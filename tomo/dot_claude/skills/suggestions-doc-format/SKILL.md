@@ -4,7 +4,7 @@ description: Use PROACTIVELY when producing or parsing suggestions, suggestions-
 user-invocable: false
 ---
 # Suggestions Doc Format
-# version: 0.5.0
+# version: 0.5.1
 
 ## Approval Checkboxes
 
@@ -18,7 +18,7 @@ MOC-proposal docs use:
 - [x] Accept
 ```
 
-Both are case-sensitive, line-start anchored.
+Match both in any case, also indented. In a suggestions doc the first `Approved` box decides.
 
 ## Force Atomic Note
 
@@ -38,7 +38,7 @@ When ticked, the item gets a fan companion analysis before synthesis.
 
 <analysis content>
 
-- [ ] Approved
+- [ ] Approve
 - [ ] Force Atomic Note
 ```
 

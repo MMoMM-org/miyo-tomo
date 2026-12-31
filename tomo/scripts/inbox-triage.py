@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.42.0
+# version: 0.42.1
 """inbox-triage.py — Deterministic inbox triage for /inbox routing.
 
 Replaces inbox-discovery.py. Scans inbox state via Kado, reads approval
@@ -56,7 +56,7 @@ from lib.kado_client import (  # noqa: E402
 )
 from lib.obsidian_filename import sanitize_stem  # noqa: E402
 from lib.run_id import generate as generate_run_id  # noqa: E402
-from lib.suggestion_md import is_approved  # noqa: E402
+from lib.suggestion_md import RE_CHECKED, decision_of, is_approved  # noqa: E402
 from lib.tag_handler_doc import without_section  # noqa: E402
 from lib.vault_paths import nfc_lower  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402 — ADR-026 wire-edit check
@@ -86,10 +86,6 @@ resolve_item = _resolver_mod.resolve_item
 _DEFAULT_REGISTRY_DIR = Path("config/tag-handlers")
 
 _RE_ACCEPT = re.compile(r"^\s*-\s+\[x\]\s+Accept", re.MULTILINE | re.IGNORECASE)
-_RE_FORCE_ATOMIC = re.compile(
-    r"^\s*-\s+\[x\]\s+Force Atomic Note",
-    re.MULTILINE | re.IGNORECASE,
-)
 _RE_SECTION_HEADING = re.compile(r"^### S\d+ — (.+)$", re.MULTILINE)
 # Matches both **Source:** [[stem]] (SNN sections) and
 # "  - Source: [[stem]]" (daily-notes-updates log entries)
@@ -679,8 +675,9 @@ def _extract_fan_items(
         if source_match:
             last_reference = source_match.group(1)
 
-        # Detect FAN checkbox
-        if _RE_FORCE_ATOMIC.search(line) and last_reference:
+        # Detect FAN checkbox, by the rule of the parser
+        ticked = RE_CHECKED.match(line)
+        if ticked and decision_of(ticked.group(1)) == "force atomic" and last_reference:
             note_path, candidates = _resolve_fan_note(last_reference, inbox_index)
             if note_path is None:
                 _report_fan_decline(last_reference, source_path, candidates)

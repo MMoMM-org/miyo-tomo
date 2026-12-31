@@ -48,5 +48,12 @@ labels of its boxes.
 WHY a sign can follow a label, but no word: the document writes `Approve (create this MOC …)`, and the Tasks plugin puts
 `✅ 2026-12-30` behind a box the user ticks. A word or a link behind the label makes it a task of the user's.
 
+WHY `Approved` and `Accepted` alone count like `Approve` and `Accept` (v0.4.0): below a suggestion they mean the same, and the skill for
+the format showed `Approved` there. The first version of the rule read them as a note, so that tick was lost without a word.
+`Approved the budget` is still one. The ending is taken off before the comparison, so the decision inventory needs no new row.
+
+WHY emphasis marks do not count (v0.4.0): `**Approve**` is what the user made of the box. It was read before, and so was a MOC added
+as `**[[Nights]]**`. A text that is crossed out (`~~…~~`) is not taken for the box.
+
 WHY plain comparisons with `label` in `decision_of`: `tests/test_038_decision_inventory_join.py` reads the labels out of the code and
 checks that each has a row in the decision inventory. In a regular expression it would not find them.

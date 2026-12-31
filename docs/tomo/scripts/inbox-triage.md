@@ -578,3 +578,7 @@ above it, and Pass 1 made a second document. The section is left out by the func
 `docs/tomo/scripts/lib/tag_handler_doc.md`.
 
 WHY only the first `Approved` box counts (v0.42.0): see `docs/tomo/scripts/lib/suggestion_md.md`.
+
+WHY the box `Force Atomic Note` is read by `decision_of`, the rule of the parser (v0.42.1): triage had a pattern of its own. It took
+`Force Atomic Note works again` for the box. Pass 1 then made a second document, and Pass 2 dropped its note, because the
+parser had not seen a tick. `Force Atomic` alone was the other way round. See `docs/tomo/scripts/lib/suggestion_md.md`.

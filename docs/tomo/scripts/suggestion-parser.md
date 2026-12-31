@@ -1669,3 +1669,5 @@ Anna`). The ticked MOCs below it were read as decisions about the note, and thei
 WHY a MOC is compared with those the document offered (v0.53.0): a name can hold what ends a link. `[[…/[JIRA-1] Nights]]` was no
 link, so its tick was lost without a word. `[[…/C# nights]]` was a MOC `C`, and the entry went to whatever note was found
 under that name. The same rule as for the log links, see `docs/tomo/scripts/lib/daily_updates_doc.md`.
+
+WHY emphasis marks in front of a link in the list of MOCs are passed over (v0.53.1): the user can add a MOC by hand and make it bold.

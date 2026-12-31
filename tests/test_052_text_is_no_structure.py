@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.0
+# version: 0.7.0
 """test_052_text_is_no_structure.py — a text in the suggestions document is a text, whatever its lines look like (spec 052 T5.5).
 
 The document is read back by its headings and boxes. A text in it can hold the same lines: a dev log with `### T5.5 done`, a list of done
@@ -325,11 +325,12 @@ def test_the_user_can_change_the_heading_of_a_suggestion(decided_page):
 
 @pytest.mark.parametrize("decision, labels", {
     "approve": ["Approve", "approve", "Approve ✅ 2026-12-30", "Approve (create this MOC with the Name above) ✅ 2026-12-30", "Approve — yes", "Accept",
-                "Accept (add link from daily log)"],
+                "Accept (add link from daily log)", "Approved", "accepted", "Approved ✅ 2026-12-30", "**Approve**", "==Accepted== (yes)"],
     "keep source": ["Keep source files", "Keep source", "Keep source files (leave the captured inbox notes in place)"],
     "delete source": ["Delete source", "Delete source files", "Delete", "delete source ✅ 2026-12-30"],
     "force atomic": ["Force Atomic Note", "Force Atomic Note (create a standalone note for this item)", "force atomic"],
-    None: ["Approved", "Approve the budget", "Approve [[Naps]]", "Approve files", "I approve", "Accepted", "Accept 3 offers", "Keep source material", "Keep", "Keep source files safe",
+    None: ["Approved the budget", "Approve the budget", "*Approve* the budget", "Approved [[Naps]]", "**Approve** [[Naps]]", "Approve files", "I approve",
+           "Accepted offers", "Accept 3 offers", "Approves", "~~Approve~~", "Keep source material", "Keep", "Keep source files safe",
            "Delete old photos", "Delete [[Day]]", "Deleted", "Force Atomic Note works again", "Skip (keep in inbox)", ""],
 }.items(), ids=str)
 def test_a_box_decides_by_its_whole_label(decision, labels):

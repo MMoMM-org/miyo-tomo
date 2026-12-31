@@ -1,4 +1,4 @@
-# version: 0.3.1
+# version: 0.4.0
 """suggestion_md.py — line primitives shared by the suggestions-document walkers.
 
 Checkbox, bold-field and wikilink patterns plus the helpers that read them,
@@ -58,19 +58,24 @@ def begins_part(line: str) -> bool:
 
 # The words of a label, up to the first sign: `Approve (create this MOC …)`, `Approve ✅ 2026-12-30`.
 _RE_LABEL = re.compile(r"[\w \t]*")
-_RE_NOUN = re.compile(r"(?<=source|atomic) (?:files?|note)$")
+# What a label can end with beside its bare words: `Keep source files`, `Approved`.
+_RE_ENDING = re.compile(r"(?<=source|atomic) (?:files?|note)$|(?<=^approve)d$|(?<=^accept)ed$")
+# Bold, italic and highlighted: `**Approve**` is `Approve`. A text that is crossed out stays what it is.
+_RE_EMPHASIS = re.compile(r"[*_=]+")
 
 
 def decision_of(text: str) -> str | None:
     """Which decision the box with this text is about; None for a box that is none of the document's.
 
     With another word or a link behind the label it is a task of the user's: `Approve the budget`, `Delete [[Old photos]]`.
+    `Approved` alone is the box of a suggestion too; the one of the whole document is read by `is_approved`.
     """
     # Plain comparisons with `label`: the decision inventory (spec 038) is checked against the ones it finds in the code.
-    words = _RE_LABEL.match(text.strip()).group()
-    if text.strip().startswith("[[", len(words)):
+    plain = _RE_EMPHASIS.sub("", text).strip()
+    words = _RE_LABEL.match(plain).group()
+    if plain.startswith("[[", len(words)):
         return None
-    label = _RE_NOUN.sub("", words.strip().lower())
+    label = _RE_ENDING.sub("", words.strip().lower())
     if label == "approve" or label == "accept":
         return "approve"
     if label == "keep source":

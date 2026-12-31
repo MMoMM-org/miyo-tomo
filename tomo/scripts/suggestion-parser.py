@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.53.0
+# version: 0.53.1
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -712,7 +712,8 @@ def offered_mocs(doc: dict) -> frozenset[str]:
 
 def _moc_of(box: str, offered: Iterable[str]) -> str | None:
     """The MOC a box in the list of MOCs links to, None for any other box. One that was offered counts as it stands there: a
-    name can hold what ends a link (`#`, `|`, a bracket)."""
+    name can hold what ends a link (`#`, `|`, a bracket). The user can have made it bold."""
+    box = box.lstrip("*_=")
     link = RE_WIKILINK.match(box)
     return next((moc for moc in offered if box.startswith(f"[[{moc}]]")), link.group(1).strip() if link else None)
 

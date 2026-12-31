@@ -69,6 +69,14 @@ This phase proves the behaviour from reading to applying, and closes the spec.
   4. **Validate:** dry run of every walk against fakes; expected cost and time per walk named; nothing is started live.
   5. **Success:** the owner can run T5.2 with a handful of commands `[ref: PRD/Success Metrics]`
 
+- [ ] **T5.6 The "Delete" box of a note that only feeds the daily note works** `[activity: backend-api]`
+
+  1. **Prime:** `suggestions-reducer.py` (about 1129-1136, "Delete source notes"), `suggestion-parser.py`, `lib/daily_updates_doc.py`, `lib/render_source_actions.py`, `lib/certain_deletions.py`, `lib/instructions_diff_expected.py`, the decision inventory, `docs/workflows/inbox.md`, the skills `suggestions-doc-format` and `suggestions-doc-assist`. `[ref: SDD/User Interface & UX]`
+  2. **Test:** box ticked and no entry of the note accepted → the note is deleted, under the same checks as every deletion (unchanged since Pass 1, nothing typed at the top, path certain), else "Not deleted" with the reason; box ticked and entries accepted → one deletion, as today; box not ticked and no entry accepted → the note stays; box not ticked and entries accepted → as today; two notes of one name; box and "Force Atomic Note" on one note; an older document parses as before.
+  3. **Implement:** the parser reads the box; the heading above it says what it is for; the coverage check expects the deletion.
+  4. **Validate:** RED on the present code; documents without a tick give the same set as before; the wire Hashi reads stays valid.
+  5. **Success:** the user can get rid of an outdated note without accepting its entries (owner, 2026-12-31)
+
 - [ ] **T5.2 Live walk with the owner** `[activity: testing]`
 
   1. **Prime:** `scripts/live-walk/README.md`, spec 051's `live-walk.md`. `[ref: SDD/Quality Requirements]`

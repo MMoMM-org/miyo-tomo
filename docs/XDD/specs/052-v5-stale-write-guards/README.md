@@ -83,6 +83,8 @@
 | 2026-12-30 | Model escalation: T5.1 opus → opus@max | Trigger: second review FAIL in a row (one mark covered both a fixed fault and an accepted gap; the test on Kado's error text missed three places) |
 | 2026-12-30 | T5.5 widened: no deletion without a look at the top of the note; two more wrong bindings fixed | The SDD's source-state table demands the first. The others came up while tracing the numbering: a source could be guessed by name and another note of that name deleted, and a new MOC could get the wrong note of a source (#324). |
 | 2026-12-30 | Model escalation: T5.5 opus → opus@max | Trigger: second review FAIL in a row (an older document approved after a newer Pass 1 inserted the newer run's tag-handler text) |
+| 2026-12-31 | T5.6 added: the "Delete [[…]]" box under the daily entries gets its meaning | Owner: it is there to delete a note that is outdated when its entries are not accepted. Until now no script read it. Accepted entries delete the note as before. |
+| 2026-12-31 | Model ladder: T5.5 stays on opus@max after two consecutive FAILs there | Owner's exception: two places left, each named and about one line. A further FAIL is asked again. |
 
 ## Context
 

@@ -156,7 +156,6 @@ class TestSuggestionsRenderTomoBlock:
 
         import importlib as _importlib
         lib_mod = _importlib.import_module("lib.doc_frontmatter")
-        _importlib.reload(lib_mod)
         SchemaValidationError = lib_mod.SchemaValidationError
         real_build = lib_mod.build_tomo_block
 

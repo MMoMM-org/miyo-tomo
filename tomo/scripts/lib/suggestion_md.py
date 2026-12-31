@@ -1,4 +1,4 @@
-# version: 0.5.0
+# version: 0.5.1
 """suggestion_md.py — line primitives shared by the suggestions-document walkers.
 
 Checkbox, bold-field and wikilink patterns plus the helpers that read them,
@@ -66,7 +66,7 @@ _RE_APPROVES = re.compile(r"(?:approved?|accept(?:ed)?)\b")
 # Bold, italic and highlighted: `**Approve**` is `Approve`. A text that is crossed out stays what it is.
 _RE_EMPHASIS = re.compile(r"[*_=]+")
 _RE_LINK = re.compile(r"\[\[.*?\]\]")
-_RE_WORD_OR_LINK = re.compile(r"[^\W\d_]|\[\[")
+RE_WORD_OR_LINK = re.compile(r"[^\W\d_]|\[\[")
 
 
 def decided(lines: Iterable[str], above: Iterable[str] = ()) -> dict[str, bool]:
@@ -94,7 +94,7 @@ def decided(lines: Iterable[str], above: Iterable[str] = ()) -> dict[str, bool]:
             said["approve"] = mark == "x"
         elif own and _RE_APPROVES.match(text):
             with_more.append(mark == "x")
-        if (label == "delete source" or label == "delete") and not _RE_WORD_OR_LINK.search(behind):
+        if (label == "delete source" or label == "delete") and not RE_WORD_OR_LINK.search(behind):
             said["delete source"] = mark == "x"
         if "keep source" in text:
             said["keep source"] = bool(mark) or said.get("keep source", False)

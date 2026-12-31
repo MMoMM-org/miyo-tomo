@@ -121,7 +121,7 @@ def test_a_document_from_before_the_change_means_the_same(walk):
 @pytest.mark.parametrize("box", [
     "- [X] Delete [[Old walk]]", "  - [x] delete [[Old walk]]", "- [x] Delete [[Old walk|the walk]]", "- [x] Delete [[Old walk.md]]",
     "- [x] Delete [[100 Inbox/Old walk|Old walk]]", "- [x] Delete [[Old walk#May]]", "- [x] Delete [[Old walk]] ✅ 2026-12-31",
-    "- [x] **Delete** [[Old walk]]", "- [x] **Delete [[Old walk]]**", "- [x] Delete [[Old walk]] (outdated)"])
+    "- [x] Delete [[Old walk]] 📅 2026-12-31 ✅ 2026-12-31", "- [x] Delete [[Old walk]].", "- [x] **Delete** [[Old walk]]", "- [x] **Delete [[Old walk]]**"])
 def test_the_user_can_change_how_the_box_looks(walk, box):
     walk.edit(BOX, box)
     assert_gone(walk.built())
@@ -138,10 +138,13 @@ def test_a_task_of_the_user_deletes_nothing(walk, box):
 BEHIND = f"[[Old walk]] — {_KEPT_SOURCE_REASONS['text-behind']}"
 
 
-@pytest.mark.parametrize("behind", ["'s pictures", " photos", " outdated", " [[Rest]]", "** please"])
+@pytest.mark.parametrize("behind", [
+    "'s pictures", " photos", " outdated", " (outdated)", " [[Rest]]", " ([[Rest]])", "** please", ", but not yet", " — later", " - later",
+    " (after the talk)", ": no", " ✅ 2026-12-31 not yet", "#May]] after I moved [[Trip]]", "|the walk]] once I finished [[Trip]]"])
 def test_with_words_behind_the_link_the_note_stays_and_is_named(walk, behind):
     """It can be a task of the user's, or the box with a word added to it."""
-    walk.edit(BOX, f"- [x] Delete [[Old walk]]{behind}")
+    link = "" if behind[0] in "#|" else "]]"
+    walk.edit(BOX, f"- [x] Delete [[Old walk{link}{behind}")
     assert_kept(walk.built(), BEHIND)
 
 
@@ -150,6 +153,11 @@ def test_with_words_behind_the_link_an_accepted_entry_deletes_the_note_without_a
     walk.accept("— Walked")
     result = walk.built()
     assert deletions(result) == [(OLD_WALK, CAPTURED, 1)] and result.relay == []
+
+
+def test_words_between_the_path_of_a_namesake_and_another_link_count(rests):
+    rests.edit(f"- [ ] Delete [[{OTHER_REST[:-3]}|Rest]]", f"- [x] Delete [[{OTHER_REST[:-3]}|Rest]] once I finished [[Trip]]")
+    assert_kept(rests.built(), BEHIND.replace("Old walk", "Rest"))
 
 
 @pytest.mark.parametrize("first", [True, False])
@@ -206,6 +214,20 @@ def rests(made):  # noqa: F811
 def test_of_two_notes_with_one_name_the_ticked_one_goes(rests, path):
     tick(rests, f"- [ ] Delete [[{path[:-3]}|Rest]]")
     assert_gone(rests.built(), path)
+
+
+def test_of_two_notes_with_one_name_both_can_go(rests):
+    for path in (REST, OTHER_REST):
+        tick(rests, f"- [ ] Delete [[{path[:-3]}|Rest]]")
+    assert sorted(deletions(rests.built())) == [(REST, TICKED, 0), (OTHER_REST, TICKED, 0)]
+
+
+def test_an_accepted_link_beside_the_ticked_box_is_one_deletion(made):  # noqa: F811
+    link = {"kind": "log_link", "target_stem": "Trip", "position": "after_last_line", "confidence": 0.9, "reason": "said"}
+    page = made({OLD_WALK: [{**logs("Walked"), "updates": [*logs("Walked")["updates"], link]}]})
+    page.accept("- [[Trip]]")
+    tick(page)
+    assert deletions(page.built()) == [(OLD_WALK, CAPTURED, 1)]
 
 
 def test_of_two_notes_with_one_name_each_has_its_own_decision(rests):
@@ -311,6 +333,21 @@ def test_with_force_atomic_note_it_goes_only_with_the_note(walk, approved):
         assert deletions(result) == [(OLD_WALK, "Origin consumed by 1 atomic.", 1)] and result.relay == []
     else:
         assert_kept(result, ASKED)
+
+
+@pytest.mark.parametrize("name", ODD)
+@pytest.mark.parametrize("approved", [None, True, False], ids=["no companion", "approved", "declined"])
+def test_force_atomic_note_holds_back_a_name_with_signs_of_a_link(made, name, approved):  # noqa: F811
+    """The link of its entry ends at the sign, so Tomo does not know which note the entry is of."""
+    page = made({ODD[name]: [logs("Something")]})
+    page.edit("  - [ ] Force Atomic Note", "  - [x] Force Atomic Note")
+    tick(page, f"- [ ] Delete [[{name}]]")
+    more = with_companion(page, {ODD[name]: [plain("My note")]}, *(["My note"] if approved else [])) if approved is not None else ()
+    result = page.built(*more)
+    filed = [a for a in result.doc["actions"] if a["action"] == "move_note"]
+    assert result.audit.returncode == 0 and [a for a in result.doc["actions"] if a["action"] == "delete_source" and not filed] == []
+    if not filed:
+        assert [line for line in result.relay if "**Not deleted:**" in line and "Force Atomic Note" in line], result.relay
 
 
 # ── A whole /inbox ───────────────────────────────────────────────────────────

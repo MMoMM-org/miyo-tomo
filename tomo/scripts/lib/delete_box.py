@@ -1,5 +1,5 @@
 # delete_box.py — the ticked "Delete [[…]]" boxes below the daily entries of a suggestions document.
-# version: 0.2.1
+# version: 0.3.0
 """Tells which notes the user wants deleted although they accept none of their entries (spec 052 T5.6).
 
 A note that only feeds the daily note has no section, so no "Delete source" either. Its box stands below the daily
@@ -15,7 +15,7 @@ import re
 from typing import Iterable, Iterator
 
 from lib.source_identity import Sources, name_of
-from lib.suggestion_md import RE_CHECKED
+from lib.suggestion_md import RE_CHECKED, RE_WORD_OR_LINK
 
 # On a record whose note stays: the cause, which `certain_deletions` takes over.
 KEPT_BECAUSE = "kept_because"
@@ -24,8 +24,6 @@ TEXT_BEHIND = "text-behind"                   # with words behind the link it ca
 KEEP_TICKED = "keep-ticked"                   # Keep source files is ticked at a suggestion the user declined
 
 _RE_DELETE = re.compile(r"[*_=]*delete[*_= \t]+\[\[", re.IGNORECASE)
-# As in suggestion_md: with another word or link behind it the line can be a task of the user's.
-_RE_GOES_ON = re.compile(r"[*_= \t]*(?:['’]?[^\W_]|!?\[\[)")
 # The entries that offer their note for deletion. A log link offers none.
 _OFFERING = ("trackers", "log_entries")
 
@@ -58,7 +56,8 @@ def ticked_deletions(page: str, doc: dict, days: list[dict], links: dict[int, st
         certain = source in paths and not any(
             name_of(entry) and sources.of(entry) not in paths or not name_of(entry) and sources.of(entry) is None and _text(entry) in texts
             for entry in accepted)
-        waits = any(sources.of(entry) == source or (sources.of(entry) is None and name_of(entry) == name) for entry in asked)
+        # Of an entry whose note is not known it can be this one: a link is cut at a `#`, `|` or `]` in the name.
+        waits = any(sources.of(entry) == source or sources.of(entry) not in paths for entry in asked)
         cause = NOTE_ASKED if waits else TEXT_BEHIND if goes_on else None
         records.setdefault(source or name, {
             "id": f"DEL{len(records) + 1:02d}", "source_path": name, "item_key": source if certain else None,
@@ -80,11 +79,13 @@ def _note_of(label: str, offered: set[str], names: set[str], sources: Sources) -
     that name; None for any other link. A name can hold what ends a link (`]`, `|`, `#`), so each reading of it is looked up."""
     for end in reversed([found.start() for found in re.finditer(r"(?=\]\])", label)]):
         inside, behind = label[:end], label[end + 2:]
-        for target in dict.fromkeys((inside, inside.rsplit("|", 1)[0], inside.split("|", 1)[0], re.split(r"[|#]", inside)[0])):
+        # With a second link in it, it is no link: cut at a `|` it would hide the words in between.
+        cut = () if "[[" in inside else (inside.rsplit("|", 1)[0], inside.split("|", 1)[0], re.split(r"[|#]", inside)[0])
+        for target in dict.fromkeys((inside, *cut)):
             target = target.strip().removesuffix(".md")
             source, name = sources.of({"source_path": target, "source_link": target}), _name(target)
             if name and (source in offered if source is not None else name in names):
-                return name, source, bool(_RE_GOES_ON.match(behind))
+                return name, source, bool(RE_WORD_OR_LINK.search(behind))
     return None
 
 

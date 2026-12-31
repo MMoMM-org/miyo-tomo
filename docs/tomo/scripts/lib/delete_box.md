@@ -33,16 +33,25 @@ user's about another note is none. The texts of tag handlers are taken out befor
 
 With a word or a link behind it the line can be a task of the user's (`Delete [[Day]]'s pictures`) or the box with a remark (`Delete [[Day]]
 outdated`). Tomo cannot tell which, so the note stays, and "Not deleted" says why (`text-behind`, v0.2.0). Before, a remark made the tick
-vanish without a word. A second box without words decides first. A bracket or a date of the Tasks plugin behind it changes nothing.
+vanish without a word. A second box without words decides first.
+
+Any word or link counts, wherever it stands behind the link and also in brackets (v0.3.0): `Delete [[Day]], but not yet` and
+`(after the talk)` deleted the note. It is the rule `Delete source` has (`suggestion_md.RE_WORD_OR_LINK`). A date of the Tasks plugin
+has no word and changes nothing.
 
 ## WHY a Name Is Tried in Several Readings
 
 A file name can hold `]`, `|` and `#`, which also end a link. Each reading is looked up among the offered notes.
+With a second link on the line the text up to its end is only tried as a whole: cut at a `|` or `#` of the first link it
+hid the words between the two (`Delete [[a/Day|Day]] once I finished [[Trip]]`).
 
 ## WHY "Force Atomic Note" Holds the Deletion Back
 
 The user wants a note made from the source. Once it is made, its own deletion takes the source. If its proposal is not approved,
 deleting the source would lose what the user asked for, so it stays with the cause `note-asked`.
+
+An entry whose note is not known holds back every ticked box (v0.3.0). Its link ends at a `#`, `|` or `]` in the name, so for `C# and F#` the
+box deleted the note although the user had asked for one of it.
 
 ## Limit: Hashi's Editor
 

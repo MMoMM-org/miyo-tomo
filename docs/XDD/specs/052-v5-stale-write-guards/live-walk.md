@@ -171,6 +171,8 @@ names the exceptions.
 - **"keep" at the edited block, and a block Tomo has no record of** (F3-AC3 second half, F3-AC4): the walk answers "replace".
 - **"Do not update" at Obsidian's question about links**: proven by the measurement of 2026-12-27 and Hashi's tests.
 - **Text edited again while the decision is open** (F6-AC4) and **the run log without values** (F6-AC7): Hashi's tests.
+- **The "Delete" box of a note that only feeds the daily note** (T5.6): proven by tests only. The one such note in runs 1 and 2, `Walk Day`,
+  is deleted through its accepted entries; the box would need one more note to analyse.
 - **Tag handlers, recordings, new MOCs, Hashi's clean-up after a full apply**: not part of the rows of T5.2.
 - The block of run 4 was delivered in no earlier run: the walk brings the record of that delivery with it. That a delivery
   writes this record is proven by tests.

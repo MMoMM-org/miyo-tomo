@@ -45,6 +45,9 @@ OWN = "What Claude Code sends, and how to turn it off"
 LAUNCHER = "`begin-tomo.sh` — host-side launcher"
 
 PINS = [
+    # The Delete box below the daily entries (T5.6)
+    (INBOX, "Process inbox items", "If a note is outdated and you want none of its entries, tick `Delete [[…]]` below them instead: the note is deleted and nothing is written into the daily note."),
+    (INBOX, "Process inbox items", "The `Delete` box exists only in the suggestions document: once you have saved the run in Tomo Hashi's Suggestions Editor, a tick there has no effect."),
     # F8-AC1: what is protected
     (INBOX, EDITED, "For a change that replaces text or deletes a note, Tomo writes into the set what it read,"),
     (INBOX, EDITED, "Changes that only add an entry, such as a MOC link or a log line, or that take out or redirect one link, are not compared: they work on the note as it stands then and leave the rest of it alone. A new `up::` or `related::` line is checked: Hashi refuses it when the note has one by now."),

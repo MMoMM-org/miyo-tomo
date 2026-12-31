@@ -15,7 +15,7 @@ import pytest
 TESTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS_DIR.parent / "tomo" / "scripts"))
 
-from lib import certain_deletions as cd, source_baselines as sb  # noqa: E402
+from lib import certain_deletions as cd, delete_box as box, source_baselines as sb  # noqa: E402
 from lib.render_helpers import _KEPT_SOURCE_REASONS, describe_withdrawal_cause_for_user  # noqa: E402
 from lib.render_md import withdrawn_delete_notices  # noqa: E402
 
@@ -28,11 +28,12 @@ WORDS = {
     cd.UNSEEN_NOW: "cannot tell whether you added text to it",
     cd.NO_PATH: "which note of this name the suggestion was made from",
     cd.NOT_FILED: "a note you approved from it could not be created",
-    cd.NOTE_ASKED: "you ticked \"Force Atomic Note\" for it as well",
+    box.NOTE_ASKED: "you ticked \"Force Atomic Note\" for it as well",
+    box.TEXT_BEHIND: "there is text behind the link in its Delete box",
     cd.TRANSCRIPT_KEPT: "it stays together with its transcript",
     cd.CONTENT_LEFT_OUT: "a change that was to carry its content over",
 }
-FACT_ONLY = {cd.NOT_FILED, cd.NOTE_ASKED, cd.TRANSCRIPT_KEPT, cd.CONTENT_LEFT_OUT}
+FACT_ONLY = {cd.NOT_FILED, box.NOTE_ASKED, cd.TRANSCRIPT_KEPT, cd.CONTENT_LEFT_OUT}
 
 
 def words_for(cause):
@@ -50,7 +51,7 @@ def test_each_cause_has_words_no_other_cause_has(cause, phrase):
 
 def test_every_cause_token_is_covered():
     tokens = {value for module in (sb, cd) for name, value in vars(module).items()
-              if name.isupper() and not name.startswith("_") and isinstance(value, str)}
+              if name.isupper() and not name.startswith("_") and isinstance(value, str)} | {box.NOTE_ASKED, box.TEXT_BEHIND}
     assert tokens == set(WORDS) == set(_KEPT_SOURCE_REASONS)
 
 

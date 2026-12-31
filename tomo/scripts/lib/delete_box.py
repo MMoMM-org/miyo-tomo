@@ -1,5 +1,5 @@
 # delete_box.py — the ticked "Delete [[…]]" boxes below the daily entries of a suggestions document.
-# version: 0.1.0
+# version: 0.2.0
 """Tells which notes the user wants deleted although they accept none of their entries (spec 052 T5.6).
 
 A note that only feeds the daily note has no section, so no "Delete source" either. Its box stands below the daily
@@ -17,11 +17,13 @@ from typing import Iterable, Iterator
 from lib.source_identity import Sources, name_of
 from lib.suggestion_md import RE_CHECKED
 
-# On a record whose note the user also asked for with Force Atomic Note, and that note is not made.
-AWAITS_NOTE = "awaits_note"
+# On a record whose note stays: the cause, which `certain_deletions` takes over.
+KEPT_BECAUSE = "kept_because"
+NOTE_ASKED = "note-asked"                     # the user also ticked Force Atomic Note, and that note is not made
+TEXT_BEHIND = "text-behind"                   # with words behind the link it can be a task of the user's
 
 _RE_DELETE = re.compile(r"[*_=]*delete[*_= \t]+\[\[", re.IGNORECASE)
-# As in suggestion_md: with another word or link behind it the line is a task of the user's.
+# As in suggestion_md: with another word or link behind it the line can be a task of the user's.
 _RE_GOES_ON = re.compile(r"[*_= \t]*(?:['’]?[^\W_]|!?\[\[)")
 # The entries that offer their note for deletion. A log link offers none.
 _OFFERING = ("trackers", "log_entries")
@@ -46,11 +48,8 @@ def ticked_deletions(page: str, doc: dict, days: list[dict], links: dict[int, st
     accepted = [entry for entry in entries if entry.get("accepted")]
 
     records: dict[str, dict] = {}
-    for label in _ticked(page):
-        found = _note_of(label, offered, names, sources)
-        if found is None:
-            continue
-        name, source = found
+    found = [note for note in (_note_of(label, offered, names, sources) for label in _ticked(page)) if note]
+    for name, source, goes_on in sorted(found, key=lambda note: note[2]):  # a box as Tomo wrote it decides before one with words
         if source is not None and (source in done or any(sources.of(entry) == source for entry in accepted)):
             continue  # an accepted entry or a filed note deletes it already
         # An accepted entry can be one of this note without saying so: the deletion would not wait for it.
@@ -59,9 +58,10 @@ def ticked_deletions(page: str, doc: dict, days: list[dict], links: dict[int, st
             name_of(entry) and sources.of(entry) not in paths or not name_of(entry) and sources.of(entry) is None and _text(entry) in texts
             for entry in accepted)
         waits = any(sources.of(entry) == source or (sources.of(entry) is None and name_of(entry) == name) for entry in asked)
+        cause = NOTE_ASKED if waits else TEXT_BEHIND if goes_on else None
         records.setdefault(source or name, {
             "id": f"DEL{len(records) + 1:02d}", "source_path": name, "item_key": source if certain else None,
-            "disposition": "delete_source", **({AWAITS_NOTE: True} if waits else {})})
+            "disposition": "delete_source", **({KEPT_BECAUSE: cause} if cause else {})})
     return list(records.values())
 
 
@@ -74,16 +74,16 @@ def _ticked(page: str) -> Iterator[str]:
             yield box.group(1)[begins.end():]
 
 
-def _note_of(label: str, offered: set[str], names: set[str], sources: Sources) -> tuple[str, str | None] | None:
-    """``(name, source)`` of the offered note a link leads to, the source None when several have that name; None for any
-    other link. A name can hold what ends a link (`]`, `|`, `#`), so each reading of it is looked up."""
+def _note_of(label: str, offered: set[str], names: set[str], sources: Sources) -> tuple[str, str | None, bool] | None:
+    """``(name, source, whether words follow)`` of the offered note a link leads to, the source None when several have
+    that name; None for any other link. A name can hold what ends a link (`]`, `|`, `#`), so each reading of it is looked up."""
     for end in reversed([found.start() for found in re.finditer(r"(?=\]\])", label)]):
         inside, behind = label[:end], label[end + 2:]
         for target in dict.fromkeys((inside, inside.rsplit("|", 1)[0], inside.split("|", 1)[0], re.split(r"[|#]", inside)[0])):
             target = target.strip().removesuffix(".md")
             source, name = sources.of({"source_path": target, "source_link": target}), _name(target)
             if name and (source in offered if source is not None else name in names):
-                return None if _RE_GOES_ON.match(behind) else (name, source)
+                return name, source, bool(_RE_GOES_ON.match(behind))
     return None
 
 

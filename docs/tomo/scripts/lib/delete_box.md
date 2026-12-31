@@ -29,8 +29,9 @@ The same holds when an accepted entry cannot be told apart from this note: the d
 The user can move it, for example to the entry it is about. Only a link to a note that was offered counts, so a task of the
 user's about another note is none. The texts of tag handlers are taken out before, because they can hold any line.
 
-With a word or a link behind it the line is a task of the user's (`Delete [[Day]]'s pictures`), by the rule of `suggestion_md`.
-A bracket or a date of the Tasks plugin behind it changes nothing.
+With a word or a link behind it the line can be a task of the user's (`Delete [[Day]]'s pictures`) or the box with a remark (`Delete [[Day]]
+outdated`). Tomo cannot tell which, so the note stays, and "Not deleted" says why (`text-behind`, v0.2.0). Before, a remark made the tick
+vanish without a word. A second box without words decides first. A bracket or a date of the Tasks plugin behind it changes nothing.
 
 ## WHY a Name Is Tried in Several Readings
 

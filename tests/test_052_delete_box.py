@@ -15,6 +15,7 @@ import test_052_no_guessed_deletion as g
 from inbox_run_checks import BODY, drive, settled
 from inbox_run_kit import ANALYSED, CAPTURE, DAILY, DOC, MEMO, PICTURE, WIRE, InboxRun, of_day, tracker
 from lib.guard_text import body_sha256
+from lib.render_helpers import _KEPT_SOURCE_REASONS
 from producer_sweep_kit import Bench
 from test_052_certain_deletions_pass2 import pass2  # noqa: F401 — a fixture
 from test_052_force_atomic_by_source import plain, untick_all, with_companion
@@ -127,12 +128,42 @@ def test_the_user_can_change_how_the_box_looks(walk, box):
 
 
 @pytest.mark.parametrize("box", [
-    "- [x] Delete [[Old walks]]", "- [x] Delete [[Archive/Old walk]]", "- [x] Delete [[Old walk]]'s pictures", "- [x] Delete [[Old walk]] photos",
-    "- [x] Delete [[Old walk]] [[Rest]]", "- [x] Delete links to [[Old walk]]", "- [x] [[Old walk]]", "- [x] Delete Old walk", "Delete [[Old walk]]",
+    "- [x] Delete [[Old walks]]", "- [x] Delete [[Archive/Old walk]]", "- [x] Delete links to [[Old walk]]", "- [x] [[Old walk]]", "- [x] Delete Old walk", "Delete [[Old walk]]",
     "- [x] ~~Delete [[Old walk]]~~"])
 def test_a_task_of_the_user_deletes_nothing(walk, box):
     walk.edit(BOX, f"{BOX}\n{box}")
     assert_kept(walk.built())
+
+
+BEHIND = f"[[Old walk]] — {_KEPT_SOURCE_REASONS['text-behind']}"
+
+
+@pytest.mark.parametrize("behind", ["'s pictures", " photos", " outdated", " [[Rest]]", "** please"])
+def test_with_words_behind_the_link_the_note_stays_and_is_named(walk, behind):
+    """It can be a task of the user's, or the box with a word added to it."""
+    walk.edit(BOX, f"- [x] Delete [[Old walk]]{behind}")
+    assert_kept(walk.built(), BEHIND)
+
+
+def test_with_words_behind_the_link_an_accepted_entry_deletes_the_note_without_a_line(walk):
+    walk.edit(BOX, "- [x] Delete [[Old walk]] outdated")
+    walk.accept("— Walked")
+    result = walk.built()
+    assert deletions(result) == [(OLD_WALK, CAPTURED, 1)] and result.relay == []
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_the_box_as_tomo_wrote_it_decides_beside_such_a_line(walk, first):
+    lines = [BOX.replace("[ ]", "[x]"), "- [x] Delete [[Old walk]]'s pictures"]
+    walk.edit(BOX, "\n".join(lines if first else lines[::-1]))
+    assert_gone(walk.built())
+
+
+def test_with_words_behind_the_link_a_filed_note_still_takes_its_source(walk):
+    walk.edit("  - [ ] Force Atomic Note", "  - [x] Force Atomic Note")
+    walk.edit(BOX, "- [x] Delete [[Old walk]] outdated")
+    result = walk.built(*with_companion(walk, {OLD_WALK: [plain("My walk")]}, "My walk"))
+    assert deletions(result) == [(OLD_WALK, "Origin consumed by 1 atomic.", 1)] and result.relay == []
 
 
 @pytest.mark.parametrize("name", ODD)

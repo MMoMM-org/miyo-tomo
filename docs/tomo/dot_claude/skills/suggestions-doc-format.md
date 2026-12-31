@@ -55,4 +55,4 @@ scripts never asked for either. `tests/test_052_what_a_box_says.py` has the pars
 
 WHY the skill names it: the box has an effect since spec 052 T5.6. It deletes a note although none of its entries is accepted; an
 accepted entry deletes the note without it. WHY the link stays and nothing is written behind it: the link says which note is meant,
-and with words behind it the parser takes the line for a task of the user's (`docs/tomo/scripts/lib/delete_box.md`).
+and with words behind it the note stays, because the line can be a task of the user's (`docs/tomo/scripts/lib/delete_box.md`).

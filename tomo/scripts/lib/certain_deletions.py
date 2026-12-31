@@ -1,5 +1,5 @@
 # certain_deletions.py — which inbox sources Tomo may ask Hashi to delete.
-# version: 0.7.0
+# version: 0.8.0
 """Decides per source which text its deletion rests on, and takes out the deletions without one (spec 052).
 
 A source may only go while its text is the one whose content was filed. That is the text Pass 2 read when a
@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from lib import action_dependencies, source_baselines
-from lib.delete_box import AWAITS_NOTE as _AWAITS_NOTE
+from lib.delete_box import KEPT_BECAUSE as _KEPT_BECAUSE
 from lib.guard_text import body_lines, body_sha256
 from lib.kado_client import KadoConnectionError, KadoError, KadoNotFoundError
 from lib.pass1_baselines import REGISTRY
@@ -26,11 +26,10 @@ from lib.render_helpers import resolve_source_path
 from lib.render_source_actions import GUESSED_PATH as _GUESSED_PATH
 from lib.text_at_top import has_text_at_top
 
-# With the causes of source_baselines.why_uncertain, the keys of render_helpers._KEPT_SOURCE_REASONS.
+# With the causes of source_baselines.why_uncertain and of delete_box, the keys of render_helpers._KEPT_SOURCE_REASONS.
 UNREAD_NOW = "unread-now"
 UNSEEN_NOW = "unseen-now"                     # the same for a source no note is made of
 NOT_FILED = "not-filed"
-NOTE_ASKED = "note-asked"                     # the user wants a note of it that is not made yet
 NO_PATH = "no-path"                           # only its display name is known
 TRANSCRIPT_KEPT = "transcript-kept"
 CONTENT_LEFT_OUT = "content-left-out"         # given by render_dependents
@@ -89,12 +88,12 @@ class SourceStates:
                 path = resolve_source_path(item.get("item_key"), item["source_path"], inbox_path)
                 self._blocked.setdefault(_origin_key(path), NOT_FILED)
 
-    def add_note_asked(self, skipped: Iterable[dict], inbox_path: str) -> None:
-        """Block every source to be deleted of which the user also asked for a note that is not made."""
+    def add_kept(self, skipped: Iterable[dict], inbox_path: str) -> None:
+        """Block every source whose record says why it stays although its Delete box is ticked."""
         for record in skipped:
-            if record.get(_AWAITS_NOTE):
+            if record.get(_KEPT_BECAUSE):
                 path = resolve_source_path(record.get("item_key"), record.get("source_path"), inbox_path)
-                self._blocked.setdefault(_origin_key(path), NOTE_ASKED)
+                self._blocked.setdefault(_origin_key(path), record[_KEPT_BECAUSE])
 
     def expected(self, path: str) -> Tuple[Optional[str], Optional[str]]:
         """``(hash of the body the source must still have, None)``, or ``(None, cause)`` when it has to stay.

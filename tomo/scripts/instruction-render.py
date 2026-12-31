@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.79.1
+# version: 0.79.2
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -717,7 +717,7 @@ def main() -> int:
     # Before the guards below: they report the deletes a withheld move takes
     # with it, and a delete taken out here must not be counted there again.
     source_states.add_not_filed(suggestions.get("confirmed_items", []), manifest, inbox_path)
-    source_states.add_note_asked(skipped, inbox_path)
+    source_states.add_kept(skipped, inbox_path)
     look_at_unread(actions, source_states, lambda: client or KadoClient())
     actions, uncertain_deletes = withhold_uncertain_deletes(actions, source_states)
 

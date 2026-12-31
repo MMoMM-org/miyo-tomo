@@ -101,4 +101,5 @@ still used where nothing is lost by it: to read a source, to name a skipped one,
 ## WHY a Note That Was Asked For Holds the Deletion (v0.7.0, spec 052 T5.6)
 
 The box below the daily entries deletes a note although nothing of it is taken. When the user also ticked "Force Atomic Note" and that
-note is not made, the source is the only copy of what they want. `delete_box` marks the record, and the cause is `note-asked`.
+note is not made, the source is the only copy of what they want. `delete_box` writes the cause `note-asked` on the record, and
+`add_kept` blocks the source with it. The same way takes `text-behind`, for a box with words behind its link (v0.8.0).

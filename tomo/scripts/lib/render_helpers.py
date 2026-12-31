@@ -1,4 +1,4 @@
-# version: 0.12.0
+# version: 0.13.0
 """render_helpers.py — pure, cross-module primitives for instruction rendering.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -322,6 +322,10 @@ _KEPT_SOURCE_REASONS: dict[str, str] = {
     "note-asked": (
         "you ticked \"Force Atomic Note\" for it as well, and that note is not in "
         "these instructions"
+    ),
+    "text-behind": (
+        "there is text behind the link in its Delete box, so Tomo cannot tell "
+        f"whether you want the note deleted. {_CHECK_IT}"
     ),
     "content-left-out": (
         "a change that was to carry its content over is not in these instructions"

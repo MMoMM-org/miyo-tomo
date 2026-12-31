@@ -56,3 +56,8 @@ scripts never asked for either. `tests/test_052_what_a_box_says.py` has the pars
 WHY the skill names it: the box has an effect since spec 052 T5.6. It deletes a note although none of its entries is accepted; an
 accepted entry deletes the note without it. WHY the link stays and nothing is written behind it: the link says which note is meant,
 and with words behind it the note stays, because the line can be a task of the user's (`docs/tomo/scripts/lib/delete_box.md`).
+
+## An Accepted Entry Deletes Its Note (v0.6.1)
+
+WHY the skill says it: the owner decided that this stays so, also for a declined suggestion (2026-12-31), and the document now tells the user.
+See `docs/tomo/scripts/lib/day_entries.md`.

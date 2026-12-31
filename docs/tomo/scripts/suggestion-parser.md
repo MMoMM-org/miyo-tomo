@@ -1685,3 +1685,8 @@ WHY a declined suggestion with `Keep source files` ticked carries a cause (v0.54
 deleted all the same, for an accepted line of the day, for another suggestion of it that was approved, or for `Delete source` at another one.
 The cause goes the way of the Delete box (`docs/tomo/scripts/lib/delete_box.md`): it holds back every deletion of the note in one place, the
 coverage check knows about it, and the user reads why the note stays.
+
+WHY `Keep source files` at a suggestion survives `Force Atomic Note` (v0.54.3, spec 052 T5.6): a weak suggestion with entries for the day
+offers both boxes. The note from the companion document took the place of the suggestion, and its record went with it, so an
+accepted entry deleted the note all the same. Now the note from the companion document takes the tick along. When none is made, the
+record of the declined suggestion stays. The same holds for the two JSON files.

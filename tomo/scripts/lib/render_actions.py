@@ -1,4 +1,4 @@
-# version: 0.38.2
+# version: 0.39.0
 """render_actions.py — instruction-set action builders (public facade).
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -267,6 +267,11 @@ def assert_no_dangling_dependencies(actions: list[dict]) -> list[str]:
 DEFAULT_ASSET_FOLDER = "Atlas/290 Assets/295 Attachments/"
 
 
+SKIPPED_AND_KEPT = "Skipped by user (kept in inbox)."
+SKIPPED_BUT_DELETED = ("Suggestion declined. The inbox note is deleted all the same, because something else you approved or ticked "
+                       "deletes it.")
+
+
 def _build_skip_actions(skipped: list[dict], inbox_path: str, counter: list[int]) -> list[dict]:
     out: list[dict] = []
     for sk in skipped:
@@ -280,9 +285,18 @@ def _build_skip_actions(skipped: list[dict], inbox_path: str, counter: list[int]
             "id": _next_id(counter),
             "action": "skip",
             "source_path": sp,
-            "reason": "Skipped by user (kept in inbox).",
+            "reason": SKIPPED_AND_KEPT,
         })
     return out
+
+
+def correct_skip_reasons(actions: list[dict]) -> None:
+    """Let no skip say that a note is kept which another action deletes. Call it on the final list: a guard can take the
+    deletion out."""
+    deleted = {_origin_key(action["source_path"]) for action in actions if action.get("action") == "delete_source"}
+    for action in actions:
+        if action.get("action") == "skip" and action.get("source_path") and _origin_key(action["source_path"]) in deleted:
+            action["reason"] = SKIPPED_BUT_DELETED
 
 
 def build_actions(

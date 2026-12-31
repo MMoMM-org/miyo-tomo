@@ -2124,3 +2124,9 @@ WHY: Hashi runs `link_to_moc` actions by id, and a new section must be written b
 same MOC. `_build_moc_extension_actions` ran earlier and numbered its entries first. It now hands them to
 `_build_link_to_moc_actions` (`docs/tomo/scripts/lib/render_moc_actions.md`). The list of actions therefore holds them
 at step 5, after the moves; their relationship lines stay at step 2.
+
+## WHY a Skip Can Say That the Note Is Deleted (spec 052 T5.6, v0.39.0)
+
+"Skipped by user (kept in inbox)." stood in the same set as the deletion of that note, when an entry for the day was accepted and the
+suggestion declined. `correct_skip_reasons` compares both on the final list, because a guard can take the deletion out, and then the
+first words are true. Only the text of `reason` changes.

@@ -45,7 +45,10 @@ OWN = "What Claude Code sends, and how to turn it off"
 LAUNCHER = "`begin-tomo.sh` — host-side launcher"
 
 PINS = [
-    # The Delete box below the daily entries (T5.6)
+    # The Delete box below the daily entries, and what an accepted entry does (T5.6)
+    (INBOX, "Process inbox items", "Once you accept an entry, the inbox note it came from is deleted when you apply, also when you decline the suggestion made from that note."),
+    (INBOX, "Process inbox items", "To keep the note, tick `Keep source files` at its suggestion."),
+    (INBOX, "Process inbox items", "If you decline a suggestion but accept the link to it for the daily note, the link leads nowhere."),
     (INBOX, "Process inbox items", "If a note is outdated and you want none of its entries, tick `Delete [[…]]` below them instead: the note is deleted and nothing is written into the daily note."),
     (INBOX, "Process inbox items", "The `Delete` box exists only in the suggestions document: once you have saved the run in Tomo Hashi's Suggestions Editor, a tick there has no effect."),
     # F8-AC1: what is protected

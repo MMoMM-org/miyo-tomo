@@ -16,6 +16,7 @@ This version needs Tomo Hashi 0.36.0 or later. Read [How to update](#how-to-upda
 - **A note that cannot be filed gets no link in a MOC**, so no MOC links to the wrong note.
 - **The merged text of [tagged notes](workflows/inbox.md#tagged-notes-from-miyo-tools) goes in as you approved it, and once.** Text of an earlier or a later run could take its place.
 - **You can write your own lines into a suggestions document.** A heading such as `## Notes` or a task such as `- [x] Approved the budget` no longer takes a tick away, approves the document or stops `/inbox`.
+- **The suggestions document says what an accepted entry for the daily note does:** it deletes the inbox note, also when you decline the suggestion made from it. `Keep source files` keeps the note.
 - **`Delete [[…]]` below the daily entries now works.** Tick it to delete an outdated inbox note without accepting any of its entries. The box exists only in the suggestions document: once you have saved the run in Hashi's Suggestions Editor, a tick there has no effect.
 - **`/inbox` no longer stops without an instruction set** when Tomo made two notes from one inbox note and you tick `Keep source files` at only one of them, or when the place of the second one is taken. It also stopped when two tagged notes in two folders of the inbox had the same name.
 - **`/review` asks before it replaces a block you edited.**

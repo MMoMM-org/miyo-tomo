@@ -1323,7 +1323,7 @@ independently:
 | Field | Type | Notes |
 |---|---|---|
 | `source_path` | string \| null | Path of the source item the user chose to skip. |
-| `reason` | string \| null | Human-readable. |
+| `reason` | string \| null | Human-readable. When another action of the set deletes the same note, it says that instead: `Suggestion declined. The inbox note is deleted all the same, because something else you approved or ticked deletes it.` |
 
 **Execution:** nothing changes in the vault. Hashi reports the action as
 `applied` and marks it so, so that the set can be complete.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.79.2
+# version: 0.79.3
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -77,6 +77,7 @@ from lib.render_actions import (  # noqa: E402,F401
     build_actions,
     build_garden_audit_actions,
     contested_note_names,
+    correct_skip_reasons,
     declare_dependencies,
     emit_up_preservation_actions,
     group_id,
@@ -953,6 +954,8 @@ def main() -> int:
                 f"[{causes_text}]",
                 file=sys.stderr,
             )
+
+    correct_skip_reasons(actions)
 
     # ── Path Shape Contract guard (Hashi handoff 2026-04-26) ─────────────
     # Catch non-conforming paths before they reach the JSON. Hashi fails

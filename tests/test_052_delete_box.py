@@ -26,7 +26,7 @@ ODD = {name: f"{INBOX}{name}.md" for name in ("Plan [draft]", "Walk — evening"
 TEXTS = {OLD_WALK: "Walked in May.\n", REST: "At the top.\n", OTHER_REST: "In the folder.\n",
          **{path: f"About {name}.\n" for name, path in ODD.items()}}
 TICKED, CAPTURED = "User marked source for deletion (no atomic note created).", "Content fully captured in daily note."
-HEADING = "**Delete an outdated note (accept none of its entries; an accepted entry deletes its note anyway):**"
+HEADING = "**Delete an outdated note without using its entries (an accepted entry deletes its note anyway):**"
 BOX = "- [ ] Delete [[Old walk]]"
 
 

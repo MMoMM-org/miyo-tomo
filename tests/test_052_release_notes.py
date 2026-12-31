@@ -35,6 +35,7 @@ PINS = [
     (NEW, "gets no link in a MOC**, so no MOC links to the wrong note."),
     (NEW, "goes in as you approved it, and once.** Text of an earlier or a later run could take its place."),
     (NEW, "- **You can write your own lines into a suggestions document.** A heading such as `## Notes` or a task such as `- [x] Approved the budget` no longer takes a tick away, approves the document or stops `/inbox`."),
+    (NEW, "- **The suggestions document says what an accepted entry for the daily note does:** it deletes the inbox note, also when you decline the suggestion made from it. `Keep source files` keeps the note."),
     (NEW, "- **`Delete [[…]]` below the daily entries now works.** Tick it to delete an outdated inbox note without accepting any of its entries."),
     (NEW, "The box exists only in the suggestions document: once you have saved the run in Hashi's Suggestions Editor, a tick there has no effect."),
     (NEW, "- **`/inbox` no longer stops without an instruction set** when Tomo made two notes from one inbox note and you tick `Keep source files` at only one of them, or when the place of the second one is taken."),

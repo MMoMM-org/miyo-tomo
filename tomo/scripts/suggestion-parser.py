@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.54.2
+# version: 0.54.3
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -363,6 +363,9 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
                 "source_path": stem or "",
                 "log_entry_summary": summary,
             })
+            if w.get("keep_source"):  # an accepted entry of the day would delete it
+                skipped_items.append({"id": w.get("id"), "source_path": stem, "item_key": item_key, "disposition": "skip",
+                                      KEPT_BECAUSE: KEEP_TICKED})
             continue
         if w.get("decision") == "approve":
             parent_mocs: list[str] = []
@@ -551,6 +554,9 @@ def build_from_wire_companion(
     sources = Sources([*map(_wire_source, combined.get("suggestions") or []), *resolved])
     offered = {sources.of(s) for s in resolved} - {None}
     taken = {sources.of(s) for s in resolved if s["decision"] == "approve"} - {None}
+    kept = {sources.of(_wire_source(s)) for s in combined.get("suggestions") or [] if s.get("keep_source")} - {None}
+    for s in fan.get("suggestions") or []:  # it takes the place of the one the user ticked Keep source files at
+        s["keep_source"] = bool(s.get("keep_source")) or sources.of(_wire_source(s)) in kept
     combined["suggestions"] = [
         s for s in (combined.get("suggestions") or [])
         if sources.of(_wire_source(s)) not in (taken if s.get("decision") == "approve" else offered)
@@ -1534,6 +1540,8 @@ def main() -> int:
         _id_counter[0] += 1
         return f"S{_id_counter[0]:02d}"
 
+    kept_sources = {source_by_section[s["id"]] for s in parsed_sections if s.get("keep_source")} - {None}
+
     def _promote_entry(sec: dict, from_resolve: bool) -> dict:
         sec["approved"] = True
         sec["delete_source"] = False
@@ -1564,6 +1572,7 @@ def main() -> int:
         }
         if from_resolve:
             entry["from_resolve"] = True
+            entry["keep_source"] = entry["keep_source"] or sources.of(sec) in kept_sources
             entry["resolve_id"] = sec["id"]
         return entry
 
@@ -1683,9 +1692,10 @@ def main() -> int:
             "source_path": sec.get("source_path") or f"{stem}.md",
             "log_entry_summary": summary,
         })
-        # Remove from skipped (it's being force-atomic'd, not skipped).
+        # Remove from skipped (it's being force-atomic'd, not skipped). With Keep source files
+        # ticked the record stays: an accepted entry of the day would delete the note.
         skipped_items[:] = [
-            s for s in skipped_items if source_by_section.get(s.get("id")) != source
+            s for s in skipped_items if source_by_section.get(s.get("id")) != source or s.get(KEPT_BECAUSE)
         ]
 
     if promoted:

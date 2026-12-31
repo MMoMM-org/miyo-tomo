@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.75.1
+# version: 1.76.0
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -63,6 +63,7 @@ from lib.tracker_proposals import (  # noqa: E402 — I38 existence + spec 052 T
 from lib.section_ids import heading_of  # noqa: E402 — spec 052 T5.5
 from lib import approved_groups  # noqa: E402 — spec 052 T5.5
 from lib.one_line import on_one_line  # noqa: E402 — spec 052 T5.5
+from lib.day_entries import WEAK_KEPT, WEAK_STAYS, tell_deletion  # noqa: E402 — spec 052 T5.6
 from lib.link_members import LINK_MEMBER_MARKER  # noqa: E402 — spec 042 T2.2 link member suffix
 from lib.slugify import slugify  # noqa: E402 — F-43 T3.1 MOC proposal filename
 from lib.cost_history import (  # noqa: E402 — spec 034 T6.1
@@ -889,7 +890,7 @@ def render_suppressed_atomic(
     if summary:
         lines.append(f"**Summary:** {summary}")
     lines.append(
-        f"**Atomic-worthiness:** {pct} — below the 0.5 threshold; kept in inbox."
+        f"**Atomic-worthiness:** {pct} — {WEAK_KEPT}"
     )
     # A resolved attachment is deliberately NOT listed here — the item stays in
     # the inbox, so no move_asset is emitted and naming it would promise an
@@ -903,8 +904,7 @@ def render_suppressed_atomic(
         )
     lines += [
         "",
-        "Tomo did not promote this to an atomic note. Tick **Force Atomic Note** "
-        "to create one anyway; otherwise it stays in the inbox.",
+        WEAK_STAYS,
         "",
         "- [ ] Force Atomic Note (create a standalone note for this item)",
     ]
@@ -1023,6 +1023,7 @@ def render_daily_notes_updates_block(
     daily_only_keys: set[str] | None = None,
     source_links: dict[str, str] | None = None,
     already_there: list[dict] | None = None,
+    intro: list[str] | None = None,
 ) -> str:
     """Render the ## Daily Notes Updates section from daily_notes_updates[].
 
@@ -1033,11 +1034,12 @@ def render_daily_notes_updates_block(
     rendered source and delete offer names the note it actually means.
     `already_there` holds the tracker proposals the daily note already fulfils
     (spec 052): told, never offered, and no reason to offer the source's deletion.
+    `intro` stands above the first day (`lib/day_entries.py`).
     """
     if not daily_notes_updates and not already_there:
         return ""
     daily_only_keys = daily_only_keys or set()
-    lines: list[str] = ["## Daily Notes Updates", ""]
+    lines: list[str] = ["## Daily Notes Updates", "", *(intro or [])]
     # Item keys of the notes that only feed the daily note — one delete offer each.
     deletable_sources: set[str] = set()
 
@@ -1130,7 +1132,7 @@ def render_daily_notes_updates_block(
 
     # An accepted entry deletes its note without this box (lib/delete_box.py reads it).
     if deletable_sources:
-        lines.append("**Delete an outdated note (accept none of its entries; an accepted entry deletes its note anyway):**")
+        lines.append("**Delete an outdated note without using its entries (an accepted entry deletes its note anyway):**")
         for src in sorted(deletable_sources, key=lambda k: (_key_link(k), k)):
             lines.append(f"- [ ] Delete [[{_key_link(src)}]]")
         lines.append("")
@@ -2824,6 +2826,7 @@ def main() -> int:
         daily_only_keys=daily_only_keys,
         source_links=source_links,
         already_there=already_there,
+        intro=[] if args.fan_resolve else tell_deletion(sections, daily_notes_updates),
     )
 
     # spec 024 T3.3: load tag-handler group-results (additive — missing dir = [])

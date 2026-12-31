@@ -2098,3 +2098,9 @@ and with their guard, and it has the run id. A `--fan-resolve` document shows no
 
 WHY right after a result is read, and for the error of a failed item: see `docs/tomo/scripts/lib/one_line.md`. The paths of
 attachments are merged in after that and stay as they are.
+
+## A Weak Suggestion With Entries for the Day (spec 052 T5.6, v1.76.0)
+
+WHY "kept in inbox" is not always said: an accepted entry for the day deletes the note, by the owner's decision. For a note with such an
+entry the block says that, and has a `Keep source files` box. The words and their reasons are in `lib/day_entries.md`. The entry
+table above calls the block "kept in inbox" for the case without entries.

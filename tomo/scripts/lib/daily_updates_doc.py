@@ -1,4 +1,4 @@
-# version: 0.6.1
+# version: 0.6.2
 """daily_updates_doc.py — read the Daily Notes Updates section of a suggestions document.
 
 Turns the owner's ticked tracker, log and log-link lines into daily-update
@@ -9,11 +9,10 @@ Rationale: docs/tomo/scripts/lib/daily_updates_doc.md
 import re
 
 from lib.suggestion_md import (
+    RE_BOX,
     RE_WIKILINK_ALIASED,
-    RE_CHECKED,
-    RE_UNCHECKED,
     begins_part,
-    decision_of,
+    decided,
     _extract_wikilink,
     _wikilink_display,
 )
@@ -100,13 +99,24 @@ def parse_daily_updates(text: str, keep_links: bool = False, offered: frozenset[
     current_entry: dict | None = None
     block_type: str | None = None  # "trackers", "log_entries", "log_links"
     pending_item: dict | None = None
+    boxes: list[str] = []  # the ones below the pending item
 
     def _flush_pending():
         nonlocal pending_item
         if pending_item and current_entry:
+            said = decided(boxes)
+            pending_item["accepted"] = said.get("approve", False)
+            # Force Atomic Note, log entries only. When ticked, the source note
+            # gets promoted to a confirmed create_atomic_note even if the
+            # per-item section's own Approve box is empty. Captured here as a
+            # hint; the main() function reconciles against the per-item
+            # sections at the end.
+            if block_type == "log_entries":
+                pending_item["force_atomic_note"] = said.get("force atomic", False)
             if block_type and block_type in current_entry:
                 current_entry[block_type].append(pending_item)
         pending_item = None
+        boxes.clear()
 
     for line in lines:
         stripped = line.strip()
@@ -158,25 +168,9 @@ def parse_daily_updates(text: str, keep_links: bool = False, offered: frozenset[
             block_type = "log_links"
             continue
 
-        # Accept checkbox for the current pending item
-        ticked = RE_CHECKED.match(stripped)
-        box = ticked or RE_UNCHECKED.match(stripped)
-        decision = decision_of(box.group(1)) if box else None
-        if decision == "approve":
-            if pending_item:
-                pending_item["accepted"] = bool(ticked)
-            continue
-
-        # Force Atomic Note checkbox — log_entry only. When checked, the
-        # source note gets promoted to a confirmed create_atomic_note even
-        # if the per-item section's own Approve box is empty. Captured
-        # here as a hint; the main() function reconciles against the
-        # per-item sections at the end.
-        if decision == "force atomic":
-            if pending_item and block_type == "log_entries":
-                pending_item["force_atomic_note"] = bool(ticked)
-            continue
-        if box:
+        # The boxes of the pending item, which `_flush_pending` reads together
+        if RE_BOX.match(stripped):
+            boxes.append(stripped)
             continue  # no entry is a box: `- [x] Delete [[Walk — evening]]` would take the box of the one above
 
         # Sub-fields: Reason, Source, Time

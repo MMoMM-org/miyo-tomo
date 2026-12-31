@@ -1,4 +1,4 @@
-# version: 0.4.0
+# version: 0.4.1
 """tag_handler_doc.py — read the Tag-Handler Updates section of a suggestions document.
 
 Returns the group ids the owner approved, the ones whose source they kept, and what each block says about its group. Every other
@@ -9,11 +9,9 @@ Rationale: docs/tomo/scripts/lib/tag_handler_doc.md
 import re
 
 from lib.suggestion_md import (
-    RE_CHECKED,
-    RE_UNCHECKED,
     RE_WIKILINK,
     begins_part,
-    decision_of,
+    decided,
 )
 
 
@@ -63,12 +61,9 @@ def _blocks(text: str) -> list[tuple[str, list[str]]]:
 
 
 def _decision(lines: list[str]) -> tuple[bool, bool]:
-    """(approved, keep source), as the last box of each says. Any other box is part of the group's text."""
-    said: dict[str | None, bool] = {}
-    for line in lines:
-        ticked = RE_CHECKED.match(line)
-        if box := ticked or RE_UNCHECKED.match(line):
-            said[decision_of(box.group(1))] = bool(ticked)
+    """(approved, keep source), as the boxes below the decision line say. One above it is part of the group's text."""
+    line_of_decision = max((at for at, line in enumerate(lines) if line == _DECISION), default=-1)
+    said = decided(lines[line_of_decision + 1:])
     return said.get("approve", False), said.get("keep source", False)
 
 
@@ -81,7 +76,7 @@ def _walk_tag_handler_decisions(text: str) -> list[tuple[str, bool, bool]]:
         - [ ] Keep source files (leave the captured inbox notes in place)
         - [ ] Skip
     Group blocks are delimited by the ``**Group:**`` line — a new id starts a new
-    block, and the most recent checkbox state seen after that line decides it.
+    block.
 
     Returns ``[(group_id, approved, keep_source), ...]`` in document order. Empty
     when the section is absent. Shared by the two public extractors below so the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.54.0
+# version: 0.54.1
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -33,6 +33,7 @@ from lib.item_key import derive as derive_item_key  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
 from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
+    RE_BOX,
     RE_CHECKED,
     RE_UNCHECKED,
     RE_FIELD,
@@ -40,7 +41,7 @@ from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
     RE_EMPTY_WIKILINK,
     RE_WIKILINK_ALIASED,
     begins_part,
-    decision_of,
+    decided,
     _is_checked,
     _checkbox_text,
     _extract_wikilink,
@@ -131,7 +132,6 @@ RE_RENDERED_HEADER = re.compile(r"^### S\d+ —(?:\s|$)")
 RE_DECISION_LINE = re.compile(r"\*\*Decision\b", re.IGNORECASE)
 
 
-
 # Source field value: backtick or plain path
 RE_SOURCE = re.compile(r"`([^`]+)`|(\S+\.md)")
 
@@ -207,7 +207,6 @@ def parse_placement_line(line: str) -> dict | None:
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-
 def _moc_path_stem(ref: str | None) -> str:
     """Bare lowercase stem of a MOC path/wikilink target for matching.
 
@@ -271,7 +270,7 @@ def load_changed_wire(path: str | None) -> dict | None:
     try:
         with open(path, encoding="utf-8") as fh:
             wire = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:       # no JSON, or cut inside a letter
         print(
             f"warning: suggestions-json ignored ({exc}); using markdown",
             file=sys.stderr,
@@ -584,8 +583,6 @@ def _load_moc_template() -> str:
         return ""
 
 
-
-
 def _parse_attachments(value: str) -> list[str]:
     """Parse the **Attachments:** line's backtick-delimited paths.
 
@@ -802,6 +799,9 @@ def parse_section(
     # The MOC checkbox most recently seen while in_moc_list — its following
     # **Placement:** line (if any) binds to it for anchor override.
     pending_moc: str | None = None
+    # Every other box, and where those of the decision begin. A suggestion without a decision has none.
+    boxes: list[str] = []
+    own = len(lines)
 
     for line in lines:
         stripped = line.strip()
@@ -819,8 +819,7 @@ def parse_section(
 
         # ── Checkbox lines ────────────────────────────────────────
         cb_checked = RE_CHECKED.match(stripped)
-        cb_unchecked = RE_UNCHECKED.match(stripped)
-        if cb_checked or cb_unchecked:
+        if RE_BOX.match(stripped):
             text = _checkbox_text(stripped)
 
             # MOC selection checkboxes (under "Link to MOC:" header)
@@ -836,11 +835,9 @@ def parse_section(
                         result["parent_mocs"].append(moc)
                     continue
 
-            # Decision checkboxes (force-atomic/approve/skip/delete/keep-source)
-            field = _DECISION_FIELDS.get(decision_of(text))
-            if field:
-                result[field] = bool(cb_checked)
+            # Decision checkboxes (force-atomic/approve/skip/delete/keep-source), read together below.
             # "Skip" is the implicit inverse of Accept — no extra handling needed
+            boxes.append(stripped)
             continue
 
         # ── Field lines: - **Field:** value  OR  **Field:** value ─
@@ -876,6 +873,7 @@ def parse_section(
                 _bind_candidate_anchor(result, pending_moc, None, doc_anchors)
                 pending_moc = None
             in_moc_list = False
+            own = min(own, len(boxes))
 
         if key == "source":
             src = RE_SOURCE.search(val)
@@ -951,9 +949,13 @@ def parse_section(
     if not result["parent_moc"] and result["parent_mocs"]:
         result["parent_moc"] = result["parent_mocs"][0]
 
+    # ── Decision ─────────────────────────────────────────────────
+    result.update({_DECISION_FIELDS[decision]: ticked for decision, ticked in decided(boxes[own:], boxes[:own]).items()})
+
     # ── Delete semantics ─────────────────────────────────────────
-    # If Accept is checked, Delete is irrelevant — we keep the source.
-    if result["approved"]:
+    # If Accept is checked, Delete is irrelevant — we keep the source. With
+    # Keep source files checked nothing deletes it.
+    if result["approved"] or result["keep_source"]:
         result["delete_source"] = False
 
     return result
@@ -1054,12 +1056,6 @@ def split_into_sections(text: str, offered: Iterable[str] = ()) -> list[tuple[st
     return sections
 
 
-
-
-
-
-
-
 def item_keys_by_section_id(doc: dict) -> dict[str, tuple[str, str] | None]:
     """Map each rendered section id to (item_key, display stem) from the doc.
 
@@ -1123,12 +1119,6 @@ def bind_section_item_key(
     if doc_stem and parsed and parsed != doc_stem:
         return
     item["item_key"] = key
-
-
-
-
-
-
 
 
 # ──────────────────────────────────────────────────────────────────────────────

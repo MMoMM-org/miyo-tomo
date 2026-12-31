@@ -50,4 +50,7 @@ have to be the ones the reader of the groups counts.
 
 A line starts a group only when it is nothing but the id. A text can name one in a sentence.
 
-WHY the section ends at the next part only (v0.4.0), and the boxes count by their whole label: see `suggestion_md.md`.
+WHY the section ends at the next part only (v0.4.0), and what a box with more words than its label says: see `suggestion_md.md`.
+
+WHY only the boxes below the decision line count (v0.4.1): a ticked `Keep source` counts wherever it stands, and the text of a group can hold
+such a line. It comes from the notes and is no decision of the user's.

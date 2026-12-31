@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.7.0
+# version: 0.8.0
 """test_052_text_is_no_structure.py — a text in the suggestions document is a text, whatever its lines look like (spec 052 T5.5).
 
 The document is read back by its headings and boxes. A text in it can hold the same lines: a dev log with `### T5.5 done`, a list of done
@@ -23,7 +23,6 @@ from tagged_notes_kit import A, LOG, ONE, WALK, Inbox, parser, promoter
 
 from lib import daily_updates_doc, tag_handler_doc  # noqa: E402
 from lib.one_line import on_one_line  # noqa: E402
-from lib.suggestion_md import decision_of  # noqa: E402
 
 
 @pytest.fixture
@@ -144,7 +143,8 @@ def test_only_its_own_box_approves_a_document(bench, line, by_the_user):
     ("# Page\n\n- [X] Approved ✅ 2026-12-30\n", True), ("  - [x] approved\n", True), ("- [/] Approved\n- [x] Approved\n", False),
     ("- [x] Approve\n", False), ("Approved\n", False), ("", False),
     ("- [x] Approved the budget\n\n- [ ] Approved — check this box\n", False), ("- [ ] Approved by Anna?\n\n- [x] Approved\n\nWords.\n", True),
-    ("- [x] Approved [[Anna]]\n- [ ] Approved\n", False), ("- [x] Approved by me\n\n- [ ] Approved by Anna?\n", True),
+    ("- [x] **Approved**\n", True), ("- [ ] Approved the budget\n- [x] __Approved__ — read\n", True), ("- [x] **Approved** the budget\n- [ ] Approved\n", False),
+    ("- [ ] **Approved** — check\n- [x] Approved\n", False), ("- [x] Approved [[Anna]]\n- [ ] Approved\n", False), ("- [x] Approved by me\n\n- [ ] Approved by Anna?\n", True),
 ])
 @pytest.mark.parametrize("doc_type", ["suggestions", "suggestions-fan", "garden-audit"])
 def test_the_first_box_decides(text, approved, doc_type):
@@ -281,7 +281,7 @@ def test_only_a_text_with_a_line_break_is_changed(text, line):
 
 # ── The user's own notes in the document ─────────────────────────────────────
 
-NOTED = ["## Notes", "### T5.5 done", "## V2 of the lamp", "### S3 bucket", "# My part", "#### Q3", "- [x] Approved the budget", "- [ ] Approve the budget", "- [x] Accepted offers",
+NOTED = ["## Notes", "## Summary", "### T5.5 done", "## V2 of the lamp", "### S3 bucket", "# My part", "#### Q3", "- [x] Approved the budget", "- [ ] Approve the budget", "- [x] Accepted offers",
          "- [x] Delete old photos", "- [x] Delete [[Old photos]]", "- [ ] Keep source material", "- [x] Buy milk", "- Milk", "> A quote.", "---", "My own words."]
 
 
@@ -321,21 +321,6 @@ def test_the_user_can_change_the_heading_of_a_suggestion(decided_page):
     page = top + "\n".join(below)
     assert re.search(r"^### S\d+ — Resting$", page, re.M)
     assert read(page.replace(" — Resting\n", " Resting\n")) == read(page)
-
-
-@pytest.mark.parametrize("decision, labels", {
-    "approve": ["Approve", "approve", "Approve ✅ 2026-12-30", "Approve (create this MOC with the Name above) ✅ 2026-12-30", "Approve — yes", "Accept",
-                "Accept (add link from daily log)", "Approved", "accepted", "Approved ✅ 2026-12-30", "**Approve**", "==Accepted== (yes)"],
-    "keep source": ["Keep source files", "Keep source", "Keep source files (leave the captured inbox notes in place)"],
-    "delete source": ["Delete source", "Delete source files", "Delete", "delete source ✅ 2026-12-30"],
-    "force atomic": ["Force Atomic Note", "Force Atomic Note (create a standalone note for this item)", "force atomic"],
-    None: ["Approved the budget", "Approve the budget", "*Approve* the budget", "Approved [[Naps]]", "**Approve** [[Naps]]", "Approve files", "I approve",
-           "Accepted offers", "Accept 3 offers", "Approves", "~~Approve~~", "Keep source material", "Keep", "Keep source files safe",
-           "Delete old photos", "Delete [[Day]]", "Deleted", "Force Atomic Note works again", "Skip (keep in inbox)", ""],
-}.items(), ids=str)
-def test_a_box_decides_by_its_whole_label(decision, labels):
-    """The Tasks plugin puts `✅` and a day behind the label of a box the user ticks."""
-    assert {label: decision_of(label) for label in labels} == dict.fromkeys(labels, decision)
 
 
 @pytest.mark.parametrize("page, offered, sections", [

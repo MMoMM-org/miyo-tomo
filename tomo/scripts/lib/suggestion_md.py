@@ -1,4 +1,4 @@
-# version: 0.4.0
+# version: 0.5.0
 """suggestion_md.py — line primitives shared by the suggestions-document walkers.
 
 Checkbox, bold-field and wikilink patterns plus the helpers that read them,
@@ -9,8 +9,7 @@ ticked box, a field line and a link are.
 Rationale: docs/tomo/scripts/lib/suggestion_md.md
 """
 import re
-
-
+from typing import Iterable
 
 
 # Checkbox lines
@@ -33,7 +32,7 @@ RE_WIKILINK_ALIASED = re.compile(
 
 
 # The box at the top of a suggestions document or a garden audit, in whatever state. A note goes on after the word.
-_RE_APPROVED = re.compile(r"^\s*-\s+\[(.)\]\s+Approved(?P<goes_on>[ \t]*(?:\w|\[\[))?", re.MULTILINE | re.IGNORECASE)
+_RE_APPROVED = re.compile(r"^\s*-\s+\[(.)\]\s+[*_=]*Approved(?P<goes_on>[*_= \t]*(?:[^\W_]|\[\[))?", re.MULTILINE | re.IGNORECASE)
 
 
 def is_approved(document: str) -> bool:
@@ -46,8 +45,9 @@ def is_approved(document: str) -> bool:
     return box is not None and box.group(1) in "xX"
 
 
-# The parts of a suggestions document, as `suggestions-render.py` heads them. Any other heading is a line of the user's.
-_PARTS = frozenset({"## Summary", "## Daily Notes Updates", "## Tag-Handler Updates", "## Attachment Conflicts", "## Suggestions",
+# The parts of a suggestions document that can follow another one, as `suggestions-render.py` heads them. Any other heading is a
+# line of the user's, `## Summary` too: that part is the first.
+_PARTS = frozenset({"## Daily Notes Updates", "## Tag-Handler Updates", "## Attachment Conflicts", "## Suggestions",
                     "## Proposed MOCs", "## Needs Attention"})
 
 
@@ -56,35 +56,53 @@ def begins_part(line: str) -> bool:
     return line.strip() in _PARTS
 
 
+# A box with any mark in it: group 1 = the mark, group 2 = the text.
+RE_BOX = re.compile(r"^\s*-\s+\[(.)\]\s*(.*)")
 # The words of a label, up to the first sign: `Approve (create this MOC …)`, `Approve ✅ 2026-12-30`.
-_RE_LABEL = re.compile(r"[\w \t]*")
-# What a label can end with beside its bare words: `Keep source files`, `Approved`.
-_RE_ENDING = re.compile(r"(?<=source|atomic) (?:files?|note)$|(?<=^approve)d$|(?<=^accept)ed$")
+_RE_LABEL = re.compile(r"[\w ]*")
+# What a label can end with beside its bare words: `Delete source files`, `Approved`.
+_RE_ENDING = re.compile(r"(?<=^delete source) files?$|(?<=^approve)d$|(?<=^accept)ed$")
+_RE_APPROVES = re.compile(r"(?:approved?|accept(?:ed)?)\b")
 # Bold, italic and highlighted: `**Approve**` is `Approve`. A text that is crossed out stays what it is.
 _RE_EMPHASIS = re.compile(r"[*_=]+")
+_RE_LINK = re.compile(r"\[\[.*?\]\]")
+_RE_WORD_OR_LINK = re.compile(r"[^\W\d_]|\[\[")
 
 
-def decision_of(text: str) -> str | None:
-    """Which decision the box with this text is about; None for a box that is none of the document's.
+def decided(lines: Iterable[str], above: Iterable[str] = ()) -> dict[str, bool]:
+    """What the boxes among ``lines`` say: the decisions they are about, and whether each is ticked.
 
-    With another word or a link behind the label it is a task of the user's: `Approve the budget`, `Delete [[Old photos]]`.
-    `Approved` alone is the box of a suggestion too; the one of the whole document is read by `is_approved`.
+    A box with nothing but its label decides, the last one of a kind. With more words it is either a task of the user's
+    (`Approve the budget`) or the box of the document, which the user has written into. So that no note and no approval is lost,
+    - `Approve` with more words decides when there is no box without them, the first one. Not among the lines ``above`` the decision;
+    - `Keep source` and `Force Atomic` count when they are ticked, whatever else the text says. No other box takes that back;
+    - `Delete source` says nothing.
     """
-    # Plain comparisons with `label`: the decision inventory (spec 038) is checked against the ones it finds in the code.
-    plain = _RE_EMPHASIS.sub("", text).strip()
-    words = _RE_LABEL.match(plain).group()
-    if plain.startswith("[[", len(words)):
-        return None
-    label = _RE_ENDING.sub("", words.strip().lower())
-    if label == "approve" or label == "accept":
-        return "approve"
-    if label == "keep source":
-        return "keep source"
-    if label == "delete source" or label == "delete":
-        return "delete source"
-    if label == "force atomic":
-        return "force atomic"
-    return None
+    said: dict[str, bool] = {}
+    with_more: list[bool] = []
+    for own, line in [*((False, line) for line in above), *((True, line) for line in lines)]:
+        box = RE_BOX.match(line)
+        if not box:
+            continue
+        mark = box.group(1).strip().lower()
+        # What stands in a link is a name. The decision inventory (spec 038) is checked against the comparisons with `label` and `text`.
+        text = _RE_LINK.sub("[[]]", " ".join(_RE_EMPHASIS.sub("", box.group(2)).lower().split()))
+        words = _RE_LABEL.match(text).group()
+        behind = text[len(words):]
+        label = "" if behind.startswith("[[") else _RE_ENDING.sub("", words.strip())
+        if label == "approve" or label == "accept":
+            said["approve"] = mark == "x"
+        elif own and _RE_APPROVES.match(text):
+            with_more.append(mark == "x")
+        if (label == "delete source" or label == "delete") and not _RE_WORD_OR_LINK.search(behind):
+            said["delete source"] = mark == "x"
+        if "keep source" in text:
+            said["keep source"] = bool(mark) or said.get("keep source", False)
+        if "force atomic" in text:
+            said["force atomic"] = bool(mark) or said.get("force atomic", False)
+    if with_more:
+        said.setdefault("approve", with_more[0])
+    return said
 
 
 def _is_checked(line: str) -> bool:

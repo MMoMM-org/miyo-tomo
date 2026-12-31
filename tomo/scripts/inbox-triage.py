@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.42.1
+# version: 0.42.2
 """inbox-triage.py — Deterministic inbox triage for /inbox routing.
 
 Replaces inbox-discovery.py. Scans inbox state via Kado, reads approval
@@ -56,7 +56,7 @@ from lib.kado_client import (  # noqa: E402
 )
 from lib.obsidian_filename import sanitize_stem  # noqa: E402
 from lib.run_id import generate as generate_run_id  # noqa: E402
-from lib.suggestion_md import RE_CHECKED, decision_of, is_approved  # noqa: E402
+from lib.suggestion_md import decided, is_approved  # noqa: E402
 from lib.tag_handler_doc import without_section  # noqa: E402
 from lib.vault_paths import nfc_lower  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402 — ADR-026 wire-edit check
@@ -676,8 +676,7 @@ def _extract_fan_items(
             last_reference = source_match.group(1)
 
         # Detect FAN checkbox, by the rule of the parser
-        ticked = RE_CHECKED.match(line)
-        if ticked and decision_of(ticked.group(1)) == "force atomic" and last_reference:
+        if last_reference and decided([line]).get("force atomic"):
             note_path, candidates = _resolve_fan_note(last_reference, inbox_index)
             if note_path is None:
                 _report_fan_decline(last_reference, source_path, candidates)
@@ -705,7 +704,7 @@ def _load_edited_wire(wire_cache_path: str) -> "dict | None":
     """
     try:
         wire = json.loads(Path(wire_cache_path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return None
     if not isinstance(wire, dict) or wire.get("schema_version") != wire_schema_version(
         "suggestions-wire.schema.json"
@@ -741,7 +740,7 @@ def _garden_suggest_pending(body: str, wire_cache_path: str | None) -> bool:
             wire = json.loads(Path(wire_cache_path).read_text(encoding="utf-8"))
             if isinstance(wire, dict) and wire.get("suggest_pending"):
                 return True
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
             pass
     # Markdown channel: split into `### F` blocks, flag a ticked-Suggest block
     # that has not been enriched yet.
@@ -766,7 +765,7 @@ def _wire_approved(wire_cache_path: str | None) -> bool:
         return False
     try:
         wire = json.loads(Path(wire_cache_path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return False
     return isinstance(wire, dict) and bool(wire.get("approved"))
 

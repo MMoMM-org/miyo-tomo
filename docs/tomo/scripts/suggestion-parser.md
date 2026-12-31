@@ -1674,3 +1674,9 @@ WHY emphasis marks in front of a link in the list of MOCs are passed over (v0.53
 
 WHY the boxes below the daily entries are read last (v0.54.0, spec 052 T5.6): whether a note is made of the source is known only after the
 Force Atomic promotions. The rules are in `docs/tomo/scripts/lib/delete_box.md`.
+
+WHY the boxes of a suggestion are read together after its last line (v0.54.1): what a box with more words than its label says depends on the
+others. See `docs/tomo/scripts/lib/suggestion_md.md`. The decision line tells which boxes are those of the document. A suggestion without
+one, the light block, offers no `Approve`, so a task such as `Approve the budget` is none there.
+
+WHY `Keep source files` beats `Delete source` (v0.54.1): with both ticked on a declined suggestion the note was deleted.

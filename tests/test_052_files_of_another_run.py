@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_052_files_of_another_run.py — the files another run left in tomo-tmp/ decide nothing (spec 052 T5.5).
 
 Every run writes its files under the names of the last one. What a document is about, and what is delivered for it, may only come
@@ -14,9 +14,9 @@ import pytest
 
 import producer_sweep_kit as kit
 from inbox_run_checks import settled, swap
-from inbox_run_kit import ASSETS, DOC, PICTURE, InboxRun, note
+from inbox_run_kit import ASSETS, DOC, NAP, PICTURE, VAULT, WIRE, InboxRun, called, note
 from producer_sweep_kit import INBOX, NOTES, Bench
-from tagged_notes_kit import A, B, C, FIRST, LOG, ONE, ROWS, SWIM, TWO, WALK, Inbox, reducer
+from tagged_notes_kit import A, B, C, FIRST, LOG, ONE, ROWS, SWIM, TWO, WALK, Inbox, reducer, triage
 
 from lib.kado_client import KadoError  # noqa: E402
 
@@ -193,3 +193,32 @@ def test_without_a_plan_every_file_counts(tmp_path, plan):
     (folder / "0.json").write_text(json.dumps(group()), encoding="utf-8")
     os.utime(folder / "0.json", ns=(1, 1))
     assert reducer.collect_tag_handler_groups(folder, tmp_path / "plan.json") == [group()] == reducer.collect_tag_handler_groups(folder)
+
+
+# ── A JSON file whose writer was stopped ─────────────────────────────────────
+
+@pytest.mark.parametrize("more", [0, 1], ids=["between two letters", "inside a letter"])
+@pytest.mark.parametrize("file", ["tomo-tmp/suggestions-doc.json", WIRE])
+def test_with_a_cut_json_file_the_page_decides(tmp_path, monkeypatch, capsys, file, more):
+    """Cut inside a letter the file is no text any more. `/inbox` ended with an error then, in every later run too."""
+    others = tuple(path for path in VAULT if path.startswith(INBOX) and path != NAP)
+    run = InboxRun(Bench(tmp_path, monkeypatch, capsys), analysed={NAP: [note("Näps", anchor=None)]}, without=others)
+    run.triage()
+    run.setup()
+    run.suggest()
+    run.edit(DOC, lambda text: text.replace("- [ ] Approved", "- [x] Approved", 1))
+    whole = run.vault.text(file).encode("utf-8") if file == WIRE else (run.root / file).read_bytes()
+    cut = whole[:whole.index("ä".encode("utf-8")) + more]
+    if file == WIRE:
+        run.vault.files[file] = cut
+        run.vault._bump(file)
+    else:
+        (run.root / file).write_bytes(cut)
+    run.synthesize()
+    assert [called(one) for one in run.doc["actions"]] == ["file Näps", "enter Näps", "delete Nap"]
+
+
+@pytest.mark.parametrize("read", [triage._wire_approved, lambda path: triage._garden_suggest_pending("", path)], ids=["approved", "suggestions asked for"])
+def test_a_cut_json_file_of_a_garden_audit_says_nothing(tmp_path, read):
+    (tmp_path / "audit.json").write_bytes('{"approved": true, "suggest_pending": true, "x": "ä'.encode("utf-8")[:-1])
+    assert read(str(tmp_path / "audit.json")) is False

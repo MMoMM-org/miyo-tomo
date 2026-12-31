@@ -46,4 +46,8 @@ and in the JSON file, so everything after it has one name.
 Only the slash is replaced. With other characters a file name cannot hold, for example a colon, the entries still find the
 new MOC by its path. The `up::` line of the note has the name as it was written then and leads to no file. That is open.
 
-WHY the proposals end at the next part only, and `Approve` has to be the whole label: see `suggestion_md.md`.
+WHY the proposals end at the next part only, and what `Approve` with more words says: see `suggestion_md.md`.
+
+WHY `_load_json_doc` catches `ValueError` (v0.3.3): a file whose writer was stopped can end inside a letter. That is no UTF-8 any more, and the
+error for it is no `JSONDecodeError`. Pass 2 ended with it in every later run, although the page holds all it needs. The readers of
+the JSON file beside the document, in `suggestion-parser.py` and `inbox-triage.py`, had the same gap.

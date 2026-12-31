@@ -1,4 +1,4 @@
-# version: 0.3.2
+# version: 0.3.3
 """proposed_moc_block.py — read the Proposed MOCs block of an approved suggestions document.
 
 Parses the `### Proposed MOC:` blocks into create_moc records, merges
@@ -15,11 +15,9 @@ from lib.obsidian_filename import REPLACEMENT
 from lib.supporting_items import union_supporting_items as _union_supporting_items
 from lib.vault_paths import path_key
 from lib.suggestion_md import (
-    RE_CHECKED,
-    RE_UNCHECKED,
     RE_FIELD,
     begins_part,
-    decision_of,
+    decided,
     _wikilink_or_text,
     _parse_tags,
 )
@@ -43,7 +41,7 @@ def _load_json_doc(path: str) -> dict:
         with open(path, encoding="utf-8") as fh:
             d = json.load(fh)
         return d if isinstance(d, dict) else {}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):       # no JSON, or cut inside a letter
         return {}
 
 
@@ -173,7 +171,7 @@ def parse_proposed_mocs(
         name = ""
         parent = ""
         items_str = ""
-        approved = False
+        approved = decided(block).get("approve", False)
         tags: list[str] = []
         # The block's first line is the "### Proposed MOC: <topic>" header. The
         # markdown render drops the SNN members (only note_titles survive), so
@@ -184,12 +182,6 @@ def parse_proposed_mocs(
 
         for line in block:
             stripped = line.strip()
-
-            # The approve box of the block; any other one is no decision here
-            cb_checked = RE_CHECKED.match(stripped)
-            box = cb_checked or RE_UNCHECKED.match(stripped)
-            if box and decision_of(box.group(1)) == "approve":
-                approved = bool(cb_checked)
 
             # Parse fields
             field_line = stripped

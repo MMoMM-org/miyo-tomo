@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.53.1
+# version: 0.54.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -48,6 +48,7 @@ from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
     _wikilink_display,
     _parse_tags,
 )
+from lib.delete_box import ticked_deletions  # noqa: E402
 from lib.source_identity import Sources, name_of  # noqa: E402
 from lib.suggestions_doc_source import structured_doc  # noqa: E402
 from lib.proposed_moc_block import (  # noqa: E402, F401 — D-08 re-export
@@ -1436,7 +1437,7 @@ def main() -> int:
     # The rendered daily block carries only a display stem, so the identity of
     # each entry's source note is recovered from the structured doc it was
     # rendered from — Pass 2 emits a delete_source for daily-only items.
-    _entry_links = {id(le): le.get("source_link") for d in daily_updates for le in d.get("log_entries", [])}
+    _entry_links = {id(e): e.get("source_link") for d in daily_updates for bucket in ("trackers", "log_entries") for e in d.get(bucket) or []}
     enrich_daily_updates_with_item_keys(daily_updates, _own_doc)
     if daily_updates:
         accepted_count = sum(
@@ -1712,6 +1713,9 @@ def main() -> int:
             "be triggered by Pass 2.",
             file=sys.stderr,
         )
+
+    # The boxes below the daily entries (spec 052 T5.6), after everything that makes a note of a source.
+    skipped_items += ticked_deletions(rest, _own_doc, daily_updates, _entry_links, parsed_sections, asked, already_in, sources)
 
     # Bind proposed-MOC members → supporting_items (down-links). Runs AFTER fan
     # reconciliation so a fan-promoted member (re-numbered id) is resolvable.

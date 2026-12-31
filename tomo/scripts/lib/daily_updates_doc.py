@@ -1,4 +1,4 @@
-# version: 0.6.0
+# version: 0.6.1
 """daily_updates_doc.py — read the Daily Notes Updates section of a suggestions document.
 
 Turns the owner's ticked tracker, log and log-link lines into daily-update
@@ -176,6 +176,8 @@ def parse_daily_updates(text: str, keep_links: bool = False, offered: frozenset[
             if pending_item and block_type == "log_entries":
                 pending_item["force_atomic_note"] = bool(ticked)
             continue
+        if box:
+            continue  # no entry is a box: `- [x] Delete [[Walk — evening]]` would take the box of the one above
 
         # Sub-fields: Reason, Source, Time
         if stripped.startswith("- Reason:") and pending_item:

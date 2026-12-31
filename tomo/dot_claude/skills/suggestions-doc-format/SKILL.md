@@ -4,7 +4,7 @@ description: Use PROACTIVELY when producing or parsing suggestions, suggestions-
 user-invocable: false
 ---
 # Suggestions Doc Format
-# version: 0.5.1
+# version: 0.6.0
 
 ## Approval Checkboxes
 
@@ -28,6 +28,16 @@ Per-item checkbox within a suggestions doc:
 ```
 
 When ticked, the item gets a fan companion analysis before synthesis.
+
+## Delete Box of a Daily-Only Note
+
+Below the entries in `## Daily Notes Updates`, one box per note that only feeds the daily note:
+```
+- [ ] Delete [[<stem>]]
+```
+
+Tick it only to delete the note without accepting any of its entries. Keep the link as it is and
+write no words behind it. For a note with an accepted entry leave the box alone.
 
 ## Suggestion Item Structure
 

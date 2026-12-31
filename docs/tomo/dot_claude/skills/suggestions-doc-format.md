@@ -50,3 +50,9 @@ the item too. A document edited after it still works: the parser takes `Approved
 
 WHY "in any case, also indented": the skill said that both boxes are case-sensitive and stand at the start of the line. The
 scripts never asked for either. `tests/test_052_what_a_box_says.py` has the parser read the item this skill shows.
+
+## The Delete Box Below the Daily Entries (v0.6.0)
+
+WHY the skill names it: the box has an effect since spec 052 T5.6. It deletes a note although none of its entries is accepted; an
+accepted entry deletes the note without it. WHY the link stays and nothing is written behind it: the link says which note is meant,
+and with words behind it the parser takes the line for a task of the user's (`docs/tomo/scripts/lib/delete_box.md`).

@@ -1,5 +1,5 @@
 # certain_deletions.py — which inbox sources Tomo may ask Hashi to delete.
-# version: 0.6.0
+# version: 0.7.0
 """Decides per source which text its deletion rests on, and takes out the deletions without one (spec 052).
 
 A source may only go while its text is the one whose content was filed. That is the text Pass 2 read when a
@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from lib import action_dependencies, source_baselines
+from lib.delete_box import AWAITS_NOTE as _AWAITS_NOTE
 from lib.guard_text import body_lines, body_sha256
 from lib.kado_client import KadoConnectionError, KadoError, KadoNotFoundError
 from lib.pass1_baselines import REGISTRY
@@ -29,6 +30,7 @@ from lib.text_at_top import has_text_at_top
 UNREAD_NOW = "unread-now"
 UNSEEN_NOW = "unseen-now"                     # the same for a source no note is made of
 NOT_FILED = "not-filed"
+NOTE_ASKED = "note-asked"                     # the user wants a note of it that is not made yet
 NO_PATH = "no-path"                           # only its display name is known
 TRANSCRIPT_KEPT = "transcript-kept"
 CONTENT_LEFT_OUT = "content-left-out"         # given by render_dependents
@@ -86,6 +88,13 @@ class SourceStates:
             if (item.get("id"), item.get("item_key")) not in done:
                 path = resolve_source_path(item.get("item_key"), item["source_path"], inbox_path)
                 self._blocked.setdefault(_origin_key(path), NOT_FILED)
+
+    def add_note_asked(self, skipped: Iterable[dict], inbox_path: str) -> None:
+        """Block every source to be deleted of which the user also asked for a note that is not made."""
+        for record in skipped:
+            if record.get(_AWAITS_NOTE):
+                path = resolve_source_path(record.get("item_key"), record.get("source_path"), inbox_path)
+                self._blocked.setdefault(_origin_key(path), NOTE_ASKED)
 
     def expected(self, path: str) -> Tuple[Optional[str], Optional[str]]:
         """``(hash of the body the source must still have, None)``, or ``(None, cause)`` when it has to stay.

@@ -5,7 +5,7 @@ user-invocable: true
 argument-hint: "what to change, e.g. 'put Beppu and Furano in Japanische Städte' or 'merge proposed MOC Games into Board Games'"
 ---
 # Suggestions Doc Assist
-# version: 0.2.0
+# version: 0.2.1
 
 Apply a user's edit intent to the active suggestions doc, then write it back. Two intents:
 **placement** (where atomic notes land in a MOC) and **consolidation** (collapse two proposed
@@ -97,6 +97,8 @@ Re-read the doc and report which notes now point where, or which MOCs now share 
 On decline, report the proposed edits and change nothing.
 
 ## Boundary
+
+Never tick a `- [ ] Delete [[…]]` or `Delete source` box unless the user asked to delete that note.
 
 Edit ONLY the suggestions / suggestions-fan doc inside the inbox folder. Never touch MOCs,
 notes, or any file outside the inbox. Change ONLY: checkboxes, `**Placement:**` lines, and

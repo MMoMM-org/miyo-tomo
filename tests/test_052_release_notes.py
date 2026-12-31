@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_052_release_notes.py — what docs/release-notes.md tells the user to do for the update (052 T4.3, PRD F7-AC5).
 
 The steps were tried on a vault in test_052_rebuild_inbox.py, _documents.py and _review.py; here the page is held to
@@ -34,6 +34,7 @@ PINS = [
     (NEW, "gets no link in a MOC**, so no MOC links to the wrong note."),
     (NEW, "goes in as you approved it, and once.** Text of an earlier or a later run could take its place."),
     (NEW, "- **You can write your own lines into a suggestions document.** A heading such as `## Notes` or a task such as `- [x] Approved the budget` no longer takes a tick away, approves the document or stops `/inbox`."),
+    (NEW, "- **`Delete [[…]]` below the daily entries now works.** Tick it to delete an outdated inbox note without accepting any of its entries."),
     (NEW, "- **`/inbox` no longer stops without an instruction set** when Tomo made two notes from one inbox note and you tick `Keep source files` at only one of them, or when the place of the second one is taken."),
     (NEW, "It also stopped when two tagged notes in two folders of the inbox had the same name."),
     (NEW, "- **`/review` asks before it replaces a block you edited.**"),

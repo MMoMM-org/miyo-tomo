@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_052_kept_source_words.py — what the user reads when a source stays (052 T2.3).
 
 A cause is a token until `describe_withdrawal_cause_for_user` turns it into words. A token without words, or
@@ -28,10 +28,11 @@ WORDS = {
     cd.UNSEEN_NOW: "cannot tell whether you added text to it",
     cd.NO_PATH: "which note of this name the suggestion was made from",
     cd.NOT_FILED: "a note you approved from it could not be created",
+    cd.NOTE_ASKED: "you ticked \"Force Atomic Note\" for it as well",
     cd.TRANSCRIPT_KEPT: "it stays together with its transcript",
     cd.CONTENT_LEFT_OUT: "a change that was to carry its content over",
 }
-FACT_ONLY = {cd.NOT_FILED, cd.TRANSCRIPT_KEPT, cd.CONTENT_LEFT_OUT}
+FACT_ONLY = {cd.NOT_FILED, cd.NOTE_ASKED, cd.TRANSCRIPT_KEPT, cd.CONTENT_LEFT_OUT}
 
 
 def words_for(cause):

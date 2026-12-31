@@ -97,3 +97,8 @@ stood there. A namesake has a baseline of its own, so the hash does not stop suc
 (`render_source_actions.GUESSED_PATH`), because only the builder knows where the path came from, and this pass takes it
 out with the cause `no-path`. The mark cannot reach a set: Hashi's schema refuses unknown fields. The made-up path is
 still used where nothing is lost by it: to read a source, to name a skipped one, and in this report.
+
+## WHY a Note That Was Asked For Holds the Deletion (v0.7.0, spec 052 T5.6)
+
+The box below the daily entries deletes a note although nothing of it is taken. When the user also ticked "Force Atomic Note" and that
+note is not made, the source is the only copy of what they want. `delete_box` marks the record, and the cause is `note-asked`.

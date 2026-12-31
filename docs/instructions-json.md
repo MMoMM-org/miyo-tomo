@@ -1260,7 +1260,7 @@ be certain of; it names the note under "Not deleted" (`/inbox`) or says that it 
 
 | Case | `reason` |
 |---|---|
-| The user ticked "Delete source" on a section that has no approved note | `User marked source for deletion (no atomic note created).` |
+| The user ticked "Delete source" on a section that has no approved note, or "Delete" for a note that only feeds the daily note and accepted none of its entries | `User marked source for deletion (no atomic note created).` |
 | The content went only into a daily note (tracker, log entry, log link) and no note was approved | `Content fully captured in daily note.` |
 | Every approved note of the source is filed by a `move_note`, and no item of it has "Keep source files" ticked | `Origin consumed by <N> atomic.`, for several `atomics`, with ` + daily` before the full stop when daily entries were made from it too |
 | The recording of a transcript whose deletion is in the set | `Audio peer of consumed origin.` |

@@ -1,4 +1,4 @@
-# version: 0.11.0
+# version: 0.12.0
 """render_helpers.py — pure, cross-module primitives for instruction rendering.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -319,6 +319,10 @@ _KEPT_SOURCE_REASONS: dict[str, str] = {
         f"which are not filed, so it would be lost. {_CHECK_IT}"
     ),
     "not-filed": "a note you approved from it could not be created",
+    "note-asked": (
+        "you ticked \"Force Atomic Note\" for it as well, and that note is not in "
+        "these instructions"
+    ),
     "content-left-out": (
         "a change that was to carry its content over is not in these instructions"
     ),

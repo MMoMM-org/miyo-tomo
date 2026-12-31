@@ -179,7 +179,7 @@ gone. Its record carries a `cause` token, and the three functions of the cause j
 and here none is missing.
 
 WHY every advice reads "Check it, then delete it yourself" (v0.8.1): "once its content is filed" was wrong for
-a source whose "Delete source" the user ticked with nothing to file. `not-filed` and `transcript-kept` give no
+a source whose "Delete source" the user ticked with nothing to file. `not-filed`, `note-asked` and `transcript-kept` give no
 advice: there Tomo is not unsure, and deleting is not the next step. `tests/test_052_kept_source_words.py`
 holds one phrase per cause that no other cause has.
 

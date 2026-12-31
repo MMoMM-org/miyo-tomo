@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.75.0
+# version: 1.75.1
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -1038,7 +1038,7 @@ def render_daily_notes_updates_block(
         return ""
     daily_only_keys = daily_only_keys or set()
     lines: list[str] = ["## Daily Notes Updates", ""]
-    # Item keys whose content is fully captured above — one delete offer each.
+    # Item keys of the notes that only feed the daily note — one delete offer each.
     deletable_sources: set[str] = set()
 
     def _entry_key(e: dict) -> str:
@@ -1128,9 +1128,9 @@ def render_daily_notes_updates_block(
                 lines.append("  - [ ] Accept")
             lines.append("")
 
-    # Sources whose content is fully captured in daily note(s) — offer deletion
+    # An accepted entry deletes its note without this box (lib/delete_box.py reads it).
     if deletable_sources:
-        lines.append("**Delete source notes (content fully captured above):**")
+        lines.append("**Delete an outdated note (accept none of its entries; an accepted entry deletes its note anyway):**")
         for src in sorted(deletable_sources, key=lambda k: (_key_link(k), k)):
             lines.append(f"- [ ] Delete [[{_key_link(src)}]]")
         lines.append("")

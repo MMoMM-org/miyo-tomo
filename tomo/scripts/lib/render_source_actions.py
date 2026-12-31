@@ -1,4 +1,4 @@
-# version: 0.4.1
+# version: 0.4.2
 """render_source_actions.py — tag-handler insert and delete_source action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns the two
@@ -77,8 +77,9 @@ def _build_delete_source_actions(
 ) -> list[dict]:
     """Emit delete_source actions from four sources:
 
-    1. `skipped[]` entries where the user explicitly checked "Delete source"
-       (disposition == "delete_source").
+    1. `skipped[]` entries where the user explicitly checked "Delete source",
+       or the box of a note that only feeds the daily note (`delete_box`), and
+       nothing of it is taken (disposition == "delete_source").
     2. Daily-only items — origins that appear in accepted daily_updates but
        have no matching confirmed_item (content fully captured in the daily
        note, no atomic note will be created). Each such delete carries

@@ -1671,3 +1671,6 @@ link, so its tick was lost without a word. `[[…/C# nights]]` was a MOC `C`, an
 under that name. The same rule as for the log links, see `docs/tomo/scripts/lib/daily_updates_doc.md`.
 
 WHY emphasis marks in front of a link in the list of MOCs are passed over (v0.53.1): the user can add a MOC by hand and make it bold.
+
+WHY the boxes below the daily entries are read last (v0.54.0, spec 052 T5.6): whether a note is made of the source is known only after the
+Force Atomic promotions. The rules are in `docs/tomo/scripts/lib/delete_box.md`.

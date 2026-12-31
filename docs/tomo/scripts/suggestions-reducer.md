@@ -796,6 +796,10 @@ This is display bookkeeping local to the renderer; it never leaves the function.
 The emitted `delete_source` actions are a separate mechanism, re-keyed by T5.0b
 in `lib/render_actions.py`.
 
+WHY the heading above the boxes speaks of an outdated note (v1.75.1, spec 052 T5.6): "content fully captured above" read as if the tick was
+needed to delete an accepted note. That happens without it. The box is for a note whose entries are not accepted
+(`lib/delete_box.md`).
+
 `_entry_key` falls back to `source_stem` when an entry carries no
 `source_item_key`. Entries built by this run always carry one; the fallback is
 for hand-built and pre-spec-034 entries, which keep rendering the way they

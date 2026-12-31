@@ -50,3 +50,7 @@ Not solved here: Obsidian itself cannot follow a link to a note with `#`, `|`, `
 WHY the day ends at the next part only, and `Accept` has to be the whole label (v0.6.0): see `suggestion_md.md`. One limit
 is left: a line of the user's in the form of an entry (`- 10:00 — …`, `- [[…]]`) between an entry and its own box is an
 entry too, because the user can add entries, and takes that box.
+
+WHY a line with a box is never an entry (v0.6.1): `- [x] Delete [[Walk — evening]]` has the dash of a log entry. Moved between an
+entry and its `Accept`, it became an entry of its own and took that tick. Behind the last log entry it stopped Pass 1: the
+renderer found an entry without a source (`source_item_key`) and wrote no document.

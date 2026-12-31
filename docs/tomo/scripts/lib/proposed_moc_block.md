@@ -34,3 +34,14 @@ WHY only when one note fits: the other document can have several notes of the so
 namesakes apart and the title the notes of one source, counted over all that document offers, not only those the user
 took: the one left may be the one meant. When none can be told, none is bound, and `unclear_members` gives the user a
 line beside the other changes that were left out.
+
+## WHY a New MOC Gets a Name Without a Slash (spec 052 T5.5)
+
+A topic can be `Health/Fitness`. The file is called `Health-Fitness (MOC).md`, because a slash is not allowed in a file name.
+But every later step reads the target of a link like a path and takes what stands behind the last slash. The note was led
+into `Fitness (MOC)`, which can be another MOC of the user, and it had no entry in the new one that the coverage check
+could match. The check stopped the set, in every later run too. `moc_title` is called where the name comes in, on the page
+and in the JSON file, so everything after it has one name.
+
+Only the slash is replaced. With other characters a file name cannot hold, for example a colon, the entries still find the
+new MOC by its path. The `up::` line of the note has the name as it was written then and leads to no file. That is open.

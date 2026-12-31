@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """test_052_text_is_no_structure.py — a text in the suggestions document is a text, whatever its lines look like (spec 052 T5.5).
 
 The document is read back by its headings and boxes. A text in it can hold the same lines: a dev log with `### T5.5 done`, a list of done
@@ -15,7 +15,8 @@ import json
 import pytest
 
 import inbox_run_kit as k
-from inbox_run_checks import drive
+from inbox_run_checks import drive, settled
+from inbox_run_kit import WIRE
 from producer_sweep_kit import MOCS, NOTES, Bench
 from tagged_notes_kit import A, LOG, ONE, WALK, Inbox, promoter
 
@@ -175,3 +176,18 @@ def test_a_link_the_document_did_not_offer(line, target):
     page = f"## Daily Notes Updates\n\n### [[2026-12-20]]\n\n**Possible Log Links (x):**\n{line}\n  - [x] Accept\n"
     [day] = daily_updates_doc.parse_daily_updates(page)
     assert [(one["target_stem"], one["accepted"]) for one in day["log_links"]] == ([(target, True)] if target else [])
+
+
+@pytest.mark.parametrize("hashi", [False, True], ids=["in the document", "in Hashi"])
+@pytest.mark.parametrize("name", ["Health/Fitness", "A/B/C"])
+def test_a_new_moc_can_have_a_slash_in_its_name(bench, name, hashi):
+    """Cut there like a path, the name led the note into a MOC `Fitness (MOC)`. The coverage check stopped the set, in every later run too."""
+    run = k.InboxRun(bench, analysed={k.NAP: [k.note("Naps", needs_new_moc=True, proposed_moc_topic=name, candidate_mocs=[])]},
+                     without=(k.SLEEP, k.DREAM, k.REST, k.OLD, k.DAYLOG))
+    approve = {WIRE: lambda text: text.replace('"decision": "skip"', '"decision": "approve"')} if hashi else {}
+    drive(run, approve, "between", in_hashi=hashi, **({} if hashi else {"ticks": ((f"Proposed MOC: {name}", "Approve"),)}))
+    title = f"{name.replace('/', '-')} (MOC)"
+    assert run.named[f"create {title}"]["destination"] == f"{MOCS}{title}.md"
+    assert [one["target_moc"] for one in run.doc["actions"] if one["action"] == "link_to_moc"] == [title]
+    assert settled(run) == {}
+    assert "- [[Naps]]" in run.files[f"{MOCS}{title}.md"] and f"up:: [[{title}]]" in run.files[f"{NOTES}Naps.md"]

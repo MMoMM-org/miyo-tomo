@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.3.1
 """proposed_moc_block.py — read the Proposed MOCs block of an approved suggestions document.
 
 Parses the `### Proposed MOC:` blocks into create_moc records, merges
@@ -11,6 +11,7 @@ import json
 import re
 
 from lib import section_ids
+from lib.obsidian_filename import REPLACEMENT
 from lib.supporting_items import union_supporting_items as _union_supporting_items
 from lib.vault_paths import path_key
 from lib.suggestion_md import (
@@ -27,6 +28,11 @@ from lib.suggestion_md import (
 # ──────────────────────────────────────────────────────────────────────────────
 
 RE_PROPOSED_MOC_HEADER = re.compile(r"^###\s+Proposed MOC:\s*(.*)", re.IGNORECASE)
+
+
+def moc_title(name: str) -> str:
+    """The name a new MOC gets. It is a name, but the links to it are read like paths, and would be cut at a slash."""
+    return name.replace("/", REPLACEMENT)
 
 
 def _load_json_doc(path: str) -> dict:
@@ -227,7 +233,7 @@ def parse_proposed_mocs(
             "approved": True,
             "delete_source": False,
             "action": "create_moc",
-            "title": name,
+            "title": moc_title(name),
             "tags": tags,
             "parent_moc": parent,
             "parent_mocs": [parent] if parent else [],

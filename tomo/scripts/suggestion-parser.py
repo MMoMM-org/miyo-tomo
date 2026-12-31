@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.51.2
+# version: 0.51.3
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -53,6 +53,7 @@ from lib.proposed_moc_block import (  # noqa: E402, F401 — D-08 re-export
     _parent_marker_from_doc,
     _topic_member_stems,
     bind_members,
+    moc_title,
     parse_proposed_mocs,
     _merge_proposed_mocs_by_name,
     _MERGE_CASE_NOTE,
@@ -425,7 +426,7 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
             "approved": True,
             "delete_source": False,
             "action": "create_moc",
-            "title": name,
+            "title": moc_title(name),
             "tags": list(pm.get("tags") or []),
             "parent_moc": parent,
             "parent_mocs": [parent] if parent else [],

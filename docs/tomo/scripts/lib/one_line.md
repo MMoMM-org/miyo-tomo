@@ -15,8 +15,8 @@ text then began a line of its own, and every reader of the document took it for 
 - `- 10:00 — other` in an entry was one entry more than there is a source for, and `suggestions-render.py` stopped. There
   was no document at all.
 
-A measurement of 18 texts with 48 such lines each found this for every text of the analysis. The analyst is asked for one sentence, but
-a request is no guarantee.
+A measurement with 48 such lines found this for every text of the analysis that the document shows. The analyst is asked for
+one sentence, but a request is no guarantee.
 
 ## WHY in the Reducer, and for Every Text
 

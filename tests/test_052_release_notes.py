@@ -33,6 +33,7 @@ PINS = [
     (NEW, "is deleted only when Tomo is certain about its text.** Otherwise it stays, and the instruction set names it under \"Not deleted\"."),
     (NEW, "gets no link in a MOC**, so no MOC links to the wrong note."),
     (NEW, "goes in as you approved it, and once.** Text of an earlier or a later run could take its place."),
+    (NEW, "- **You can write your own lines into a suggestions document.** A heading such as `## Notes` or a task such as `- [x] Approved the budget` no longer takes a tick away, approves the document or stops `/inbox`."),
     (NEW, "- **`/inbox` no longer stops without an instruction set** when Tomo made two notes from one inbox note and you tick `Keep source files` at only one of them, or when the place of the second one is taken."),
     (NEW, "It also stopped when two tagged notes in two folders of the inbox had the same name."),
     (NEW, "- **`/review` asks before it replaces a block you edited.**"),

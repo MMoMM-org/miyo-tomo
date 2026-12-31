@@ -46,3 +46,7 @@ other link line comes from the user or from a document whose structured file is 
 single brackets belong to it.
 
 Not solved here: Obsidian itself cannot follow a link to a note with `#`, `|`, `^` or brackets in its name.
+
+WHY the day ends at the next part only, and `Accept` has to be the whole label (v0.6.0): see `suggestion_md.md`. One limit
+is left: a line of the user's in the form of an entry (`- 10:00 — …`, `- [[…]]`) between an entry and its own box is an
+entry too, because the user can add entries, and takes that box.

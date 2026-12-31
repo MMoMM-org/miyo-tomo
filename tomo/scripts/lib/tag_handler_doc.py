@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.4.0
 """tag_handler_doc.py — read the Tag-Handler Updates section of a suggestions document.
 
 Returns the group ids the owner approved, the ones whose source they kept, and what each block says about its group. Every other
@@ -12,6 +12,8 @@ from lib.suggestion_md import (
     RE_CHECKED,
     RE_UNCHECKED,
     RE_WIKILINK,
+    begins_part,
+    decision_of,
 )
 
 
@@ -36,7 +38,7 @@ def _section(lines: list[str]) -> range:
     """
     start = next((at for at, line in enumerate(lines) if line.strip() == "## Tag-Handler Updates"), len(lines))
     last_decision = max((at for at, line in enumerate(lines) if line.strip() == _DECISION), default=-1)
-    end = next((at for at in range(max(start, last_decision) + 1, len(lines)) if lines[at].strip().startswith("## ")), len(lines))
+    end = next((at for at in range(max(start, last_decision) + 1, len(lines)) if begins_part(lines[at])), len(lines))
     return range(start, end)
 
 
@@ -62,16 +64,12 @@ def _blocks(text: str) -> list[tuple[str, list[str]]]:
 
 def _decision(lines: list[str]) -> tuple[bool, bool]:
     """(approved, keep source), as the last box of each says. Any other box is part of the group's text."""
-    approved = keep_source = False
+    said: dict[str | None, bool] = {}
     for line in lines:
         ticked = RE_CHECKED.match(line)
-        box = ticked or RE_UNCHECKED.match(line)
-        label = box.group(1).lower() if box else ""
-        if "keep source" in label:
-            keep_source = bool(ticked)
-        elif "approve" in label:
-            approved = bool(ticked)
-    return approved, keep_source
+        if box := ticked or RE_UNCHECKED.match(line):
+            said[decision_of(box.group(1))] = bool(ticked)
+    return said.get("approve", False), said.get("keep source", False)
 
 
 def _walk_tag_handler_decisions(text: str) -> list[tuple[str, bool, bool]]:

@@ -27,3 +27,22 @@ set, with everything Tomo had ticked itself, before the user had decided anythin
 top, above every text, so the first one decides, in whatever state it is.
 
 WHY one function: both scripts had the same pattern, each its own copy. A garden audit has the same box in the same place.
+
+## WHY a Note of the User Decides Nothing (v0.3.0)
+
+The document is the user's to edit, so it can hold notes of their own. Three loose rules read them as structure:
+
+| The rule was | What a note did |
+|---|---|
+| any `## ` ends a part | `## Notes` below a suggestion took its tick away, without a word |
+| a heading with a letter and a number is a suggestion | `### T5.5 done` was one without a source, and the coverage check stopped the document for good |
+| a box counts when `approve`, `accept` or `delete` is in it | `- [x] Approved the budget` approved the declined suggestion above it, `- [x] Delete old photos` had its source deleted |
+
+Now each rule is what `suggestions-render.py` writes: `begins_part` knows the seven headings of its parts, and `decision_of` the
+labels of its boxes.
+
+WHY a sign can follow a label, but no word: the document writes `Approve (create this MOC …)`, and the Tasks plugin puts
+`✅ 2026-12-30` behind a box the user ticks. A word or a link behind the label makes it a task of the user's.
+
+WHY plain comparisons with `label` in `decision_of`: `tests/test_038_decision_inventory_join.py` reads the labels out of the code and
+checks that each has a row in the decision inventory. In a regular expression it would not find them.

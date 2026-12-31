@@ -235,3 +235,16 @@ def test_a_small_note_the_companion_answered_is_not_asked_for_again(made):  # no
     path.write_text(json.dumps(wire), encoding="utf-8")
     parsed = page.run.parse("--suggestions-json", "tomo-tmp/suggestions-wire.json", *argv)
     assert parsed["pending_fan_resolutions"] == [] == parsed["confirmed_items"]
+
+
+def test_the_user_can_change_the_heading_of_a_companion_note(made):  # noqa: F811
+    """Without its dash it is not as Tomo wrote it. The number still says which note it is, also in a folder of the inbox."""
+    page = made({NAP: [logs("Napped")], A: [logs("In a")]})
+    tick(page, "— Napped")
+    tick(page, "— In a")
+    argv = with_companion(page, {NAP: [plain("Made nap")], A: [plain("Made a")]}, "Made nap", "Made a")
+    fan = page.run.root / "tomo-tmp" / "suggestions-fan-rendered.md"
+    text = fan.read_text(encoding="utf-8")
+    assert "### S02 — Made a\n" in text
+    fan.write_text(text.replace("### S02 — Made a\n", "### S02 Made a\n"), encoding="utf-8")
+    assert filed(page.built(*argv)) == {"Made nap": NAP, "Made a": A}

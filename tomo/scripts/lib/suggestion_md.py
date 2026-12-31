@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """suggestion_md.py — line primitives shared by the suggestions-document walkers.
 
 Checkbox, bold-field and wikilink patterns plus the helpers that read them,
@@ -40,6 +40,42 @@ def is_approved(document: str) -> bool:
     """Whether the user has ticked the box of the document. A text below it can hold a line like it, so the first one decides."""
     box = _RE_APPROVED.search(document)
     return box is not None and box.group(1) in "xX"
+
+
+# The parts of a suggestions document, as `suggestions-render.py` heads them. Any other heading is a line of the user's.
+_PARTS = frozenset({"## Summary", "## Daily Notes Updates", "## Tag-Handler Updates", "## Attachment Conflicts", "## Suggestions",
+                    "## Proposed MOCs", "## Needs Attention"})
+
+
+def begins_part(line: str) -> bool:
+    """Whether the next part of the document begins here, which is where the one before it ends."""
+    return line.strip() in _PARTS
+
+
+# The words of a label, up to the first sign: `Approve (create this MOC …)`, `Approve ✅ 2026-12-30`.
+_RE_LABEL = re.compile(r"[\w \t]*")
+_RE_NOUN = re.compile(r"(?<=source|atomic) (?:files?|note)$")
+
+
+def decision_of(text: str) -> str | None:
+    """Which decision the box with this text is about; None for a box that is none of the document's.
+
+    With another word or a link behind the label it is a task of the user's: `Approve the budget`, `Delete [[Old photos]]`.
+    """
+    # Plain comparisons with `label`: the decision inventory (spec 038) is checked against the ones it finds in the code.
+    words = _RE_LABEL.match(text.strip()).group()
+    if text.strip().startswith("[[", len(words)):
+        return None
+    label = _RE_NOUN.sub("", words.strip().lower())
+    if label == "approve" or label == "accept":
+        return "approve"
+    if label == "keep source":
+        return "keep source"
+    if label == "delete source" or label == "delete":
+        return "delete source"
+    if label == "force atomic":
+        return "force atomic"
+    return None
 
 
 def _is_checked(line: str) -> bool:

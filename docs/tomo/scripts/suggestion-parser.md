@@ -1653,3 +1653,12 @@ run it was from. See `docs/tomo/scripts/lib/suggestions_doc_source.md`.
 
 WHY suggestions, new MOCs, the day and attachments are read from the document without the Tag-Handler Updates section
 (v0.51.1): the text of a group can hold any line. See `docs/tomo/scripts/lib/tag_handler_doc.md`.
+
+WHY a suggestion begins only at `### S01 — …` or at an id the document offered (v0.52.0): a heading of the user's such as
+`### T5.5 done` or `### S24 Ultra` was read as a suggestion. It took the lines below it, ticks included. The user can change
+the heading of a suggestion, for example take the dash out. Its number is in the structured document then, so it still
+counts. A document without any such heading is written by hand or older than the renderer, and is read by the old rules.
+The rules for where a part ends and what a box says are in `docs/tomo/scripts/lib/suggestion_md.md`.
+
+WHY a box in the list of MOCs has to begin with the link: `- [x] Ask [[Anna]]` there made a MOC of that note. A box without a
+link no longer takes the Placement line away from the MOC above it.

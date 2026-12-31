@@ -45,3 +45,5 @@ and in the JSON file, so everything after it has one name.
 
 Only the slash is replaced. With other characters a file name cannot hold, for example a colon, the entries still find the
 new MOC by its path. The `up::` line of the note has the name as it was written then and leads to no file. That is open.
+
+WHY the proposals end at the next part only, and `Approve` has to be the whole label: see `suggestion_md.md`.

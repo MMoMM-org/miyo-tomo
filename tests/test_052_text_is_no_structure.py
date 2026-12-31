@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.6.0
 """test_052_text_is_no_structure.py — a text in the suggestions document is a text, whatever its lines look like (spec 052 T5.5).
 
 The document is read back by its headings and boxes. A text in it can hold the same lines: a dev log with `### T5.5 done`, a list of done
@@ -11,6 +11,7 @@ The runs are those of `tagged_notes_kit` and `inbox_run_kit`. All data is invent
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -18,10 +19,11 @@ import inbox_run_kit as k
 from inbox_run_checks import drive, settled
 from inbox_run_kit import WIRE
 from producer_sweep_kit import INBOX, MOCS, NOTES, Bench
-from tagged_notes_kit import A, LOG, ONE, WALK, Inbox, promoter
+from tagged_notes_kit import A, LOG, ONE, WALK, Inbox, parser, promoter
 
 from lib import daily_updates_doc, tag_handler_doc  # noqa: E402
 from lib.one_line import on_one_line  # noqa: E402
+from lib.suggestion_md import decision_of  # noqa: E402
 
 
 @pytest.fixture
@@ -259,3 +261,80 @@ def test_a_text_of_the_analysis_is_one_line_of_the_document(bench, name):
 ])
 def test_only_a_text_with_a_line_break_is_changed(text, line):
     assert on_one_line(text) == line and "\n" not in json.dumps(on_one_line(text), ensure_ascii=False)
+
+
+# ── The user's own notes in the document ─────────────────────────────────────
+
+NOTED = ["## Notes", "### T5.5 done", "## V2 of the lamp", "### S3 bucket", "# My part", "#### Q3", "- [x] Approved the budget", "- [ ] Approve the budget", "- [x] Accepted offers",
+         "- [x] Delete old photos", "- [x] Delete [[Old photos]]", "- [ ] Keep source material", "- [x] Buy milk", "- Milk", "> A quote.", "---", "My own words."]
+
+
+@pytest.fixture(params=[True, False], ids=["all approved", "all declined"])
+def decided_page(bench, request):
+    """A document with every part, decided by the user: how the parser reads it, and its lines below the box at the top."""
+    run = k.InboxRun(bench, files={f"{k.ASSETS}bed.png": "taken"}, analysed={
+        k.NAP: [k.note("Naps", needs_new_moc=True, proposed_moc_topic="Walking", candidate_mocs=[])]})
+    run.triage()
+    run.setup()
+    run.suggest()
+    page = re.sub(r"\[.\] (Approve|Accept)\b", f"[{'x' if request.param else ' '}] \\1", run.vault.text(k.DOC)).replace("- [ ] Approved", "- [x] Approved", 1)
+
+    def read(text: str) -> dict:
+        run.edit(k.DOC, text) if text != run.vault.text(k.DOC) else None
+        [entry] = run.triage()["approved_suggestions"]
+        return json.loads(run.call(k.parser, "--file", entry["cache_path"], "--suggestions-doc", "tomo-tmp/suggestions-doc.json",
+                                   "--suggestions-json", entry["wire_cache_path"]))
+    top, below = page.split("run `/inbox` for Pass 2\n")
+    return read, f"{top}run `/inbox` for Pass 2\n", below.split("\n")
+
+
+@pytest.mark.parametrize("line", NOTED)
+def test_a_note_of_the_user_below_every_line_changes_nothing(decided_page, line):
+    """`## Notes` below a suggestion took its tick away, `### T5.5 done` stopped the document, `- [x] Approved the budget` approved what was declined
+    and `- [x] Delete old photos` had the source of a declined note deleted."""
+    read, top, below = decided_page
+    before = read(top + "\n".join(below))
+    assert len(before["confirmed_items"]) in (0, 6) and before["daily_updates"] and before["attachment_conflict_remedies"]
+    assert read(top + "\n".join(f"{one}\n\n{line}\n" for one in below)) == before
+
+
+def test_the_user_can_change_the_heading_of_a_suggestion(decided_page):
+    """Without its dash it is not as Tomo wrote it, but the document has offered its number. The note lies in a folder of the inbox, and only the
+    number leads there."""
+    read, top, below = decided_page
+    page = top + "\n".join(below)
+    assert re.search(r"^### S\d+ — Resting$", page, re.M)
+    assert read(page.replace(" — Resting\n", " Resting\n")) == read(page)
+
+
+@pytest.mark.parametrize("decision, labels", {
+    "approve": ["Approve", "approve", "Approve ✅ 2026-12-30", "Approve (create this MOC with the Name above) ✅ 2026-12-30", "Approve — yes", "Accept",
+                "Accept (add link from daily log)"],
+    "keep source": ["Keep source files", "Keep source", "Keep source files (leave the captured inbox notes in place)"],
+    "delete source": ["Delete source", "Delete source files", "Delete", "delete source ✅ 2026-12-30"],
+    "force atomic": ["Force Atomic Note", "Force Atomic Note (create a standalone note for this item)", "force atomic"],
+    None: ["Approved", "Approve the budget", "Approve [[Naps]]", "Approve files", "I approve", "Accepted", "Accept 3 offers", "Keep source material", "Keep", "Keep source files safe",
+           "Delete old photos", "Delete [[Day]]", "Deleted", "Force Atomic Note works again", "Skip (keep in inbox)", ""],
+}.items(), ids=str)
+def test_a_box_decides_by_its_whole_label(decision, labels):
+    """The Tasks plugin puts `✅` and a day behind the label of a box the user ticks."""
+    assert {label: decision_of(label) for label in labels} == dict.fromkeys(labels, decision)
+
+
+@pytest.mark.parametrize("page, offered, sections", [
+    ("### S01 — A\na\n### T5.5 done\n## Notes\n### S24 Ultra\nb\n### S02 — B\nc", (), {"S01": ["a", "### T5.5 done", "## Notes", "### S24 Ultra", "b"], "S02": ["c"]}),
+    ("### S01 — A\na\n### S02 B\nb\n## s03: C\nc", ("S01", "S02", "S03"), {"S01": ["a"], "S02": ["b"], "S03": ["c"]}),
+    ("### S01 — A\na\n### S02 B\nb", (), {"S01": ["a", "### S02 B", "b"]}),
+    ("### S01 —\na\n ## Proposed MOCs \nb\n### S02 — B\nc", (), {"S01": ["a"], "S02": ["c"]}),
+    ("### S01: A\na\n## Notes\nb\n### B2. B\nc", (), {"S01": ["a"], "B2": ["c"]}),
+    ("### S01: A\na\n### T5.5 done\nb", ("S01",), {"S01": ["a"], "T5": ["b"]}),
+], ids=["headings of the user", "headings the user changed", "one nobody offered", "the next part", "written by hand", "written by hand, with ids"])
+def test_where_a_suggestion_begins_and_ends(page, offered, sections):
+    assert dict(parser.split_into_sections(page, offered)) == sections
+
+
+def test_a_task_in_the_list_of_mocs_is_no_moc():
+    """And the Placement the user has changed still belongs to the MOC above the task."""
+    section = parser.parse_section("S01", ["**Link to MOC:**", "- [x] [[Nights]]", "- [x] Ask [[Anna]]", "- [ ] Buy milk", "**Placement:** under `## Mine`", "- [x] [[Days]]"])
+    assert section["parent_mocs"] == ["Nights", "Days"]
+    assert [(one["path"], one["anchor"]["value"]) for one in section["candidate_mocs"]] == [("Nights", "Mine")]

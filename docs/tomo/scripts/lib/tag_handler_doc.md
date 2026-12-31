@@ -49,3 +49,5 @@ WHY `splitlines` and not a split at `\n`: every reader of the document splits th
 have to be the ones the reader of the groups counts.
 
 A line starts a group only when it is nothing but the id. A text can name one in a sentence.
+
+WHY the section ends at the next part only (v0.4.0), and the boxes count by their whole label: see `suggestion_md.md`.

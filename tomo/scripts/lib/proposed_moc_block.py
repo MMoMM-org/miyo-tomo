@@ -1,4 +1,4 @@
-# version: 0.3.1
+# version: 0.3.2
 """proposed_moc_block.py — read the Proposed MOCs block of an approved suggestions document.
 
 Parses the `### Proposed MOC:` blocks into create_moc records, merges
@@ -18,6 +18,8 @@ from lib.suggestion_md import (
     RE_CHECKED,
     RE_UNCHECKED,
     RE_FIELD,
+    begins_part,
+    decision_of,
     _wikilink_or_text,
     _parse_tags,
 )
@@ -148,12 +150,11 @@ def parse_proposed_mocs(
     current_block: list[str] = []
 
     for line in lines:
+        if in_section and begins_part(line):
+            break
         if line.startswith("## Proposed MOCs"):
             in_section = True
             continue
-        if in_section and line.startswith("## "):
-            # Next top-level section ends Proposed MOCs
-            break
         if not in_section:
             continue
 
@@ -184,18 +185,11 @@ def parse_proposed_mocs(
         for line in block:
             stripped = line.strip()
 
-            # Check for approve/skip checkboxes — only the checked one matters
+            # The approve box of the block; any other one is no decision here
             cb_checked = RE_CHECKED.match(stripped)
-            cb_unchecked = RE_UNCHECKED.match(stripped)
-            if cb_checked:
-                cb_text = cb_checked.group(1).lower()
-                if "approve" in cb_text:
-                    approved = True
-            elif cb_unchecked:
-                # Only unchecked approve line can revoke approval
-                cb_text = cb_unchecked.group(1).lower()
-                if "approve" in cb_text:
-                    approved = False
+            box = cb_checked or RE_UNCHECKED.match(stripped)
+            if box and decision_of(box.group(1)) == "approve":
+                approved = bool(cb_checked)
 
             # Parse fields
             field_line = stripped

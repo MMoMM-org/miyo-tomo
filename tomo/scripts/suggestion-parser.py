@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.51.3
+# version: 0.52.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -23,6 +23,7 @@ import json
 import os
 import re
 import sys
+from typing import Iterable
 
 # Put the script dir on the path so `lib.*` resolves both when run as a
 # hyphenated top-level script and when loaded via spec_from_file_location.
@@ -38,6 +39,8 @@ from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
     RE_WIKILINK,
     RE_EMPTY_WIKILINK,
     RE_WIKILINK_ALIASED,
+    begins_part,
+    decision_of,
     _is_checked,
     _checkbox_text,
     _extract_wikilink,
@@ -121,6 +124,8 @@ from lib.attachment_conflicts_doc import (  # noqa: E402, F401 — D-08 re-expor
 #   ### S01: filename.md    ### S01 — Title
 #   ### A1. Title           ### B12. Another
 RE_SECTION_HEADER = re.compile(r"^#{2,3}\s+([A-Z]\d+)[.:\s—–-]+", re.IGNORECASE)
+# As `suggestions-render.py` writes it. In a document with such a heading the others are lines of the user's.
+RE_RENDERED_HEADER = re.compile(r"^### S\d+ —(?:\s|$)")
 
 
 
@@ -696,6 +701,11 @@ def _default_doc_path(markdown_path: str, doc_text: str = "") -> str:
     return fallback
 
 
+_DECISION_FIELDS = {
+    "force atomic": "force_atomic", "approve": "approved", "keep source": "keep_source", "delete source": "delete_source",
+}
+
+
 def parse_section(
     section_id: str,
     lines: list[str],
@@ -794,7 +804,10 @@ def parse_section(
 
             # MOC selection checkboxes (under "Link to MOC:" header)
             if in_moc_list:
-                wl = _extract_wikilink(text)
+                link = RE_WIKILINK.match(text)
+                if not link:
+                    continue        # no MOC of the list, so the Placement line of the last one is still to come
+                wl = link.group(1).strip()
                 # Flush any prior checked MOC that had no Placement line — it
                 # falls back to its structured doc-JSON default.
                 if pending_moc:
@@ -806,15 +819,9 @@ def parse_section(
                 continue
 
             # Decision checkboxes (force-atomic/approve/skip/delete/keep-source)
-            text_lower = text.lower()
-            if "force atomic" in text_lower:
-                result["force_atomic"] = bool(cb_checked)
-            elif "accept" in text_lower or "approve" in text_lower:
-                result["approved"] = bool(cb_checked)
-            elif "keep source" in text_lower:
-                result["keep_source"] = bool(cb_checked)
-            elif "delete source" in text_lower or text_lower.startswith("delete"):
-                result["delete_source"] = bool(cb_checked)
+            field = _DECISION_FIELDS.get(decision_of(text))
+            if field:
+                result[field] = bool(cb_checked)
             # "Skip" is the implicit inverse of Accept — no extra handling needed
             continue
 
@@ -989,18 +996,24 @@ def split_section_into_blocks(
 # Document splitter
 # ──────────────────────────────────────────────────────────────────────────────
 
-def split_into_sections(text: str) -> list[tuple[str, list[str]]]:
+def split_into_sections(text: str, offered: Iterable[str] = ()) -> list[tuple[str, list[str]]]:
     """
     Split the document into (section_id, lines) tuples for each S## section.
     Lines before the first S## header are ignored (document header/preamble).
+
+    A heading of the user's own (`### T5.5 done`, `## Notes`) begins and ends nothing. In a document of the renderer a
+    section begins at a heading of its shape, or at one with an id of `offered`, whose heading the user changed, and
+    ends at the next part. A document without such a heading, written by hand, is read by the looser rules.
     """
     sections: list[tuple[str, list[str]]] = []
     current_id: str | None = None
     current_lines: list[str] = []
+    lines, offered = text.splitlines(), set(offered)
+    rendered = any(RE_RENDERED_HEADER.match(line) for line in lines)
 
-    for line in text.splitlines():
+    for line in lines:
         m = RE_SECTION_HEADER.match(line)
-        if m:
+        if m and (not rendered or RE_RENDERED_HEADER.match(line) or m.group(1).upper() in offered):
             if current_id is not None:
                 sections.append((current_id, current_lines))
             current_id = m.group(1).upper()
@@ -1009,7 +1022,7 @@ def split_into_sections(text: str) -> list[tuple[str, list[str]]]:
             # A level-2 header that isn't an S## section ends the current section.
             # This prevents "## Proposed MOCs", "## Needs Attention", etc. from
             # bleeding into the last S## item.
-            if line.startswith("## ") and not RE_SECTION_HEADER.match(line):
+            if begins_part(line) if rendered else line.startswith("## "):
                 sections.append((current_id, current_lines))
                 current_id = None
                 current_lines = []
@@ -1240,18 +1253,6 @@ def main() -> int:
     # ── Split and parse ───────────────────────────────────────────
     # The text of a tag-handler group can hold any line. Only its own reader gets it.
     rest = without_section(text)
-    raw_sections = split_into_sections(rest)
-
-    if not raw_sections:
-        print("warning: no S## sections found in document", file=sys.stderr)
-
-    confirmed_items: list[dict] = []
-    skipped_items: list[dict] = []
-    total_sections = len(raw_sections)
-
-    # Keep parsed sections so the Force-Atomic reconciliation pass can promote
-    # unapproved items later.
-    parsed_sections: list[dict] = []
 
     # spec 022/023: load the structured Pass-1 anchor map (section id → moc
     # stem → anchor) from the structured doc this markdown was rendered from
@@ -1266,6 +1267,19 @@ def main() -> int:
     # no doc is reachable — every item then falls back to the reconstruction,
     # exactly as before this existed.
     doc_item_keys = item_keys_by_section_id(_own_doc)
+
+    raw_sections = split_into_sections(rest, doc_item_keys)
+
+    if not raw_sections:
+        print("warning: no S## sections found in document", file=sys.stderr)
+
+    confirmed_items: list[dict] = []
+    skipped_items: list[dict] = []
+    total_sections = len(raw_sections)
+
+    # Keep parsed sections so the Force-Atomic reconciliation pass can promote
+    # unapproved items later.
+    parsed_sections: list[dict] = []
 
     # F-41: split each rendered section into per-atomic-block groups on
     # **Source:** boundaries. Sections with ≤1 Source line yield one group
@@ -1429,7 +1443,7 @@ def main() -> int:
     if args.fan_resolve_file and resolve_text.strip():
         for section_id, lines in itertools.chain.from_iterable(
             split_section_into_blocks(sid, lns)
-            for sid, lns in split_into_sections(resolve_text)
+            for sid, lns in split_into_sections(resolve_text, resolve_item_keys)
         ):
             try:
                 # Per-block ids carry a "#N" suffix (F-41); both maps are keyed

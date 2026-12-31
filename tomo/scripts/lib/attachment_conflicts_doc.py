@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.1.1
 """attachment_conflicts_doc.py — read the Attachment Conflicts section of a suggestions document.
 
 Resolves the owner's remedy per conflicting attachment (rename, keep in inbox,
@@ -13,6 +13,7 @@ from lib.attachment_conflict_states import RENAME_IMPOSSIBLE_MARKER
 from lib.suggestion_md import (
     RE_CHECKED,
     RE_UNCHECKED,
+    begins_part,
 )
 
 
@@ -142,7 +143,7 @@ def _walk_attachment_conflicts(
 
     Reads exactly ONE `## Attachment Conflicts` section — the first. A
     second such section later in the document is not merged in; the walk
-    stops at the first non-matching `## ` heading it meets. Deliberate:
+    stops at the heading of the next part (`begins_part`). Deliberate:
     the renderer emits at most one, so a second can only come from a hand
     edit or a bad merge, and which one reflects the owner's intent is
     genuinely ambiguous — silently combining them risks merging two
@@ -175,13 +176,13 @@ def _walk_attachment_conflicts(
     for line in lines:
         stripped = line.strip()
 
-        if stripped == "## Attachment Conflicts":
-            in_section = True
-            continue
-        if in_section and stripped.startswith("## "):
+        if in_section and begins_part(stripped):
             _flush()
             entry = None
             break
+        if stripped == "## Attachment Conflicts":
+            in_section = True
+            continue
         if not in_section:
             continue
 

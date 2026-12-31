@@ -1,4 +1,4 @@
-# version: 0.5.0
+# version: 0.6.0
 """daily_updates_doc.py — read the Daily Notes Updates section of a suggestions document.
 
 Turns the owner's ticked tracker, log and log-link lines into daily-update
@@ -12,6 +12,8 @@ from lib.suggestion_md import (
     RE_WIKILINK_ALIASED,
     RE_CHECKED,
     RE_UNCHECKED,
+    begins_part,
+    decision_of,
     _extract_wikilink,
     _wikilink_display,
 )
@@ -109,12 +111,12 @@ def parse_daily_updates(text: str, keep_links: bool = False, offered: frozenset[
     for line in lines:
         stripped = line.strip()
 
+        if in_section and begins_part(stripped):
+            _flush_pending()
+            break
         if stripped == "## Daily Notes Updates":
             in_section = True
             continue
-        if in_section and stripped.startswith("## "):
-            _flush_pending()
-            break
         if not in_section:
             continue
 
@@ -157,15 +159,12 @@ def parse_daily_updates(text: str, keep_links: bool = False, offered: frozenset[
             continue
 
         # Accept checkbox for the current pending item
-        cb = RE_CHECKED.match(stripped)
-        if cb and "accept" in cb.group(1).lower():
+        ticked = RE_CHECKED.match(stripped)
+        box = ticked or RE_UNCHECKED.match(stripped)
+        decision = decision_of(box.group(1)) if box else None
+        if decision == "approve":
             if pending_item:
-                pending_item["accepted"] = True
-            continue
-        cb_un = RE_UNCHECKED.match(stripped)
-        if cb_un and "accept" in cb_un.group(1).lower():
-            if pending_item:
-                pending_item["accepted"] = False
+                pending_item["accepted"] = bool(ticked)
             continue
 
         # Force Atomic Note checkbox — log_entry only. When checked, the
@@ -173,13 +172,9 @@ def parse_daily_updates(text: str, keep_links: bool = False, offered: frozenset[
         # if the per-item section's own Approve box is empty. Captured
         # here as a hint; the main() function reconciles against the
         # per-item sections at the end.
-        if cb and "force atomic note" in cb.group(1).lower():
+        if decision == "force atomic":
             if pending_item and block_type == "log_entries":
-                pending_item["force_atomic_note"] = True
-            continue
-        if cb_un and "force atomic note" in cb_un.group(1).lower():
-            if pending_item and block_type == "log_entries":
-                pending_item["force_atomic_note"] = False
+                pending_item["force_atomic_note"] = bool(ticked)
             continue
 
         # Sub-fields: Reason, Source, Time

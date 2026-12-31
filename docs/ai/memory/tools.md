@@ -9,6 +9,7 @@
 - Deps are exact pins in `requirements-dev.txt` (Dependabot `pip` updates them); the venv must be `./venv` because the Node suites spawn `./venv/bin/python`.
 - Linux runner quirks: GNU patch fuzzes a mutation patch with asymmetric context (Apple's does not) — keep leading and trailing context equal; no ripgrep, no Hashi/Privat-Test checkout, no `claude` (those tests skip with a reason).
 - `ci.yml` edits need the owner's push: the session token lacks the `workflows` permission.
+- The job took 19.6 of its 20 minutes with spec 052's tests (2026-12-31), so the limit is 45. `tests/conftest.py` checks each JSON schema once per run; most of the rest is subprocess starts.
 
 <!-- 2026-05-29 -->
 

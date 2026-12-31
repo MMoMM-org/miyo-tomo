@@ -729,8 +729,8 @@ def pass2_variants(p2: list[str], out: Path) -> None:
     note = '"2026-10-24_1200_suggestions"'
     # Copied from evals/_lib/stubs.sh (DELETES, ATTACH); a test compares them to the kit.
     relays = (
-        "- ⚠️ **Not deleted:** [[Meeting Notes Q3]] — the destination note was claimed "
-        "by another approved item\n"
+        "- ⚠️ **Not deleted:** [[Meeting Notes Q3]] — the place of the new note is taken "
+        "or claimed twice\n"
         "- ⚠️ **Not deleted:** [[Reading List]] — the related note could not be found\n"
         "- ⚠️ **Attachment not filed:** `100 Inbox/whiteboard.png` — kept in inbox: the "
         "owner chose not to file it over the occupied destination "

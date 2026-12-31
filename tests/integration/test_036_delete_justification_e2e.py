@@ -601,8 +601,8 @@ def test_all_three_data_loss_paths_in_one_run_emit_no_delete(monkeypatch, tmp_pa
         "the document must carry a Source Deletions heading for a run that "
         "withheld two of them"
     )
-    assert "⚠️ **Not deleted:** [[Dresden]] — the destination note was claimed " \
-           "by another approved item" in md, (
+    assert "⚠️ **Not deleted:** [[Dresden]] — the place of the new note is " \
+           "taken or claimed twice" in md, (
         f"P1's withheld delete must be stated in plain language where its "
         f"absence would otherwise be silent; document:\n{md}"
     )

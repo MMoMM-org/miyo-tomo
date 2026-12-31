@@ -302,7 +302,7 @@ def test_a_withdrawn_move_takes_its_entry_and_its_deletion_with_it(pass2, tmp_pa
     assert kinds(result) == []
     (clash,) = result.doc["tomo"]["destination_clashes"]
     assert clash["withdrawn_moc_links"] == [{"source_note_title": "Sleep log", "target_moc": "Nights"}]
-    assert_told(result, "- ⚠️ **Not deleted:** [[Sleep]] — the destination note was claimed by another approved item")
+    assert_told(result, "- ⚠️ **Not deleted:** [[Sleep]] — the place of the new note is taken or claimed twice")
     assert result.audit.returncode == 0, result.audit.stdout
     del result.doc["tomo"]["destination_clashes"]
     assert audit(tmp_path, result.doc)[0] == 1

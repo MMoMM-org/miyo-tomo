@@ -1,4 +1,4 @@
-# version: 0.13.1
+# version: 0.13.2
 """render_helpers.py — pure, cross-module primitives for instruction rendering.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -278,7 +278,7 @@ def describe_withdrawal_cause(cause: dict) -> str:
 # reader can act on, matching the register of the rest of instructions.md
 # (e.g. "target MOC could not be confirmed" in _unresolvable_link_notes).
 _USER_FACING_WITHDRAWAL_REASONS: dict[str, str] = {
-    "validate_destinations": "the destination note was claimed by another approved item",
+    "validate_destinations": "the place of the new note is taken or claimed twice",
     "suppress_moves_for_unfiled_attachments": "an attachment it carries could not be filed",
     "filter_unresolvable_moc_links": "the target MOC could not be confirmed",
     "filter_missing_daily_notes": "its daily note does not exist",

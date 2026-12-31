@@ -89,7 +89,7 @@ PY
   cat >> scripts/instruction-render.py <<'PY'
 import pathlib
 DELETES = [
-    "- ⚠️ **Not deleted:** [[Meeting Notes Q3]] — the destination note was claimed by another approved item",
+    "- ⚠️ **Not deleted:** [[Meeting Notes Q3]] — the place of the new note is taken or claimed twice",
     "- ⚠️ **Not deleted:** [[Reading List]] — the related note could not be found",
 ]
 ATTACH = [

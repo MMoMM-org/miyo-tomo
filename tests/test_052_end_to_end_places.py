@@ -29,7 +29,7 @@ PICTURE_LINE = "- ⚠️ **Not filed:** [[Bad night]] — a file it embeds could
 PICTURE_KEPT = "- ⚠️ **Attachment not filed:** `100 Inbox/bed.png` — target occupied: "
 NO_DAY = "there is no daily note for this day"
 # Not the reason: no other approved item is involved. The evals pin these words, so they change with the next full run of those.
-CLAIMED = "the destination note was claimed by another approved item"
+CLAIMED = "the place of the new note is taken or claimed twice"
 NOT_FILED = "an attachment it carries could not be filed"
 OF_THREE = ("Stairs", "Naps", "Resting")
 NAP_LEFT = {"file Naps", "enter Naps", "delete Nap", "delete Nap.m4a"}

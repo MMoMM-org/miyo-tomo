@@ -2089,3 +2089,8 @@ so the field is null and the hint is left out.
 WHY the reducer writes them: it is the one that decides which groups the document shows, after the filter for stale ones
 and with their guard, and it has the run id. A `--fan-resolve` document shows none, so nothing is written for it. See
 `docs/tomo/scripts/lib/approved_groups.md`.
+
+## Each Text of the Analysis on One Line (spec 052 T5.5, v1.75.0)
+
+WHY right after a result is read, and for the error of a failed item: see `docs/tomo/scripts/lib/one_line.md`. The paths of
+attachments are merged in after that and stay as they are.

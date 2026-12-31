@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.5.0
 """test_052_text_is_no_structure.py — a text in the suggestions document is a text, whatever its lines look like (spec 052 T5.5).
 
 The document is read back by its headings and boxes. A text in it can hold the same lines: a dev log with `### T5.5 done`, a list of done
@@ -17,10 +17,11 @@ import pytest
 import inbox_run_kit as k
 from inbox_run_checks import drive, settled
 from inbox_run_kit import WIRE
-from producer_sweep_kit import MOCS, NOTES, Bench
+from producer_sweep_kit import INBOX, MOCS, NOTES, Bench
 from tagged_notes_kit import A, LOG, ONE, WALK, Inbox, promoter
 
 from lib import daily_updates_doc, tag_handler_doc  # noqa: E402
+from lib.one_line import on_one_line  # noqa: E402
 
 
 @pytest.fixture
@@ -191,3 +192,70 @@ def test_a_new_moc_can_have_a_slash_in_its_name(bench, name, hashi):
     assert [one["target_moc"] for one in run.doc["actions"] if one["action"] == "link_to_moc"] == [title]
     assert settled(run) == {}
     assert "- [[Naps]]" in run.files[f"{MOCS}{title}.md"] and f"up:: [[{title}]]" in run.files[f"{NOTES}Naps.md"]
+
+
+# ── The texts of the analysis ────────────────────────────────────────────────
+
+MORE = """
+
+## Notes
+### T5.5 done
+### [[2026-12-20]]
+- 10:00 — other
+- [[Dream]]
+---
+- [x] Approved the budget
+- [x] Accept
+- [x] Approve"""
+TEXTS = ["a title", "a summary", "a summary of a weak note", "a category", "an alternative", "a topic", "a new section", "a heading", "a value", "a reason of a value",
+         "an entry", "a reason of an entry", "a reason of a link", "an error"]
+
+
+def analysed(texts: dict[str, str]) -> dict:
+    """One note or line for each of the ``texts``."""
+    entry = {"kind": "log_entry", "position": "after_last_line", "time": None}
+    return {
+        k.SLEEP: [k.note(texts["a title"], anchor=None, summary=texts["a summary"], classification={"category": texts["a category"], "confidence": 0.8},
+                         alternatives=[{"kind": "other", "reason": texts["an alternative"]}]),
+                  k.of_day({**entry, "content": "Slept", "reason": texts["a reason of a link"]})],
+        k.NAP: [k.note("Naps", needs_new_moc=True, proposed_moc_topic=texts["a topic"], candidate_mocs=[])],
+        k.DREAM: [k.note("Stairs", anchor={**k.SECTION, "new_section": texts["a new section"]})],
+        k.REST: [k.note("Resting", anchor={"type": "heading", "value": texts["a heading"], "placement": "after", "fit_confidence": 0.9})],
+        k.OLD: [k.note("Shoes", atomic_note_worthiness=0.3, summary=texts["a summary of a weak note"])],
+        k.DAYLOG: [k.of_day({**k.tracker("Calm", texts["a value"], "callout_body"), "reason": texts["a reason of a value"]},
+                            {**entry, "content": texts["an entry"], "reason": texts["a reason of an entry"]})],
+    }
+
+
+def decided(bench, name: str | None) -> list[dict]:
+    """What the page and the JSON file say after the user has accepted what is there, with text ``name`` put back to its first line."""
+    texts = {one: one + (MORE if one == name else "") for one in TEXTS}
+    run = k.InboxRun(bench, analysed=analysed(texts), without=(k.CAPTURE,))
+    failed = {"item_key": f"{INBOX}Broken.md", "stem": "Broken", "path": f"{INBOX}Broken.md", "status": "failed", "run_id": k.RUN,
+              "error": {"kind": "x", "message": texts["an error"]}}
+    write = run.write
+    run.write = lambda file, text: write(file, text + (f"{json.dumps(failed)}\n" if file.endswith("inbox-state.jsonl") else ""))
+    run.triage()
+    run.setup()
+    run.suggest()
+    assert run.triage()["approved_suggestions"] == []
+    wire = json.loads(run.vault.text(WIRE))
+    run.tick(("", "Approved"), ("**Calm** →", "Accept"), ("Log Entries", "Accept"), ("Log Links", "Accept"), ("Proposed MOC", "Approve"))
+    run.synthesize()
+    found = [json.loads(run.read("tomo-tmp/parsed-suggestions.json")), {key: one for key, one in wire.items() if key not in ("emit_digest", "generated")}]
+    return json.loads(json.dumps(found).replace(json.dumps(on_one_line(texts[name]))[1:-1], name) if name else json.dumps(found))
+
+
+@pytest.mark.parametrize("name", TEXTS)
+def test_a_text_of_the_analysis_is_one_line_of_the_document(bench, name):
+    """With a line break in it the rest began a line of its own: a heading took the tick of the note, an entry or a link in the reason of
+    another stopped Pass 1, so that there was no document at all."""
+    assert decided(bench, name) == decided(bench, None)
+
+
+@pytest.mark.parametrize("text, line", [
+    ("a", "a"), ("a  b ", "a  b "), ("", ""), ("a\nb", "a b"), ("a \n\n  - b\n", "a - b"), ("a\r\nb", "a b"), ("a\u2028b\x0bc\x85d", "a b c d"), ("\n", ""),
+    ({"x": ["a\nb", 3, None, True], "y": {"z": "c\n"}}, {"x": ["a b", 3, None, True], "y": {"z": "c"}}),
+])
+def test_only_a_text_with_a_line_break_is_changed(text, line):
+    assert on_one_line(text) == line and "\n" not in json.dumps(on_one_line(text), ensure_ascii=False)

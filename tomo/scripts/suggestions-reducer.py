@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # suggestions-reducer.py — Phase C: aggregate per-item results into a
 # suggestions-doc JSON which the orchestrator renders to markdown.
-# version: 1.74.0
+# version: 1.75.0
 """
 Inputs (CLI):
   --state      tomo-tmp/inbox-state.jsonl
@@ -62,6 +62,7 @@ from lib.tracker_proposals import (  # noqa: E402 — I38 existence + spec 052 T
 )
 from lib.section_ids import heading_of  # noqa: E402 — spec 052 T5.5
 from lib import approved_groups  # noqa: E402 — spec 052 T5.5
+from lib.one_line import on_one_line  # noqa: E402 — spec 052 T5.5
 from lib.link_members import LINK_MEMBER_MARKER  # noqa: E402 — spec 042 T2.2 link member suffix
 from lib.slugify import slugify  # noqa: E402 — F-43 T3.1 MOC proposal filename
 from lib.cost_history import (  # noqa: E402 — spec 034 T6.1
@@ -2459,6 +2460,7 @@ def main() -> int:
             )
             unreadable_results.append((stem, item_key, reason))
             continue
+        result["actions"] = on_one_line(result.get("actions") or [])
         result = merge_resolved_attachments(result, resolved_attachments)
 
         item_actions = result.get("actions", [])
@@ -2797,7 +2799,7 @@ def main() -> int:
         needs_attention.append({
             "stem": stem,
             "item_key": item_key,
-            "error": f"{err.get('kind', 'unknown')}: {err.get('message', '')}".strip(": "),
+            "error": on_one_line(f"{err.get('kind', 'unknown')}: {err.get('message', '')}".strip(": ")),
         })
     for stem, item_key, reason in unreadable_results:
         needs_attention.append({

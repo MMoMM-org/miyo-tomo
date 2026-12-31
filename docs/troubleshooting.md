@@ -291,7 +291,7 @@ If the message says that the set may target a newer Tomo, update Hashi instead.
 
 **Cause:** Tomo leaves a change out when it cannot make it safely, and names it with the reason in the instruction set and in its report.
 
-- **Not deleted** — the inbox note stays, because Tomo is not certain that all of its text was filed. Check it, then delete it yourself.
+- **Not deleted** — the inbox note stays, and the line says why. Either you asked for it, for example with `Keep source files`, or Tomo is not certain that all of its text was filed. In the second case check the note, then delete it yourself.
 - **Not changed** — for example the note could not be read, has no certain place for a new line, or two approved entries set the same tracker to different values. Make the change by hand if you still want it. When Tomo cannot find the merged text of tagged notes any more, the suggestions document still shows it.
 - **Not filed** or **Not created** — for example there is already a note at that place. Links to it are left out too.
 - **Not extended** — the MOC that was to get more notes was not found, its name exists more than once, or Tomo could not check it. Nothing was changed for its notes.

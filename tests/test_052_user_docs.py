@@ -49,7 +49,7 @@ PINS = [
     (INBOX, "Process inbox items", "Once you accept an entry, the inbox note it came from is deleted when you apply, also when you decline the suggestion made from that note."),
     (INBOX, "Process inbox items", "To keep the note, tick `Keep source files` at its suggestion."),
     (INBOX, "Process inbox items", "If you decline a suggestion but accept the link to it for the daily note, the link leads nowhere."),
-    (INBOX, "Process inbox items", "If a note is outdated and you want none of its entries, tick `Delete [[…]]` below them instead: the note is deleted and nothing is written into the daily note."),
+    (INBOX, "Process inbox items", "If a note is outdated and you want none of its entries, tick `Delete [[…]]` below them instead: the note is deleted and nothing is written into the daily note. The note stays in your inbox when you accept none of its entries, do not tick `Delete` and approve no suggestion made from it."),
     (INBOX, "Process inbox items", "The `Delete` box exists only in the suggestions document: once you have saved the run in Tomo Hashi's Suggestions Editor, a tick there has no effect."),
     # F8-AC1: what is protected
     (INBOX, EDITED, "For a change that replaces text or deletes a note, Tomo writes into the set what it read,"),
@@ -108,7 +108,7 @@ PINS = [
     (TROUBLE, WHOLE_SET, "If the message says that the set may target a newer Tomo, update Hashi instead."),
     # left out by Tomo
     (TROUBLE, LEFT_OUT, "Tomo leaves a change out when it cannot make it safely, and names it with the reason in the instruction set and in its report."),
-    (TROUBLE, LEFT_OUT, "**Not deleted** — the inbox note stays, because Tomo is not certain that all of its text was filed. Check it, then delete it yourself."),
+    (TROUBLE, LEFT_OUT, "**Not deleted** — the inbox note stays, and the line says why. Either you asked for it, for example with `Keep source files`, or Tomo is not certain that all of its text was filed. In the second case check the note, then delete it yourself."),
     (TROUBLE, LEFT_OUT, "**Not changed** — for example the note could not be read, has no certain place for a new line, or two approved entries set the same tracker to different values."),
     (TROUBLE, LEFT_OUT, "When Tomo cannot find the merged text of tagged notes any more, the suggestions document still shows it."),
     (TROUBLE, LEFT_OUT, "**Not extended** — the MOC that was to get more notes was not found, its name exists more than once, or Tomo could not check it."),

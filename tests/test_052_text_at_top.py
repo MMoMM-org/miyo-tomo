@@ -10,6 +10,7 @@ All data is synthetic.
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -135,3 +136,13 @@ def test_the_known_limits(block, expected):
 ]))
 def test_only_what_counts_as_frontmatter_is_judged(content, expected):
     assert has_text_at_top(content) is expected
+
+
+def test_the_vectors_shared_with_hashi_say_the_same():
+    path = TESTS_DIR / "fixtures" / "052-guard-vectors" / "text-at-top.json"
+    cases = json.loads(path.read_text(encoding="utf-8"))["cases"]
+    assert {case["name"]: has_text_at_top(case["content"]) for case in cases} == {
+        case["name"]: case["text_at_top"] for case in cases}
+    shared = {case["content"] for case in cases}
+    own = [between(block, end) for _, block in PROPERTIES + TEXT for end in ("\n", "\r\n")]
+    assert shared.issuperset(own + [between(block) for _, block, _ in LIMITS])

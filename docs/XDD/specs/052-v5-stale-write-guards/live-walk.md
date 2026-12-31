@@ -11,7 +11,7 @@ lie in one folder, `Atlas/202 Notes/Walk/`.
 
 Run everything from the repo root, in a normal host terminal (not in Claude Code), with Docker running.
 
-1. **Hashi 0.36.0 in the test vault.** Open the test vault in Obsidian, update Hashi under Settings → Community plugins,
+1. **Hashi 0.36.0 or later in the test vault.** Open the test vault in Obsidian, update Hashi under Settings → Community plugins,
    and close the vault. The golden copy takes the plugin from there. The present golden copy is from 2026-12-26 and holds
    Hashi 0.35.0, which refuses every set of this branch.
 2. **Renew the golden copy.** `snapshot` writes only into an empty place, so remove the old copy first.
@@ -22,7 +22,8 @@ Run everything from the repo root, in a normal host terminal (not in Claude Code
    grep '"version"' ~/.tomo/live-walk/golden/.obsidian/plugins/miyo-tomo-hashi/manifest.json
    ```
 
-   The last line must say `0.36.0`. Every run also prints it, in the line `versions: … hashi 0.36.0 …`.
+   The last line must say `0.36.0` or later. Every run also prints it, in the line `versions: … hashi … …`. The walk of
+   2026-12-31 ran with 0.36.3: its path check and four fixes change no step and no number below.
 3. **The Tomo image** can stay as it is. Nothing under `docker/` has changed since the walks of 2026-12-26, and the
    scripts are installed from this branch for each run. If the image is missing, the command says so.
 
@@ -111,32 +112,40 @@ set must refuse `replace_between_markers` in `2026-W41` and leave the block as i
 
 ## 4. Results
 
-Date: …  Tomo: …  Kado: …  Hashi: …  claude: … (from the line `versions:`)
+Date: 2026-12-31  Tomo: 0.12.0  Kado: 1.6.1  Hashi: 0.36.3  claude: 2.1.316 (from the line `versions:`)
 
 | Row | What must happen | Run | Step | Result | Evidence |
 |---|---|---|---|---|---|
-| 1 | Tracker 7 → 6: both values shown, not ticked, no change in the set, 7 stays | 1 | 1, 3 | | |
-| 2 | Ticked tracker, unchanged value: written | 1 | 3 | | |
-| 3 | Ticked tracker, value changed afterwards: refused, your value stays | 1 | 2, 3 | | |
-| 4 | Source extended: kept | 1 | 5 | | |
-| 5 | One of three destinations taken: two filed and listed under one new heading, the third in neither place, its source kept, your note untouched | 1 | 2, 4, 5 | | |
-| 6 | Apply anyway: current text shown, only this change made | 1 | 6 | | |
-| 7 | Drop: not attempted again | 1 | 7, 8 | | |
-| 8 | The set applied again: nothing entered twice | 1 | 8 | | |
-| 9 | The place free again: the rest is applied | 1 | 9 | | |
-| 10 | No edit, link setting "ask": no refusal | 2 | 1 | | |
-| 11 | No edit, link setting "always": no refusal | 2 | 3 | | |
-| 12 | `up::` changed after the delivery: stays | 3 | 1, 2 | | |
-| 13 | The other change of that set: applied | 3 | 2 | | |
-| 14 | Edited `/review` block: asked before the delivery, the answer decides | 4 | none | | |
+| 1 | Tracker 7 → 6: both values shown, not ticked, no change in the set, 7 stays | 1 | 1, 3 | pass | daily note: Sleep 7; `sleep-not-in-the-set` ✓ |
+| 2 | Ticked tracker, unchanged value: written | 1 | 3 | pass | daily note: Water 5; run log 16:35 I07 applied |
+| 3 | Ticked tracker, value changed afterwards: refused, your value stays | 1 | 2, 3 | pass | run log 16:35 I08 refused; Reading 35 |
+| 4 | Source extended: kept | 1 | 5 | pass | run log 16:35 I11 refused; note with its new paragraph in the inbox |
+| 5 | One of three destinations taken: two filed and listed under one new heading, the third in neither place, its source kept, your note untouched | 1 | 2, 4, 5 | pass | run log 16:35 I03 failed, I06 and I12 skipped; MOC with two links under `Walk dough`; the user's note unchanged |
+| 6 | Apply anyway: current text shown, only this change made | 1 | 6 | pass | run log 16:37: I08 alone, applied; Reading 40 |
+| 7 | Drop: not attempted again | 1 | 7, 8 | pass | `dropped` on I11; not in the logs of 16:38 and 16:40 |
+| 8 | The set applied again: nothing entered twice | 1 | 8 | pass | run log 16:38: only I09 applied; MOC still two links |
+| 9 | The place free again: the rest is applied | 1 | 9 | pass | run log 16:40: I03, I06, I12 applied; third link under the same heading |
+| 10 | No edit, link setting "ask": no refusal | 2 | 1 | pass | run log 17:05: 6 applied, 0 failed |
+| 11 | No edit, link setting "always": no refusal | 2 | 3 | pass | run log 17:06: 4 applied, 0 failed; `alwaysUpdateLinks` true |
+| 12 | `up::` changed after the delivery: stays | 3 | 1, 2 | pass | run log 17:10 I01 refused; both links in the `up::` line |
+| 13 | The other change of that set: applied | 3 | 2 | pass | run log 17:10 I02 applied |
+| 14 | Edited `/review` block: asked before the delivery, the answer decides | 4 | none | open | first run aborted before the set, see below |
 | 15 | Optional: the block edited after the delivery: refused, stays | 4 with `--hold` | | | |
 
 | Run | Verdict line | Results folder |
 |---|---|---|
-| 1 | | |
-| 2 | | |
-| 3 | | |
-| 4 | | |
+| 1 | PASS, 2 turns, $0.80 | `20261231T152829Z-inbox-guards` |
+| 2 | PASS, 4 turns, $0.89 | `20261231T154131Z-inbox-untouched` |
+| 3 | PASS, 2 turns, $0.27 | `20261231T160855Z-garden-up-line` |
+| 4 | ABORTED(behaviour): unexpected question, 2 turns, $0.33 | `20261231T161542Z-review-edited-block` |
+
+The folders lie under `tomo-tmp/live-walks/` (not in git); `after-apply/` in runs 1 to 3 holds the inbox and the walk's notes
+after the owner's last step.
+
+**Run 4, first attempt.** The second `/review` found no review document 5 s after it was written, read the week again and
+asked whether to replace the document. Nothing was lost and no set was made. Tomo finds the document by Kado's search,
+which asks Obsidian's index, and Obsidian was still reading the fresh copy of about 5,400 notes; minutes later the same
+search found it. The walk now waits after its tick until the search lists the document (`live_walk_kado.py` 0.5.0).
 
 A row that fails becomes a fix with a test, not a note.
 
@@ -180,7 +189,7 @@ names the exceptions.
 
 ## 7. The two pictures in the docs
 
-`docs/images/inbox-instructions.png` and `docs/images/inbox-hashi-preview.png` still show the readable file of 2026-12-10.
+Taken again on 2026-12-31: `docs/images/inbox-instructions.png` is new, `docs/images/inbox-hashi-preview.png` came out the same.
 The demo documents they are taken from are up to date (`tests/test_docs_shots.py`, 2026-12-30). From the repo root, in a
 normal terminal:
 
@@ -190,4 +199,4 @@ git status --short docs/images
 ```
 
 It takes under a minute, costs no model time and downloads Hashi's latest release from GitHub. It must print two lines
-with ✓, `vault unchanged`, `Hashi 0.36.0` and `2 written, 0 failed`. Look at both pictures before they are committed.
+with ✓, `vault unchanged`, the Hashi version and `2 written, 0 failed`. Look at both pictures before they are committed.

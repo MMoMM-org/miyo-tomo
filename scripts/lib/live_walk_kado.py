@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.1
+# version: 0.5.0
 """live_walk_kado.py — `probe` and `vault-action`: the live walk's calls to the run's own Kado (spec 049 T2.4).
 
 Why this file exists: before a walk starts, the runner must know that the run's
@@ -48,6 +48,12 @@ vault-action --port P --key-file F --action '<json>'
         "first-with-items" is the first `## ` section holding a Tomo item; a
         heading is matched on its text without `%%…%%` ids and closing hashes.
         Nothing to tick is `ok: false`.
+        After the write it waits until Kado's search for review documents has
+        listed this one LISTED_IN_A_ROW times in a row, at most
+        LISTED_TIMEOUT_S; else `ok: false`, kind `NotListed`. Tomo finds the
+        document by that search, which asks Obsidian's index, and the index
+        lags behind in a vault that was just opened (spec 052 T5.2: `/review`
+        saw no document 5 s after it was written and read the week again).
     {"create": {"path", "content"}}   a new note; an existing one is not overwritten.
     {"replace": {"path", "find", "with"}}  `find` is literal text; its first
         occurrence is replaced; absent text is `ok: false`.
@@ -75,7 +81,8 @@ after `ready` costs the probe two 30 s sends (the write, then the read of the
 clean-up); each owner port adds REQUEST_TIMEOUT_S: about 135 s in all with
 two owner ports. A Kado that answers 429 with Retry-After 60 to every send
 stretches each of the probe's at most 7 sends to 270 s (about 32 min); a
-vault-action makes at most 6 sends (about 27 min). The caller's subprocess
+vault-action makes at most 6 sends (about 27 min), a tick the searches of its
+wait on top. The caller's subprocess
 timeout must sit above the bound it is prepared to wait for.
 
 Both: Kado is 127.0.0.1 only; the key is read from --key-file and never
@@ -105,6 +112,7 @@ if _TOMO_SCRIPTS not in sys.path:
 from lib.kado_client import KadoClient, KadoConflictError, KadoError  # noqa: E402
 from lib.kado_conflict import cause_of, retries  # noqa: E402
 from lib.review_kado_conflict import error_of  # noqa: E402
+from lib.review_vault import REVIEW_DOC_QUERY  # noqa: E402
 
 COMMANDS = ("probe", "vault-action")
 HOST = "127.0.0.1"
@@ -115,6 +123,9 @@ READY_TIMEOUT_S = 60.0
 READY_POLL_S = 0.5
 REQUEST_TIMEOUT_S = 5.0        # one tools/list POST, to the run's Kado or an owner's
 CONFLICT_ATTEMPTS = 3
+LISTED_TIMEOUT_S = 120.0
+LISTED_POLL_S = 1.0
+LISTED_IN_A_ROW = 3             # a hit from before the write can vanish while Obsidian reads the note again
 ACTION_FIELDS = {
     "tick": ({"path", "sections", "items"}, {"path_from", "approve"}),
     "create": ({"path", "content"}, set()),
@@ -442,6 +453,22 @@ def _update(client: KadoClient, path: str, edit: Callable[[str], Tuple[str, dict
     return out
 
 
+def _await_listed(client: KadoClient, path: str) -> Optional[dict]:
+    """None once Kado's search lists the review document steadily, else the error of the step."""
+    deadline, in_a_row = time.monotonic() + LISTED_TIMEOUT_S, 0
+    while True:
+        try:
+            hits = client.search_by_frontmatter(REVIEW_DOC_QUERY, path_prefix=INBOX_FOLDER)
+        except KadoError as error:
+            return _error_of(error)
+        in_a_row = in_a_row + 1 if any(hit.get("path") == path for hit in hits) else 0
+        if in_a_row == LISTED_IN_A_ROW:
+            return None
+        if time.monotonic() >= deadline:
+            return {"kind": "NotListed", "message": f"Kado's search did not list the document within {LISTED_TIMEOUT_S:g} s"}
+        time.sleep(LISTED_POLL_S)
+
+
 def vault_action(port: int, key: str, action: object) -> dict:
     name, body = _check_action(action)
     client = _client(port, key)
@@ -460,7 +487,12 @@ def vault_action(port: int, key: str, action: object) -> dict:
         except KadoError as error:
             return {**out, "error": _error_of(error)}
         return {**out, "ok": True}
-    return _update(client, path, _edit(name, body))
+    out = _update(client, path, _edit(name, body))
+    if name == "tick" and out["ok"]:
+        error = _await_listed(client, path)
+        if error is not None:
+            return {**out, "ok": False, "error": error}
+    return out
 
 
 # ---------------------------------------------------------------- command line

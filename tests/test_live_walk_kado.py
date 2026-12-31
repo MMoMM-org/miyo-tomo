@@ -64,6 +64,8 @@ class FakeKado:
         self.conflict_every_delete = False                # "the user" edits the note before every delete
         self.conflict_writes: list = []                   # kado-write answers a CONFLICT with each reason in turn
         self.conflict_deletes: list = []                  # kado-delete answers a CONFLICT with each reason in turn
+        self.search_answers: list = []                    # what the next searches find: True the document, False nothing, or an error result
+        self.search_default = True                        # what every later search finds
         self._clock = 1_000
         self._lock = threading.Lock()
         fake = self
@@ -149,6 +151,12 @@ class FakeKado:
     def call(self, tool: str, args: dict) -> dict:
         path = args.get("path", "")
         note = self.notes.get(path)
+        if tool == "kado-search":
+            found = self.search_answers.pop(0) if self.search_answers else self.search_default
+            if isinstance(found, dict):
+                return found
+            return self.ok({"items": [{"path": p, "modified": n["modified"], "frontmatter": {}}
+                                      for p, n in self.notes.items() if found and "doc_type: review" in n["content"]]})
         if tool == "kado-read":
             if note is None:
                 return self.error("NOT_FOUND", f"Note not found: {path}")
@@ -202,6 +210,8 @@ def fast(monkeypatch):
     monkeypatch.setattr(lwk, "MIN_INTERVAL_S", 0.0)
     monkeypatch.setattr(lwk, "READY_TIMEOUT_S", 2.0)
     monkeypatch.setattr(lwk, "READY_POLL_S", 0.05)
+    monkeypatch.setattr(lwk, "LISTED_TIMEOUT_S", 0.5)
+    monkeypatch.setattr(lwk, "LISTED_POLL_S", 0.01)
 
 
 class HungPort:
@@ -501,6 +511,53 @@ def test_vault_action_tick_writes_the_ticked_document(kado):
     assert out["ok"] is True and out["path"] == DOC and out["attempts"] == 1 and out["conflict_retries"] == 0
     doc = parsed(kado.notes[DOC]["content"], meta)
     assert doc.approved is True and not doc.nothing_to_deliver()
+
+
+# ---------------------------------------------------------------- the ticked document is listed (spec 052 T5.2)
+
+LISTED_TICK = {"tick": {"path": DOC, "approve": True, "sections": "first-with-items", "items": 1}}
+
+
+def test_a_tick_waits_until_kado_lists_the_document_steadily(kado):
+    """The next `/review` finds its document by a search over Obsidian's index, which lags behind a write in a vault
+    that was just opened. A hit from before the write may vanish again, so one hit is not enough."""
+    kado.put(DOC, rendered_review()[0])
+    kado.search_answers = [False, True, False, False]
+    out = lwk.vault_action(kado.port, KEY, LISTED_TICK)
+    assert out["ok"] is True and "error" not in out
+    assert len(kado.tool_calls("kado-search")) == 4 + lwk.LISTED_IN_A_ROW and lwk.LISTED_IN_A_ROW > 1
+    assert kado.tool_calls("kado-search")[0] == {"operation": "byFrontmatter", "query": "tomo.doc_type=review",
+                                                 "limit": 500, "filter": {"path": "100 Inbox"}}
+
+
+def test_a_ticked_document_kado_never_lists_fails_the_step(kado):
+    kado.put(DOC, rendered_review()[0])
+    kado.search_default = False
+    out = lwk.vault_action(kado.port, KEY, LISTED_TICK)
+    assert out["ok"] is False and out["error"]["kind"] == "NotListed"
+    assert len(kado.tool_calls("kado-write")) == 1
+
+
+def test_another_listed_document_does_not_count(kado):
+    kado.put(DOC, rendered_review()[0].replace("doc_type: review", "doc_type: other"))
+    kado.put("100 Inbox/2026-W12 Review.md", rendered_review()[0])
+    assert lwk.vault_action(kado.port, KEY, LISTED_TICK)["error"]["kind"] == "NotListed"
+
+
+def test_a_search_kado_refuses_fails_the_step(kado):
+    kado.put(DOC, rendered_review()[0])
+    kado.search_answers = [kado.error("FORBIDDEN", "secret words of Kado")]
+    out = lwk.vault_action(kado.port, KEY, LISTED_TICK)
+    assert out["ok"] is False and out["error"] == {"kind": "KadoToolError", "code": "FORBIDDEN"}
+
+
+def test_only_a_written_tick_waits_for_the_listing(kado):
+    kado.put("100 Inbox/note.md", "old\n")
+    lwk.vault_action(kado.port, KEY, {"replace": {"path": "100 Inbox/note.md", "find": "old", "with": "new"}})
+    kado.put(DOC, rendered_review()[0])
+    kado.conflict_writes = ["editor-unsaved"]
+    assert lwk.vault_action(kado.port, KEY, LISTED_TICK)["ok"] is False
+    assert kado.tool_calls("kado-search") == []
 
 
 # ---------------------------------------------------------------- conflicts and rate limit (F4-AC7)

@@ -1267,7 +1267,8 @@ be certain of; it names the note under "Not deleted" (`/inbox`) or says that it 
 | The source went into an approved tag-handler group without "Keep source files" | `Source consolidated into <target path> by <handler> handler.` |
 | `/note` made a note from the source and the user did not keep it | `Replaced by a /note note` |
 
-A note of the source that could not be made holds every delete of it back.
+A note of the source that could not be made holds every delete of it back. So
+does "Keep source files", also when it is ticked at a suggestion the user declined.
 
 **Two deletes of one source.** An approved note and a daily entry from one
 source give one delete, and `depends_on` names the actions of both. A

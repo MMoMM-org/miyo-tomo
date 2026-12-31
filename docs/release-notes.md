@@ -12,6 +12,7 @@ This version needs Tomo Hashi 0.36.0 or later. Read [How to update](#how-to-upda
 - **You decide a refused change in Hashi**, with **Apply anyway** or **Drop**. See [Hashi Refused a Change Because the Note Changed](troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
 - **Suggestions show the current value of a tracker**, for example `6` (currently `7`), so you see what a tick replaces.
 - **An inbox note is deleted only when Tomo is certain about its text.** Otherwise it stays, and the instruction set names it under "Not deleted".
+- **`Keep source files` also counts at a suggestion you do not approve.** Before, an accepted line for the daily note or another suggestion you approved still had the inbox note deleted.
 - **A note that cannot be filed gets no link in a MOC**, so no MOC links to the wrong note.
 - **The merged text of [tagged notes](workflows/inbox.md#tagged-notes-from-miyo-tools) goes in as you approved it, and once.** Text of an earlier or a later run could take its place.
 - **You can write your own lines into a suggestions document.** A heading such as `## Notes` or a task such as `- [x] Approved the budget` no longer takes a tick away, approves the document or stops `/inbox`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_052_kept_source_words.py — what the user reads when a source stays (052 T2.3).
 
 A cause is a token until `describe_withdrawal_cause_for_user` turns it into words. A token without words, or
@@ -30,10 +30,11 @@ WORDS = {
     cd.NOT_FILED: "a note you approved from it could not be created",
     box.NOTE_ASKED: "you ticked \"Force Atomic Note\" for it as well",
     box.TEXT_BEHIND: "there is text behind the link in its Delete box",
+    box.KEEP_TICKED: "you ticked \"Keep source files\" for it",
     cd.TRANSCRIPT_KEPT: "it stays together with its transcript",
     cd.CONTENT_LEFT_OUT: "a change that was to carry its content over",
 }
-FACT_ONLY = {cd.NOT_FILED, box.NOTE_ASKED, cd.TRANSCRIPT_KEPT, cd.CONTENT_LEFT_OUT}
+FACT_ONLY = {cd.NOT_FILED, box.NOTE_ASKED, box.KEEP_TICKED, cd.TRANSCRIPT_KEPT, cd.CONTENT_LEFT_OUT}
 
 
 def words_for(cause):
@@ -51,7 +52,7 @@ def test_each_cause_has_words_no_other_cause_has(cause, phrase):
 
 def test_every_cause_token_is_covered():
     tokens = {value for module in (sb, cd) for name, value in vars(module).items()
-              if name.isupper() and not name.startswith("_") and isinstance(value, str)} | {box.NOTE_ASKED, box.TEXT_BEHIND}
+              if name.isupper() and not name.startswith("_") and isinstance(value, str)} | {box.NOTE_ASKED, box.TEXT_BEHIND, box.KEEP_TICKED}
     assert tokens == set(WORDS) == set(_KEPT_SOURCE_REASONS)
 
 

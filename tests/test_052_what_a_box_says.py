@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """test_052_what_a_box_says.py — a box of the suggestions document says the same to every reader of it (spec 052 T5.5).
 
 A box decides by its label. The user can write it in another way or go on behind it, or write a task of their own, and triage and the parser
@@ -218,6 +218,48 @@ def test_an_accepted_entry_is_written_with_words_behind_accept(bench, change, do
         first, second = text.split("— Second words\n")
         return first.replace("  - [ ] Accept\n", "  - [x] Accept\n") + "— Second words\n" + second.replace("  - [ ] Accept\n", change, 1)
     assert outcome(bench, {k.DAYLOG: [k.of_day({**entry, "content": "First words"}, {**entry, "content": "Second words"})]}, edit, k.NAP, k.MEMO) == done
+
+
+def answer(run: k.InboxRun, answers: dict[str, str], hashi: bool) -> None:
+    """The user's decision for each suggestion by its title, in the document or in Hashi's editor. The link for the day is accepted."""
+    wire = json.loads(run.vault.text(k.WIRE))
+    for one in wire["suggestions"]:
+        said = answers[one["title"]]
+        one.update(decision="approve" if said == "approve" else "skip", keep_source=said == "keep", delete_source=said == "delete")
+    [link] = wire["daily_updates"][0]["log_links"]
+    link["accepted"] = True
+
+    def decide(text: str) -> str:
+        head, *sections = re.split(r"(?m)^(?=### S\d+ — )", text.replace("- [ ] Approved", "- [x] Approved", 1).replace("  - [ ] Accept\n", "  - [x] Accept\n", 1))
+        for at, section in enumerate(sections):
+            said = answers[re.match(r"### S\d+ — (.*)", section)[1]]
+            section = section if said == "approve" else section.replace("- [x] Approve\n", "- [ ] Approve\n" + "- [x] Delete source\n" * (said == "delete"))
+            sections[at] = section.replace("- [ ] Keep source files\n", "- [x] Keep source files\n") if said == "keep" else section
+        return head + "".join(sections)
+    if hashi:
+        run.edit(k.WIRE, json.dumps(wire))
+        run.edit(k.DOC, lambda text: text[:text.index("\n---\n", 4)] + "\n---\n\n- [x] Approved\n")
+    else:
+        run.edit(k.DOC, decide)
+
+
+@pytest.mark.parametrize("hashi", [False, True], ids=["in the document", "in Hashi"])
+@pytest.mark.parametrize("naps, sofas, done", [
+    ("skip", "keep", ["log Naps"]), ("approve", "keep", ["file Naps", "log Naps"]), ("delete", "keep", ["log Naps"]),
+    ("approve", "skip", ["file Naps", "log Naps", "delete Nap"]),
+], ids=["the other is declined too", "the other is approved", "the other says Delete source", "the other is approved, and no Keep"])
+def test_keep_source_files_counts_at_a_declined_suggestion(bench, naps, sofas, done, hashi):  # noqa: F811
+    """The accepted link for the day, or the other suggestion of the note, had the note deleted although the box was ticked."""
+    entry = {"kind": "log_entry", "position": "after_last_line", "time": None, "content": "Short sleep"}
+    run = k.InboxRun(bench, analysed={k.NAP: [k.note("Naps"), k.note("Sofas"), k.of_day(entry)]},
+                     without=(k.SLEEP, k.DREAM, k.REST, k.OLD, k.CAPTURE, k.DAYLOG, k.MEMO))
+    run.triage()
+    run.setup()
+    run.suggest()
+    answer(run, {"Naps": naps, "Sofas": sofas}, hashi)
+    run.synthesize()
+    assert [k.called(one) for one in run.doc["actions"] if one["action"] not in ("link_to_moc", "skip")] == done
+    assert run.relay == (['- ⚠️ **Not deleted:** [[Nap]] — you ticked "Keep source files" for it'] if sofas == "keep" else [])
 
 
 @pytest.mark.parametrize("above, change, deleted", [

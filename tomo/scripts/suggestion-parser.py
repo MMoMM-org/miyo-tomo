@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.54.1
+# version: 0.54.2
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -49,7 +49,7 @@ from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
     _wikilink_display,
     _parse_tags,
 )
-from lib.delete_box import ticked_deletions  # noqa: E402
+from lib.delete_box import KEEP_TICKED, KEPT_BECAUSE, ticked_deletions  # noqa: E402
 from lib.source_identity import Sources, name_of  # noqa: E402
 from lib.suggestions_doc_source import structured_doc  # noqa: E402
 from lib.proposed_moc_block import (  # noqa: E402, F401 — D-08 re-export
@@ -412,6 +412,7 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
                 "source_path": stem,
                 "item_key": item_key,
                 "disposition": "delete_source" if w.get("delete_source") else "skip",
+                **({KEPT_BECAUSE: KEEP_TICKED} if w.get("keep_source") else {}),
             })
 
     total_sections = len(wire.get("suggestions", []))
@@ -1351,6 +1352,7 @@ def main() -> int:
                 "source_path": item["source_path"],
                 "item_key": item.get("item_key"),
                 "disposition": disposition,
+                **({KEPT_BECAUSE: KEEP_TICKED} if item["keep_source"] else {}),
             })
 
     # ── Parse Proposed MOCs ────────────────────────────────────

@@ -1,5 +1,5 @@
 # delete_box.py — the ticked "Delete [[…]]" boxes below the daily entries of a suggestions document.
-# version: 0.2.0
+# version: 0.2.1
 """Tells which notes the user wants deleted although they accept none of their entries (spec 052 T5.6).
 
 A note that only feeds the daily note has no section, so no "Delete source" either. Its box stands below the daily
@@ -21,6 +21,7 @@ from lib.suggestion_md import RE_CHECKED
 KEPT_BECAUSE = "kept_because"
 NOTE_ASKED = "note-asked"                     # the user also ticked Force Atomic Note, and that note is not made
 TEXT_BEHIND = "text-behind"                   # with words behind the link it can be a task of the user's
+KEEP_TICKED = "keep-ticked"                   # Keep source files is ticked at a suggestion the user declined
 
 _RE_DELETE = re.compile(r"[*_=]*delete[*_= \t]+\[\[", re.IGNORECASE)
 # As in suggestion_md: with another word or link behind it the line can be a task of the user's.

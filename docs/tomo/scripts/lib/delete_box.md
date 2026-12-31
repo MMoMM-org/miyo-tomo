@@ -14,6 +14,8 @@ none of its entries is wanted, and it should go. Before spec 052 no script read 
 The wish is the same as "Delete source" on a declined section. As the same record it gets the same `delete_source`, with
 the same reason, and passes `certain_deletions` and the coverage check. A second way would need every check again.
 
+The causes such a record can carry stand here together. `keep-ticked` (v0.2.1) is the parser's, for a declined suggestion with `Keep source files`.
+
 ## WHY Nothing When an Entry Is Accepted or a Note Is Made
 
 The deletion is planned already and waits for what is taken from the note. A second one with an empty `depends_on` would not wait.

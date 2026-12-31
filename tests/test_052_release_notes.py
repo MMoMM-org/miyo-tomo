@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """test_052_release_notes.py — what docs/release-notes.md tells the user to do for the update (052 T4.3, PRD F7-AC5).
 
 The steps were tried on a vault in test_052_rebuild_inbox.py, _documents.py and _review.py; here the page is held to
@@ -31,6 +31,7 @@ PINS = [
     (NEW, "- **You decide a refused change in Hashi**, with **Apply anyway** or **Drop**. See [Hashi Refused a Change Because the Note Changed]("),
     (NEW, "- **Suggestions show the current value of a tracker**, for example `6` (currently `7`), so you see what a tick replaces."),
     (NEW, "is deleted only when Tomo is certain about its text.** Otherwise it stays, and the instruction set names it under \"Not deleted\"."),
+    (NEW, "- **`Keep source files` also counts at a suggestion you do not approve.** Before, an accepted line for the daily note or another suggestion you approved still had the inbox note deleted."),
     (NEW, "gets no link in a MOC**, so no MOC links to the wrong note."),
     (NEW, "goes in as you approved it, and once.** Text of an earlier or a later run could take its place."),
     (NEW, "- **You can write your own lines into a suggestions document.** A heading such as `## Notes` or a task such as `- [x] Approved the budget` no longer takes a tick away, approves the document or stops `/inbox`."),

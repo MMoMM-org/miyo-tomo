@@ -1680,3 +1680,8 @@ others. See `docs/tomo/scripts/lib/suggestion_md.md`. The decision line tells wh
 one, the light block, offers no `Approve`, so a task such as `Approve the budget` is none there.
 
 WHY `Keep source files` beats `Delete source` (v0.54.1): with both ticked on a declined suggestion the note was deleted.
+
+WHY a declined suggestion with `Keep source files` ticked carries a cause (v0.54.2): only approved suggestions took the tick along. The note was
+deleted all the same, for an accepted line of the day, for another suggestion of it that was approved, or for `Delete source` at another one.
+The cause goes the way of the Delete box (`docs/tomo/scripts/lib/delete_box.md`): it holds back every deletion of the note in one place, the
+coverage check knows about it, and the user reads why the note stays.

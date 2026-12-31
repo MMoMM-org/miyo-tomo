@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.51.1
+# version: 0.51.2
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -84,6 +84,7 @@ from lib.daily_updates_doc import (  # noqa: E402, F401 — D-08 re-export
     RE_TIME_HH_MM,
     POSITION_TOKENS,
     _parse_time_position,
+    linked_notes,
     parse_daily_updates,
     _DAILY_DISCRIMINATOR,
     enrich_daily_updates_with_item_keys,
@@ -1398,7 +1399,7 @@ def main() -> int:
         )
 
     # ── Parse Daily Notes Updates ─────────────────────────────
-    daily_updates = parse_daily_updates(rest, keep_links=True)
+    daily_updates = parse_daily_updates(rest, keep_links=True, offered=linked_notes(_own_doc))
     # The rendered daily block carries only a display stem, so the identity of
     # each entry's source note is recovered from the structured doc it was
     # rendered from — Pass 2 emits a delete_source for daily-only items.

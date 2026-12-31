@@ -175,3 +175,6 @@ for a group without an Approve box.
 
 Hashi still has one switch for both, because it looks for the id. A wire written before this version inserts what it
 showed, once. The notes of the other group stay in the inbox, and the next Pass 1 offers them again.
+
+WHY `linked_notes` goes to the reader of the day (v0.27.2): every entry it wrote has to be read again, or the join by
+position gives an entry the source of another. See `docs/tomo/scripts/lib/daily_updates_doc.md`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_052_text_is_no_structure.py — a text in the suggestions document is a text, whatever its lines look like (spec 052 T5.5).
 
 The document is read back by its headings and boxes. A text in it can hold the same lines: a dev log with `### T5.5 done`, a list of done
@@ -19,7 +19,7 @@ from inbox_run_checks import drive
 from producer_sweep_kit import MOCS, NOTES, Bench
 from tagged_notes_kit import A, LOG, ONE, WALK, Inbox, promoter
 
-from lib import tag_handler_doc  # noqa: E402
+from lib import daily_updates_doc, tag_handler_doc  # noqa: E402
 
 
 @pytest.fixture
@@ -143,3 +143,35 @@ def test_only_its_own_box_approves_a_document(bench, line, by_the_user):
 @pytest.mark.parametrize("doc_type", ["suggestions", "suggestions-fan", "garden-audit"])
 def test_the_first_box_decides(text, approved, doc_type):
     assert promoter.check_tick(text, doc_type) == approved
+
+
+# ── Names ────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("title", ["Plan [draft] two", "Plan [draft]", "[x] first", "After [[Naps]] again", "C# and F#", "Issue #42", "A | B"])
+def test_a_log_link_stands_for_the_note_the_document_names(bench, title):
+    """With a bracket in it the line was no link: the tick was lost, and in the JSON file the next link of the day had its source."""
+    entry = {"kind": "log_entry", "content": "Slept", "position": "after_last_line", "time": None}
+    analysed = {k.NAP: [k.note(title, audio_peer=k.MEMO), k.of_day(entry)], k.SLEEP: [k.note("Bad night", anchor=None), k.of_day(entry)]}
+    run = k.InboxRun(bench, analysed=analysed, without=(k.DAYLOG,))
+    run.triage()
+    run.setup()
+    run.suggest()
+    [day] = json.loads(run.vault.text(k.WIRE))["daily_updates"]
+    links = [(k.NAP, title), (k.SLEEP, "Bad night")]
+    assert [(one["source_item_key"], one["target_stem"]) for one in day["log_links"]] == links
+    run.approve()                                                       # takes the first link
+    run.tick(("- [[Bad night]]\n", "Accept"))
+    run.synthesize()
+    [day] = json.loads(run.read("tomo-tmp/parsed-suggestions.json"))["daily_updates"]
+    assert [(one["source_item_key"], one["target_stem"]) for one in day["log_links"] if one["accepted"]] == links
+
+
+@pytest.mark.parametrize("line, target", [
+    ("- [[Naps]]", "Naps"), ("- [[Naps|a nap]]", "Naps"), ("- [[Naps#Noon]]", "Naps"), ("- [[Plan [draft] two]]", "Plan [draft] two"),
+    ("- [[Plan [draft]]]", "Plan [draft]"), ("- [[#42]]", "#42"), ("- [[Naps]] and [[Stairs]]", None), ("- see [[Naps]]", None), ("[[Naps]]", None), ("- [[]]", None),
+])
+def test_a_link_the_document_did_not_offer(line, target):
+    """The user added it, or the document is older than its structured one: `|` and `#` end the name then, as in Obsidian."""
+    page = f"## Daily Notes Updates\n\n### [[2026-12-20]]\n\n**Possible Log Links (x):**\n{line}\n  - [x] Accept\n"
+    [day] = daily_updates_doc.parse_daily_updates(page)
+    assert [(one["target_stem"], one["accepted"]) for one in day["log_links"]] == ([(target, True)] if target else [])

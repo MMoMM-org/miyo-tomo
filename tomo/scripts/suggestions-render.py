@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.27.1
+# version: 0.27.2
 """Render tomo-tmp/suggestions-doc.json to final suggestions markdown.
 
 Deterministic markdown renderer — no LLM involved. The orchestrator runs
@@ -507,7 +507,7 @@ def build_wire_payload(d: dict) -> dict:
     # Daily + tag-handler: mirror the exact parse-output by parsing our own
     # rendered markdown, so build_from_wire reproduces them verbatim (parity).
     pm = _parser_mod()
-    daily_updates = pm.parse_daily_updates(d.get("rendered_daily_updates_md") or "")
+    daily_updates = pm.parse_daily_updates(d.get("rendered_daily_updates_md") or "", offered=pm.linked_notes(d))
     # F9: source_item_key travels by construction, from the structured block
     # the markdown was rendered from — see _join_daily_source_item_keys.
     _join_daily_source_item_keys(daily_updates, d.get("daily_notes_updates") or [])

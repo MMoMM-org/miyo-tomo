@@ -34,3 +34,15 @@ when one source of that day has it. Between namesakes the unchanged text decides
 WHY not by position: the user may take rows out. A log link has no Source line, so its target decides, unless more rows
 have it than were rendered: then the user made one of them. `keep_links` is asked for by the parser only, because the
 renderer puts the parsed entries into the wire as they are, and its schema allows no further field.
+
+## WHY a Log Link Is Compared With What Was Offered (spec 052 T5.5, v0.5.0)
+
+The line is `- [[title]]`, and a title can hold characters that end a link. `- [[Plan [draft] two]]` was no link line at all:
+the tick was lost without a word. `suggestions-render.py` joins the entries it reads to those it wrote by position, so in the
+JSON file the next link of that day then had the source of the missing one. `[[C# and F#]]` was read as `C`.
+
+So the caller hands over the notes the document offered (`linked_notes`), and such a line counts as it stands there. Any
+other link line comes from the user or from a document whose structured file is gone. `#` and `|` end the name then, and
+single brackets belong to it.
+
+Not solved here: Obsidian itself cannot follow a link to a note with `#`, `|`, `^` or brackets in its name.

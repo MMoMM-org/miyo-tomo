@@ -1,4 +1,4 @@
-# version: 0.4.0
+# version: 0.5.0
 """daily_updates_doc.py — read the Daily Notes Updates section of a suggestions document.
 
 Turns the owner's ticked tracker, log and log-link lines into daily-update
@@ -29,7 +29,8 @@ RE_DAILY_LOG_LINE = re.compile(r"^\s*-\s+(.+?)\s+—\s+(.*)")
 # emits `- [[{target_stem}]]` with its time/position on a separate "- Position:"
 # sub-field line, unlike a log-entry's single `- {time} — {content}` line. Matching
 # RE_DAILY_LOG_LINE here would never fire (no em dash on this line at all).
-RE_DAILY_LOG_LINK_LINE = re.compile(r"^\s*-\s+\[\[[^\]]+\]\]\s*$")
+# A title can hold a bracket: `- [[Plan [draft]]]`.
+RE_DAILY_LOG_LINK_LINE = re.compile(r"^\s*-\s+\[\[((?:(?!\[\[).)+?)\]\]\s*$")
 RE_TIME_HH_MM = re.compile(r"^\d{1,2}:\d{2}$")
 
 POSITION_TOKENS = {"after_last_line", "before_first_line"}
@@ -54,11 +55,30 @@ def _parse_time_position(raw: str) -> tuple[str | None, str]:
     return None, "after_last_line"
 
 
-def parse_daily_updates(text: str, keep_links: bool = False) -> list[dict]:
+def linked_notes(doc: dict) -> frozenset[str]:
+    """The notes the log links of a structured document lead to, as its page names them."""
+    return frozenset(link["target_stem"] for day in doc.get("daily_notes_updates") or []
+                     for link in day.get("log_links") or [] if link.get("target_stem"))
+
+
+def _linked_note(line: str, offered: frozenset[str]) -> str | None:
+    """The note a log-link line leads to, None for any other line. One that was offered counts as it stands there: a
+    title can hold what ends a link (`#`, `|`, `[[`)."""
+    if line.startswith("- [[") and line.endswith("]]") and line[4:-2] in offered:
+        return line[4:-2]
+    found = RE_DAILY_LOG_LINK_LINE.match(line)
+    if not found:
+        return None
+    name = found.group(1).strip()
+    return name if "[" in name or "]" in name else _extract_wikilink(line) or name
+
+
+def parse_daily_updates(text: str, keep_links: bool = False, offered: frozenset[str] = frozenset()) -> list[dict]:
     """Parse the ## Daily Notes Updates section.
 
     ``keep_links`` adds the target of each Source link as ``source_link``, for
-    enrich_daily_updates_with_item_keys, which takes it out again.
+    enrich_daily_updates_with_item_keys, which takes it out again. ``offered``
+    are the `linked_notes` of the document the page was rendered from.
 
     Returns a list of daily update entries:
     [{date, trackers: [{field, value, reason, source_stem, accepted, current_value?}],
@@ -223,11 +243,11 @@ def parse_daily_updates(text: str, keep_links: bool = False) -> list[dict]:
         # RE_DAILY_LOG_LINK_LINE); time/position arrive on the "- Position:"
         # sub-field line that follows and default here until that line lands.
         if block_type == "log_links":
-            lm = RE_DAILY_LOG_LINK_LINE.match(stripped)
-            if lm:
+            linked = _linked_note(stripped, offered)
+            if linked is not None:
                 _flush_pending()
                 pending_item = {
-                    "target_stem": _extract_wikilink(stripped) or "",
+                    "target_stem": linked,
                     "time": None,
                     "position": "after_last_line",
                     "reason": "",

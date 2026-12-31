@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.41.2
+# version: 0.41.3
 """inbox-triage.py — Deterministic inbox triage for /inbox routing.
 
 Replaces inbox-discovery.py. Scans inbox state via Kado, reads approval
@@ -56,6 +56,7 @@ from lib.kado_client import (  # noqa: E402
 )
 from lib.obsidian_filename import sanitize_stem  # noqa: E402
 from lib.run_id import generate as generate_run_id  # noqa: E402
+from lib.tag_handler_doc import without_section  # noqa: E402
 from lib.vault_paths import nfc_lower  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402 — ADR-026 wire-edit check
 from lib.wire_version import wire_schema_version  # noqa: E402
@@ -669,7 +670,7 @@ def _extract_fan_items(
     note cannot be named unambiguously is declined, not guessed at.
     """
     items = []
-    lines = body.splitlines()
+    lines = without_section(body).splitlines()      # the text of a tag-handler group can hold any line
     last_reference = None
 
     for line in lines:

@@ -34,3 +34,18 @@ reader, had only one of the groups, not ticked. So a heading ends the section on
 follows. The names of the next sections would not do: a text can hold `## Suggestions` too.
 
 A document without that line, for example one written by hand, is read as before.
+
+## WHY the Other Readers Get the Document Without the Section (v0.3.0)
+
+`suggestion-parser.py` and triage read the whole document for headings and boxes. A text of a group with `### T5.5 done`
+or `## V2` looked like a suggestion to them. It took the `- [x] Approve` of the group, came in as an item without a
+source, and the coverage check stopped the document in every later run. `## Proposed MOCs` in a text hid the real part, and
+`- [x] Force Atomic Note` asked for a note nobody wanted.
+
+WHY one function for both sides (`_section`): two rules for where the section ends had just drifted apart. The reader of
+the groups knew that a text can hold a heading, the others did not.
+
+WHY `splitlines` and not a split at `\n`: every reader of the document splits that way, and the lines that are left out
+have to be the ones the reader of the groups counts.
+
+A line starts a group only when it is nothing but the id. A text can name one in a sentence.

@@ -570,3 +570,9 @@ and `/review` still finds it by frontmatter. `pending-accept` is left alone:
 Tomo never stamps a review document with that state.
 
 Pinned by `tests/test_inbox_triage_review_skip.py`.
+
+## Force Atomic Note Is Not Looked for in the Text of a Tag Handler (spec 052 T5.5, v0.41.3)
+
+WHY: such a text can hold a line like `- [x] Force Atomic Note works again`. It counted as the tick of the last entry
+above it, and Pass 1 made a second document. The section is left out by the function the parser uses, see
+`docs/tomo/scripts/lib/tag_handler_doc.md`.

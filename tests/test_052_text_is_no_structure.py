@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+# version: 0.1.0
+"""test_052_text_is_no_structure.py — a text in the suggestions document is a text, whatever its lines look like (spec 052 T5.5).
+
+The document is read back by its headings and boxes. A text in it can hold the same lines: a dev log with `### T5.5 done`, a list of done
+tasks. Read as structure they approved the document, took the tick of a suggestion, or brought in one without a source, at which the
+coverage check stopped the document for good.
+
+The runs are those of `tagged_notes_kit` and `inbox_run_kit`. All data is invented; every file goes to tmp_path.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+import inbox_run_kit as k
+from inbox_run_checks import drive
+from producer_sweep_kit import MOCS, NOTES, Bench
+from tagged_notes_kit import A, LOG, ONE, WALK, Inbox
+
+from lib import tag_handler_doc  # noqa: E402
+
+
+@pytest.fixture
+def bench(tmp_path, monkeypatch, capsys):
+    return Bench(tmp_path, monkeypatch, capsys)
+
+
+# ── The text of a tag handler ────────────────────────────────────────────────
+
+@pytest.mark.parametrize("approved", [True, False], ids=["approved", "declined"])
+@pytest.mark.parametrize("line", ["## V2 of the lamp", "### T5.5 done", "## Q3: review", "### S01 — Walk home", "**Source:** [[Walk]]", "## Proposed MOCs",
+                                  "## Suggestions", "## Daily Notes Updates", "## Attachment Conflicts", "- [x] Force Atomic Note", "**Group:** `th-x` is new"])
+def test_a_line_in_the_text_of_a_group_decides_nothing(bench, line, approved):
+    """Beside an ordinary suggestion that is approved. The text goes in only when the user approved it, and then as it stands there."""
+    run = Inbox(bench)
+    run.above = f"Words.\n\n{line}\n\n"
+    doc = run.suggest(ONE, {A: "log/Tomo", WALK: ""})
+    if not approved:
+        run.edit(doc, "- [x] Approve\n", "- [ ] Approve\n")
+    run.approve(doc)
+    built = run.synthesize()
+    assert [(one["id"], one["title"]) for one in built.parsed["confirmed_items"]] == [("S01", "Walk home")] and built.parsed["skipped"] == []
+    assert list(built.inserted) == ([LOG] if approved else []) and sorted(built.deleted) == sorted([WALK, *([A] if approved else [])])
+    assert not approved or line in built.inserted[LOG].split("\n")
+    assert [one["destination"] for one in built.doc["actions"] if one["action"] == "move_note"] == [f"{NOTES}Walk home.md"]
+
+
+def test_a_done_task_in_the_text_asks_for_no_note(bench):
+    """`Force Atomic Note` below the entries of the day was the tick of the last of them, and a second document was to be made."""
+    run = k.InboxRun(bench, block="### Shipped\n\n- [x] Force Atomic Note works again")
+    drive(run, {}, "after")
+    assert run.named["insert into Log"]["content"].endswith("- [x] Force Atomic Note works again")
+
+
+QUOTED = """## Daily Notes Updates
+
+### [[2026-01-01]]
+
+**Possible Log Entries (inline text):**
+- 10:00 — quoted
+  - Reason: said
+  - Source: [[Nap]]
+  - [x] Accept
+
+## Attachment Conflicts
+
+### `100 Inbox/bed.png`
+- [x] Ignore (send the move unchanged)
+
+## Suggestions
+
+### S09 — Quoted
+**Source:** [[Nap]]
+**Suggested name:** Quoted
+- [x] Approve
+
+## Proposed MOCs
+
+### Proposed MOC: Quoted
+- **Name:** Quoted (MOC)
+  - [x] Approve (create this MOC with the Name above)
+"""
+
+
+@pytest.mark.parametrize("without", [(), (k.SLEEP, k.DAYLOG)], ids=["a document with every part", "one without a day and a conflict"])
+def test_a_text_that_quotes_a_whole_document_decides_nothing(bench, without):
+    """As a dev log about Tomo can. The same run with other words leads to the same decisions."""
+    seen = []
+    for block in ("### Shipped\n\n- the lamp", f"### Shipped\n\n{QUOTED}\n- the lamp"):
+        run = k.InboxRun(bench, block=block, without=without, files={f"{k.ASSETS}bed.png": "taken"})
+        drive(run, {}, "after")
+        seen.append({key: value for key, value in json.loads(run.read("tomo-tmp/parsed-suggestions.json")).items() if key != "tag_handler_groups"})
+    assert seen[0] == seen[1] and bool(seen[0]["attachment_conflict_remedies"]) == bool(seen[0]["daily_updates"]) == (not without)
+
+
+def test_a_new_moc_below_such_a_text_is_still_approved(bench):
+    """`## Proposed MOCs` in the text was taken for that part, so the real one was not read."""
+    run = k.InboxRun(bench, block="### Shipped\n\n## Proposed MOCs\n\n- the lamp", analysed={
+        k.NAP: [k.note("Naps", needs_new_moc=True, proposed_moc_topic="Walking", candidate_mocs=[])]})
+    drive(run, {}, "after", ticks=(("Proposed MOC: Walking", "Approve"),))
+    assert run.named["create Walking (MOC)"]["destination"] == f"{MOCS}Walking (MOC).md"
+
+
+SECTION = "## Tag-Handler Updates\n\n### [[Log]] — `## Captures`\n\n**Group:** `th-a`\n\n## V2\n\n**Decision (tag-handler update):**\n- [x] Approve\n"
+
+
+@pytest.mark.parametrize("before, after", [("", ""), ("# Page\n\n", "\n## Suggestions\n\n### S01 — x\n"), ("## Daily Notes Updates\n", "\n## Attachment Conflicts\n"), ("a\n", "")])
+def test_what_is_left_is_the_document_without_the_lines_of_the_section(before, after):
+    assert tag_handler_doc.without_section(before + SECTION + after) == before + after.removeprefix("\n")
+    assert [one["group_id"] for one in tag_handler_doc.shown_groups(before + SECTION + after)] == ["th-a"]
+
+
+@pytest.mark.parametrize("text", ["", "a", "a\n", "a\n\n", "# x\r\n\r\ny", "## Suggestions\n\n### S01 — x\n"])
+def test_a_document_without_the_section_stays_as_it_is(text):
+    assert tag_handler_doc.without_section(text) == text

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.51.0
+# version: 0.51.1
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -90,6 +90,7 @@ from lib.daily_updates_doc import (  # noqa: E402, F401 — D-08 re-export
 )
 from lib.tag_handler_doc import (  # noqa: E402, F401 — D-08 re-export
     RE_TAG_HANDLER_GROUP_ID,
+    without_section,
     _walk_tag_handler_decisions,
     parse_tag_handler_groups,
     parse_tag_handler_keep_source,
@@ -1235,7 +1236,9 @@ def main() -> int:
             )
 
     # ── Split and parse ───────────────────────────────────────────
-    raw_sections = split_into_sections(text)
+    # The text of a tag-handler group can hold any line. Only its own reader gets it.
+    rest = without_section(text)
+    raw_sections = split_into_sections(rest)
 
     if not raw_sections:
         print("warning: no S## sections found in document", file=sys.stderr)
@@ -1367,7 +1370,7 @@ def main() -> int:
     # Enrich member_stems INSIDE parse (before its internal same-name merge) so
     # a name merged from multiple topics keeps every topic's members.
     primary_pmocs = parse_proposed_mocs(
-        text, config_template=moc_template, topic_members=primary_members
+        rest, config_template=moc_template, topic_members=primary_members
     )
     fan_pmocs = (
         parse_proposed_mocs(
@@ -1395,7 +1398,7 @@ def main() -> int:
         )
 
     # ── Parse Daily Notes Updates ─────────────────────────────
-    daily_updates = parse_daily_updates(text, keep_links=True)
+    daily_updates = parse_daily_updates(rest, keep_links=True)
     # The rendered daily block carries only a display stem, so the identity of
     # each entry's source note is recovered from the structured doc it was
     # rendered from — Pass 2 emits a delete_source for daily-only items.
@@ -1691,7 +1694,7 @@ def main() -> int:
     # build_actions -> _build_move_asset_actions, which for now accepts it
     # and ignores it (T3.1 consumes it).
     attachment_conflict_remedies = _join_attachment_conflict_remedies(
-        parse_attachment_conflict_remedies(text), _own_doc
+        parse_attachment_conflict_remedies(rest), _own_doc
     )
 
     output = {

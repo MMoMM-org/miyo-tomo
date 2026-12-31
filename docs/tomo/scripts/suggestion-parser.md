@@ -1650,3 +1650,6 @@ WHY `main` adds it and not `build_from_wire`: neither the wire nor the document 
 
 WHY the attachment remedies use the same document as everything else (v0.50.1): they read `suggestions-doc.json` whatever
 run it was from. See `docs/tomo/scripts/lib/suggestions_doc_source.md`.
+
+WHY suggestions, new MOCs, the day and attachments are read from the document without the Tag-Handler Updates section
+(v0.51.1): the text of a group can hold any line. See `docs/tomo/scripts/lib/tag_handler_doc.md`.

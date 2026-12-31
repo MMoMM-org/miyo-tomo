@@ -1,7 +1,8 @@
-# version: 0.2.1
+# version: 0.3.0
 """tag_handler_doc.py — read the Tag-Handler Updates section of a suggestions document.
 
-Returns the group ids the owner approved, the ones whose source they kept, and what each block says about its group.
+Returns the group ids the owner approved, the ones whose source they kept, and what each block says about its group. Every other
+reader of the document gets it without the section (`without_section`), because the text of a group can hold any line.
 
 Rationale: docs/tomo/scripts/lib/tag_handler_doc.md
 """
@@ -28,21 +29,31 @@ _DECISION = "**Decision (tag-handler update):**"
 _RE_FIELD = re.compile(r"\*\*(Target|Marker|Handler|Sources)\b[^*]*\*\*\s*(.*)")
 
 
-def _blocks(text: str) -> list[tuple[str, list[str]]]:
-    """The group blocks of the section: the id of each, and the lines below it. A new id starts a new block.
+def _section(lines: list[str]) -> range:
+    """Which of ``lines`` are the section, its heading included: the one rule for where it ends.
 
     A heading with a decision of a group still to come stands in the text of a group, which can hold any line.
     """
+    start = next((at for at, line in enumerate(lines) if line.strip() == "## Tag-Handler Updates"), len(lines))
+    last_decision = max((at for at, line in enumerate(lines) if line.strip() == _DECISION), default=-1)
+    end = next((at for at in range(max(start, last_decision) + 1, len(lines)) if lines[at].strip().startswith("## ")), len(lines))
+    return range(start, end)
+
+
+def without_section(text: str) -> str:
+    """The document for every other reader: what the section holds is not theirs."""
+    lines = text.splitlines(keepends=True)      # as `_blocks` splits it, so that both mean the same lines
+    section = _section(lines)
+    return "".join(lines[:section.start] + lines[section.stop:])
+
+
+def _blocks(text: str) -> list[tuple[str, list[str]]]:
+    """The group blocks of the section: the id of each, and the lines below it. A new id line starts a new block."""
     blocks: list[tuple[str, list[str]]] = []
-    in_section = False
-    lines = [line.strip() for line in text.splitlines()]
-    last_decision = max((at for at, line in enumerate(lines) if line == _DECISION), default=-1)
-    for at, stripped in enumerate(lines):
-        if stripped == "## Tag-Handler Updates":
-            in_section = True
-        elif in_section and at > last_decision and stripped.startswith("## "):
-            break                               # the next section of the document
-        elif in_section and (found := RE_TAG_HANDLER_GROUP_ID.search(stripped)):
+    lines = text.splitlines()
+    for at in _section(lines):
+        stripped = lines[at].strip()
+        if found := RE_TAG_HANDLER_GROUP_ID.fullmatch(stripped):
             blocks.append((found.group(1).strip(), []))
         elif blocks:
             blocks[-1][1].append(stripped)

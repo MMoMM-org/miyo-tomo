@@ -84,3 +84,10 @@ two fences it leaves in a note without other properties.
 
 Known limit: a place from the template is not checked against the rendered text. When the MOC's title is the same text
 as a heading or the last line of the template, Hashi finds the title first and writes below it.
+
+## WHY a MOC That Is Not Found by Name Is `absent` (#332)
+
+`resolve_target_moc_paths` used to fall back to the first search hit. Hits that
+only contain the name now count as Kado's answer "no such MOC": the link is left
+out and named in the readable file, like any missing MOC. Only a hit without a
+path stays `probe-failed`, because it may be the MOC asked for.

@@ -1,4 +1,4 @@
-# version: 0.11.0
+# version: 0.11.1
 """render_resolve.py — post-build resolution + filtering passes for the action list.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). These passes
@@ -15,9 +15,9 @@ from pathlib import Path
 
 from lib.doc_frontmatter import without_tomo_block
 from lib.moc_entry_place import place_entries
-from lib.render_helpers import _moc_stem, _stem, exact_stem_paths, resolve_source_path
+from lib.render_helpers import _moc_stem, exact_stem_paths, resolve_source_path
 from lib.render_io import read_template
-from lib.vault_paths import path_key
+from lib.vault_paths import note_named, path_key
 
 # Footer-marker callouts: content sections live BEFORE the first of these.
 # Used to anchor a new section ahead of the MOC footer (#28 / F-36). Mirrors
@@ -327,13 +327,11 @@ def resolve_target_moc_paths(actions: list[dict], client) -> int:
         if not hits:
             cache[stem] = (None, MOC_ABSENT)
             return cache[stem]
-        # Prefer a hit whose filename stem matches exactly (not a substring).
-        exact = [h for h in hits if _stem(h.get("path", "")) == stem]
-        chosen = (exact or hits)[0]
-        path = chosen.get("path") or None
+        paths = [h.get("path") or "" for h in hits]
+        path = note_named(paths, stem)
         # A hit with no usable path is Kado answering without saying where —
         # not a confirmed absence.
-        cache[stem] = (path, None if path else MOC_PROBE_FAILED)
+        cache[stem] = (path, None if path else MOC_ABSENT if all(paths) else MOC_PROBE_FAILED)
         return cache[stem]
 
     resolved = 0

@@ -24,3 +24,9 @@ it removes whitespace only. Line ends inside the text are passed on as read.
 ## WHY Errors Go Through `error_text` (spec 052 T5.5, v0.2.2)
 
 Kado's own message can hold a heading or a value of a note. See `docs/tomo/scripts/lib/kado_client.md`.
+
+## WHY a Template Is Found by Its Exact Name Only (#332)
+
+A template given without a folder took the first search hit: `Note` could render
+with `Meeting Note.md`. It now uses `vault_paths.note_named`; without a match
+the item fails with "Template not found by name".

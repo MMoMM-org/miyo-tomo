@@ -10,6 +10,11 @@ Update Tomo Hashi to 0.37.1 for the first and the last point. An older Hashi fro
 - **Tomo skips a run saved in Hashi whose `.json` file is missing or damaged**, and says so. Before, it built a set without your decisions.
 - **A link for a new section of a MOC no longer joins a heading you cannot see**, for example one inside a `%%` comment. Hashi writes a visible heading instead.
 
+## January 2027: links go to the MOC you named
+
+- **A link no longer lands in a MOC whose name only contains the one you chose**, for example in `Mental Health (MOC)` instead of `Health (MOC)`. If there is no MOC of that name, Tomo leaves the link out and names it in the instruction set. Upper and lower case do not matter.
+- The same holds for the members of a new MOC and for a template you name without its folder.
+
 ## December 2026: your edits survive an instruction set
 
 This version needs Tomo Hashi 0.36.0 or later. Read [How to update](#how-to-update) first: the order matters.

@@ -83,4 +83,14 @@ WHY `nfc_lower` beside `path_key`: audio-to-transcript pairing in
 `inbox-triage.check_audio` needs NFC (a recorder's NFD name must meet its NFC
 note) but must keep `.lower()` rather than `casefold()`, because the voice tools
 compare exact sanitized paths and `ß` must not fold to `ss` there. It is the one
-sanctioned key besides `path_key`.
+sanctioned key besides `path_key`. `note_named` uses it too: `Straße` and
+`Strasse` are two notes, and a link must not go to the other one.
+
+## WHY `note_named` (#332, #328)
+
+Kado's name search matches substrings and ignores case. Three lookups looked
+for the exact stem and otherwise took the first hit, so a link for
+`Health (MOC)` could land in `Mental Health (MOC)` and nothing told the user.
+One function now decides: the exact spelling, then the same name in another
+case, otherwise nothing. The caller reports the missing note. When several notes
+have the name, the first hit still wins, as before.

@@ -1,4 +1,4 @@
-# version: 0.19.0
+# version: 0.19.1
 """kado_client.py — Lightweight MCP client for Kado's StreamableHTTP transport.
 
 Communicates with the Kado MCP server via JSON-RPC 2.0 over HTTP POST /mcp.
@@ -372,23 +372,17 @@ class KadoClient:
     def resolve_stem_to_path(self, stem: str) -> "str | None":
         """Resolve a note stem to its vault path, or None if not found.
 
-        Priority: exact .md stem match > any .md > first result.
-        Kado byName does substring matching, so "Map" can return
-        "Mapping Method vs Mapmaking.md". Exact match avoids this.
+        The note spelled exactly so, else in another case, else a file that is
+        no note but has that name, with or without its extension. Never a hit
+        that only contains the name: Kado byName matches substrings.
         """
-        results = self.search_by_name(stem, limit=20)
-        if not results:
-            return None
-        from pathlib import PurePosixPath
-        exact_md = [r for r in results
-                    if r["path"].endswith(".md")
-                    and PurePosixPath(r["path"]).stem == stem]
-        if exact_md:
-            return exact_md[0]["path"]
-        any_md = [r for r in results if r["path"].endswith(".md")]
-        if any_md:
-            return any_md[0]["path"]
-        return results[0]["path"]
+        # Imported here: some scripts load this module as top-level `kado_client`.
+        from lib.vault_paths import note_named, path_named
+
+        paths = [r["path"] for r in self.search_by_name(stem)]
+        names = [(p.rsplit("/", 1)[-1], p) for p in paths if not p.lower().endswith(".md")]
+        return (note_named(paths, stem) or path_named(names, stem)
+                or path_named([(name.rsplit(".", 1)[0], p) for name, p in names], stem))
 
     def path_exists(self, path: str) -> bool:
         """Check whether a vault path exists.

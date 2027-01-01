@@ -1,0 +1,95 @@
+---
+title: "Phase 3: The command on a fake vault"
+status: pending
+version: "1.0"
+phase: 3
+---
+
+# Phase 3: The command on a fake vault
+
+## Phase Context
+
+**GATE**: Read all referenced files before starting this phase.
+
+**Specification References**:
+- `[ref: SDD/Internal API Changes; CLI connect-instructions.py]`
+- `[ref: SDD/Runtime View; Primary Flow, Error Handling, deliver]`
+- `[ref: SDD/Architecture Decisions; ADR-1, ADR-11]`
+- `[ref: SDD/Constraints; CON-4, CON-5, CON-7]`
+
+**Key Decisions**:
+- Exit codes as in `/amend`: 0 answered, 1 Kado, 2 invocation or local files, 3 name taken.
+- No Kado write before `set_check` passed.
+- A set that may have landed is finished as built (ADR-11).
+
+**Dependencies**:
+- Phase 2 complete.
+
+---
+
+## Tasks
+
+This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_vault.py` and applied by `tests/hashi_stand_in.py`.
+
+- [ ] **T3.1 Set, readable file and view** `[activity: backend-api]`
+
+  1. **Prime:** `lib/amend_set.py`, `lib/render_md.render_instructions_md`, `instructions-dryrun.py`. `[ref: SDD/User Interface & UX]`
+  2. **Test:** `tests/test_connect_set.py`:
+     - Exactly the taken items become actions: one per marker, property and MOC; the related line has the smaller id when both go under one heading.
+     - Passes `set_check`, Hashi's schema and the dry run; `sources` is empty.
+     - The view shows number, old, new, reason, choice, other choices and dropped items; backticks in values do not break it.
+  3. **Implement:** Create `lib/connect_set.py`. WHY page first.
+  4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
+  5. **Success:** `[ref: PRD/F7-AC1, F8-AC1, F8-AC8]`
+
+- [ ] **T3.2 drafts, find, new, look, candidates** `[activity: backend-api]`
+
+  1. **Prime:** `amend-instructions.py`; T2.1, T2.2, T2.3, T2.5. `[ref: SDD/Internal API Changes]`
+  2. **Test:** `tests/test_connect_instructions.py`:
+     - Each answer and each refusal of the table; a refusal leaves no stage and no inbox file.
+     - `waiting`, then `--despite-waiting`; `--moc-path`; `candidates` without a section.
+     - `shared-ctx.json` works with `read-shared-ctx.py --moc-names` and `--mocs-from`.
+     - At most 40 Kado calls until the list, plus one per waiting set.
+  3. **Implement:** Create `connect-instructions.py` with these commands. WHY page first.
+  4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
+  5. **Success:** The checks of Feature 1 hold through the command `[ref: PRD/F1-AC3 to F1-AC9]`.
+
+- [ ] **T3.3 propose and choose** `[activity: backend-api]`
+
+  1. **Prime:** T2.4, T3.1. `[ref: SDD/Complex Logic; propose]`
+  2. **Test:** same file:
+     - `needs-place`, answered and declined; every finding; `tag-unknown`, then confirmed.
+     - `choose` with several numbers; an unknown number or choice changes nothing.
+     - A second `propose` keeps the choices of items that are the same.
+  3. **Implement:** Add both commands.
+  4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
+  5. **Success:** Revising works through the command `[ref: PRD/F7-AC3, F7-AC4]`.
+
+- [ ] **T3.4 deliver and drop** `[activity: backend-api]`
+
+  1. **Prime:** `lib/staged_delivery.py`, `lib/landed_set.py`. `[ref: SDD/Complex Logic; deliver]`
+  2. **Test:** same file:
+     - Changed item: nothing written, only its number is named, other choices stay; text elsewhere: delivered without asking; nothing left: `nothing`.
+     - Failure at each step, then resume: no file twice; set gone: `set-gone`; first write failed and no file there: checked again.
+     - Name taken: exit 3, `--restem` only while nothing landed; `picks-changed`.
+     - Delivery names an old MOC that still lists the note. Stage gone after success and drop.
+     - A resumed run that was not delivered keeps choices and compares again.
+  3. **Implement:** Add both commands.
+  4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
+  5. **Success:** `[ref: PRD/F8-AC7, F9-AC2, F9-AC4]`; delivery and clean-up hold through the command `[ref: PRD/F8-AC2, F8-AC3, F9-AC3, F9-AC5]`.
+
+- [ ] **T3.5 Applied end to end, and privacy** `[activity: testing]`
+
+  1. **Prime:** `tests/hashi_stand_in.py`, `tests/test_amend_privacy.py`. `[ref: SDD/Quality Requirements]`
+  2. **Test:** `tests/test_connect_end_to_end.py` and `tests/test_connect_privacy.py`:
+     - Over the combinations of place, `multi` and item: nothing that was there is lost except a replaced parent; applied twice, nothing is there twice.
+     - A conflict at each place refuses only its action; a place gone in the MOC leaves the note's actions applied.
+     - Both profiles, MiYo and LYT.
+     - The privacy walk reaches every answer; markers only in named fields and files, none on stderr.
+  3. **Implement:** Tests only; faults found are fixed where they belong.
+  4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
+  5. **Success:** `[ref: PRD/F8-AC4, F8-AC5, F8-AC9]`
+
+- [ ] **T3.6 Phase Validation** `[activity: validate]`
+
+  Run the phase tests and the full suite; ruff clean. Check every criterion of this phase against its test. Drift check against the design.

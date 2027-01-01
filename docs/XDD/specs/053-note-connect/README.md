@@ -5,9 +5,9 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2027-01-01 |
-| **Current Phase** | SDD |
-| **Decomposition tier** | {{DECOMPOSITION_TIER}} |
-| **Model tier** | {{MODEL_TIER}} |
+| **Current Phase** | Ready |
+| **Decomposition tier** | Incremental |
+| **Model tier** | hard |
 | **Last Updated** | 2027-01-01 |
 
 ## Documents
@@ -16,7 +16,7 @@
 |----------|--------|-------|
 | requirements.md | completed | v1.0, approved by the owner 2027-01-01: F1–F10 Must, F11 Should; 68 criteria |
 | solution.md | completed | v1.0, 11 decisions confirmed by the owner 2027-01-01; 19 findings of an independent check against Tomo, Hashi and Kado code worked in |
-| plan/ | pending | |
+| plan/ | completed | 7 phases, 31 tasks; PR 1 after phase 5, PR 2 after phase 7 |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -41,6 +41,9 @@
 | 2027-01-01 | Related notes come from the MOC section, then from shared tags (ADR-3) | Owner decision, as recommended. Linked notes are not a source. |
 | 2027-01-01 | A missing line goes directly below a heading the user names (ADR-4) | Owner decision, as recommended. |
 | 2027-01-01 | ADR-1 and ADR-5 to ADR-11 confirmed; design approved as v1.0 | Owner, all as recommended: the filled place wins, `/note` writes into the draft, any link in the MOC counts as listed, and the five technical decisions as one package. |
+| 2027-01-01 | Decomposition tier: Incremental | Classifier recommended Incremental (10 Must features, 68 criteria, 12 new components). Accepted. |
+| 2027-01-01 | Model tier: hard (override) | Classifier gives frontier (novel_pattern=true, high_risks=2). Tomo advised hard, because the new pattern combines checked parts of spec 052, which was built with hard. User chose hard. |
+| 2027-01-01 | Plan written; spec ready | Every criterion has a task (checked by script). No separate plan validation by agents: the design had been checked against the code of Tomo, Hashi and Kado the same day. |
 
 ## Context
 

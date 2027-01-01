@@ -1,6 +1,6 @@
 ---
 title: "Phase 1: The note: places, properties, tags"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 1
 ---
@@ -54,7 +54,7 @@ This phase delivers what can be decided on one note alone. Everything is pure: n
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** Unreadable frontmatter blocks only what needs it `[ref: PRD/F6-AC5]`; comments are announced `[ref: PRD/F5-AC7]`; the expectation is on every action `[ref: PRD/F8-AC4]`.
 
-- [ ] **T1.3 The place of a relationship and its action** `[activity: domain-modeling]`
+- [x] **T1.3 The place of a relationship and its action** `[activity: domain-modeling]`
 
   1. **Prime:** `lib/relationship_lines.py`, `lib/relationship_producers.py`, `lib/basename_census.py`, `lib/source_link.py`; Hashi `insertUnderMarker.ts`, `addRelationship.ts`. Needs T1.2. `[ref: SDD/Which place a relationship uses; The action per place]`
   2. **Test:** `tests/test_connect_place.py`:
@@ -79,6 +79,6 @@ This phase delivers what can be decided on one note alone. Everything is pure: n
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F5-AC1, F5-AC2, F5-AC3, F5-AC4, F5-AC6]`
 
-- [ ] **T1.5 Phase Validation** `[activity: validate]`
+- [x] **T1.5 Phase Validation** `[activity: validate]`
 
   Run the phase tests and the full suite; ruff clean. Check every criterion of this phase against its test. Drift check against the design.

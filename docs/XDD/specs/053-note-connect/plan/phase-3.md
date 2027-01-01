@@ -100,3 +100,4 @@ This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_
 
 - **T3.2 (from T1.1):** `ctx_inventory.connect_context` raises `TagPrefixesMalformed` when `tags.prefixes` is there but unusable. The command answers with exit 2 and the exception text, which already says what to do. When prefixes exist but none may be proposed, `tags_left_out` is `None` and the list is empty; say that no prefix may be proposed.
 - **T3.2 (from T1.1):** the inventory holds no titles. `look --moc` finds an excluded MOC by its file name only. MOCs the user names by path are added to `inventory.json` by the command.
+- **T3.1 (from T1.3):** when both places have the same `place.heading`, build the peer first, so it gets the smaller id. In a callout Hashi appends, so build the parent first there.

@@ -44,6 +44,7 @@
 | 2027-01-01 | Decomposition tier: Incremental | Classifier recommended Incremental (10 Must features, 68 criteria, 12 new components). Accepted. |
 | 2027-01-01 | Model tier: hard (override) | Classifier gives frontier (novel_pattern=true, high_risks=2). Tomo advised hard, because the new pattern combines checked parts of spec 052, which was built with hard. User chose hard. |
 | 2027-01-01 | Plan written; spec ready | Every criterion has a task (checked by script). No separate plan validation by agents: the design had been checked against the code of Tomo, Hashi and Kado the same day. |
+| 2027-01-02 | Design v1.1: with a frontmatter configuration a line `up::` in the text is looked for too; a marker in other upper and lower case blocks the relationship | Found while building T1.3. The pseudocode contradicted F6-AC1 and the table below it; the requirement holds. |
 
 ## Context
 

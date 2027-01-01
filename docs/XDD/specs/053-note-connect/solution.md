@@ -1,7 +1,7 @@
 ---
 title: "/connect: give a note its parent, related notes, tags and a place in a MOC"
 status: approved
-version: "1.0"
+version: "1.1"
 date: "2027-01-01"
 ---
 
@@ -388,8 +388,9 @@ ENTITY: Place (of a relationship in this note)
 ```
 place(note, relationship):
   line  = marker line in the body (relationship_lines.find_line on the text below the frontmatter)
-          none when location_type is frontmatter or the marker has no colon: a bare word like `up`
-          would also match "update the list"
+          a marker without a colon, as a frontmatter configuration has it, is looked for with `::`:
+          the bare word `up` would also match "update the list"
+          the marker in other upper and lower case → blocked "marker-case": Hashi does not find it
   prop  = property of that name, upper and lower case ignored
   line and prop both filled      → blocked "two-places"
   exactly one of them filled     → that one

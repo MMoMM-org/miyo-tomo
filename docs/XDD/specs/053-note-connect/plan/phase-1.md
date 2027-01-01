@@ -18,7 +18,7 @@ phase: 1
 
 **Key Decisions**:
 - An existing property is built by `property_edit`, never by `relationship_lines.build`.
-- A marker without a colon, or `location_type: frontmatter`, looks for no line in the text.
+- A marker without a colon is looked for in the text with `::`. (Corrected 2027-01-02: looking for no line at all contradicted F6-AC1 and the design's own table.)
 - A filled place wins over an empty one; two filled ones are blocked (ADR-5).
 - `relationship_lines.build` keeps its contract.
 

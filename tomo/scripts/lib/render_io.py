@@ -1,9 +1,9 @@
-# version: 0.2.2
+# version: 0.2.3
 """render_io.py — Kado read helpers shared across the render pipeline.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
 vault readers used by both the orchestrator's render loop and render_resolve
-(read_template). Kept in a leaf module — imports only kado_client and guard_text —
+(read_template). Kept in a leaf module — imports only kado_client, guard_text and vault_paths —
 so both callers can share them without a cycle. The script-runner render_via_script stays
 in the orchestrator (it resolves token-render.py relative to the scripts dir).
 """
@@ -13,6 +13,7 @@ import sys
 
 from lib.guard_text import after_frontmatter
 from lib.kado_client import KadoClient, KadoError, error_text
+from lib.vault_paths import note_named
 
 def read_source(client: KadoClient, path: str) -> str | None:
     """The whole text of an inbox note, or None when Kado did not give one.
@@ -50,8 +51,9 @@ def read_template(client: KadoClient, template_path: str) -> str | None:
     if "/" not in template_path:
         try:
             results = client.search_by_name(template_path)
-            if results:
-                template_path = results[0].get("path", template_path)
+            found = note_named([r.get("path") or "" for r in results], template_path[:-3])
+            if found:
+                template_path = found
                 print(f"  [template] Resolved bare stem to: {template_path}", file=sys.stderr)
             else:
                 print(f"  [error] Template not found by name: {template_path}", file=sys.stderr)

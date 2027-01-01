@@ -1,8 +1,8 @@
-# version: 0.2.2
+# version: 0.3.0
 """vault_paths.py — the destination-join helpers every vault-path comparison
 is built with, and the one key (`path_key`) every such comparison uses. The one
-sanctioned exception is `nfc_lower`, the audio-transcript pairing key
-(`Straße.m4a` must never pair with `Strasse.md`).
+sanctioned exception is `nfc_lower`, for the audio-transcript pairing and for
+`note_named` (`Straße` and `Strasse` are two notes).
 
 Lives below both `render_actions` and `vault_folder_lookup` so the folder
 lookup can key by these helpers without an import cycle; `render_actions`
@@ -11,6 +11,7 @@ re-exports the two join helpers. Rationale: docs/tomo/scripts/lib/vault_paths.md
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Iterable
 
 from lib.obsidian_filename import sanitize_stem
 
@@ -21,13 +22,32 @@ def path_key(path: str) -> str:
 
 
 def nfc_lower(text: str) -> str:
-    """NFC, then `.lower()` — the audio-transcript pairing key, deliberately NOT `path_key`."""
+    """NFC, then `.lower()` — the key of two names of one note, deliberately NOT `path_key`."""
     return unicodedata.normalize("NFC", text).lower()
 
 
 def same_spelling(a: str, b: str) -> bool:
     """True when `a` and `b` are one visible spelling (equal after NFC)."""
     return unicodedata.normalize("NFC", a) == unicodedata.normalize("NFC", b)
+
+
+def path_named(named_paths: Iterable[tuple[str, str]], name: str) -> str | None:
+    """From (name, path) pairs: the path spelled exactly `name`, else the same name in another case."""
+    pairs = list(named_paths)
+    for same in (same_spelling, lambda a, b: nfc_lower(a) == nfc_lower(b)):
+        for candidate, path in pairs:
+            if same(candidate, name):
+                return path
+    return None
+
+
+def note_named(paths: Iterable[str], stem: str) -> str | None:
+    """The `.md` path whose file name is `stem`, or None.
+
+    Kado's name search matches substrings, so its first hit can be another
+    note: `Mental Health (MOC)` for `Health (MOC)`.
+    """
+    return path_named(((p.rsplit("/", 1)[-1][:-3], p) for p in paths if p.lower().endswith(".md")), stem)
 
 
 def _dest_join(folder: str, title: str) -> str:

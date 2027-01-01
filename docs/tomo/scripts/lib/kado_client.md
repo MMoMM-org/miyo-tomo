@@ -158,3 +158,10 @@ error. A code that is no single word is not repeated. Classes are matched by nam
 imports this module as `kado_client`, whose classes are other objects.
 
 Kado's own audit log has the operation and the path when a code is not enough to find the reason.
+
+## WHY `resolve_stem_to_path` Still Answers With an Attachment (#328)
+
+The caller (`render_up_preservation`) tells "the member is no note" from "the
+member is missing". So a file that is no note counts too, but only under its own
+name and only when no note has that name. The search no longer asks for 20 hits
+a page: the client reads every page anyway, and 20 only made more calls.

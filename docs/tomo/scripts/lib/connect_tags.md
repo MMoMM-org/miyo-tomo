@@ -49,12 +49,13 @@ Obsidian lowers both sides. `casefold` would also equate `straße` and `strasse`
 
 ## WHY Both Property Names Are Read
 
-Obsidian used to read `tags` and `tag`, and Kado still does. A note that has only `tag` keeps it, so no second tag
-property appears. With both, it is not certain which one the user maintains: `two-tag-properties`. This also holds when
-one of them is empty.
+Older Obsidian versions read `tags` and `tag`, and Kado still does. Obsidian 1.16.2 reads only `tags`.
 
-Obsidian 1.16.2 reads only `tags`. A tag added to `tag` is stored but not shown as a tag there. The design asks for it
-nevertheless, because the existing tags of such a note are in the same state.
+- **Only `tag`** (`old-tag-property`): a tag added there would not be a tag for Obsidian. A new `tags` beside it would be
+  a second tag property. So neither is done, also when `tag` is empty, and the user learns why.
+- **Both** (`two-tag-properties`): it is not certain which one the user maintains.
+
+`Tags` and `TAGS` are the same property as `tags` and are used as they are.
 
 ## WHY a Single Value With a Comma or a Blank Is Refused
 
@@ -66,6 +67,25 @@ stop being two tags. Split, its spelling would change. Entries of a list are nev
 A tag in the text makes the property entry needless. Copying it into the property would be a change nobody asked for.
 `new_value` therefore knows only the property. The caller filters with `missing` and the tags of the text.
 
+## WHY the Tags of the Text Are Read Here
+
+Kado's `tags` read knows ASCII letters only: `#küche` arrives as `k`, and the tag would be proposed again. So `in_text`
+uses the character set of the check.
+
+A tag seen that is none costs one proposal. A tag missed is proposed although it is there. So in doubt it is seen:
+
+- Obsidian starts a tag only after white space or at the start of a text. Here only a letter, a digit, `_`, `/`, `#`, `&`
+  or `\` before the `#` rules it out. That way `(#tag)` and `**#tag**` are seen without reading the markup.
+- Indented code, code in a quote or list item, comments and HTML are not left out. Finding them for certain needs a full parser.
+- Inline code is closed within its line. Across lines a single stray backtick could hide real tags.
+- A link target ends at the first blank, unless a title follows. `](see #tag)` is no link.
+- An end `/` is dropped: `#topic/` counts as `topic`.
+
+The fence masks of `hashi_anchor` and `review_md` are not used. They let any fence mark close any block of its kind, so a
+block with four marks that shows one with three would hide the text after it. `hashi_anchor` also counts a fence inside
+the frontmatter. `hashi_hidden_text` builds on it and hides HTML and comments too. The rule here is the one of
+`moc_hidden_text`, which follows Obsidian: the closing fence is at least as long as the opening one.
+
 ## WHY `new_value` Skips Tags Again
 
 It must never write a tag twice, whatever the caller passes. The existing entries are copied unchanged, with their own
@@ -74,5 +94,5 @@ It must never write a tag twice, whatever the caller passes. The existing entrie
 ## WHY the Basis Text Holds Name, State and Value
 
 An absent property, an empty one and an empty text need different expectations in the action, so they must differ here
-too. The name is part of it because `tag` renamed to `tags` is another place. Tags in the text are not part of it: an
+too. The name is part of it because the action names the key as the note spells it, `Tags` or `tags`. Tags in the text are not part of it: an
 edit there concerns a proposed tag only when it is the same tag, and `missing` finds that.

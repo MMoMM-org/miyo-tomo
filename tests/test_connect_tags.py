@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tests/test_connect_tags.py — which tags a note may get and the one action that adds them (spec 053 T1.4)."""
 from __future__ import annotations
 
@@ -133,9 +133,8 @@ def test_other_scripts_emoji_and_digits_with_more_are_tags(tag):
 @pytest.mark.parametrize("block, frontmatter, name, state", [
     ("tags: [a]", {"tags": ["a"]}, "tags", pe.LIST),
     ("Tags: a", {"Tags": "a"}, "Tags", pe.TEXT),
-    ("tag: a", {"tag": "a"}, "tag", pe.TEXT),
-    ("TAG: [a]", {"TAG": ["a"]}, "TAG", pe.LIST),
-    ("tag:", {"tag": None}, "tag", pe.EMPTY),
+    ("TAGS: [a]", {"TAGS": ["a"]}, "TAGS", pe.LIST),
+    ("tags:", {"tags": None}, "tags", pe.EMPTY),
     ("title: x", {"title": "x"}, "tags", pe.ABSENT),
 ])
 def test_the_property_that_is_there_is_used(block, frontmatter, name, state):
@@ -144,6 +143,11 @@ def test_the_property_that_is_there_is_used(block, frontmatter, name, state):
 
 
 @pytest.mark.parametrize("block, frontmatter, cause", [
+    ("tag: a", {"tag": "a"}, ct.CAUSE_OLD_PROPERTY),
+    ("TAG: [a]", {"TAG": ["a"]}, ct.CAUSE_OLD_PROPERTY),
+    ("tag:", {"tag": None}, ct.CAUSE_OLD_PROPERTY),
+    ("tag: a, b", {"tag": "a, b"}, ct.CAUSE_OLD_PROPERTY),
+    ("tag: 5", {"tag": 5}, ct.CAUSE_OLD_PROPERTY),
     ("tags: [a]\ntag: b", {"tags": ["a"], "tag": "b"}, ct.CAUSE_TWO_PROPERTIES),
     ("tags:\ntag: b", {"tags": None, "tag": "b"}, ct.CAUSE_TWO_PROPERTIES),
     ("tags: [a]\ntag:", {"tags": ["a"], "tag": None}, ct.CAUSE_TWO_PROPERTIES),
@@ -151,7 +155,7 @@ def test_the_property_that_is_there_is_used(block, frontmatter, name, state):
     ("tags: a, b", {"tags": "a, b"}, ct.CAUSE_SEVERAL_IN_ONE),
     ("tags: a,b", {"tags": "a,b"}, ct.CAUSE_SEVERAL_IN_ONE),
     ("tags: a b", {"tags": "a b"}, ct.CAUSE_SEVERAL_IN_ONE),
-    ('tag: "a\\tb"', {"tag": "a\tb"}, ct.CAUSE_SEVERAL_IN_ONE),
+    ('tags: "a\\tb"', {"tags": "a\tb"}, ct.CAUSE_SEVERAL_IN_ONE),
     ("tags: 2026", {"tags": 2026}, pe.CAUSE_OTHER_VALUE),
     ("tags: [a, 5]", {"tags": ["a", 5]}, pe.CAUSE_OTHER_VALUE),
     ("tags: [a", {}, pe.CAUSE_UNREADABLE),
@@ -189,6 +193,72 @@ def test_only_the_same_tag_counts_as_there():
 
 def test_a_tag_named_twice_is_kept_once_in_the_first_spelling():
     assert ct.missing(["b", "#a", "A", "B"], ABSENT) == ["b", "a"]
+
+
+# ── Tags in the text ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("line, tags", [
+    ("#küche and #日本/料理, #status/inwork/💭.", ["küche", "日本/料理", "status/inwork/💭"]),
+    ("#a #a-b_c/2 #2026/07", ["a", "a-b_c/2", "2026/07"]),
+    ("(#a) **#b** | #c | > #d\t#e", ["a", "b", "c", "d", "e"]),
+    ("#a, #b! #c", ["a", "b", "c"]),
+    ("#topic/ end", ["topic"]),
+    ("#a #A #a", ["a", "A"]),
+    ("# A heading with #a", ["a"]),
+    ("- [ ] #task", ["task"]),
+    ("`code` #a `more`", ["a"]),
+    ("a stray ` and #a", ["a"]),
+    ("``x ` #no`` #a", ["a"]),
+    (r"\`#a and `", ["a"]),
+    ("[[Note#no|name]] #a", ["a"]),
+    ("[text #a](path#no)", ["a"]),
+    ("](see #a)", ["a"]),
+    ("    #indented", ["indented"]),
+    ("%% #comment %%", ["comment"]),
+])
+def test_a_tag_of_the_text_is_seen(line, tags):
+    assert ct.in_text(f"start\n{line}\nend") == tags
+
+
+@pytest.mark.parametrize("line", [
+    "# Heading", "## Heading", "##x", "#", "#2026", "C#x", "ü#x", "a/#x", "&#39;", "&#x27;", r"\#x", "`#x`", "``a ` #x``", "`` #x ``", "`a```#x`",
+    "[[#x]]", "[[Note (old)#x]]", "![[Note (old)#x|#y]]", "[t](#x)", "[t](a_(b)#x)", "[t](<my note (1)#x>)",
+    '[t](a "#x")', "https://a.de/b(1)#x", "obsidian://open?#x", "<https://a.de/?#x>",
+])
+def test_what_is_no_tag_of_the_text_is_not_seen(line):
+    assert ct.in_text(f"start\n{line}\nend") == []
+
+
+@pytest.mark.parametrize("text, tags", [
+    ("```\n#no\n```\n#a", ["a"]),
+    ("```python\n#no\n```  \n#a", ["a"]),
+    ("~~~\n#no\n```\n#no\n~~~\n#a", ["a"]),
+    ("````\n```\n#no\n````\n#a\n\n```\n#no\n```\n#b", ["a", "b"]),
+    ("   ```\n#no\n   ```\n#a", ["a"]),
+    ("#a\n```\n#no", ["a"]),
+    ("```not `a` fence\n#a", ["a"]),
+    ("one `\n#a\n` two", ["a"]),
+])
+def test_a_code_block_holds_no_tag(text, tags):
+    assert ct.in_text(text) == tags
+    assert ct.in_text(text.replace("\n", "\r\n")) == tags
+
+
+@pytest.mark.parametrize("text, tags", [
+    ('---\ntitle: "x #no"\n# no\n#no\n---\n#a', ["a"]),
+    ("\ufeff---\n#no\n---\n#a", ["a"]),
+    ("---\nx: |\n  ```\n---\n#a", ["a"]),
+    ("---\n#a", ["a"]),
+    ("#a", ["a"]),
+    ("", []),
+])
+def test_only_the_body_is_read(text, tags):
+    assert ct.in_text(text) == tags
+
+
+def test_a_tag_of_the_text_is_not_proposed_again():
+    assert ct.missing(["küche", "x"], ABSENT, ct.in_text("Wir sind in der #Küche.")) == ["x"]
 
 
 # ── The change ───────────────────────────────────────────────────────────────
@@ -232,12 +302,6 @@ def test_one_tag_of_a_note_without_tags_becomes_a_list(text):
     assert hashi.properties(applied(text, action).files[PATH])[0] == {**frontmatter, "tags": ["topic/x"]}
 
 
-def test_the_singular_property_is_changed_and_no_second_one_appears():
-    text = note("tag: a")
-    action, _ = ct.build(ct.read(text, {"tag": "a"}), PATH, ["b"], next_id=lambda: "I01")
-    assert hashi.properties(applied(text, action).files[PATH])[0] == {"tag": ["a", "b"]}
-
-
 @pytest.mark.parametrize("block, current", [("tags: [A]", ["A"]), ("tags: A", "A")])
 def test_nothing_new_makes_no_action(block, current):
     prop = prop_of(block, {"tags": current})
@@ -256,7 +320,7 @@ def test_basis_text_differs_for_every_other_state_of_the_property():
     props = [prop_of("x: y", {"x": "y"}), *(prop_of(block, {name: value}) for block, name, value in [
         ("tags:", "tags", None), ('tags: ""', "tags", ""), ("tags: []", "tags", []), ("tags: a", "tags", "a"),
         ("tags: [a]", "tags", ["a"]), ("tags: [A]", "tags", ["A"]), ("tags: [a, b]", "tags", ["a", "b"]),
-        ("tags: [b, a]", "tags", ["b", "a"]), ("tag: [a]", "tag", ["a"])])]
+        ("tags: [b, a]", "tags", ["b", "a"]), ("Tags: [a]", "Tags", ["a"])])]
     assert len({ct.basis_text(prop) for prop in props}) == len(props)
 
 

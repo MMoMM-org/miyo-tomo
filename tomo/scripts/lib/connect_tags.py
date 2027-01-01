@@ -1,10 +1,10 @@
 # connect_tags.py — decides which tags a note may get and builds the one action that adds them.
-# version: 0.1.0
+# version: 0.2.0
 """The tags of one note: what may be added, why not, and the change (spec 053 T1.4).
 
     tag, cause = check(tag, prefixes, by="user", confirmed=False)    # one tag alone; prefixes: inventory["tag_prefixes"]
-    prop = read(note_text, frontmatter)                              # a property_edit.Property: ``tags``, or ``tag``
-    open_tags = missing(tags, prop, text_tags)                       # without those the note has; text_tags: Kado's ``inline``
+    prop = read(note_text, frontmatter)                              # the property ``tags``, a property_edit.Property
+    open_tags = missing(tags, prop, text_tags)                       # without those the note has; text_tags: see in_text
     value, cause = new_value(prop, tags)                             # the old entries as they are, then the new tags
     action, cause = build(prop, path, tags, next_id=next_id)         # one ``edit_frontmatter`` for all of them
     basis_text(prop)                                                 # differs as soon as the property does
@@ -12,6 +12,7 @@
 ``check`` returns the tag as it is written, without ``#``. ``by="user"`` opens every prefix, any other value is Tomo.
 ``prop.cause`` is set when the property is not certain; then no tag can be added. Besides the causes below it has those of
 ``property_edit``. ``tag_key(tag)`` is equal for what Obsidian treats as one tag.
+``in_text(note_text)`` lists the tags of the body. In doubt it names one too many.
 ``new_value`` and ``build`` take checked tags and know the property only: leave out tags of the text with ``missing``.
 A cause is a fixed identifier, never a tag. No Kado, no clock, no file I/O.
 
@@ -24,20 +25,33 @@ import re
 from dataclasses import replace
 from typing import Any, Callable, List, Optional, Sequence, Tuple
 
-from lib import property_edit
+from lib import hashi_anchor, property_edit
 
 CAUSE_INVALID = "tag-invalid"                   # Obsidian would not read it as one tag
 CAUSE_NOT_PROPOSABLE = "tag-not-proposable"     # Tomo only
 CAUSE_UNKNOWN = "tag-unknown"                   # not in a fixed list; the user may confirm it
+CAUSE_OLD_PROPERTY = "old-tag-property"         # only ``tag``, which Obsidian no longer reads
 CAUSE_TWO_PROPERTIES = "two-tag-properties"
 CAUSE_SEVERAL_IN_ONE = "several-tags-in-one"
 
 BY_USER = "user"
 
 # The characters of Obsidian's own tag parser, plus U+FEFF, which is white space in JavaScript only.
-_TAG = re.compile(r"""[^\u2000-\u206F\u2E00-\u2E7F'!"#$%&()*+,.:;<=>?@^`{|}~\[\]\\\s\uFEFF]+""")
+_CHARS = r"""[^\u2000-\u206F\u2E00-\u2E7F'!"#$%&()*+,.:;<=>?@^`{|}~\[\]\\\s\uFEFF]+"""
+_TAG = re.compile(_CHARS)
 _DIGITS = re.compile(r"[0-9]+")
 _SEPARATOR = re.compile(r"[\s,]")
+
+_IN_TEXT = re.compile(rf"(?<![\w/#&\\])#({_CHARS})")
+# A closing fence is at least as long as the opening one; without it the block goes on to the end.
+_CODE_BLOCK = re.compile(r"^ {0,3}(`{3,}(?![^\n]*`)|~{3,}).*?(?:^ {0,3}\1[`~]*\s*?$|\Z)", re.M | re.S)
+_LINK_TITLE = r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?"""
+_NO_TEXT = (
+    re.compile(r"(?<![`\\])(`+)(?!`).*?(?<!`)\1(?!`)"),                                       # inline code
+    re.compile(r"\[\[[^\[\]\n]*\]\]"),                                                        # [[note#heading]]
+    re.compile(rf"\]\((?:<[^<>\n]*>|(?:[^\s()]|\([^\s()]*\))*){_LINK_TITLE}\)"),              # ](target "title")
+    re.compile(r"://\S*"),
+)
 
 
 def _bare(tag: str) -> str:
@@ -89,23 +103,33 @@ def check(tag: Any, prefixes: Sequence[dict], *, by: Any, confirmed: Any = False
 
 
 def read(note_text: str, frontmatter: Any) -> property_edit.Property:
-    """The tag property of the note: ``tags``, or ``tag`` when only that one is there."""
+    """The property ``tags``, not certain when the note has the old ``tag``."""
     tags, tag = (property_edit.read(note_text, frontmatter, name) for name in ("tags", "tag"))
     if tag.state == property_edit.ABSENT:
-        prop = tags
-    elif tags.state in (property_edit.ABSENT, property_edit.BLOCKED):
-        prop = tags if tags.cause else tag
-    elif tag.state == property_edit.BLOCKED:
-        prop = tag
-    else:
-        return _uncertain(tags, CAUSE_TWO_PROPERTIES)
-    if prop.state == property_edit.TEXT and _SEPARATOR.search(prop.value):
-        return _uncertain(prop, CAUSE_SEVERAL_IN_ONE)
-    return prop
+        several = tags.state == property_edit.TEXT and _SEPARATOR.search(tags.value)
+        return _uncertain(tags, CAUSE_SEVERAL_IN_ONE) if several else tags
+    if property_edit.BLOCKED in (tags.state, tag.state):
+        return tags if tags.state == property_edit.BLOCKED else tag
+    if tags.state == property_edit.ABSENT:
+        return _uncertain(tag, CAUSE_OLD_PROPERTY)
+    return _uncertain(tags, CAUSE_TWO_PROPERTIES)
 
 
 def _uncertain(prop: property_edit.Property, cause: str) -> property_edit.Property:
     return replace(prop, state=property_edit.BLOCKED, cause=cause)
+
+
+# ── The note's own tags ──────────────────────────────────────────────────────
+
+
+def in_text(note_text: str) -> List[str]:
+    """The tags in the body of the note, each spelling once, without ``#``. In doubt one too many."""
+    lines = hashi_anchor.hashi_lines(note_text.removeprefix("\ufeff"))
+    body = _CODE_BLOCK.sub(" ", "\n".join(lines[hashi_anchor.frontmatter_close(lines) + 1:]))
+    for no_text in _NO_TEXT:
+        body = no_text.sub(" ", body)
+    tags = (found.rstrip("/") for found in _IN_TEXT.findall(body))
+    return list(dict.fromkeys(tag for tag in tags if _is_valid(tag)))
 
 
 def missing(tags: Sequence[str], prop: property_edit.Property, text_tags: Sequence[str] = ()) -> List[str]:

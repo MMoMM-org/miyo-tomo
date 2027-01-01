@@ -109,6 +109,13 @@ def test_unreadable_block_is_blocked_although_kado_answers_empty(block):
     assert (prop.state, prop.cause) == ("blocked", pe.CAUSE_UNREADABLE)
 
 
+@pytest.mark.parametrize("escape", [r"\UFFFFFFFF", r"\U00110000"])
+def test_unreadable_by_an_escape_beyond_unicode(escape):
+    block = f'title: "{escape}"\nup: a # b'
+    assert read(block, {}).cause == pe.CAUSE_UNREADABLE
+    assert pe.has_comment(note(block)) is False
+
+
 def test_unreadable_by_too_deep_nesting():
     assert read("up: " + "[" * 5000 + "]" * 5000, {}).cause == pe.CAUSE_UNREADABLE
 
@@ -128,6 +135,10 @@ def test_unreadable_by_too_deep_nesting():
     (f'up: ["{FOOD}"]', {"up": []}),
     ("up:", {"up": []}),                            # both empty, but not the same for Hashi
     ('up: "null"', {"up": None}),
+    ("up:", {"up": ""}),
+    ("up: null", {"up": "null"}),
+    ("up: ~", {"up": "~"}),
+    ("up: [~]", {"up": ["~"]}),
     (f'up: "{FOOD}"', None),
     ("title: x", "title: x"),
 ])
@@ -176,6 +187,8 @@ def test_crlf_note_and_byte_order_mark():
     ("up: [a]", ["a"], ["b"], True, ["b"]),
     ("up: [a]", ["a"], ["b"], False, ["b"]),
     ("up: [a, b]", ["a", "b"], ["c", "b"], False, ["c", "b"]),
+    ('up: ["", a]', ["", "a"], ["", "b"], False, ["", "b"]),
+    ('up: [a, b]', ["a", "b"], ["", "a", "b"], False, ["", "a", "b"]),
     ("up:", None, ["a"], True, ["a"]),
     ("up:", None, ["a"], False, "a"),
     ("up: []", [], ["a"], False, ["a"]),
@@ -189,7 +202,8 @@ def test_new_value_keeps_the_form(block, current, texts, multi, value):
 
 @pytest.mark.parametrize("block, current, texts", [
     ("up: a", "a", ["a", "b"]), ("up: [a]", ["a"], ["a", "b"]), ("up:", None, ["a", "b"]),
-    ("up: [a, b]", ["a", "b"], ["a", "b", "c"]),
+    ("up: [a, b]", ["a", "b"], ["a", "b", "c"]), ('up: ["", a]', ["", "a"], ["", "a", "b"]),
+    ('up: ["", a]', ["", "a"], ["a", "b"]),
 ])
 def test_single_value_does_not_grow(block, current, texts):
     assert pe.new_value(read(block, {"up": current}), texts, multi=False) == (None, pe.CAUSE_SINGLE_VALUE)
@@ -197,6 +211,7 @@ def test_single_value_does_not_grow(block, current, texts):
 
 def test_new_value_without_a_certain_property_or_without_texts():
     assert pe.new_value(read("up: 5", {"up": 5}), ["a"]) == (None, pe.CAUSE_OTHER_VALUE)
+    assert pe.new_value(read("up: a", {"up": "a"}), [" "]) == (None, pe.CAUSE_NO_VALUE)
     assert pe.new_value(read("up: a", {"up": "a"}), []) == (None, pe.CAUSE_NO_VALUE)
 
 

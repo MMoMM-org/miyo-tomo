@@ -29,13 +29,14 @@ current one. It never supplies a value for the action.
 
 The YAML is only composed, never converted to Python values. A text is then the same in YAML 1.1 and 1.2, whatever
 type PyYAML would give it. An invalid date such as `2027-13-45` raises no error either. Only texts, lists of texts
-and null are compared. Every other value is refused anyway.
+and null are compared. A written null agrees with null only, not with `""` or `"null"`: Hashi tells them apart. Every other value is refused anyway.
 
 ## WHY These Cases Are Blocked
 
 | Case | Cause | Reason |
 |---|---|---|
 | The block is no mapping, or is no valid YAML | `frontmatter-unreadable` | Hashi could not change it |
+| A character escape beyond Unicode, `"\U00110000"` | `frontmatter-unreadable` | PyYAML raises `ValueError` or `OverflowError` there, no YAML error |
 | The same key stands there twice | `frontmatter-unreadable` | PyYAML keeps the last one silently; the other one would be lost |
 | Two keys differ only in case | `two-keys` | Obsidian treats both as the same property; which one is meant is not certain |
 | In one source only, other spelling or other value | `not-indexed` | One of the two is older; the user tries again |
@@ -56,7 +57,8 @@ empty"; only `expected_absent` means "not there".
 
 A list with one entry is the form the user chose. One text becomes a list only when a second is added. With
 `multi: false` a new or empty property gets one text. A list that already holds more than allowed is not cut down:
-it may be changed, but it may not grow.
+it may be changed, but it may not grow. Blank entries do not count as held: otherwise `["", "[[Food]]"]` could get
+a second parent.
 
 ## WHY Comments Are Found Through the YAML Tokens
 

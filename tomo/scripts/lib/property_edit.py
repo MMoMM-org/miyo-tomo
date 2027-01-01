@@ -1,5 +1,5 @@
 # property_edit.py — reads one property of a note and builds the one action that changes it.
-# version: 0.1.0
+# version: 0.1.1
 """One ``edit_frontmatter`` action per property, carrying the value it was built from (spec 053 T1.2).
 
 Three steps, so that a caller sees the current values before it decides:
@@ -43,7 +43,7 @@ ABSENT, EMPTY, TEXT, LIST, OTHER, BLOCKED = "absent", "empty", "text", "list", "
 Value = Union[str, List[str]]
 
 _BOM = "\ufeff"
-_NULLS = ("", "~", "null", "Null", "NULL")      # how YAML 1.2 writes null
+_NULL_TAG = "tag:yaml.org,2002:null"             # PyYAML and YAML 1.2 write null the same way
 _YAML_BREAK = re.compile("[\r\n\x85\u2028\u2029]")
 
 
@@ -74,7 +74,7 @@ def _written(note_text: str) -> dict[str, yaml.Node]:
     """The YAML node per key in the note text. Nodes, not values: PyYAML would convert dates, numbers and yes/no."""
     try:
         root = yaml.compose(_block(note_text), Loader=yaml.SafeLoader)
-    except (yaml.YAMLError, RecursionError) as error:
+    except (yaml.YAMLError, RecursionError, ValueError, OverflowError) as error:    # the last two: "\U00110000"
         raise _Unreadable from error
     if root is None:
         return {}
@@ -89,9 +89,9 @@ def _written(note_text: str) -> dict[str, yaml.Node]:
 def _agrees(node: yaml.Node, value: Any) -> bool:
     """Whether ``node`` spells Kado's ``value``. A value that is neither null, text nor list is not compared."""
     if value is None:
-        return isinstance(node, yaml.ScalarNode) and node.style is None and node.value in _NULLS
+        return isinstance(node, yaml.ScalarNode) and node.tag == _NULL_TAG
     if isinstance(value, str):
-        return isinstance(node, yaml.ScalarNode) and node.value == value
+        return isinstance(node, yaml.ScalarNode) and node.tag != _NULL_TAG and node.value == value
     if isinstance(value, list):
         return (isinstance(node, yaml.SequenceNode) and len(node.value) == len(value)
                 and all(_agrees(*pair) for pair in zip(node.value, value)))
@@ -158,17 +158,22 @@ def _block_text_header(block: str, token: yaml.Token) -> str:
 # ── Changing ─────────────────────────────────────────────────────────────────
 
 
+def _filled(texts: Sequence[str]) -> int:
+    """How many entries say something."""
+    return sum(bool(text.strip()) for text in texts)
+
+
 def new_value(prop: Property, texts: Sequence[str], *, multi: bool = True) -> Tuple[Optional[Value], Optional[str]]:
     """``(value, cause)``: all ``texts`` the property shall hold, in the form it has.
 
     A list stays a list, one text stays one text until a second one comes. ``multi=False`` lets no property grow
-    beyond one text, or beyond what it holds already.
+    beyond one text, or beyond what it holds already; blank entries do not count.
     """
     if prop.cause:
         return None, prop.cause
-    if not texts:
+    if not _filled(texts):
         return None, CAUSE_NO_VALUE
-    if not multi and len(texts) > max(1, len(prop.texts)):
+    if not multi and _filled(texts) > max(1, _filled(prop.texts)):
         return None, CAUSE_SINGLE_VALUE
     one = len(texts) == 1 and not isinstance(prop.value, list) and (prop.state == TEXT or not multi)
     return (texts[0] if one else list(texts)), None

@@ -1,6 +1,6 @@
 ---
 title: "Phase 1: The note: places, properties, tags"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 1
 ---

@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.0, approved by the owner 2027-01-01: F1–F10 Must, F11 Should; 68 criteria |
-| solution.md | in_progress | v0.2 draft: 11 decisions, 3 confirmed; 19 findings of an independent check against Tomo, Hashi and Kado code worked in |
+| solution.md | completed | v1.0, 11 decisions confirmed by the owner 2027-01-01; 19 findings of an independent check against Tomo, Hashi and Kado code worked in |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -40,6 +40,7 @@
 | 2027-01-01 | The model writes picks, the script builds list, presets and set (ADR-2) | Owner decision, as recommended. |
 | 2027-01-01 | Related notes come from the MOC section, then from shared tags (ADR-3) | Owner decision, as recommended. Linked notes are not a source. |
 | 2027-01-01 | A missing line goes directly below a heading the user names (ADR-4) | Owner decision, as recommended. |
+| 2027-01-01 | ADR-1 and ADR-5 to ADR-11 confirmed; design approved as v1.0 | Owner, all as recommended: the filled place wins, `/note` writes into the draft, any link in the MOC counts as listed, and the five technical decisions as one package. |
 
 ## Context
 

@@ -1,7 +1,7 @@
 ---
 title: "/connect: give a note its parent, related notes, tags and a place in a MOC"
-status: draft
-version: "0.2"
+status: approved
+version: "1.0"
 date: "2027-01-01"
 ---
 
@@ -14,7 +14,7 @@ date: "2027-01-01"
 - [x] All required sections are complete
 - [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Architecture pattern is clearly stated with rationale
-- [ ] **All architecture decisions confirmed by user**
+- [x] **All architecture decisions confirmed by user**
 - [x] Every interface has specification
 
 ### QUALITY CHECKS (Should Pass)
@@ -40,9 +40,9 @@ date: "2027-01-01"
 |-------|-------|
 | specId | 053-note-connect |
 | architecture | see below |
-| sections | all COMPLETE except Architecture Decisions |
-| adrs | ADR-2 to ADR-4 CONFIRMED; ADR-1 and ADR-5 to ADR-11 PENDING |
-| nextSteps | Owner confirms the pending decisions; then decomposition |
+| sections | all COMPLETE |
+| adrs | ADR-1 to ADR-11 CONFIRMED |
+| nextSteps | Decomposition |
 
 ### ArchitectureSummary
 
@@ -56,17 +56,17 @@ date: "2027-01-01"
 
 | ID | Name | Status |
 |----|------|--------|
-| ADR-1 | Own script and stage, shared library for `/connect` and `/note` | PENDING |
+| ADR-1 | Own script and stage, shared library for `/connect` and `/note` | CONFIRMED 2027-01-01 |
 | ADR-2 | The model writes picks, the script builds everything else | CONFIRMED 2027-01-01 |
 | ADR-3 | Related notes come from the MOC section and from shared tags | CONFIRMED 2027-01-01 |
 | ADR-4 | A missing line goes directly below a heading the user names | CONFIRMED 2027-01-01 |
-| ADR-5 | The place in use wins; two filled places are reported, not changed | PENDING |
-| ADR-6 | Each item carries its own basis and is checked alone | PENDING |
-| ADR-7 | Property values come from Kado's frontmatter read and must agree with the text | PENDING |
-| ADR-8 | `/note` writes into the draft text; only the MOC entry is an action | PENDING |
-| ADR-9 | "Already listed" is told by Kado's link graph and by the text | PENDING |
-| ADR-10 | Own MOC context file; the builder's MOC and tag parts move to the library | PENDING |
-| ADR-11 | A set that may have landed is finished as built, never rebuilt | PENDING |
+| ADR-5 | The place in use wins; two filled places are reported, not changed | CONFIRMED 2027-01-01 |
+| ADR-6 | Each item carries its own basis and is checked alone | CONFIRMED 2027-01-01 |
+| ADR-7 | Property values come from Kado's frontmatter read and must agree with the text | CONFIRMED 2027-01-01 |
+| ADR-8 | `/note` writes into the draft text; only the MOC entry is an action | CONFIRMED 2027-01-01 |
+| ADR-9 | "Already listed" is told by Kado's link graph and by the text | CONFIRMED 2027-01-01 |
+| ADR-10 | Own MOC context file; the builder's MOC and tag parts move to the library | CONFIRMED 2027-01-01 |
+| ADR-11 | A set that may have landed is finished as built, never rebuilt | CONFIRMED 2027-01-01 |
 
 ---
 
@@ -639,10 +639,10 @@ Note: Recipes/Okonomiyaki.md · MOC: Cooking (MOC)
 
 ## Architecture Decisions
 
-- [ ] **ADR-1 Own script and stage, shared library:** `connect-instructions.py` with `tomo-tmp/connect/`; the rules live in `lib/connect_*`, which `/note` calls in step 2.
+- [x] **ADR-1 Own script and stage, shared library:** `connect-instructions.py` with `tomo-tmp/connect/`; the rules live in `lib/connect_*`, which `/note` calls in step 2.
   - Rationale: `/amend` guarantees exactly one change in one note, and its hash over the whole note stops everything on any edit. Both contradict Feature 8.
   - Trade-offs: a third lifecycle next to `/note` and `/amend`. Shared parts (delivery, set check, views) are called, not copied.
-  - User confirmed: _Pending_
+  - User confirmed: 2027-01-01
 
 - [x] **ADR-2 The model writes picks, the script builds everything else.**
   - Rationale: list formats and presets kept as prose were broken live in specs 044 and 051. Values in the list can only be right when they are read, not written.
@@ -659,40 +659,40 @@ Note: Recipes/Okonomiyaki.md · MOC: Cooking (MOC)
   - Trade-offs: one question more in notes without a callout.
   - User confirmed: 2027-01-01
 
-- [ ] **ADR-5 The place in use wins; two filled places are reported, not changed.** A filled place wins over an empty one. Two empty places: the configured one.
+- [x] **ADR-5 The place in use wins; two filled places are reported, not changed.** A filled place wins over an empty one. Two empty places: the configured one.
   - Rationale: F6-AC1 and the edge case in the requirements. A template often brings an empty `up:` property next to a filled line; treating that as a conflict would block normal notes.
   - Trade-offs: the empty second place stays in the note.
-  - User confirmed: _Pending_
+  - User confirmed: 2027-01-01
 
-- [ ] **ADR-6 Each item carries its own basis and is checked alone**, before delivery by Tomo and when applied by Hashi. All new related notes share one basis, and so do all new tags.
+- [x] **ADR-6 Each item carries its own basis and is checked alone**, before delivery by Tomo and when applied by Hashi. All new related notes share one basis, and so do all new tags.
   - Rationale: F8-AC2 to F8-AC4. Hashi can change a line or property only once per set.
   - Trade-offs: a change on the related line reopens all related items.
-  - User confirmed: _Pending_
+  - User confirmed: 2027-01-01
 
-- [ ] **ADR-7 Property values come from Kado's frontmatter read and must agree with the text.** When the property is in one and not in the other, the item is blocked with "not saved or not indexed yet". Whether the frontmatter is readable is decided on the note text, because Kado returns an empty object for broken YAML.
+- [x] **ADR-7 Property values come from Kado's frontmatter read and must agree with the text.** When the property is in one and not in the other, the item is blocked with "not saved or not indexed yet". Whether the frontmatter is readable is decided on the note text, because Kado returns an empty object for broken YAML.
   - Rationale: Hashi compares with the value Obsidian has parsed. Kado returns that value, but from a cache that can lag behind the file.
   - Trade-offs: one more read; right after an edit the user may have to try again.
-  - User confirmed: _Pending_
+  - User confirmed: 2027-01-01
 
-- [ ] **ADR-8 `/note` writes into the draft text; only the MOC entry is an action.** `up`, `related` and tags are written into the draft before it goes to the inbox. In the frontmatter only the lines of that one property are replaced; the result is parsed again and must differ in this property alone, otherwise the item is blocked.
+- [x] **ADR-8 `/note` writes into the draft text; only the MOC entry is an action.** `up`, `related` and tags are written into the draft before it goes to the inbox. In the frontmatter only the lines of that one property are replaced; the result is parsed again and must differ in this property alone, otherwise the item is blocked.
   - Rationale: F10-AC2 and Rule 4. The note arrives complete, also when the user moves it by hand. No comment and no spelling of the template is lost.
   - Trade-offs: a second way to write a property, next to `edit_frontmatter`. Actions after the move would avoid that, but would leave the note unfinished until they ran.
-  - User confirmed: _Pending_
+  - User confirmed: 2027-01-01
 
-- [ ] **ADR-9 "Already listed" is told by Kado's link graph; the text of the MOC fills in only links the graph does not know yet.** A link counts anywhere in the MOC. Without an answer from the graph, no entry is proposed.
+- [x] **ADR-9 "Already listed" is told by Kado's link graph; the text of the MOC fills in only links the graph does not know yet.** A link counts anywhere in the MOC. Without an answer from the graph, no entry is proposed.
   - Rationale: the graph resolves display texts, paths and spelling as Obsidian does (F3-AC2). The text alone would take a link to a namesake for this note.
   - Trade-offs: a mention in running text counts as listed.
-  - User confirmed: _Pending_
+  - User confirmed: 2027-01-01
 
-- [ ] **ADR-10 Own MOC context file; the builder's MOC and tag parts move to `lib/ctx_inventory.py`.**
+- [x] **ADR-10 Own MOC context file; the builder's MOC and tag parts move to `lib/ctx_inventory.py`.**
   - Rationale: `/inbox` rewrites `tomo-tmp/shared-ctx.json`, and `shared-ctx-builder.py` stops when no tag prefixes are configured, while `/connect` has to go on without tags (F5-AC5). One source for the MOC names keeps both workflows equal.
   - Trade-offs: a move inside a script `/inbox` depends on. A test compares its output before and after. The moved tag function raises an error instead of ending the script; the builder turns it into the same message and exit 1, `/connect` into an empty list.
-  - User confirmed: _Pending_
+  - User confirmed: 2027-01-01
 
-- [ ] **ADR-11 A set that may have landed is finished as built, never rebuilt.** If it is gone from the inbox, Tomo says so and offers only to drop the draft.
+- [x] **ADR-11 A set that may have landed is finished as built, never rebuilt.** If it is gone from the inbox, Tomo says so and offers only to drop the draft.
   - Rationale: Hashi checks every action again, so an old set does no harm. Rebuilding could write a second set next to an applied one.
   - Trade-offs: after a failed delivery the user may see single refusals in Hashi.
-  - User confirmed: _Pending_
+  - User confirmed: 2027-01-01
 
 ## Quality Requirements
 

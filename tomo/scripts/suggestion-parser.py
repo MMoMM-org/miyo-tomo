@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.54.3
+# version: 0.55.0
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -29,6 +29,7 @@ from typing import Iterable
 # hyphenated top-level script and when loaded via spec_from_file_location.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E402
 from lib import approved_groups, section_ids, source_run_ids  # noqa: E402
+from lib.hashi_page import rendered_by_hashi  # noqa: E402
 from lib.item_key import derive as derive_item_key  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
@@ -242,7 +243,8 @@ def _bind_candidate_anchor(
 
 # ── Suggestions wire precedence (ADR-026) ─────────────────────────────────
 # The vault-published _suggestions.json sibling carries the editable review
-# surface. Edited — its embedded emit_digest no longer matches a recomputation
+# surface. A page Hashi rendered (`lib.hashi_page`) is a summary: its wire counts,
+# edited or not. Otherwise: Edited — its embedded emit_digest no longer matches a recomputation
 # over the editable payload — means the wire is the SOLE source: build_from_wire
 # rebuilds the ENTIRE output and the markdown is never read. There is no
 # per-field merge; the digest answers only "edited at all", never "which
@@ -251,9 +253,9 @@ def _bind_candidate_anchor(
 # companion flow needs BOTH wires edited; one edited wire falls back to the
 # markdown merge and is discarded.
 
-def load_changed_wire(path: str | None) -> dict | None:
+def load_changed_wire(path: str | None, page: str = "") -> dict | None:
     """Return the wire payload iff present, parseable, the CURRENT schema
-    version, AND edited.
+    version, AND edited or the wire of a ``page`` that Hashi rendered.
 
     Edited = the recomputed digest differs from the embedded emit_digest.
     Returns None otherwise, so the caller falls back to the markdown parse.
@@ -288,7 +290,7 @@ def load_changed_wire(path: str | None) -> dict | None:
         )
         return None
     stored = wire.get("emit_digest")
-    if stored and compute_payload_digest(wire) == stored:
+    if stored and compute_payload_digest(wire) == stored and not rendered_by_hashi(page):
         print(
             "suggestions-json: wire unchanged, markdown is authoritative",
             file=sys.stderr,
@@ -1223,6 +1225,24 @@ def main() -> int:
             _doc_path = args.suggestions_doc or _default_doc_path(filename, text)
             output.update(approved_groups.of_document(shown, run_ids, _doc_path))
 
+    # Read the companion fan-resolve doc up-front (if any) so its proposed
+    # MOCs merge by-name with the primary's: a fanned force-atomic item can
+    # have no thematic match and propose a new MOC that joins the same-named
+    # primary proposal (#67). resolve_text is reused by the atomic-section
+    # reconciliation pass below.
+    resolve_text = ""
+    if args.fan_resolve_file:
+        try:
+            with open(args.fan_resolve_file, encoding="utf-8") as fh:
+                resolve_text = fh.read()
+        except OSError as exc:
+            print(
+                f"warning: cannot read --fan-resolve-file "
+                f"{args.fan_resolve_file}: {exc}",
+                file=sys.stderr,
+            )
+            resolve_text = ""
+
     # ── ADR-026: JSON-only precedence ─────────────────────────────
     # When the vault _suggestions.json sibling was edited (its emit_digest no
     # longer matches a recomputation), it is the SOLE authoritative source:
@@ -1230,7 +1250,7 @@ def main() -> int:
     # mixing.
     if not args.fan_resolve_file:
         # Primary flow (no companion): edited primary wire → JSON-only.
-        _wire = load_changed_wire(args.suggestions_json)
+        _wire = load_changed_wire(args.suggestions_json, text)
         if _wire is not None:
             # F9: the wire carries source_item_key on every daily entry
             # directly — build_from_wire's verbatim passthrough already
@@ -1247,8 +1267,8 @@ def main() -> int:
         # Companion flow: when BOTH the primary and the fan wire were edited, the
         # merge is done entirely from the two wires — the fan-resolve flow now has
         # JSON-only parity with the primary. Mixed/neither edited → markdown below.
-        _p = load_changed_wire(args.suggestions_json)
-        _f = load_changed_wire(args.fan_resolve_json)
+        _p = load_changed_wire(args.suggestions_json, text)
+        _f = load_changed_wire(args.fan_resolve_json, resolve_text)
         if _p is not None and _f is not None:
             # F9: same passthrough as the primary flow above — no restore.
             _out = build_from_wire_companion(_p, _f, _load_moc_template())
@@ -1363,24 +1383,6 @@ def main() -> int:
 
     # ── Parse Proposed MOCs ────────────────────────────────────
     moc_template = _load_moc_template()
-
-    # Read the companion fan-resolve doc up-front (if any) so its proposed
-    # MOCs merge by-name with the primary's: a fanned force-atomic item can
-    # have no thematic match and propose a new MOC that joins the same-named
-    # primary proposal (#67). resolve_text is reused by the atomic-section
-    # reconciliation pass below.
-    resolve_text = ""
-    if args.fan_resolve_file:
-        try:
-            with open(args.fan_resolve_file, encoding="utf-8") as fh:
-                resolve_text = fh.read()
-        except OSError as exc:
-            print(
-                f"warning: cannot read --fan-resolve-file "
-                f"{args.fan_resolve_file}: {exc}",
-                file=sys.stderr,
-            )
-            resolve_text = ""
 
     # spec 034 T6.4a: the resolve document is a document in its own right —
     # rendered from its own structured doc, with its own section-id namespace.

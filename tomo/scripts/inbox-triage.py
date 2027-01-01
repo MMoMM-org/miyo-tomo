@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.42.2
+# version: 0.43.0
 """inbox-triage.py — Deterministic inbox triage for /inbox routing.
 
 Replaces inbox-discovery.py. Scans inbox state via Kado, reads approval
@@ -59,6 +59,7 @@ from lib.run_id import generate as generate_run_id  # noqa: E402
 from lib.suggestion_md import decided, is_approved  # noqa: E402
 from lib.tag_handler_doc import without_section  # noqa: E402
 from lib.vault_paths import nfc_lower  # noqa: E402
+from lib.hashi_page import rendered_by_hashi  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402 — ADR-026 wire-edit check
 from lib.wire_version import wire_schema_version  # noqa: E402
 
@@ -690,8 +691,19 @@ def _extract_fan_items(
     return items
 
 
-def _load_edited_wire(wire_cache_path: str) -> "dict | None":
-    """Return the cached _suggestions.json wire iff it was EDITED (ADR-026 D1).
+def _load_wire(wire_cache_path: "str | None") -> "dict | None":
+    """The cached _suggestions.json wire; None when absent, unparseable or not of the current version."""
+    try:
+        wire = json.loads(Path(wire_cache_path or "").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    current = wire_schema_version("suggestions-wire.schema.json")
+    return wire if isinstance(wire, dict) and wire.get("schema_version") == current else None
+
+
+def _load_edited_wire(wire_cache_path: str, page: str = "") -> "dict | None":
+    """Return the cached _suggestions.json wire iff it was EDITED (ADR-026 D1)
+    or belongs to a ``page`` that Hashi rendered.
 
     Edited = present, the CURRENT schema version, and the recomputed digest no
     longer matches the embedded emit_digest. Returns None when absent /
@@ -702,14 +714,9 @@ def _load_edited_wire(wire_cache_path: str) -> "dict | None":
     the two acceptors cannot drift apart on a future schema_version bump the
     way this one did (spec 035 F9).
     """
-    try:
-        wire = json.loads(Path(wire_cache_path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(wire, dict) or wire.get("schema_version") != wire_schema_version(
-        "suggestions-wire.schema.json"
-    ):
-        return None
+    wire = _load_wire(wire_cache_path)
+    if wire is None or rendered_by_hashi(page):
+        return wire
     stored = wire.get("emit_digest")
     if not stored or compute_payload_digest(wire) == stored:
         return None
@@ -915,6 +922,14 @@ def read_approval_state(
             call_counter[0] += 1
         return _cache_wire_sibling(client, vault_path, cache_dir)
 
+    def _cache_page_wire(vault_path: str, page: str) -> "str | None":
+        """The cached wire sibling of a suggestions ``page``. Raises when Hashi rendered the page and the wire is no
+        use: the page is a summary then, and reading it would drop every decision without a word."""
+        cached = _cache_wire_sibling_counted(vault_path)
+        if rendered_by_hashi(page) and _load_wire(cached) is None:
+            raise KadoError("Hashi saved this page, but the .json beside it is missing or cannot be read")
+        return cached
+
     def _warn_and_drift(vault_path: str, exc: KadoError) -> None:
         """Warn on stderr and record a `wire_sibling_unreadable` drift
         indicator for a non-NOT_FOUND KadoError on a wire-sibling read.
@@ -1039,14 +1054,14 @@ def read_approval_state(
             }
             if doc_type == "suggestions":
                 try:
-                    wire_cache = _cache_wire_sibling_counted(vault_path)
+                    wire_cache = _cache_page_wire(vault_path, body)
                 except KadoError as exc:
                     _warn_and_drift(vault_path, exc)
                     continue
                 edited_wire = None
                 if wire_cache:
                     entry["wire_cache_path"] = wire_cache
-                    edited_wire = _load_edited_wire(wire_cache)
+                    edited_wire = _load_edited_wire(wire_cache, body)
                 # ADR-026 D1: an edited wire is authoritative — extract force-atomic
                 # items from the JSON and IGNORE the markdown body (Hashi's minimal
                 # envelope has no Force-Atomic checkboxes). Unedited/absent → markdown.
@@ -1066,7 +1081,7 @@ def read_approval_state(
                 # resolves JSON-only in Pass-2 (standalone-fan path). Fan docs carry
                 # no force-atomic re-opt-in, so extraction stays markdown here.
                 try:
-                    wire_cache = _cache_wire_sibling_counted(vault_path)
+                    wire_cache = _cache_page_wire(vault_path, body)
                 except KadoError as exc:
                     _warn_and_drift(vault_path, exc)
                     continue
@@ -1142,17 +1157,14 @@ def read_approval_state(
                 "modified": str(doc.get("modified", "")),
                 "cache_path": str(cache_path),
             }
-            if doc_type == "suggestions":
-                try:
-                    wire_cache = _cache_wire_sibling_counted(vault_path)
-                except KadoError as exc:
-                    _warn_and_drift(vault_path, exc)
-                    continue
-                if wire_cache:
-                    entry["wire_cache_path"] = wire_cache
-                approved_suggestions.append(entry)
-            elif doc_type == "suggestions-fan":
-                approved_fan.append(entry)
+            try:
+                wire_cache = _cache_page_wire(vault_path, body)
+            except KadoError as exc:
+                _warn_and_drift(vault_path, exc)
+                continue
+            if wire_cache:
+                entry["wire_cache_path"] = wire_cache
+            (approved_suggestions if doc_type == "suggestions" else approved_fan).append(entry)
 
     # Write manifest
     manifest_path = cache_dir / "manifest.json"

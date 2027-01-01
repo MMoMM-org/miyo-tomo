@@ -105,6 +105,15 @@ own force-atomic extraction stays markdown. LIMITATION: the fan-COMPANION merge
 (primary + fan in one run) still parses the fan markdown — it is not the Hashi
 standalone-fan path (primary already applied → fan approved in a later run).
 
+## A page Hashi saved is read from its wire (v0.43.0)
+
+`_load_edited_wire` also returns an unedited wire when the page carries `tomo-hashi-rendered: true`; the reasons are in
+`lib/hashi_page.md`. `_cache_page_wire` refuses such a page when its wire is missing, unparseable or of another version,
+through the same warning and drift type as the next section. NOT_FOUND is silent only for a page without the mark.
+
+WHY the `--force-pass2` branch now caches the wire of a fan document too: it did so for the primary only, so a forced
+run read the summary of a fan document that was saved in Hashi.
+
 ## Wire sibling errors are NOT_FOUND-only silent (defect found 2026-10-10)
 
 WHY `_cache_wire_sibling` now catches only `KadoNotFoundError`, not the base `KadoError`:

@@ -199,6 +199,7 @@ The comment was corrected rather than deleted, and the model it got wrong is rec
 here so the next reader has somewhere authoritative to check.
 
 WHY whole-document rather than per-field: the gate is a digest, not a field diff.
+(Since v0.55.0 there is a second reason to take the wire: the page carries Hashi's mark, see `lib/hashi_page.md`.)
 `load_changed_wire` compares a recomputation over the editable payload against the
 embedded `emit_digest` and can therefore answer exactly one question — *was this edited
 at all* — never *which fields were edited*. There is no per-field provenance on the wire
@@ -228,7 +229,8 @@ measured fact that the branch has no test anywhere in the suite.
 
 WHY the fallback cases are deliberately indistinguishable to the caller: `load_changed_wire`
 returns `None` for four different situations — no path given, unparseable JSON, a
-`schema_version` that is not the current schema's, and a digest that still matches. All
+`schema_version` that is not the current schema's, and a digest that still matches on a page
+without Hashi's mark. All
 four mean the same thing operationally ("use the markdown"), and collapsing them into one
 return value is what lets the caller stay a single `if`. Three of the four are reported on
 stderr, each with its own line, so the distinctions are not lost. This matters for tests: a

@@ -592,3 +592,11 @@ WHY the box `Force Atomic Note` is read by the rule of the parser (v0.42.1, sinc
 took `Force Atomic Note works again` for the box, and the parser did not. Pass 1 then made a second document, and Pass 2 dropped its
 note. `Force Atomic` alone was the other way round. Which of the two is right with more words matters less than that both say the
 same. See `docs/tomo/scripts/lib/suggestion_md.md`.
+
+## The Inbox Folder Is Checked Before Kado Is Contacted (#340)
+
+WHY: without a usable `concepts.inbox` there is nothing to triage, and the
+earlier code went on with `/`, the whole vault. `resolve_inbox_path` now raises
+and `main` exits 1 before it creates a Kado client, so no listing can start and
+no `routing-plan.json` is written. `/inbox` already shows stderr and stops on a
+non-zero exit. Rule and wording: [lib/inbox_setting.md](lib/inbox_setting.md).

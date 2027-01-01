@@ -8,7 +8,7 @@ effort: medium
 ---
 
 # Tomo Template Wizard
-# version: 0.1.0
+# version: 0.1.1
 
 ## Persona
 
@@ -127,9 +127,12 @@ Read the template (step 2) and identify why it lacks a literal opening `---`:
 Write the converted markdown to `tomo-tmp/<stem>-converted.md` (Write tool), then
 dry-render it (step 3b). Only if `ok` is true, write it to the inbox:
 ```
-INBOX=$(python3 scripts/read-config-field.py --field concepts.inbox --default "100 Inbox/")
+python3 scripts/read-config-field.py --field concepts.inbox
+```
+Remember stdout without its trailing `/` as `<inbox>`. If exit code is non-zero: STOP — show stderr to the user. Do NOT write.
+```
 python3 scripts/kado-write-file.py --no-overwrite \
-  --local tomo-tmp/<stem>-converted.md --vault "${INBOX}<stem>-converted.md"
+  --local tomo-tmp/<stem>-converted.md --vault "<inbox>/<stem>-converted.md"
 ```
 Report the vault path and tell the user to review it, then replace their template
 and re-run their Templater includes as before.
@@ -141,9 +144,12 @@ AskUserQuestion "Which note type?": atomic / moc / daily / project / source
 
 ```
 python3 scripts/template-doctor.py scaffold --type <note-type> > tomo-tmp/<note-type>-scaffold.md
-INBOX=$(python3 scripts/read-config-field.py --field concepts.inbox --default "100 Inbox/")
+python3 scripts/read-config-field.py --field concepts.inbox
+```
+Remember stdout without its trailing `/` as `<inbox>`. If exit code is non-zero: STOP — show stderr to the user. Do NOT write.
+```
 python3 scripts/kado-write-file.py --no-overwrite \
-  --local tomo-tmp/<note-type>-scaffold.md --vault "${INBOX}t_<note-type>_scaffold.md"
+  --local tomo-tmp/<note-type>-scaffold.md --vault "<inbox>/t_<note-type>_scaffold.md"
 ```
 Report the vault path. Note it is a minimal correct starting point — the user can
 add callouts, Templater includes, and config tokens, then re-run Validate.

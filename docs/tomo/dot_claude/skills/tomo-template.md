@@ -68,3 +68,8 @@ user applies everything else. Rewriting a user's live template in place would vi
 boundary and risk clobbering hand-tuned Templater logic. `convert` and `scaffold` therefore write
 to the inbox with `kado-write-file.py --no-overwrite`, and `convert` re-validates the result with
 a dry-render before reporting success (never claim "fixed" without a passing render).
+
+## WHY the Inbox Lookup Has No Default (#340)
+
+WHY: same reason as in [inbox-author](inbox-author.md). The lookup and the write
+are two calls, because inside `INBOX=$(…)` the exit code of the lookup was lost.

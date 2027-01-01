@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.79.3
+# version: 0.79.4
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -23,7 +23,7 @@ Usage:
 Exit codes:
   0 — all items rendered successfully
   1 — one or more items failed (partial output, both JSON+MD still written)
-  2 — fatal error, or a set Hashi would refuse (no instructions.json, no instructions.md)
+  2 — fatal error, no usable inbox folder in the config, or a set Hashi would refuse (no instructions.json, no instructions.md)
 """
 from __future__ import annotations
 
@@ -127,6 +127,7 @@ from lib.render_resolve import (  # noqa: E402,F401
     resolve_target_moc_paths,
     unresolvable_link_reports,
 )
+from lib.inbox_setting import InboxSettingError, checked_inbox, read_inbox_path  # noqa: E402
 from lib.tracker_proposals import load_tracker_fields  # noqa: E402
 from lib.supporting_items import (  # noqa: E402
     parse_supporting_items as _parse_supporting_items,
@@ -139,7 +140,8 @@ from lib.supporting_items import (  # noqa: E402
 # ──────────────────────────────────────────────────────────────────────────────
 
 CONFIG_DEFAULTS = {
-    "concepts.inbox": "100 Inbox/",
+    # No default: a set built for a guessed inbox moves and deletes the wrong notes (#340).
+    "concepts.inbox": None,
     "concepts.asset": DEFAULT_ASSET_FOLDER,
     "concepts.calendar.granularities.daily.path": "Calendar/301 Daily/",
     "daily_log.heading": "Daily Log",
@@ -177,7 +179,7 @@ def load_config(config_path: str) -> dict:
         with path.open(encoding="utf-8") as fh:
             cfg = yaml.safe_load(fh) or {}
     except Exception as exc:  # noqa: BLE001
-        print(f"  [warn] Could not parse {config_path}: {exc}", file=sys.stderr)
+        print(f"  [warn] Could not parse {config_path} ({type(exc).__name__})", file=sys.stderr)
         return resolved
 
     for key in list(resolved):
@@ -397,7 +399,14 @@ def main() -> int:
     # The Pass 1 runs behind this set, for source_baselines.lookup (spec 052).
     # Absent in an older parsed file: no run, so no source has a baseline.
     cfg["source_run_ids"] = suggestions.get("source_run_ids") or []
-    inbox_path = cfg["concepts.inbox"]
+    inbox_path = checked_inbox(cfg["concepts.inbox"])
+    if inbox_path is None:
+        try:
+            inbox_path = read_inbox_path(args.config)
+        except InboxSettingError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+    cfg["concepts.inbox"] = inbox_path
     profile_name = cfg["profile"]
     conventions = resolve_conventions(
         profile_override=profile_name, profiles_dir=DEFAULT_PROFILES_DIR

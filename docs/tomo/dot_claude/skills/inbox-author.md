@@ -129,3 +129,9 @@ and delivers it with an instruction set (see [note-from-template](note-from-temp
 Only that path redirects: overviews, lists and comparisons find no template and keep the built-in default, and the
 mapped `default` template is unaffected. The redirect is a pointer, not a hand-off: `inbox-author` writes
 nothing in that case.
+
+## WHY the Inbox Lookup Has No Default (#340)
+
+WHY: `--default "100 Inbox/"` wrote the artifact into a folder that may not exist
+in this vault, or is an ordinary one, and nobody was told. The lookup now fails
+and the skill stops.

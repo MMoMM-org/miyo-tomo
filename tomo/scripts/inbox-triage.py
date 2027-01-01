@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.43.0
+# version: 0.43.1
 """inbox-triage.py — Deterministic inbox triage for /inbox routing.
 
 Replaces inbox-discovery.py. Scans inbox state via Kado, reads approval
@@ -14,7 +14,7 @@ CLI: python3 tomo/scripts/inbox-triage.py [OPTIONS]
   --recover             Treat captured as fresh
   --output-dir DIR      Output directory (default: tomo-tmp)
 
-Exit codes: 0 success, 1 Kado error, 2 schema validation failure.
+Exit codes: 0 success, 1 Kado error or no usable inbox folder, 2 schema validation failure.
 """
 from __future__ import annotations
 
@@ -60,6 +60,12 @@ from lib.suggestion_md import decided, is_approved  # noqa: E402
 from lib.tag_handler_doc import without_section  # noqa: E402
 from lib.vault_paths import nfc_lower  # noqa: E402
 from lib.hashi_page import rendered_by_hashi  # noqa: E402
+from lib.inbox_setting import (  # noqa: E402
+    CONFIG_PATH,
+    InboxSettingError,
+    checked_inbox,
+    read_inbox_path,
+)
 from lib.render_md import compute_payload_digest  # noqa: E402 — ADR-026 wire-edit check
 from lib.wire_version import wire_schema_version  # noqa: E402
 
@@ -166,22 +172,13 @@ class TriageState:
 # ---------------------------------------------------------------------------
 
 def resolve_inbox_path(cli_inbox_path: str | None) -> str:
-    """Resolve inbox path from CLI arg or vault-config.yaml."""
-    if cli_inbox_path:
-        return cli_inbox_path.rstrip("/") + "/"
-
-    import subprocess
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPT_DIR / "read-config-field.py"),
-            "--field", "concepts.inbox",
-            "--default", "100 Inbox/",
-        ],
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout.strip().rstrip("/") + "/"
+    """Resolve inbox path from CLI arg or vault-config.yaml; InboxSettingError without one (#340)."""
+    if not cli_inbox_path:
+        return read_inbox_path(CONFIG_PATH)
+    inbox = checked_inbox(cli_inbox_path)
+    if inbox is None:
+        raise InboxSettingError("--inbox-path must name a folder inside the vault, not the whole vault.")
+    return inbox
 
 
 # ---------------------------------------------------------------------------
@@ -1858,6 +1855,12 @@ def main(
     """
     args = _build_arg_parser().parse_args(argv)
 
+    try:
+        inbox_path = resolve_inbox_path(args.inbox_path)
+    except InboxSettingError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(1)
+
     factory = client_factory or KadoClient
     try:
         client = factory()
@@ -1865,7 +1868,6 @@ def main(
         print(f"ERROR: Kado client init failed: {error_text(exc)}", file=sys.stderr)
         raise SystemExit(1)
 
-    inbox_path = resolve_inbox_path(args.inbox_path)
     output_dir = Path(args.output_dir)
 
     t_start = time.perf_counter()

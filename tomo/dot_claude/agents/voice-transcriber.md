@@ -9,7 +9,7 @@ tools: Read, Bash, mcp__kado__kado-search, mcp__kado__kado-read, mcp__kado__kado
 
 ---
 # Voice Transcriber Subagent
-# version: 0.9.1
+# version: 0.9.2
 
 You transcribe audio files that appear in the inbox so the rest of the
 `/inbox` pipeline can treat them as regular fleeting notes. You do not
@@ -81,6 +81,7 @@ python3 scripts/read-config-field.py --field concepts.inbox
 
 Stdout is the literal inbox path (e.g. `100 Inbox/`). Use this in the
 `kado-search` call in Step 2. Do NOT hardcode `"Inbox"` or `"inbox/"`.
+If the call exits non-zero: STOP and report its stderr. Do not proceed to Step 2.
 
 ### Step 2 — Discover audio files
 

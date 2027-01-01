@@ -1,5 +1,5 @@
 # connect_tags.py — decides which tags a note may get and builds the one action that adds them.
-# version: 0.2.0
+# version: 0.2.1
 """The tags of one note: what may be added, why not, and the change (spec 053 T1.4).
 
     tag, cause = check(tag, prefixes, by="user", confirmed=False)    # one tag alone; prefixes: inventory["tag_prefixes"]
@@ -43,8 +43,8 @@ _DIGITS = re.compile(r"[0-9]+")
 _SEPARATOR = re.compile(r"[\s,]")
 
 _IN_TEXT = re.compile(rf"(?<![\w/#&\\])#({_CHARS})")
-# A closing fence is at least as long as the opening one; without it the block goes on to the end.
-_CODE_BLOCK = re.compile(r"^ {0,3}(`{3,}(?![^\n]*`)|~{3,}).*?(?:^ {0,3}\1[`~]*\s*?$|\Z)", re.M | re.S)
+# An opening fence may stand behind quote marks, list marks and a task box.
+_FENCE = re.compile(r"((?:[ \t>]|(?:[-*+]|\d{1,9}[.)])[ \t](?:[ \t]*\[.\][ \t])?)*)(`{3,}(?!.*`)|~{3,})")
 _LINK_TITLE = r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?"""
 _NO_TEXT = (
     re.compile(r"(?<![`\\])(`+)(?!`).*?(?<!`)\1(?!`)"),                                       # inline code
@@ -122,10 +122,44 @@ def _uncertain(prop: property_edit.Property, cause: str) -> property_edit.Proper
 # ── The note's own tags ──────────────────────────────────────────────────────
 
 
+def _closing(lines: Sequence[str], start: int, fence: str, quotes: int) -> Tuple[Optional[int], int]:
+    """``(line that closes the fence or None, line where the search ended)``. The end of the quote ends the search."""
+    inside = re.compile(rf"(?:[ \t]*>){{{quotes}}}")
+    closes = re.compile(rf"[ \t]*{fence}{fence[0]}*\s*")
+    for index in range(start, len(lines)):
+        quoted = inside.match(lines[index])
+        if not quoted:
+            return None, index
+        if closes.fullmatch(lines[index], quoted.end()):
+            return index, index
+    return None, len(lines)
+
+
+def _outside_code(lines: Sequence[str]) -> List[str]:
+    """The lines that stand in no code block. A fence that never closes opens none."""
+    out: List[str] = []
+    never: dict = {}              # per fence mark and quote depth: the shortest fence not closed, and up to which line
+    index = 0
+    while index < len(lines):
+        found = _FENCE.match(lines[index])
+        if found:
+            fence, quotes = found.group(2), found.group(1).count(">")
+            length, until = never.get((fence[0], quotes), (0, 0))
+            if index >= until or len(fence) < length:
+                close, end = _closing(lines, index + 1, fence, quotes)
+                if close is not None:
+                    index = close + 1
+                    continue
+                never[fence[0], quotes] = len(fence), end
+        out.append(lines[index])
+        index += 1
+    return out
+
+
 def in_text(note_text: str) -> List[str]:
     """The tags in the body of the note, each spelling once, without ``#``. In doubt one too many."""
     lines = hashi_anchor.hashi_lines(note_text.removeprefix("\ufeff"))
-    body = _CODE_BLOCK.sub(" ", "\n".join(lines[hashi_anchor.frontmatter_close(lines) + 1:]))
+    body = "\n".join(_outside_code(lines[hashi_anchor.frontmatter_close(lines) + 1:]))
     for no_text in _NO_TEXT:
         body = no_text.sub(" ", body)
     tags = (found.rstrip("/") for found in _IN_TEXT.findall(body))

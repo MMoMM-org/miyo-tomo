@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """tests/test_connect_tags.py — which tags a note may get and the one action that adds them (spec 053 T1.4)."""
 from __future__ import annotations
 
@@ -236,13 +236,57 @@ def test_what_is_no_tag_of_the_text_is_not_seen(line):
     ("~~~\n#no\n```\n#no\n~~~\n#a", ["a"]),
     ("````\n```\n#no\n````\n#a\n\n```\n#no\n```\n#b", ["a", "b"]),
     ("   ```\n#no\n   ```\n#a", ["a"]),
-    ("#a\n```\n#no", ["a"]),
-    ("```not `a` fence\n#a", ["a"]),
+    ("- ```js\n  #no\n  ```\n\nWir sind in der #küche.", ["küche"]),
+    ("* ```\n  #no\n  ```\n#a", ["a"]),
+    ("+ ~~~\n  #no\n  ~~~\n#a", ["a"]),
+    ("1. ```\n   #no\n   ```\n#a", ["a"]),
+    ("12) ```\n    #no\n    ```\n#a", ["a"]),
+    ("- [ ] ```\n  #no\n  ```\n#a", ["a"]),
+    ("1. [x] ```\n   #no\n   ```\n#a", ["a"]),
+    ("- 1. * ```\n       #no\n       ```\n#a", ["a"]),
+    ("- x\n\t- ```\n\t  #no\n\t  ```\n#a", ["a"]),
+    ("- ```\n#no\n```\n#a", ["a"]),
+    ("1. x\n\n    ```\n    #no\n    ```\n#a", ["a"]),
+    ("```\n- ```\n#no\n```\n#a", ["a"]),
+    ("```\n> ```\n#no\n```\n#a", ["a"]),
+    ("> ```\n> #no\n> ```\n> #a", ["a"]),
+    ("> [!note]\n> ```js\n> #no\n> ```\n\n#a", ["a"]),
+    (">```\n>#no\n>```\n#a", ["a"]),
+    ("> > ```\n> > #no\n> > ```\n> #a", ["a"]),
+    ("> - ```\n>   #no\n>   ```\n> #a", ["a"]),
+    ("- > ```\n  > #no\n  > ```\n- #a", ["a"]),
+    ("```not `a` fence\n#a\n```", ["a"]),
+    ("```\n#no\n`````\n#a", ["a"]),
+    ("```\n#no\n```\n#a\n```\n#no\n```", ["a"]),
     ("one `\n#a\n` two", ["a"]),
 ])
-def test_a_code_block_holds_no_tag(text, tags):
+def test_a_code_block_holds_no_tag_and_hides_none_after_it(text, tags):
     assert ct.in_text(text) == tags
     assert ct.in_text(text.replace("\n", "\r\n")) == tags
+
+
+@pytest.mark.parametrize("text, tags", [
+    ("#a\n```\n#b", ["a", "b"]),
+    ("- ```js\n  #a\n\n#b", ["a", "b"]),
+    ("````\n#a\n```\n#b", ["a", "b"]),
+    ("~~~\n#a\n```\n#no\n```\n#b", ["a", "b"]),
+    ("```js\n#a\n````js\n#b\n```js\n#c", ["a", "b", "c"]),
+    ("> ```\n> #a\n\n#b\n\n```\n#no\n```\n#c", ["a", "b", "c"]),
+    ("> > ```\n> > #a\n> #b\n> > ```\n> > #no\n> > ```\n#c", ["a", "b", "c"]),
+    ("> ```js\n> #a\n\n> ```\n> #no\n> ```\n#b", ["a", "b"]),
+    ("````js\n#a\n```\n#no\n```\n#b", ["a", "b"]),
+    ("-```\n#a\n```", ["a"]),
+])
+def test_a_fence_that_never_closes_hides_nothing(text, tags):
+    assert ct.in_text(text) == tags
+
+
+def test_many_open_fences_are_read_in_one_go(monkeypatch):
+    looks = []
+    monkeypatch.setattr(ct, "_closing", lambda *args, real=ct._closing: looks.append(1) or real(*args))
+    for line in ("```js", "> ```js", "- ~~~"):
+        assert ct.in_text(f"{line}\n" * 50 + "#a") == ["a"]
+    assert len(looks) == 3
 
 
 @pytest.mark.parametrize("text, tags", [

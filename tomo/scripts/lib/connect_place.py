@@ -1,5 +1,5 @@
 # connect_place.py — where a note keeps its parents or related notes, and the one action for a change there.
-# version: 0.2.0
+# version: 0.2.1
 """The place of one relationship in one note, read first and changed later (spec 053 T1.3, ADR-4, ADR-5).
 
     place = read(note_text, frontmatter, relationships, "parent", resolve=resolve, heading=None)
@@ -8,9 +8,10 @@
     action, cause = replace(place, path, place.links[0].inner, new, next_id=next_id)
     text_after(action)                                          # the new line or property, as ``place.text`` is the old
 
-``frontmatter`` is ``content`` of Kado's frontmatter read, ``relationships`` comes from ``relationships_of``, the role is
-``parent`` or ``peer``. A marker without a colon is looked for in the text with ``::``. ``resolve`` gets a link's target without display text and heading, and answers the path of the
-note or None. ``heading`` is the user's answer to ``ask``: one of ``place.headings``, or ``"none"``.
+``frontmatter`` is ``content`` of Kado's frontmatter read, ``relationships`` comes from ``relationships_of``, the role
+is ``parent`` or ``peer``. A marker without a colon is looked for and written in the text with ``::``. ``resolve``
+gets a link's target without display text and heading, and answers the path of the note or None. ``heading`` is the
+user's answer to ``ask``: one of ``place.headings``, or ``"none"``.
 
 ``Place.form`` is ``line``, ``property``, ``callout``, ``heading``, ``ask`` (a heading is needed, ``headings`` lists those
 that can be named) or ``blocked`` with a ``cause``. ``links`` are all links found, also in a blocked place. ``basis`` is a
@@ -262,8 +263,6 @@ def read(note_text: str, frontmatter: Any, relationships: Relationships, role: s
         found: dict[str, Any] = {"form": form, "cause": cause}
     elif to_frontmatter:
         found = {"form": BLOCKED if prop.cause else PROPERTY, "cause": prop.cause}
-    elif ":" not in marker:
-        found = {"form": BLOCKED, "cause": rl.CAUSE_NOT_CONFIGURED}
     else:
         found = _for_new_line(text, entry, heading)
 

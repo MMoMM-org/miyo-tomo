@@ -35,8 +35,10 @@ next to that line would be a second place. So the line is always looked for.
 
 Hashi finds a line by its beginning. `up` would also find "update the list". A marker without a colon is therefore
 looked for as `up::`, the usual form of a line, and a change of that line uses `up::` as its marker. A marker with a
-colon is taken as it is. The bare word is never written as a line. When a note has neither line nor property and the
-entry names no frontmatter place, it is `relationship-not-configured`.
+colon is taken as it is. The bare word is never written as a line.
+
+A bare word with an inline configuration is no error (v0.2.1). A missing line goes the normal way, into the callout or
+under a heading the user names, and is written as `up::`, so the next run finds it.
 
 ## WHY a Line in Another Case Blocks (v0.2.0)
 

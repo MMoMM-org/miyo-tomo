@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """tests/test_connect_place.py — the place of a relationship and its one action (spec 053 T1.3).
 
 Every action goes through Hashi's schema, the set check and ``hashi_stand_in``; the resulting note is compared.
@@ -240,9 +240,26 @@ def test_marker_in_another_case_counts_in_the_body_only():
     assert read("Update the list [[Dashi]]\n" + CALLOUT, block=BARE).form == "property"
 
 
-def test_update_the_list_is_no_up_line_and_a_bare_word_is_never_written():
-    place = read("# A\n\nupdate the list [[Dashi]]\n" + CALLOUT, block=config(double=""))
-    assert (place.form, place.cause) == ("blocked", rl.CAUSE_NOT_CONFIGURED)
+@both
+@pytest.mark.parametrize("position", ["connect_callout", "top_of_body", None])
+@pytest.mark.parametrize("callout", [True, False])
+def test_bare_word_with_an_inline_configuration_writes_a_normal_line(role, key, position, callout):
+    """A line that begins with the word itself ("update the list") is neither the place nor in the way."""
+    text = f"# A\n\n{key}date the list [[Dashi]]\n\n" + ("> [!connect]\n> x:: y\n" if callout else "text\n")
+    block = config(position, double="")
+    place = read(text, role, block)
+    if position == "connect_callout" and callout:
+        assert (place.form, place.links) == ("callout", ())
+        expected = f"{text}> {key}:: [[Ramen]]\n"
+    else:
+        assert (place.form, place.headings, place.links) == ("ask", ("A",), ())
+        place = read(text, role, block, heading="A")
+        expected = text.replace("# A\n", f"# A\n{key}:: [[Ramen]]\n")
+    result = add(place, link("Ramen"))
+    assert result[0]["expected_absent_marker"] == f"{key}::"
+    after = done(text, result)
+    assert after == expected
+    assert read(after, role, block).text == f"{key}:: [[Ramen]]"
 
 
 def test_bare_word_still_uses_a_property_that_is_there():
@@ -264,7 +281,7 @@ def test_unusable_marker_is_not_configured():
 def test_property_name_keeps_hyphen_and_space():
     for marker in ("parent-moc::", "parent moc:"):
         place = read(CALLOUT, block={"parent": {"marker": marker, "position": "frontmatter"}})
-        assert add(place, link("Ramen"))[0]["property"] == marker.rstrip(":")
+        assert kado(done(CALLOUT, add(place, link("Ramen")))) == {marker.rstrip(":"): ["[[Ramen]]"]}
 
 
 # ── What cannot be read for certain ──────────────────────────────────────────
@@ -373,9 +390,8 @@ def test_other_case_is_the_same_note(text):
     place = read(text)
     assert add(place, link("Ramen")) == (None, rl.CAUSE_NO_CHANGE)
     assert replace(place, "ramen", link("Ramen")) == (None, rl.CAUSE_NO_CHANGE)
-    action, _ = add(place, link("Ramen"), link("Dashi"))
-    after = cp.text_after(action)
-    assert after.lower().count("ramen") == 1 and "[[Dashi]]" in after
+    after = read(done(text, add(place, link("Ramen"), link("Dashi"))))
+    assert [known.inner for known in after.links] == ["ramen", "Food (MOC)", "Dashi"]
 
 
 def test_other_case_counts_without_a_path_too():
@@ -426,7 +442,8 @@ def test_one_link_only_never_writes_the_first_of_two(text):
     place = read(text, block=config(multi=False), heading="H")
     result = cp.add(place, PATH, [link("Dashi"), link("Ramen")], next_id=lambda: calls.append(1))
     assert (result, calls) == ((None, rl.CAUSE_SINGLE_LINK_ONLY), [])
-    assert add(place, link("Dashi"))[1] is None
+    after = read(done(text, add(place, link("Dashi"))), block=config(multi=False))
+    assert [known.inner for known in after.links] == ["Dashi"]
 
 
 # ── Changing a property ──────────────────────────────────────────────────────

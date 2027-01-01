@@ -1,0 +1,538 @@
+{
+ "about": "Recorded with shared-ctx-builder.py 1.18.1, before its MOC and tag parts moved to lib/ctx_inventory.py. Never regenerate from newer code.",
+ "cache": {
+  "map_notes": [
+   {
+    "path": "Efforts/Work/Projects.md",
+    "title": "Projects",
+    "topics": [
+     "projects"
+    ],
+    "tags": [
+     "type/others/moc"
+    ],
+    "up_target": "Übersicht (MOC)"
+   },
+   {
+    "path": "Atlas/200 Maps/Projects.md",
+    "title": "Projects",
+    "topics": [
+     "projects"
+    ],
+    "tags": [
+     "type/others/moc"
+    ],
+    "headings": [
+     {
+      "text": "Abschnitt 0",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 1",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 2",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 3",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 4",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 5",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 6",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 7",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 8",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 9",
+      "level": 2
+     }
+    ],
+    "editable_callouts": [
+     "> [!blocks]- C0",
+     "> [!blocks]- C1",
+     "> [!blocks]- C2",
+     "> [!blocks]- C3",
+     "> [!blocks]- C4",
+     "> [!blocks]- C5"
+    ],
+    "has_footer": true
+   },
+   {
+    "path": "Atlas/200 Maps/Übersicht (MOC).md",
+    "title": "Übersicht (MOC)",
+    "topics": [
+     " a ",
+     "",
+     null,
+     "b"
+    ],
+    "tags": [
+     "type/others/moc"
+    ],
+    "has_footer": false
+   },
+   {
+    "path": "Atlas/200 Maps/2900 - History & Geography.md",
+    "title": "2900 - History & Geography",
+    "topics": [
+     "2900 - history & geography"
+    ],
+    "tags": [
+     "type/others/moc"
+    ],
+    "headings": [
+     {
+      "text": "Abschnitt 0",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 1",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 2",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 3",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 4",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 5",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 6",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 7",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 8",
+      "level": 2
+     },
+     {
+      "text": "Abschnitt 9",
+      "level": 2
+     }
+    ],
+    "has_footer": true
+   },
+   {
+    "path": "Areas/A/Notes.md",
+    "title": "Notes",
+    "topics": [],
+    "tags": [
+     "type/others/moc"
+    ]
+   },
+   {
+    "path": "Areas/B/notes.md",
+    "title": "notes",
+    "topics": [
+     "notes"
+    ],
+    "tags": [
+     "type/others/moc"
+    ]
+   },
+   {
+    "path": "Atlas/200 Maps/000 Index.md",
+    "title": "000 Index",
+    "topics": [
+     "000 index"
+    ],
+    "tags": [
+     "#miyo/tomo/exclude/MOC"
+    ]
+   },
+   {
+    "path": "Atlas/200 Maps/Untitled.md",
+    "title": "",
+    "topics": [
+     ""
+    ],
+    "tags": [
+     "type/others/moc"
+    ]
+   },
+   {
+    "path": "",
+    "title": "No path",
+    "topics": [
+     "no path"
+    ],
+    "tags": [
+     "type/others/moc"
+    ]
+   },
+   {
+    "path": " Areas/C/Padded.md ",
+    "title": " Padded ",
+    "topics": [
+     " padded "
+    ],
+    "tags": []
+   }
+  ],
+  "placeholder_links": [
+   {
+    "target": "Weinbau (MOC)",
+    "referenced_by": "a.md"
+   }
+  ],
+  "tag_taxonomy": {
+   "prefixes": {
+    "topic": {
+     "known_values": [
+      "applied/docker",
+      "knowledge/lyt"
+     ]
+    },
+    "Raindrop": {
+     "known_values": [
+      "Import"
+     ]
+    },
+    "unseen": {
+     "known_values": [
+      "x"
+     ]
+    },
+    "type": "broken"
+   }
+  }
+ },
+ "profile": {
+  "name": "miyo",
+  "classification": {
+   "categories": {
+    "2600": {
+     "name": "Applied Sciences",
+     "keywords": [
+      "docker"
+     ]
+    }
+   }
+  }
+ },
+ "cases": {
+  "good": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": {
+     "prefixes": {
+      "type": {
+       "description": "d",
+       "known_values": [
+        "note/normal"
+       ],
+       "wildcard": false,
+       "proposable": true,
+       "required_for": []
+      },
+      "topic": {
+       "description": "d",
+       "known_values": [
+        "knowledge/lyt",
+        "knowledge/lyt"
+       ],
+       "wildcard": true,
+       "proposable": true,
+       "required_for": []
+      },
+      "Raindrop": {
+       "description": "d",
+       "known_values": [
+        "Obsidian"
+       ],
+       "wildcard": false,
+       "proposable": false,
+       "required_for": []
+      },
+      "status": {
+       "description": "d",
+       "known_values": null,
+       "wildcard": false,
+       "proposable": true,
+       "required_for": []
+      }
+     }
+    }
+   },
+   "exit": 0,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nmocs_total=10 mocs_after_reconcile=10 mocs_reconcile_dropped=0 eligible=7 excluded=1 collisions=2 names_bytes=134 detail_bytes=1346 tag_prefixes_included=3 classification_categories=1 placeholder_targets=0 daily_notes_enabled=False asset_folder=Atlas/290 Assets/295 Attachments/ bytes=1750 run_id=r053\n",
+   "output": "{\"schema_version\":\"1\",\"run_id\":\"r053\",\"mocs\":[{\"path\":\"Areas/A/Notes.md\",\"title\":\"Notes\",\"topics\":[\"Notes\"],\"is_classification\":false,\"name\":\"Areas/A/Notes.md\"},{\"path\":\"Areas/B/notes.md\",\"title\":\"notes\",\"topics\":[\"notes\"],\"is_classification\":false,\"name\":\"Areas/B/notes.md\"},{\"path\":\"Areas/C/Padded.md\",\"title\":\"Padded\",\"topics\":[\"padded\"],\"is_classification\":false,\"name\":\"Padded\"},{\"path\":\"Atlas/200 Maps/2900 - History & Geography.md\",\"title\":\"2900 - History & Geography\",\"topics\":[\"2900 - history & geography\"],\"is_classification\":true,\"name\":\"2900 - History & Geography\"},{\"path\":\"Atlas/200 Maps/Projects.md\",\"title\":\"Projects\",\"topics\":[\"projects\"],\"is_classification\":false,\"headings\":[{\"level\":2,\"text\":\"Abschnitt 0\"},{\"level\":2,\"text\":\"Abschnitt 1\"},{\"level\":2,\"text\":\"Abschnitt 2\"},{\"level\":2,\"text\":\"Abschnitt 3\"},{\"level\":2,\"text\":\"Abschnitt 4\"},{\"level\":2,\"text\":\"Abschnitt 5\"},{\"level\":2,\"text\":\"Abschnitt 6\"},{\"level\":2,\"text\":\"Abschnitt 7\"}],\"editable_callouts\":[\"> [!blocks]- C0\",\"> [!blocks]- C1\",\"> [!blocks]- C2\",\"> [!blocks]- C3\"],\"has_footer\":true,\"name\":\"Projects\"},{\"path\":\"Atlas/200 Maps/Übersicht (MOC).md\",\"title\":\"Übersicht (MOC)\",\"topics\":[\"a\",\"b\"],\"is_classification\":false,\"has_footer\":false,\"name\":\"Übersicht (MOC)\"},{\"path\":\"Efforts/Work/Projects.md\",\"title\":\"Projects\",\"topics\":[\"projects\"],\"is_classification\":false,\"name\":\"Efforts/Work/Projects.md\"}],\"tag_prefixes\":[{\"name\":\"status\",\"wildcard\":false,\"known_values\":[]},{\"name\":\"topic\",\"wildcard\":true,\"known_values\":[\"knowledge/lyt\",\"applied/docker\"]},{\"name\":\"type\",\"wildcard\":false,\"known_values\":[\"note/normal\"]}],\"classification_keywords\":{\"2600 - Applied Sciences\":[\"docker\"]},\"asset_folder\":\"Atlas/290 Assets/295 Attachments/\",\"placeholder_targets\":[]}"
+  },
+  "empty": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": {
+     "prefixes": {}
+    }
+   },
+   "exit": 0,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nmocs_total=10 mocs_after_reconcile=10 mocs_reconcile_dropped=0 eligible=7 excluded=1 collisions=2 names_bytes=134 detail_bytes=1346 tag_prefixes_included=0 classification_categories=1 placeholder_targets=0 daily_notes_enabled=False asset_folder=Atlas/290 Assets/295 Attachments/ bytes=1551 run_id=r053\n",
+   "output": "{\"schema_version\":\"1\",\"run_id\":\"r053\",\"mocs\":[{\"path\":\"Areas/A/Notes.md\",\"title\":\"Notes\",\"topics\":[\"Notes\"],\"is_classification\":false,\"name\":\"Areas/A/Notes.md\"},{\"path\":\"Areas/B/notes.md\",\"title\":\"notes\",\"topics\":[\"notes\"],\"is_classification\":false,\"name\":\"Areas/B/notes.md\"},{\"path\":\"Areas/C/Padded.md\",\"title\":\"Padded\",\"topics\":[\"padded\"],\"is_classification\":false,\"name\":\"Padded\"},{\"path\":\"Atlas/200 Maps/2900 - History & Geography.md\",\"title\":\"2900 - History & Geography\",\"topics\":[\"2900 - history & geography\"],\"is_classification\":true,\"name\":\"2900 - History & Geography\"},{\"path\":\"Atlas/200 Maps/Projects.md\",\"title\":\"Projects\",\"topics\":[\"projects\"],\"is_classification\":false,\"headings\":[{\"level\":2,\"text\":\"Abschnitt 0\"},{\"level\":2,\"text\":\"Abschnitt 1\"},{\"level\":2,\"text\":\"Abschnitt 2\"},{\"level\":2,\"text\":\"Abschnitt 3\"},{\"level\":2,\"text\":\"Abschnitt 4\"},{\"level\":2,\"text\":\"Abschnitt 5\"},{\"level\":2,\"text\":\"Abschnitt 6\"},{\"level\":2,\"text\":\"Abschnitt 7\"}],\"editable_callouts\":[\"> [!blocks]- C0\",\"> [!blocks]- C1\",\"> [!blocks]- C2\",\"> [!blocks]- C3\"],\"has_footer\":true,\"name\":\"Projects\"},{\"path\":\"Atlas/200 Maps/Übersicht (MOC).md\",\"title\":\"Übersicht (MOC)\",\"topics\":[\"a\",\"b\"],\"is_classification\":false,\"has_footer\":false,\"name\":\"Übersicht (MOC)\"},{\"path\":\"Efforts/Work/Projects.md\",\"title\":\"Projects\",\"topics\":[\"projects\"],\"is_classification\":false,\"name\":\"Efforts/Work/Projects.md\"}],\"tag_prefixes\":[],\"classification_keywords\":{\"2600 - Applied Sciences\":[\"docker\"]},\"asset_folder\":\"Atlas/290 Assets/295 Attachments/\",\"placeholder_targets\":[]}"
+  },
+  "no-prefixes-key": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": {}
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: vault-config.yaml is missing `tags.prefixes`. Run `/explore-vault --confirm` to regenerate it via scripts/vault-config-writer.py.\n",
+   "output": null
+  },
+  "tags-null": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": null
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: vault-config.yaml is missing `tags.prefixes`. Run `/explore-vault --confirm` to regenerate it via scripts/vault-config-writer.py.\n",
+   "output": null
+  },
+  "tags-list": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": [
+     "type"
+    ]
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: vault-config.yaml is missing `tags.prefixes`. Run `/explore-vault --confirm` to regenerate it via scripts/vault-config-writer.py.\n",
+   "output": null
+  },
+  "prefixes-null": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": {
+     "prefixes": null
+    }
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: `tags.prefixes` must be a dict keyed by prefix name, got NoneType. The writer (scripts/vault-config-writer.py tags) produces the correct shape; do not hand-edit this section. Run `/explore-vault --confirm` to regenerate it.\n",
+   "output": null
+  },
+  "prefixes-list": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": {
+     "prefixes": [
+      "type",
+      "topic"
+     ]
+    }
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: `tags.prefixes` must be a dict keyed by prefix name, got list. The writer (scripts/vault-config-writer.py tags) produces the correct shape; do not hand-edit this section. Run `/explore-vault --confirm` to regenerate it.\n",
+   "output": null
+  },
+  "entry-list": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": {
+     "prefixes": {
+      "type": [
+       "a"
+      ]
+     }
+    }
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: `tags.prefixes.type` must be a dict with fields description/known_values/wildcard/proposable/required_for, got list. Run `/explore-vault --confirm` to regenerate.\n",
+   "output": null
+  },
+  "entry-without-wildcard": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": {
+     "prefixes": {
+      "type": {
+       "description": "d",
+       "known_values": [],
+       "wildcard": false,
+       "proposable": true,
+       "required_for": []
+      },
+      "topic": {
+       "description": "d",
+       "known_values": [],
+       "proposable": true,
+       "required_for": []
+      }
+     }
+    }
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: `tags.prefixes.topic` is missing `wildcard`. The schema requires description/known_values/wildcard/proposable/required_for. Run `/explore-vault --confirm` to regenerate (vault-config-writer.py enforces the current schema).\n",
+   "output": null
+  },
+  "entry-without-proposable": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": {
+     "prefixes": {
+      "type": {
+       "description": "d",
+       "known_values": [],
+       "wildcard": false,
+       "proposable": true,
+       "required_for": []
+      },
+      "topic": {
+       "description": "d",
+       "known_values": [],
+       "wildcard": false,
+       "required_for": []
+      }
+     }
+    }
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: `tags.prefixes.topic` is missing `proposable`. The schema requires description/known_values/wildcard/proposable/required_for. Run `/explore-vault --confirm` to regenerate (vault-config-writer.py enforces the current schema).\n",
+   "output": null
+  },
+  "entry-without-known-values": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    },
+    "tags": {
+     "prefixes": {
+      "type": {
+       "description": "d",
+       "known_values": [],
+       "wildcard": false,
+       "proposable": true,
+       "required_for": []
+      },
+      "topic": {
+       "description": "d",
+       "wildcard": false,
+       "proposable": true,
+       "required_for": []
+      }
+     }
+    }
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: `tags.prefixes.topic` is missing `known_values`. The schema requires description/known_values/wildcard/proposable/required_for. Run `/explore-vault --confirm` to regenerate (vault-config-writer.py enforces the current schema).\n",
+   "output": null
+  },
+  "no-tags-key": {
+   "vault_config": {
+    "profile": "miyo",
+    "concepts": {
+     "map_note": {
+      "paths": [
+       "Atlas/200 Maps/"
+      ]
+     }
+    }
+   },
+   "exit": 1,
+   "stderr": "[shared-ctx] reconcile skipped (--skip-reconcile)\nERROR: vault-config.yaml is missing `tags.prefixes`. Run `/explore-vault --confirm` to regenerate it via scripts/vault-config-writer.py.\n",
+   "output": null
+  }
+ }
+}

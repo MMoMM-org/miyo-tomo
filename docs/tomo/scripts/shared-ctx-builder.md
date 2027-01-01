@@ -55,6 +55,10 @@ objects fails loudly instead of misreading strings.
 
 ## Eligible MOCs and the delivered `name` (spec 040 ADR-1, ADR-5)
 
+The code is in `lib/ctx_inventory.py` since v1.18.2, because `/connect` needs the same list
+(see its page). The tag prefixes moved with it. The library raises an error when the prefixes cannot be
+read; this script turns it into the same `ERROR:` line and exit 1 as before.
+
 Every analyst will read the *names* of all MOCs and fetch the detail of only the
 ones it nominates. A name must therefore resolve to exactly one MOC, which a
 title alone does not guarantee. `assign_names` gives each MOC its title, unless

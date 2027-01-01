@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # shared-ctx-builder.py — Phase A: build distilled shared context for fan-out.
-# version: 1.18.1
+# version: 1.18.2
 """
 Build the per-run shared-context JSON consumed by Phase-B subagents during
 /inbox fan-out. The output distills the discovery cache, profile, and user
@@ -68,21 +68,15 @@ from profile_conventions import marker_word, resolve_conventions  # type: ignore
 # (dotted-package import — needs SCRIPT_DIR itself on sys.path, not SCRIPT_DIR/lib).
 sys.path.insert(0, str(SCRIPT_DIR))
 from lib.render_actions import DEFAULT_ASSET_FOLDER  # noqa: E402
-from lib.moc_folders import in_moc_folders, moc_folder_prefixes  # noqa: E402
+from lib import ctx_inventory  # noqa: E402
+from lib.ctx_inventory import _CALLOUTS_CAP, _HEADINGS_CAP, build_mocs  # noqa: E402, F401 — the caps are read by tests
+from lib.moc_folders import moc_folder_prefixes  # noqa: E402
 from lib.moc_tags import is_excluded_moc  # noqa: E402
 from lib.pass1_baselines import record_for_plan  # noqa: E402
 from lib.vault_paths import path_key  # noqa: E402
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
-
-DEWEY_CLASSIFICATION_RE = re.compile(r"^\d{4}\s*-\s*")
-
-
-def is_classification_moc(title: str) -> bool:
-    """Dewey-layer MOCs have titles like '2600 - Applied Sciences'."""
-    return bool(DEWEY_CLASSIFICATION_RE.match(title or ""))
-
 
 def load_yaml(path: Path) -> dict:
     with path.open("r", encoding="utf-8") as f:
@@ -234,82 +228,6 @@ def reconcile_map_notes_against_vault(
 
 # ── Builders ─────────────────────────────────────────────────────────────────
 
-_HEADINGS_CAP = 8  # T3.2 (spec 022): max headings per MOC in shared-ctx
-_CALLOUTS_CAP = 4  # M6: max editable_callouts per MOC in shared-ctx (schema maxItems)
-
-
-def build_mocs(cache: dict, moc_folders: tuple[str, ...] = ()) -> list[dict]:
-    """Emit the eligible MOCs, sorted by path, each with its delivered `name`.
-
-    Eligible = a cache MOC not tagged MiYo/Tomo/exclude/moc (spec 040 ADR-5).
-    `name` follows the collision rule in `assign_names` (spec 040 ADR-1);
-    `moc_folders` are the `concepts.map_note` prefixes it consults.
-
-    Topics fall back to the title when empty.
-
-    T3.2 (spec 022): A-trimmed inventory is copied from the cache when present:
-      - headings: [{text, level}], capped at _HEADINGS_CAP (8); H2-H6 only
-        (H1 is the MOC title, excluded by moc_structure.parse_headings).
-      - editable_callouts: [str] — callout opening lines in editable_set.
-      - Classification/Dewey MOCs (is_classification==True) carry NO inventory.
-      - Entries without headings/editable_callouts in the cache omit the fields.
-    """
-    out = []
-    for entry in cache.get("map_notes") or []:
-        if is_excluded_moc(entry.get("tags")):
-            continue
-        title = (entry.get("title") or "").strip()
-        path = (entry.get("path") or "").strip()
-        topics = [t.strip() for t in (entry.get("topics") or []) if t and t.strip()]
-        if not topics:
-            topics = [title] if title else []
-        if not (title and path and topics):
-            continue
-        is_classification = is_classification_moc(title)
-        moc: dict = {
-            "path": path,
-            "title": title,
-            "topics": topics,
-            "is_classification": is_classification,
-        }
-        # T3.2: copy inventory only for non-classification MOCs
-        if not is_classification:
-            raw_headings = entry.get("headings")
-            if raw_headings:
-                moc["headings"] = raw_headings[:_HEADINGS_CAP]
-            raw_callouts = entry.get("editable_callouts")
-            if raw_callouts:
-                moc["editable_callouts"] = list(raw_callouts)[:_CALLOUTS_CAP]
-            # T2.1 (spec 023): footer presence flag passthrough
-            if "has_footer" in entry:
-                moc["has_footer"] = entry["has_footer"]
-        out.append(moc)
-    out.sort(key=lambda m: m["path"])
-    assign_names(out, moc_folders)
-    return out
-
-
-def assign_names(mocs: list[dict], moc_folders: tuple[str, ...]) -> None:
-    """Set each MOC's delivered `name` in place (spec 040 ADR-1).
-
-    The title, unless another MOC has the same title (compared by path_key).
-    Among colliding MOCs, the single one inside `moc_folders` keeps the title;
-    every other one — or all of them, when zero or several lie inside —
-    carries its path, which is unique in the vault.
-    """
-    groups: dict[str, list[dict]] = {}
-    for moc in mocs:
-        groups.setdefault(path_key(moc["title"]), []).append(moc)
-    for group in groups.values():
-        if len(group) == 1:
-            group[0]["name"] = group[0]["title"]
-            continue
-        inside = [m for m in group if in_moc_folders(m["path"], moc_folders)]
-        keeper = inside[0] if len(inside) == 1 else None
-        for moc in group:
-            moc["name"] = moc["title"] if moc is keeper else moc["path"]
-
-
 # A placeholder link is a missing MOC only when its target follows the vault's
 # MOC naming convention: a trailing `(MOC)` parenthetical OR a trailing ` MOC`
 # word (case-insensitive, word-boundary so mid-word "...MOC" never matches).
@@ -394,104 +312,12 @@ def build_placeholder_targets(cache: dict, moc_re=_MOC_NAME_RE) -> list[str]:
 
 
 def build_tag_prefixes(cache: dict, vault_cfg: dict) -> list[dict]:
-    """Return tag prefixes Tomo may actively propose, per the per-prefix policy.
-
-    Reads ONLY from `vault_cfg.tags.prefixes.*`. Each entry MUST be a dict with
-    the shape produced by `vault-config-writer.py tags` (and guarded by
-    `vault-config-tags.schema.json`):
-
-        <prefix_name>:
-          description: <str>
-          known_values: [<str>, ...]
-          wildcard: <bool>      # may invent new values
-          proposable: <bool>    # Tomo may actively propose this prefix
-          required_for: [<concept>, ...]
-
-    Only prefixes with `proposable: true` are emitted. Output merges observed
-    values from the discovery cache (`cache.tag_taxonomy.prefixes.*.known_values`)
-    into each entry's `known_values` so classifiers see both user-curated and
-    freshly-observed values.
-
-    Drift guard: if `tags.prefixes` is missing or any entry is malformed
-    (e.g. a flat list of strings — the bug that blocked Pass 1 on 2026-04-21,
-    or a dict entry missing `proposable`), we exit 1 with an actionable message
-    pointing the user at `/explore-vault --confirm`. No silent defaults.
-    """
-    tags_block = vault_cfg.get("tags")
-    if not isinstance(tags_block, dict) or "prefixes" not in tags_block:
-        print(
-            "ERROR: vault-config.yaml is missing `tags.prefixes`. "
-            "Run `/explore-vault --confirm` to regenerate it via "
-            "scripts/vault-config-writer.py.",
-            file=sys.stderr,
-        )
+    """The library's proposable tag prefixes; a missing or malformed block ends the run with exit 1."""
+    try:
+        return ctx_inventory.build_tag_prefixes(cache, vault_cfg)
+    except ctx_inventory.TagPrefixesError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
-
-    user_prefixes = tags_block["prefixes"]
-    if not isinstance(user_prefixes, dict):
-        print(
-            f"ERROR: `tags.prefixes` must be a dict keyed by prefix name, "
-            f"got {type(user_prefixes).__name__}. The writer "
-            f"(scripts/vault-config-writer.py tags) produces the correct shape; "
-            f"do not hand-edit this section. "
-            f"Run `/explore-vault --confirm` to regenerate it.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    candidates: dict[str, dict] = {}
-    for name, data in user_prefixes.items():
-        if not isinstance(data, dict):
-            print(
-                f"ERROR: `tags.prefixes.{name}` must be a dict with fields "
-                f"description/known_values/wildcard/proposable/required_for, "
-                f"got {type(data).__name__}. "
-                f"Run `/explore-vault --confirm` to regenerate.",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        for required in ("wildcard", "proposable", "known_values"):
-            if required not in data:
-                print(
-                    f"ERROR: `tags.prefixes.{name}` is missing `{required}`. "
-                    f"The schema requires description/known_values/wildcard/"
-                    f"proposable/required_for. "
-                    f"Run `/explore-vault --confirm` to regenerate "
-                    f"(vault-config-writer.py enforces the current schema).",
-                    file=sys.stderr,
-                )
-                sys.exit(1)
-        candidates[name] = {
-            "name": name,
-            "wildcard": bool(data["wildcard"]),
-            "proposable": bool(data["proposable"]),
-            "known_values": list(data.get("known_values") or []),
-        }
-
-    # Merge in values observed by discovery-cache (optional, advisory).
-    cache_prefixes = ((cache.get("tag_taxonomy") or {}).get("prefixes") or {})
-    for name, data in cache_prefixes.items():
-        if name not in candidates:
-            continue  # cache may surface prefixes the user hasn't declared yet
-        if not isinstance(data, dict):
-            continue
-        merged = list(dict.fromkeys(
-            candidates[name]["known_values"] + list(data.get("known_values") or [])
-        ))
-        candidates[name]["known_values"] = merged
-
-    # Emit only prefixes the user opted into via proposable: true. Drop the
-    # proposable flag from the output — it's a policy signal, not downstream data.
-    out: list[dict] = []
-    for name, entry in candidates.items():
-        if not entry["proposable"]:
-            continue
-        out.append({
-            "name": entry["name"],
-            "wildcard": entry["wildcard"],
-            "known_values": entry["known_values"],
-        })
-    return out
 
 
 def build_classification_keywords(profile: dict) -> dict[str, list[str]]:

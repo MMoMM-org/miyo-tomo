@@ -75,6 +75,7 @@ def test_reads_state_and_raw_value(block, value, state, texts):
     ("no frontmatter\nup: x\n", {}),
     ("", {}),
     ("---\nup: a rule above, never closed\n", {}),
+    ("---\n\na: b: c\n\ntail\n", {}),
 ])
 def test_absent(text, frontmatter):
     prop = pe.read(text, frontmatter, "up")
@@ -281,7 +282,8 @@ def test_hashi_applies_it_and_refuses_it_after_an_edit():
 
 @pytest.mark.parametrize("block", [
     "# first\nup: a", "up: a # behind", "up: a\n# last", "up:\n  - a\n  # between\n  - b", "up: [a, # inside\n  b]",
-    "tags: #topic", "up: |  # header\n  text", "up: |\n  text\n# after", '"a#b": "c#d" # real', "#",
+    "tags: #topic", "up: |  # header\n  text", "up: >  # header\n  text",
+    "up: |\n  text\n# after", '"a#b": "c#d" # real', "#",
 ])
 def test_comment_is_found(block):
     assert pe.has_comment(note(block)) is True

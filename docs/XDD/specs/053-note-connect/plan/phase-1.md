@@ -68,7 +68,7 @@ This phase delivers what can be decided on one note alone. Everything is pure: n
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** Place rules `[ref: PRD/F6-AC1, F6-AC2, F6-AC3, F6-AC4]`; replace takes only the named link `[ref: PRD/F2-AC5]`; the line is kept `[ref: PRD/F4-AC3]`; links are unambiguous `[ref: PRD/F3-AC6]`.
 
-- [ ] **T1.4 Tags** `[activity: domain-modeling]` `[parallel: true]`
+- [x] **T1.4 Tags** `[activity: domain-modeling]` `[parallel: true]`
 
   1. **Prime:** `lib/ctx_inventory.py` (T1.1), `lib/property_edit.py` (T1.2), Kado `readTags`. Needs both; parallel to T1.3 only. `[ref: SDD/Property values]`
   2. **Test:** `tests/test_connect_tags.py`:

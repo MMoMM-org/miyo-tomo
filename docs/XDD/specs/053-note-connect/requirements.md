@@ -1,7 +1,7 @@
 ---
 title: "/connect: give a note its parent, related notes, tags and a place in a MOC"
-status: draft
-version: "0.1"
+status: approved
+version: "1.0"
 ---
 
 # Product Requirements Document

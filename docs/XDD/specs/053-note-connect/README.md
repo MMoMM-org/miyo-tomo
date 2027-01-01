@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2027-01-01 |
-| **Current Phase** | PRD |
+| **Current Phase** | SDD |
 | **Decomposition tier** | {{DECOMPOSITION_TIER}} |
 | **Model tier** | {{MODEL_TIER}} |
 | **Last Updated** | 2027-01-01 |
@@ -14,8 +14,8 @@
 
 | Document | Status | Notes |
 |----------|--------|-------|
-| requirements.md | in_progress | v0.1 draft, waits for the owner: F1–F10 Must, F11 Should; 68 criteria |
-| solution.md | pending | |
+| requirements.md | completed | v1.0, approved by the owner 2027-01-01: F1–F10 Must, F11 Should; 68 criteria |
+| solution.md | in_progress | |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -36,6 +36,7 @@
 | 2027-01-01 | A tag the user types is taken over, also with a prefix Tomo may not propose; an unknown value of a fixed list is asked about once | Owner decision, as recommended. `proposable` limits Tomo's own proposals. |
 | 2027-01-01 | `MiYo/Tomo/exclude/note` does not block `/connect`; Tomo says so in one line | Owner decision, as recommended. The user named the note. |
 | 2027-01-01 | No Hashi change is needed | Research: Hashi 0.37.1 carries out every planned change (code read, not run). |
+| 2027-01-01 | Requirements approved as v1.0; phase SDD starts | Owner: "Ja" to the draft, including the five points Tomo had set itself. |
 
 ## Context
 

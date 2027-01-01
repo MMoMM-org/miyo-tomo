@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tests/test_connect_place.py — the place of a relationship and its one action (spec 053 T1.3).
 
 Every action goes through Hashi's schema, the set check and ``hashi_stand_in``; the resulting note is compared.
@@ -166,9 +166,78 @@ def test_bare_key_configuration_reads_the_property_only(role, key):
 
 
 @both
-def test_location_type_alone_means_the_property(role, key):
-    place = read(f"{key}:: [[Dashi]]\n{CALLOUT}", role, config("connect_callout", location_type="frontmatter"))
-    assert (place.form, place.links) == ("property", ())
+def test_location_type_alone_means_a_new_property(role, key):
+    assert read(CALLOUT, role, config("connect_callout", location_type="frontmatter")).form == "property"
+
+
+FRONTMATTER = [BARE, config("frontmatter", location_type="frontmatter"), config("frontmatter", double=""),
+               config(None, double="")]
+
+
+@both
+@pytest.mark.parametrize("block", FRONTMATTER)
+@pytest.mark.parametrize("prop", ["title: x", "{}:"])
+def test_a_filled_line_is_used_with_a_frontmatter_configuration(role, key, block, prop):
+    text = fm(prop.format(key), body=f"{key}date the list\n\n> - {key}:: [[Ramen]]\n")
+    place = read(text, role, block)
+    assert (place.form, place.cause, place.text) == ("line", None, f"{key}:: [[Ramen]]")
+    result = replace(place, "Ramen", link("Dashi"))
+    assert (result[0]["marker"], result[0]["expected_line"]) == (f"{key}::", f"{key}:: [[Ramen]]")
+    assert done(text, result) == text.replace("Ramen", "Dashi")
+    if block[role]["multi"]:
+        assert done(text, add(place, link("Dashi"))) == text.replace("[[Ramen]]", "[[Ramen]], [[Dashi]]")
+
+
+@both
+@pytest.mark.parametrize("block", FRONTMATTER)
+def test_line_and_property_with_a_frontmatter_configuration(role, key, block):
+    line = f"{key}:: [[Ramen]]\n"
+    assert read(fm(f'{key}: "[[Dashi]]"', body=line), role, block).cause == cp.CAUSE_TWO_PLACES
+    assert read(fm(f'{key}: "[[Dashi]]"', body=f"{key}::\n"), role, block).form == "property"
+    assert read(f"{key}::\n", role, block).form == "line"
+
+
+@both
+def test_both_empty_with_a_bare_key(role, key):
+    text = fm(f"{key}:", body=f"{key}::\n")
+    assert read(text, role, BARE).form == "property"
+    assert read(text, role, config(None, double="")).form == "line"
+
+
+@both
+@pytest.mark.parametrize("block", [None, *FRONTMATTER])
+@pytest.mark.parametrize("value, links", [(" [[Dashi]]", ["Dashi"]), ("", []), (" see below", [])])
+def test_marker_in_another_case_is_blocked(role, key, block, value, links):
+    for head in ("", "> - "):
+        for beside in ("", f"{key}::\n"):
+            place = read(f"{head}{key.title()}::{value}\n{beside}{CALLOUT}", role, block)
+            assert (place.form, place.cause) == ("blocked", cp.CAUSE_MARKER_CASE)
+            assert place.text == f"{key.title()}::{value}"
+            assert [known.inner for known in place.links] == links
+            assert add(place, link("Ramen")) == (None, cp.CAUSE_MARKER_CASE)
+    assert read(fm(f"{key}:", body=f"{key.title()}::{value}\n"), role, block).cause == cp.CAUSE_MARKER_CASE
+
+
+@both
+@pytest.mark.parametrize("prop, line", [("title: x", "{}:: [[Ramen]]\n"), ('{}: "[[Ramen]]"', "")])
+def test_marker_in_another_case_next_to_a_filled_place(role, key, prop, line):
+    def text(value):
+        return fm(prop.format(key), body=f"{line.format(key)}{key.upper()}::{value}\n")
+
+    linked = read(text(" [[Dashi]]"), role)
+    assert (linked.form, linked.cause) == ("blocked", cp.CAUSE_MARKER_CASE)
+    assert [known.inner for known in linked.links] == ["Ramen", "Dashi"]
+    assert linked.text.endswith(f"\n{key.upper()}:: [[Dashi]]")
+    for value in ("", " see below"):
+        place = read(text(value), role)
+        assert place.form in ("line", "property") and "Ramen" in place.text
+        assert f"{key.upper()}::{value}\n" in done(text(value), add(place, link("Dashi")))
+
+
+def test_marker_in_another_case_counts_in_the_body_only():
+    assert read("```\nUp:: [[Dashi]]\n```\n" + CALLOUT).form == "callout"
+    assert read(fm('Up: "[[Dashi]]"'), block=config(double=":")).form == "property"
+    assert read("Update the list [[Dashi]]\n" + CALLOUT, block=BARE).form == "property"
 
 
 def test_update_the_list_is_no_up_line_and_a_bare_word_is_never_written():

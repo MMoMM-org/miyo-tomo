@@ -26,11 +26,27 @@ Tomo cannot tell which one counts.
 | None, frontmatter configured | new property | The configured place |
 | None, otherwise | ask for a heading | Tomo creates no callout (ADR-4) |
 
-## WHY a Bare Word Is Never Looked for in the Text
+## WHY the Text Is Searched Also With a Frontmatter Configuration (v0.2.0)
 
-Hashi finds a line by its beginning. `up` would also find "update the list". A marker without a colon, or
-`location_type: frontmatter`, therefore means the property only. Such a word is never written as a line either: it
-would not be found again. Without a frontmatter place such an entry is `relationship-not-configured`.
+The configuration only says where a new relationship goes. A note may still keep its parent in the text, and a property
+next to that line would be a second place. So the line is always looked for.
+
+## WHY a Bare Word Is Looked for With `::`
+
+Hashi finds a line by its beginning. `up` would also find "update the list". A marker without a colon is therefore
+looked for as `up::`, the usual form of a line, and a change of that line uses `up::` as its marker. A marker with a
+colon is taken as it is. The bare word is never written as a line. When a note has neither line nor property and the
+entry names no frontmatter place, it is `relationship-not-configured`.
+
+## WHY a Line in Another Case Blocks (v0.2.0)
+
+`Up:: [[Food]]` is a parent line for the user, but Hashi does not find it for `up::`. Tomo would write a second line.
+The user has to correct the spelling, so the cause is `marker-case`, and the line is part of `Place.text`.
+
+- With a link on it, it always blocks, also next to a filled place in the right spelling: both are in use.
+- Without a link it blocks unless there is such a filled place. Then that one is used: the change stays in the place in
+  use, no new one appears, and the other line is not touched. An empty line or a sentence that begins with "Related:"
+  is no reason to refuse that.
 
 `relationships_of` passes `location_type` through as it is. It returns no entries when one marker also finds the line of
 the other. The two property names are compared here as well, because they may be equal although the markers are not.
@@ -41,6 +57,7 @@ the other. The two property names are compared here as well, because they may be
 |---|---|---|
 | Line and property both filled | `two-places` | See above |
 | Another line with the marker and a link | `two-lines` | Hashi changes the first line only; the other one holds parents too |
+| A marker line in another case | `marker-case` | See above |
 | Text without a link on the line | `line-without-link` | Tomo cannot tell what it means |
 | Hashi would take a line in the properties or in code | `line-outside-body` | It would change YAML or a sample |
 | Something else than links in the property | `property-not-only-links` | One text with two links or a remark has no certain place for a change |

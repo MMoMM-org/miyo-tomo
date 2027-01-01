@@ -1,5 +1,5 @@
 # connect_place.py — where a note keeps its parents or related notes, and the one action for a change there.
-# version: 0.1.0
+# version: 0.2.0
 """The place of one relationship in one note, read first and changed later (spec 053 T1.3, ADR-4, ADR-5).
 
     place = read(note_text, frontmatter, relationships, "parent", resolve=resolve, heading=None)
@@ -9,7 +9,7 @@
     text_after(action)                                          # the new line or property, as ``place.text`` is the old
 
 ``frontmatter`` is ``content`` of Kado's frontmatter read, ``relationships`` comes from ``relationships_of``, the role is
-``parent`` or ``peer``. ``resolve`` gets a link's target without display text and heading, and answers the path of the
+``parent`` or ``peer``. A marker without a colon is looked for in the text with ``::``. ``resolve`` gets a link's target without display text and heading, and answers the path of the
 note or None. ``heading`` is the user's answer to ``ask``: one of ``place.headings``, or ``"none"``.
 
 ``Place.form`` is ``line``, ``property``, ``callout``, ``heading``, ``ask`` (a heading is needed, ``headings`` lists those
@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as with_fields
 from typing import Any, Callable, List, Mapping, Optional, Sequence, Tuple
 
 from lib import hashi_anchor as ha
@@ -43,6 +43,7 @@ NO_HEADING = "none"
 
 CAUSE_TWO_PLACES = "two-places"
 CAUSE_TWO_LINES = "two-lines"
+CAUSE_MARKER_CASE = "marker-case"             # Hashi does not find the line, a second one would appear
 CAUSE_NO_PLACE = "no-place"
 CAUSE_NEEDS_HEADING = "needs-heading"
 CAUSE_NOT_ONLY_LINKS = "property-not-only-links"
@@ -83,11 +84,13 @@ class Place:
 
 @dataclass(frozen=True)
 class _Line:
-    """The marker line in the note's body. ``text`` is None without one."""
+    """The marker line in the note's body. ``text`` is None without one. ``other_case``: the lines that spell it so."""
     text: Optional[str] = None
     filled: bool = False
     inners: Tuple[str, ...] = ()
     cause: Optional[str] = None
+    other_case: Tuple[str, ...] = ()
+    other_inners: Tuple[str, ...] = ()
 
 
 # ── Links ────────────────────────────────────────────────────────────────────
@@ -151,9 +154,22 @@ def _usable_entry(relationships: Relationships, role: str) -> Optional[Mapping[s
     return entry
 
 
+def _line_marker(marker: str) -> str:
+    """The marker as a line has it: a bare word would also find "update the list" for ``up``."""
+    return marker if ":" in marker else f"{marker.strip(JS_WS)}::"
+
+
 def _find_line(text: str, marker: str) -> _Line:
     lines = text.split("\n")
     body = [index for index, outside in enumerate(ha.non_body_mask(lines)) if not outside]
+    other = [lines[index] for index in body if rl.find_line(lines[index], marker) is None
+             and rl.find_line(lines[index].lower(), marker.lower()) is not None]
+    return with_fields(_exact_line(text, lines, body, marker),
+                       other_case=tuple(rl.find_line(line, "") or "" for line in other),
+                       other_inners=tuple(inner for line in other for inner in rl.links_on(line, "")))
+
+
+def _exact_line(text: str, lines: Sequence[str], body: Sequence[int], marker: str) -> _Line:
     found = [(index, line) for index in body if (line := rl.find_line(lines[index], marker)) is not None]
     if not found:
         return _Line()
@@ -191,6 +207,8 @@ def _in_use(line: _Line, prop: pe.Property, named: bool, to_frontmatter: bool) -
     """``(form, cause)`` of the place the note has already (ADR-5); ``(None, None)`` when it has none."""
     if prop.state == pe.BLOCKED and named and not (line.filled and prop.cause == pe.CAUSE_UNREADABLE):
         return BLOCKED, prop.cause
+    if line.other_inners:
+        return BLOCKED, CAUSE_MARKER_CASE
     there = prop.state not in (pe.ABSENT, pe.BLOCKED)
     filled = there and prop.state != pe.EMPTY
     if line.filled and filled:
@@ -200,6 +218,8 @@ def _in_use(line: _Line, prop: pe.Property, named: bool, to_frontmatter: bool) -
     if filled:
         cause = _property_links(prop)[1]
         return (BLOCKED if cause else PROPERTY), cause
+    if line.other_case:
+        return BLOCKED, CAUSE_MARKER_CASE
     if there and (to_frontmatter or line.text is None):
         return PROPERTY, None
     return (None if line.text is None else LINE), None
@@ -232,10 +252,9 @@ def read(note_text: str, frontmatter: Any, relationships: Relationships, role: s
         return Place(BLOCKED, rl.CAUSE_NOT_CONFIGURED, basis=json.dumps([BLOCKED, rl.CAUSE_NOT_CONFIGURED]))
     text, marker = note_text.removeprefix(_BOM), entry["marker"]
     name = _property_name(marker)
-    only_property = entry.get("location_type") == "frontmatter"
-    to_frontmatter = only_property or entry["position"] in _IN_FRONTMATTER
-    bare = ":" not in marker
-    line = _Line() if only_property or bare else _find_line(text, marker)
+    to_frontmatter = entry.get("location_type") == "frontmatter" or entry["position"] in _IN_FRONTMATTER
+    entry = {**entry, "marker": _line_marker(marker)}
+    line = _find_line(text, entry["marker"])
     prop = pe.read(text, frontmatter, name)
 
     form, cause = _in_use(line, prop, _is_named(text, frontmatter, name), to_frontmatter)
@@ -243,7 +262,7 @@ def read(note_text: str, frontmatter: Any, relationships: Relationships, role: s
         found: dict[str, Any] = {"form": form, "cause": cause}
     elif to_frontmatter:
         found = {"form": BLOCKED if prop.cause else PROPERTY, "cause": prop.cause}
-    elif bare:
+    elif ":" not in marker:
         found = {"form": BLOCKED, "cause": rl.CAUSE_NOT_CONFIGURED}
     else:
         found = _for_new_line(text, entry, heading)
@@ -251,8 +270,11 @@ def read(note_text: str, frontmatter: Any, relationships: Relationships, role: s
     shown = [line.text] if line.filled else []
     if prop.state in (pe.TEXT, pe.LIST, pe.OTHER):
         shown.append(_shown(prop.name, prop.value))
+    if found.get("cause") == CAUSE_MARKER_CASE:
+        shown += line.other_case
     found["text"] = "\n".join(part for part in shown if part)
-    links = tuple(Link(inner, resolve(_target(inner))) for inner in [*line.inners, *_property_links(prop)[0]])
+    links = tuple(Link(inner, resolve(_target(inner))) for inner in
+                  [*line.inners, *_property_links(prop)[0], *line.other_inners])
     return Place(**found, links=links, basis=_basis(found, line, prop), note=text, entry=entry, prop=prop)
 
 

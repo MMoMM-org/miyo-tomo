@@ -9,7 +9,7 @@ skills:
   - kado-write-patterns
 ---
 # Inbox Author
-# version: 0.4.0
+# version: 0.4.1
 
 Compose a free-form artifact the user asked for and write it to the inbox folder. Use this only
 for artifacts that do NOT fit a defined note type — defined types are produced by `/inbox`, never
@@ -110,7 +110,12 @@ If exit code is non-zero: STOP — surface the parse error and offer to recompos
 ### 4. Write to the inbox
 
 ```bash
-python3 scripts/read-config-field.py --field concepts.inbox --default "100 Inbox/"
+python3 scripts/read-config-field.py --field concepts.inbox
+```
+
+If exit code is non-zero: STOP — show stderr to the user. Do NOT write.
+
+```bash
 python3 scripts/kado-write-file.py --no-overwrite \
   --local tomo-tmp/staged-artifact.<ext> \
   --vault "<inbox>/<stem>.<ext>"

@@ -512,8 +512,9 @@ def test_instruction_render_keeps_its_files_summary_and_stream(tmp_path):
                     "generated": "2026-10-24T00:00:00Z"}),
         encoding="utf-8",
     )
+    (ws / "inbox-config.yaml").write_text('concepts:\n  inbox: "100 Inbox/"\n', encoding="utf-8")
     real = run_real(
-        ws, "instruction-render.py", "--suggestions", "parsed.json",
+        ws, "instruction-render.py", "--config", "inbox-config.yaml", "--suggestions", "parsed.json",
         "--output-dir", "real-out", "--run-id", "x",
     )
     assert real.returncode == 0, real.stderr

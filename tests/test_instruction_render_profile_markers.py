@@ -87,7 +87,7 @@ def test_markers_flow_from_profile(tmp_path, monkeypatch):
     monkeypatch.setattr(ir, "DEFAULT_PROFILES_DIR", profiles_dir)
 
     captured = _run_capturing_markers(
-        tmp_path, monkeypatch, "profile: custom\n"
+        tmp_path, monkeypatch, "profile: custom\nconcepts:\n  inbox: \"100 Inbox/\"\n"
     )
     assert captured["parent_marker"] == "parent::"
     assert captured["peer_marker"] == "rel::"
@@ -97,7 +97,7 @@ def test_miyo_markers_are_defaults(tmp_path, monkeypatch):
     """miyo → build_actions gets up::/related:: (byte-identical to old defaults)."""
     # Use the real bundled profiles dir (miyo.yaml) — no monkeypatch of the dir.
     captured = _run_capturing_markers(
-        tmp_path, monkeypatch, "profile: miyo\n"
+        tmp_path, monkeypatch, "profile: miyo\nconcepts:\n  inbox: \"100 Inbox/\"\n"
     )
     assert captured["parent_marker"] == "up::"
     assert captured["peer_marker"] == "related::"

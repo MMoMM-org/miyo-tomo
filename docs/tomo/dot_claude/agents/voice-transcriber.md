@@ -123,3 +123,8 @@ still the same order-of-magnitude win the script was built for. If a vault's
 inbox tree ever grows large enough that the recursive listDir itself becomes
 the expensive step, that is a distinct concern from this fix (T3.3b only
 closes the correctness gap) and would need its own measurement.
+
+## WHY Step 1 Stops Without an Inbox Path (#340)
+
+WHY: an empty path in the Step 2 listing means the whole vault, and every audio
+file in it would be transcribed.

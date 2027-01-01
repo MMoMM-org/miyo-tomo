@@ -150,6 +150,22 @@ Tomo only owns the proxy and the lock file. For anything past the connection —
 3. Files carry no `tomo.state` in their frontmatter. `tomo.state: captured` means Pass 1 has already seen the file, so `/inbox` skips it. Never add it by hand. To suggest such a file again, run `/inbox --pass1 --force`.
 4. Kado can list and read the inbox folder
 
+### /inbox Does Not Know Your Inbox Folder
+
+**Symptom:** `/inbox` stops with a message that `config/vault-config.yaml` is missing, cannot be read, or names no usable inbox folder.
+
+**Cause:** Tomo reads your inbox folder from `concepts.inbox` in that file. Without it, Tomo stops instead of guessing a folder.
+
+**Solution:** The file is `tomo-instance/config/vault-config.yaml`.
+- **Missing:** restore it from a [backup](setup.md#backup-and-restore), or run `bash scripts/install-tomo.sh` again.
+- **Cannot be read:** correct the YAML near the line the message names.
+- **No usable folder:** set the folder, relative to your vault:
+  ```yaml
+  concepts:
+    inbox: "100 Inbox/"
+  ```
+  The whole vault (`/`) cannot be the inbox.
+
 ### Suggestions Document Not Generated
 
 **Symptom:** Pass 1 runs but no suggestions file appears.

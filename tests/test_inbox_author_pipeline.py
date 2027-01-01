@@ -460,5 +460,5 @@ def test_canvas_and_base_steps_byte_unchanged() -> None:
 
 
 def test_inbox_author_version_bumped() -> None:
-    """inbox-author carries version 0.4.0 after the /note redirect."""
-    assert "# version: 0.4.0\n" in SKILL_MD.read_text(encoding="utf-8")
+    """inbox-author carries version 0.4.1: no default for the inbox lookup (#340)."""
+    assert "# version: 0.4.1\n" in SKILL_MD.read_text(encoding="utf-8")

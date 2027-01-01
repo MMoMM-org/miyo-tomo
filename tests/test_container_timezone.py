@@ -114,6 +114,8 @@ def test_render_stamps_local_prefix_and_keeps_generated_in_utc(tmp_path):
                     "daily_updates": [], "generated": "2026-10-24T00:00:00Z"}),
         encoding="utf-8",
     )
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "vault-config.yaml").write_text('concepts:\n  inbox: "100 Inbox/"\n', encoding="utf-8")
     env = {**os.environ, "TZ": TOKYO, "PYTHONDONTWRITEBYTECODE": "1"}
     subprocess.run(
         [sys.executable, str(SCRIPTS / "instruction-render.py"), "--suggestions", "parsed.json",

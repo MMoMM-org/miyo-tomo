@@ -2,6 +2,10 @@
 
 What changed in Tomo for you, newest first. How to run an update: [Setup → Updating an Instance](setup.md#updating-an-instance).
 
+## January 2027: no guessed inbox folder
+
+- **`/inbox` stops when it cannot read your inbox folder from `vault-config.yaml`**, and says what to do. Before, it could take the whole vault as your inbox. See [/inbox Does Not Know Your Inbox Folder](troubleshooting.md#inbox-does-not-know-your-inbox-folder).
+
 ## January 2027: runs saved in Hashi
 
 Update Tomo Hashi to 0.37.1 for the first and the last point. An older Hashi from 0.36.0 on keeps working as before.

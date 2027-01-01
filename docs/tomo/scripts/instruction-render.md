@@ -1402,3 +1402,9 @@ WHY a document whose tag-handler groups are all declined gets an empty set: it h
 to do". Without a set it would stay open for good, and `/inbox` takes an open document before new notes. The parser names
 the groups of a document as an empty list then. Hashi counts a set without actions as finished. When the parser read
 nothing at all, there is still no set, and coverage check and upload end with exit 2: that must not pass for a decision.
+
+## WHY `concepts.inbox` Has No Default (#340)
+
+The other config fields fall back to `CONFIG_DEFAULTS`. The inbox does not: the
+set moves and deletes notes there, so a guessed folder gives wrong actions.
+Exit 2 and no set. See [lib/inbox_setting.md](lib/inbox_setting.md).

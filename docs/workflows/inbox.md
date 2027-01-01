@@ -34,7 +34,9 @@ This is the day-to-day loop. When new items have landed in your inbox folder (vo
 > structured Suggestions Editor. Both work on the same run. Once you've saved
 > that run in the editor, the editor's values are what Pass 2 uses for the
 > whole run — not the markdown, even for fields you left untouched in the
-> editor. Don't go back and edit the markdown for that run afterwards; the
+> editor. Saving without a change counts too, from Tomo Hashi 0.37.0 on. Keep the
+> `.json` file beside the document: without it Tomo skips the run and says so.
+> Don't go back and edit the markdown for that run afterwards; the
 > edit is dropped, not merged in. If a run produced a second suggestions
 > document, Tomo needs both saved in the editor — otherwise it uses the
 > markdown for the whole run instead, and Pass 2 says so when that happens.

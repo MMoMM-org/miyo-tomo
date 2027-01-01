@@ -1,11 +1,12 @@
-# hashi_link.py — what Hashi 0.36.0 makes of a MOC when it applies one link_to_moc action.
-# version: 0.2.0
+# hashi_link.py — what Hashi 0.37.1 makes of a MOC when it applies one link_to_moc action.
+# version: 0.3.0
 """The Hashi mirror the places of MOC entries are checked through (spec 052 ADR-4, consumer contract 5).
 
 Tomo names an anchor and Hashi finds it again while it writes, in a note the earlier actions of the same set have
 changed. Whether an entry lands where Tomo meant can therefore only be told by doing what Hashi does, one action after
 the other. ``apply`` is its ``linkToMoc.ts`` with ``processResolved.ts``, ``anchorResolver.ts``, ``sectionPlacement.ts``
-and ``blockInsert.ts`` (bd029b2), on a text instead of a vault. Headings and code come from ``hashi_anchor``.
+and ``blockInsert.ts`` (06f29c0), on a text instead of a vault. Headings and code come from ``hashi_anchor``, hidden
+lines from ``hashi_hidden_text``.
 
 No Kado, no clock, no file I/O.
 
@@ -17,6 +18,7 @@ import re
 from typing import List, NamedTuple, Optional, Sequence
 
 from lib import hashi_anchor
+from lib import hashi_hidden_text
 from lib.review_hashi_text import JS_WS
 
 _S = f"[{re.escape(JS_WS)}]"
@@ -24,6 +26,8 @@ _REST = r"([^\n\r\u2028\u2029]*)\Z"                                         # EC
 _VALUE_RE = re.compile(rf"^\[!([A-Za-z0-9_]+)\]{_S}*{_REST}")                # ANCHOR_VALUE_PREFIX_RE
 _CALLOUT_RE = re.compile(rf"^>{_S}*\[!([A-Za-z0-9_]+)\]{_S}*{_REST}")        # CALLOUT_FIRST_LINE_RE
 _CLOSING_HASHES_RE = re.compile(rf"{_S}+#+\Z")
+_COMMENTS_RE = re.compile(r"%%[^\n\r\u2028\u2029]*?%%")                       # INLINE_COMMENT_RE
+_OPEN_COMMENT_RE = re.compile(r"%%[^\n\r\u2028\u2029]*\Z")                   # OPEN_COMMENT_RE
 _LIST_ITEM_RE = re.compile(rf"^{_S}*(?:[-*+]|[0-9]+[.)])(?:{_S}|\Z)")
 _INDENTED_TEXT_RE = re.compile(rf"^{_S}+[^{re.escape(JS_WS)}]")
 _BARE_LF_RE = re.compile(r"(?:\A|[^\r])\n")
@@ -47,7 +51,8 @@ def _no_cr(line: str) -> str:
 
 
 def comparable(text: str) -> str:
-    """The text Hashi compares two headings of a section by."""
+    """The text Hashi compares two headings of a section by: what can be seen of it, without comments."""
+    text = _OPEN_COMMENT_RE.sub("", _COMMENTS_RE.sub("", text))
     return _CLOSING_HASHES_RE.sub("", text.strip(JS_WS)).strip(JS_WS).lower()
 
 
@@ -95,14 +100,15 @@ def _present(lines: Sequence[str], block: Sequence[str], start: int = 0, end: Op
 
 
 def _section(lines: Sequence[str], text: str, wanted: str) -> Optional[tuple]:
-    """``(heading line, end, index for a new entry)`` of the first heading with the section's text."""
+    """``(heading line, end, index for a new entry)`` of the first visible heading with the text."""
     headings = hashi_anchor.headings(text)
-    found = next((h for h in headings if comparable(h[2]) == comparable(wanted)), None)
+    hidden = hashi_hidden_text.hidden_mask(lines)
+    found = next((h for h in headings if not hidden[h[0]] and comparable(h[2]) == comparable(wanted)), None)
     if found is None:
         return None
     note_end = len(lines) - 1 if lines[-1] == "" else len(lines)
     end = next((h[0] for h in headings if h[0] > found[0] and h[1] <= found[1]), note_end)
-    masked = hashi_anchor.non_body_mask([_no_cr(line) for line in lines])
+    masked = [a or b for a, b in zip(hashi_anchor.non_body_mask([_no_cr(line) for line in lines]), hidden)]
     heads = {h[0] for h in headings}
     first = found[0] + 1
     text_end = next((i for i in range(first, end) if not masked[i] and (lines[i].startswith(">") or i in heads)), end)
@@ -154,7 +160,9 @@ def _edit(text: str, action: dict) -> Applied:
         if found:
             if _present(lines, entry, found[0] + 1, found[1]):
                 return Applied(text, SKIPPED)
-            return _splice(text, found[2], entry, None)
+            done = _splice(text, found[2], entry, None)
+            seen = not hashi_hidden_text.hidden_mask(done.text.split("\n"))[done.at]
+            return done if seen else Applied(text, FAILED)
     if unusable:
         return Applied(text, FAILED)
     match = _find(lines, text, anchor)
@@ -162,7 +170,8 @@ def _edit(text: str, action: dict) -> Applied:
         return Applied(text, FAILED)
     first, after, inside = match
     if section:
-        return _splice(text, first if placement == "before" else after, [*ended([f"## {section}", ""]), *entry, *ended([""])], first)
+        done = _splice(text, first if placement == "before" else after, [*ended([f"## {section}", ""]), *entry, *ended([""])], first)
+        return done if _section(done.text.split("\n"), done.text, section) else Applied(text, FAILED)
     block = ended(["> " + line for line in action["line_to_add"].split("\n")]) if placement == "inside" else entry
     if _present(lines, block):
         return Applied(text, SKIPPED)

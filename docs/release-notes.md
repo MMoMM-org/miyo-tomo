@@ -2,6 +2,14 @@
 
 What changed in Tomo for you, newest first. How to run an update: [Setup → Updating an Instance](setup.md#updating-an-instance).
 
+## January 2027: runs saved in Hashi
+
+Update Tomo Hashi to 0.37.1 for the first and the last point. An older Hashi from 0.36.0 on keeps working as before.
+
+- **A run you save in Hashi's Suggestions Editor without changing anything now counts.** Before, Tomo built an instruction set without your decisions.
+- **Tomo skips a run saved in Hashi whose `.json` file is missing or damaged**, and says so. Before, it built a set without your decisions.
+- **A link for a new section of a MOC no longer joins a heading you cannot see**, for example one inside a `%%` comment. Hashi writes a visible heading instead.
+
 ## December 2026: your edits survive an instruction set
 
 This version needs Tomo Hashi 0.36.0 or later. Read [How to update](#how-to-update) first: the order matters.

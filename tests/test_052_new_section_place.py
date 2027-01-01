@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.2
+# version: 0.2.3
 """test_052_new_section_place.py — a new section never takes entries from an existing heading (052 T3.5).
 
 SDD ADR-4, consumer contract 5. The sets come from the real `instruction-render.py` (only Kado is a fake) and pass
@@ -114,7 +114,7 @@ MOCS = {
     # Marks that hide nothing below them.
     "mark in inline code": ("Use `%%` to comment.\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
     "other marks in inline code": ("Use `<!--` to comment, `$$` to compute.\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
-    "marks in prose": ("100 %% sure, with $$ and <!-- too.\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
+    "marks in prose": ("Sure, with $$ and <!-- too.\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
     "arrow in prose": ("A --> B\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
     "html comment above": ("<!-- a -->\n\n- [[Old]]\n", ("line", "- [[Old]]", "after")),
     "heading with a comment": ("## A %% fold %%\n\n- [[Old]]\n\n---\n", ("heading", "A %% fold %%", "before")),
@@ -353,7 +353,7 @@ HIDES = {
     "x\n<br>\n%%": True, "x\n<br>\n$$": True, "x\n<br>\n```": True, "- x\n$$\n\n$$": True, "- x\n$$\ny\n$$\n\n$$": True,
     "<b>x\n%%": True, "<div>\n---\n%%": True, "<pre>\n\nx": True,
     "<pre>\n\nx\n</pre>": False, "x\n$$\ny\n$$": False, "x\n<br>\n\ny": False, "<div>\nx": False,
-    "%% x %%": False, "%%\nx %%": False, "%% 5 % x": False, "    %% x": False, "> %% x": False, "```\n%%\n```": False,
+    "%% x %%": False, "%%\nx %%": False, "    %% x": False, "```\n%%\n```": False,
     "x\n<!-- y\nz --> x": False, "$$x$$": False, "$$\nx $$": False, "$$ 5$ x": False, "```x```\n\n```y```": False,
 }
 
@@ -363,6 +363,15 @@ def test_a_mark_hides_what_it_hides_in_obsidian(above, hides):
     """A last entry that nobody sees is no place for a section."""
     place = section_place(f"## A\n\n{above}\n\n- [[Old]]\n", set())
     assert place["type"] == ("heading" if hides else "line")
+
+
+@pytest.mark.parametrize("above", ["%% 5 % x", "> %% x", "100 %% sure, with $$ and <!-- too."])
+def test_a_section_goes_nowhere_that_hashi_takes_for_a_comment(above):
+    """Obsidian shows everything below these lines, measured as above. Hashi 0.37.1 takes the `%%` for the start of a
+    comment that never ends, and refuses a section below it. So Tomo names a place above, or none."""
+    end = f"{above}\n\n- [[Old]]\n"
+    assert section_place(f"## A\n\n{end}", set()) == {"type": "heading", "value": "A", "placement": "before"}
+    assert section_place(end, set()) is None
 
 
 # Whether Obsidian 1.15.0 shows a heading right below such an end of a note, measured in the same way.

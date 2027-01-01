@@ -74,7 +74,7 @@ This phase delivers what can be decided on one note alone. Everything is pure: n
   2. **Test:** `tests/test_connect_tags.py`:
      - Tomo's tag with a prefix that is not proposable, or an unknown value of a fixed list: refused. The user's tag: any prefix; unknown value asked once, then accepted, also for a prefix that is not proposable.
      - A tag in frontmatter or text, in any case, with or without `#`: left out.
-     - Order and spelling stay; `tag` is used when it is there; `tag` and `tags` together, or a single value with comma or space: left out with a reason.
+     - Order and spelling stay; a property `tag`, alone or beside `tags`, or a single value with comma or space: left out with a reason. Tags in the text are read from the note text, beyond ASCII too. (Changed 2027-01-02: Obsidian no longer reads `tag`; Kado's tags read is ASCII only.)
   3. **Implement:** Create `lib/connect_tags.py`. WHY page first.
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F5-AC1, F5-AC2, F5-AC3, F5-AC4, F5-AC6]`

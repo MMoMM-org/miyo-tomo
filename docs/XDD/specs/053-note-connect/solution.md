@@ -180,7 +180,6 @@ graph LR
 |-----------|-----------|-------|-------|
 | `kado-read` note | in | raw file text | The note, the MOCs looked at, the related candidates |
 | `kado-read` frontmatter | in | object of values | The expected value of a property change (ADR-7) |
-| `kado-read` tags | in | `{frontmatter, inline, all, returnedTags}` | Only for tags in the text; tags carry a leading `#` or none |
 | `kado-graph` outgoing | in | nodes with resolved `path` | Who a MOC lists (ADR-9) |
 | `kado-search` byName, byTag | in | paths | Find the note, namesakes, related candidates |
 | `kado-write` create | out | two inbox files | Through `StagedDelivery` |
@@ -441,9 +440,10 @@ A taken item whose builder returns no action, or an action together with a cause
 ```
 
 - A single value becomes a list when a second one is added. With `multi: false` it stays a single value.
-- `expected` is taken from Kado's frontmatter read, not from the tags read, because that one is cleaned up and would never compare equal.
+- `expected` is taken from Kado's frontmatter read, not from its tags read, because that one is cleaned up and would never compare equal.
+- Tags in the text are read from the note text. Kado's tags read knows ASCII only and cuts `#küche` to `k`.
 - New tags are written without `#`, as Obsidian stores them.
-- Left out with a reason: `tags` and `tag` both present; a single tag value with a comma or a space in it; a value that is neither empty, text nor a list of texts. An empty property (`tags:`) is filled: `expected` is `null`.
+- Left out with a reason: a property `tag`, alone or beside `tags`, because Obsidian no longer reads it; a single tag value with a comma or a space in it; a value that is neither empty, text nor a list of texts. An empty property (`tags:`) is filled: `expected` is `null`.
 
 #### Traced walkthrough: Okonomiyaki
 
@@ -590,7 +590,7 @@ Sections of a MOC: `look` names each heading text once, because Hashi takes the 
 - **Configuration:** none new.
 - **Dependencies:** Hashi 0.36.0 or later, a filled MOC list from `/explore-vault`.
 - **Order:** PR 1 `/connect` (Features 1–9 and 11), PR 2 `/note` (Feature 10). Each can be reverted alone.
-- **Performance:** at most about 35 Kado calls until the list: note, frontmatter, tags, waiting sets, 2–3 MOCs with graph, up to 12 candidates, names. Each waiting set in the inbox adds one. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
+- **Performance:** at most about 35 Kado calls until the list: note, frontmatter, waiting sets, 2–3 MOCs with graph, up to 12 candidates, names. Each waiting set in the inbox adds one. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
 
 ## Cross-Cutting Concepts
 

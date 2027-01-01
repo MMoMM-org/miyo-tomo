@@ -95,3 +95,10 @@ This phase delivers all decisions of a run, still without a command.
 - [ ] **T2.6 Phase Validation** `[activity: validate]`
 
   Run the phase tests and the full suite; ruff clean. Check every criterion of this phase against its test. Drift check against the design.
+
+---
+
+## Findings from earlier phases
+
+- **T2.4 (from T1.4):** look at the cause of the tag property before asking what is missing, because its texts may be empty then. Filter with the tags of the text before building, and again at delivery; `new_value` and `build` know only the property.
+- **T2.4 (from T1.3):** an item whose place reads as blocked shows the cause and, where there are any, the links that stand there.

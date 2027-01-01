@@ -390,6 +390,8 @@ place(note, relationship):
           a marker without a colon, as a frontmatter configuration has it, is looked for with `::`:
           the bare word `up` would also match "update the list"
           the marker in other upper and lower case → blocked "marker-case": Hashi does not find it
+          (not when that line holds no link and another place is filled: then the filled one is used)
+          a second marker line with a link → blocked "two-lines": Hashi changes the first one only
   prop  = property of that name, upper and lower case ignored
   line and prop both filled      → blocked "two-places"
   exactly one of them filled     → that one

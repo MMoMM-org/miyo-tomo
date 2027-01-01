@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.0, approved by the owner 2027-01-01: F1–F10 Must, F11 Should; 68 criteria |
-| solution.md | in_progress | |
+| solution.md | in_progress | v0.2 draft: 11 decisions, 3 confirmed; 19 findings of an independent check against Tomo, Hashi and Kado code worked in |
 | plan/ | pending | |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -37,6 +37,9 @@
 | 2027-01-01 | `MiYo/Tomo/exclude/note` does not block `/connect`; Tomo says so in one line | Owner decision, as recommended. The user named the note. |
 | 2027-01-01 | No Hashi change is needed | Research: Hashi 0.37.1 carries out every planned change (code read, not run). |
 | 2027-01-01 | Requirements approved as v1.0; phase SDD starts | Owner: "Ja" to the draft, including the five points Tomo had set itself. |
+| 2027-01-01 | The model writes picks, the script builds list, presets and set (ADR-2) | Owner decision, as recommended. |
+| 2027-01-01 | Related notes come from the MOC section, then from shared tags (ADR-3) | Owner decision, as recommended. Linked notes are not a source. |
+| 2027-01-01 | A missing line goes directly below a heading the user names (ADR-4) | Owner decision, as recommended. |
 
 ## Context
 

@@ -1,7 +1,7 @@
 ---
 title: "/connect: give a note its parent, related notes, tags and a place in a MOC"
 status: draft
-version: "0.1"
+version: "0.2"
 date: "2027-01-01"
 ---
 
@@ -306,8 +306,10 @@ tomo-tmp/connect/<stem>/
   meta.json        # identity, paths, steps; no note text
   note.md          # the note as read, for the model to judge
   shared-ctx.json  # {mocs: [...], tag_prefixes: [...]} in the shape read-shared-ctx.py expects
+  inventory.json   # for the script only: parent name per MOC path, excluded MOCs, every configured
+                   # tag prefix with proposable, wildcard and known values, MOCs the user named by path
   moc-names.txt    # the model's nominations, one name per line
-  candidates.md    # per related candidate: number, path, where it comes from, its first 1,500 characters
+  candidates.md    # per related candidate: path, where it comes from, its first 1,500 characters
   picks.json       # the model's choice
   items.json       # the items as last shown
   payloads.json    # both inbox texts, from the first write on
@@ -323,10 +325,11 @@ tomo-tmp/connect/view.md   # the list for the approval
 | `drafts` | — | `ok`: `drafts[{stem, target, items, created, frozen}]`, `stale[]` |
 | `find` | `--name <text>` | `ok`: `exact[]`, `contains[]` (paths, at most 20 each, `more` says how many are left out) |
 | `new` | `--target <path.md>` `[--despite-waiting]` | `ok`: `stem, target, is_moc, parents[{n, link, path, is_moc}], notices[], tags_left_out?`; `waiting`: `sets[]`; `refused`: `problem` ∈ `in-inbox, review-note, unreadable, no-moc-list` |
-| `look` | `--stem S` `--moc <name>` | `ok`: per MOC looked at (the named one and the current parents that are MOCs) `name, path, listed, sections[{text, entries}]`; `candidates` (count; the text is in `candidates.md`); `refused`: `problem` ∈ `moc-unknown, moc-is-note, moc-below-note, moc-excluded, moc-unreadable` |
+| `look` | `--stem S` `--moc <name>` or `--moc-path <path.md>` (a MOC the user names that the list does not hold) or neither (no MOC fits) | `ok`: per MOC looked at (the named one and the current parents that are MOCs) `name, path, listed, sections[{text, entries}]`; `refused`: `problem` ∈ `moc-unknown, moc-is-note, moc-below-note, moc-excluded, moc-unreadable` |
+| `candidates` | `--stem S` `[--moc <name> --section <heading>]` | `ok`: `count`; the text is in `candidates.md`. Without a section only the shared tags count |
 | `propose` | `--stem S` | `ok`: `items[{number, kind, choice, choices}]`, `deliverable`, view written; `needs-place`: `relationship, headings[]`; `refused`: `findings[{check, item, detail}]`; `nothing`: `reasons[]` |
 | `choose` | `--stem S` `<number>=<choice>…` | as `propose`; `refused` when a number or choice does not exist, then nothing changed |
-| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[], old_moc_lists?`; `changed`: `numbers[]`, view written again; `set-gone`; `failed`: `step`; `exists`: `exists_path, frozen` |
+| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[], old_moc_lists?`; `changed`: `numbers[], deliverable`, view written again; `refused`: `picks-changed`; `nothing`: everything is there by now; `set-gone`; `failed`: `step`; `exists`: `exists_path, frozen` |
 | `drop` | `--stem S` | `ok`: `removed, landed[]` |
 
 `propose` keeps the choices of every item that is still the same item. So the model changes content by rewriting `picks.json` and running `propose`, and changes choices with `choose`.
@@ -339,10 +342,12 @@ ENTITY: Picks (picks.json, written by the model)
   runners_up: [{name, reason}]                 # at most 2
   current_parent_fits: bool                    # then no other parent is proposed
   replaces: int | null                         # number of the current parent a replacement is meant for
-  sections: [{moc, heading | new_section}]     # one per MOC that may get the entry
-  related: [{candidate: int, reason} | {path, reason, by: "user"}]   # at most 3 by Tomo
+  moc_by: "tomo" | "user"                      # the user asked for this MOC
+  sections: [{moc, heading | new_section | auto: true}]   # one per MOC that may get the entry;
+                                               # auto: below the MOC's list callout, as /inbox places it
+  related: [{path, reason, by: "tomo" | "user"}]   # at most 3 by Tomo, each from candidates.md
   tags: [{tag, reason, by: "tomo" | "user", confirmed: bool}]
-  place_heading: {parent?: str, peer?: str}    # the answer to needs-place
+  place_heading: {parent?: str | "none", peer?: str | "none"}   # the answer to needs-place; none: leave it out
 
 ENTITY: Item (items.json)
   number: int              # given once, never given again in this run
@@ -355,6 +360,7 @@ ENTITY: Item (items.json)
   state: open | done | blocked   # done: already there; blocked: reported with a cause, no change
   cause: str | null
   basis: {place, sha256}
+  moc: str | null          # parent and entry: the MOC the choice was made for
 
 ENTITY: Place (of a relationship in this note)
   form: line | property | callout | heading | ask | blocked
@@ -381,7 +387,9 @@ ENTITY: Place (of a relationship in this note)
 
 ```
 place(note, relationship):
-  line  = marker line in the body (relationship_lines.find_line)
+  line  = marker line in the body (relationship_lines.find_line on the text below the frontmatter)
+          none when location_type is frontmatter or the marker has no colon: a bare word like `up`
+          would also match "update the list"
   prop  = property of that name, upper and lower case ignored
   line and prop both filled      → blocked "two-places"
   exactly one of them filled     → that one
@@ -391,7 +399,10 @@ place(note, relationship):
      configured connect_callout, callout found → callout
      configured frontmatter                    → property (new)
      otherwise                                 → ask; with an answer → heading
+     no heading to offer, or answer "none"     → blocked "no-place"
 ```
+
+An existing property is always built by `property_edit`, never by `relationship_lines.build`. A frontmatter configuration names a bare key as marker, which `build` would find inside the frontmatter and refuse.
 
 A line with text but no link, a line outside the body, and a property whose value holds something else than links are `blocked`, each with its cause.
 
@@ -413,7 +424,9 @@ A line with text but no link, a line outside the body, and a property whose valu
 
 Hashi writes `after` a heading as the next line. When both lines go under one heading, the related line gets the smaller id, so `up::` ends above it. The content ends with a blank line unless the note has one below the heading. The heading must occur once in the note, because Hashi refuses an ambiguous one. Headings that occur twice are not offered.
 
-With `multi: false`, `relationship_lines.build` would still add a second link to a filled line. `connect_items` therefore never offers `add` there.
+With `multi: false`, `relationship_lines.build` would still add a second link to a filled line, and of several new links it writes only the first. `connect_items` therefore never offers `add` for a parent there. For related notes it proposes at most one, and none when the place is filled.
+
+A taken item whose builder returns no action, or an action together with a cause, is blocked with that cause. It never counts as delivered. One case: a parent on the line has the same name as the new MOC but lies in another folder. `build` answers `no-change` then, and only replace works.
 
 #### Property values
 
@@ -429,15 +442,15 @@ With `multi: false`, `relationship_lines.build` would still add a second link to
 - A single value becomes a list when a second one is added. With `multi: false` it stays a single value.
 - `expected` is taken from Kado's frontmatter read, not from the tags read, because that one is cleaned up and would never compare equal.
 - New tags are written without `#`, as Obsidian stores them.
-- Left out with a reason: `tags` and `tag` both present; a single tag value with a comma or a space in it; a value that is neither text nor a list of texts.
+- Left out with a reason: `tags` and `tag` both present; a single tag value with a comma or a space in it; a value that is neither empty, text nor a list of texts. An empty property (`tags:`) is filled: `expected` is `null`.
 
 #### Traced walkthrough: Okonomiyaki
 
 Note: `up:: [[Food (MOC)]]` in the connect callout, `tags: [recipe]`, no `related::` line, several parents allowed.
 
 1. `new`: one parent, `Food (MOC)`, number 1. No waiting set.
-2. The model nominates `Cooking (MOC)` and `Food (MOC)`. `look --moc "Cooking (MOC)"`: neither lists the note. Sections `Japan` (4 entries) and `Italy` (9). Seven candidates.
-3. `picks.json`: MOC `Cooking (MOC)`, section `Japan`, candidates 2 and 5, tag `topic/cooking/japan`.
+2. The model nominates `Cooking (MOC)` and `Food (MOC)`. `look --moc "Cooking (MOC)"`: neither lists the note. Sections `Japan` (4 entries) and `Italy` (9). The model chooses `Japan`; `candidates --moc "Cooking (MOC)" --section Japan` finds seven notes.
+3. `picks.json`: MOC `Cooking (MOC)`, section `Japan`, for `Food (MOC)` the section `Dishes`, `Ramen` and `Dashi` as related, tag `topic/cooking/japan`.
 4. `propose` numbers the items:
 
 | # | Item | Old → new | Choice |
@@ -469,7 +482,9 @@ sequenceDiagram
     CLI->>Kado: read note, frontmatter, waiting sets
     Skill->>Skill: read note.md, MOC names; nominate at most 6
     Skill->>CLI: look --moc
-    CLI->>Kado: read MOC, graph, candidates
+    CLI->>Kado: read MOC, graph
+    Skill->>CLI: candidates --moc --section
+    CLI->>Kado: read each candidate
     Skill->>CLI: picks.json, propose
     CLI-->>Skill: view.md
     Skill->>User: list in the question: Deliver, Change something, Abort
@@ -490,9 +505,9 @@ sequenceDiagram
 | Note unreadable | `refused` `unreadable` | Says it may not exist or the key may lack access |
 | Kado not reachable, rate limit, sign-in | exit 1 | Nothing written; a stage stays |
 | MOC list missing or empty | `refused` `no-moc-list` | Names `/explore-vault` |
-| Frontmatter unreadable, or Kado's values and the text disagree | items that need it `blocked` | The rest is proposed (F6-AC5) |
+| Frontmatter unreadable (the block in the note text does not parse to a mapping; Kado reports that as "no properties"), or Kado's values and the text disagree | items that need it `blocked` | The rest is proposed (F6-AC5) |
 | Link graph gives no answer for a MOC | entry `blocked` `listing-unknown` | No entry without knowing whether it is there |
-| Picks name an unknown MOC, heading, candidate or tag | `refused` with findings | The model corrects `picks.json`; nothing is shown |
+| Picks name an unknown MOC, heading, candidate or tag, or lack a section for a MOC that may get the entry | `refused` with findings | The model corrects `picks.json`; nothing is shown |
 | A tag value a fixed list does not hold | finding `tag-unknown` | From Tomo: removed. From the user: asked once, then `confirmed` |
 | `picks.json` changed after `propose` | `deliver` answers `refused` `picks-changed` | `propose` again, new approval |
 | One item no longer fits | `changed` with numbers | Only these are new; the others keep their choice |
@@ -504,20 +519,24 @@ sequenceDiagram
 
 ```
 ALGORITHM: propose
-1. Check picks.json against shared-ctx.json, candidates.md and the sections of the MOCs looked at.
+1. Check picks.json against shared-ctx.json, inventory.json, candidates.md and the sections of the MOCs looked at.
 2. Parent
    - chosen MOC is a parent already, or current_parent_fits → no parent item, say so
    - no parent            → choices take, drop; preset take
    - parents, several ok  → choices add, replace:<n>, keep; preset add
    - parents, one only    → choices replace:<n>, keep; preset keep
 3. Entry: the MOC is
-   - the chosen one, unless the parent choice is keep
-   - with keep: the first current parent that is a MOC and does not list the note
+   - the chosen one, when one is chosen and the parent choice is not keep
+   - otherwise (keep, the current parent fits, or no MOC chosen) the first current parent that is a
+     MOC and does not list the note; none → no entry
+   - the picks must name a section for each MOC this can come to, so that a later choose has one
    - listed already → item in state done, "already listed"
 4. Related: leave out the note itself, its parents and what is related already.
 5. Tags: leave out what the note has in the frontmatter or the text, upper and lower case ignored.
 6. Numbers: an item with a known key keeps its number and choice; a new one gets the next free number.
-   Parent and entry have one key each, so a new MOC keeps both numbers.
+   Parent and entry have one key each, so a new MOC keeps both numbers. Their choices belong to the
+   MOC: with another one they start at the preset again. When the user asked for that MOC, the
+   parent starts at add, or at replace:<n> when only one parent is allowed.
 7. No open item → nothing. Otherwise write view.md; deliverable = some item changes something.
 ```
 
@@ -530,7 +549,7 @@ ALGORITHM: deliver
 2. picks.json differs from the one proposed → refused.
 3. Read note, frontmatter and MOC again. Build every taken item again and compare its basis.
    - differs → this item gets its new values, choice kept where it is still allowed → changed
-   - already there → state done → changed
+   - already there → state done → changed; nothing left to change → nothing
 4. Build the set from the taken items, run set_check, store payloads.json, write json, then md.
 5. Remove the stage.
 ```
@@ -542,12 +561,15 @@ What a basis covers:
 | parent | the whole parent line or property, or that it is absent | everything else in the note |
 | related (all) | the whole related line or property | |
 | tag (all) | the tag property | tags in the text, unless one equals a proposed tag |
-| entry | MOC path, listed or not, section, anchor and placement | the neighbours shown, text in other sections |
+| entry, existing section | MOC path, not listed, the heading is found | neighbours, other sections, the fallback anchor |
+| entry, new section or `auto` | MOC path, not listed, the heading still missing (new section), some place exists | neighbours, other text, the anchor |
+
+An existing section needs no anchor; the set carries one in case the heading is gone by then. That fallback is often the last line of the MOC, so comparing it would reopen the entry after any edit there. `deliver` builds the anchor anew without asking.
 
 Related candidates:
 
 ```
-1. Notes linked in the chosen section of the chosen MOC, in its order.
+1. Notes linked in the named section of the named MOC, in its order.
    The links are matched to paths through the MOC's outgoing links.
 2. Notes that share a tag with a proposable prefix, the tag with the fewest notes first.
    A tag with more than 50 notes says too little and is skipped.
@@ -555,7 +577,11 @@ Related candidates:
 4. At most 12, each read through Kado. One that cannot be read is left out.
 ```
 
-The note may be a MOC. A MOC lies below it when the chain of parents from that MOC reaches the note. The chain is followed in the MOC list (`up_target` in `map_notes`) and checked on the text of the chosen MOC, with a stop at a circle.
+The note may be a MOC. A MOC lies below it when the chain of parents from that MOC reaches the note. The chain is followed in `inventory.json`, which holds `up_target` per path from `map_notes`, and checked on the text of the chosen MOC, with a stop at a circle. `up_target` is a name. When several MOCs have it, the chain reaches the note as soon as one of them does.
+
+Sections of a MOC: `look` names each heading text once, because Hashi takes the first visible one. `entries` counts the list items outside callouts, as Hashi joins them. When the list of a section stands in a callout, as in Tomo's own MOC template, the model picks `auto`.
+
+"Already listed" (ADR-9): a path among the outgoing links that equals the note's path. A link in the text counts in addition only when its name matches none of the outgoing paths. With a namesake in the vault, only a text link with the full path counts.
 
 ## Deployment View
 
@@ -563,7 +589,7 @@ The note may be a MOC. A MOC lies below it when the chain of parents from that M
 - **Configuration:** none new.
 - **Dependencies:** Hashi 0.36.0 or later, a filled MOC list from `/explore-vault`.
 - **Order:** PR 1 `/connect` (Features 1–9 and 11), PR 2 `/note` (Feature 10). Each can be reverted alone.
-- **Performance:** at most about 35 Kado calls until the list: note, frontmatter, tags, waiting sets, 2–3 MOCs with graph, up to 12 candidates, names. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
+- **Performance:** at most about 35 Kado calls until the list: note, frontmatter, tags, waiting sets, 2–3 MOCs with graph, up to 12 candidates, names. Each waiting set in the inbox adds one. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
 
 ## Cross-Cutting Concepts
 
@@ -643,7 +669,7 @@ Note: Recipes/Okonomiyaki.md · MOC: Cooking (MOC)
   - Trade-offs: a change on the related line reopens all related items.
   - User confirmed: _Pending_
 
-- [ ] **ADR-7 Property values come from Kado's frontmatter read and must agree with the text.** When the property is in one and not in the other, the item is blocked with "not saved or not indexed yet".
+- [ ] **ADR-7 Property values come from Kado's frontmatter read and must agree with the text.** When the property is in one and not in the other, the item is blocked with "not saved or not indexed yet". Whether the frontmatter is readable is decided on the note text, because Kado returns an empty object for broken YAML.
   - Rationale: Hashi compares with the value Obsidian has parsed. Kado returns that value, but from a cache that can lag behind the file.
   - Trade-offs: one more read; right after an edit the user may have to try again.
   - User confirmed: _Pending_
@@ -653,14 +679,14 @@ Note: Recipes/Okonomiyaki.md · MOC: Cooking (MOC)
   - Trade-offs: a second way to write a property, next to `edit_frontmatter`. Actions after the move would avoid that, but would leave the note unfinished until they ran.
   - User confirmed: _Pending_
 
-- [ ] **ADR-9 "Already listed" is told by Kado's link graph and by the text of the MOC.** A link counts anywhere in the MOC. Without an answer from the graph, no entry is proposed.
-  - Rationale: the graph resolves display texts, paths and spelling as Obsidian does (F3-AC2). The text covers a link the index does not have yet.
+- [ ] **ADR-9 "Already listed" is told by Kado's link graph; the text of the MOC fills in only links the graph does not know yet.** A link counts anywhere in the MOC. Without an answer from the graph, no entry is proposed.
+  - Rationale: the graph resolves display texts, paths and spelling as Obsidian does (F3-AC2). The text alone would take a link to a namesake for this note.
   - Trade-offs: a mention in running text counts as listed.
   - User confirmed: _Pending_
 
 - [ ] **ADR-10 Own MOC context file; the builder's MOC and tag parts move to `lib/ctx_inventory.py`.**
   - Rationale: `/inbox` rewrites `tomo-tmp/shared-ctx.json`, and `shared-ctx-builder.py` stops when no tag prefixes are configured, while `/connect` has to go on without tags (F5-AC5). One source for the MOC names keeps both workflows equal.
-  - Trade-offs: a move inside a script `/inbox` depends on. A test compares its output before and after.
+  - Trade-offs: a move inside a script `/inbox` depends on. A test compares its output before and after. The moved tag function raises an error instead of ending the script; the builder turns it into the same message and exit 1, `/connect` into an empty list.
   - User confirmed: _Pending_
 
 - [ ] **ADR-11 A set that may have landed is finished as built, never rebuilt.** If it is gone from the inbox, Tomo says so and offers only to drop the draft.
@@ -676,7 +702,7 @@ Note: Recipes/Okonomiyaki.md · MOC: Cooking (MOC)
 - **Privacy:** no marker text on stderr, only named fields on stdout, no stage after delivery or drop.
 - **Regression:** `/note` without proposals delivers the same bytes as before; `shared-ctx-builder.py` too.
 - **Cost:** model cost per run is measured in the live walk and recorded; no limit is set beforehand.
-- **Performance:** at most 40 Kado calls until the list is shown, counted on the fake vault.
+- **Performance:** at most 40 Kado calls until the list is shown, plus one per waiting set, counted on the fake vault.
 
 ## Acceptance Criteria
 
@@ -701,13 +727,13 @@ One owner per criterion. "Skill" rows are pinned in prose and walked live; the o
 | F2-AC6 | connect_moc | IF a MOC is the note or lies below it, THEN refuse it in `look` and `propose` |
 | F2-AC7 | ctx_inventory | THE SYSTEM SHALL leave MOCs with `exclude/moc` out of the list |
 | F2-AC8 | skill | WHEN no MOC is picked, say so, name `/moc-propose`, and show tags and related notes where there are any |
-| F2-AC9 | connect_items | WHEN the MOC in the picks changes, rebuild parent and entry under their numbers and remove related picks from the old section |
+| F2-AC9 | connect_items | WHEN the MOC in the picks changes, rebuild parent and entry under their numbers with fresh choices and remove related picks from the old section |
 | F3-AC1 | connect_moc | WHEN the MOC does not list the note, show entry, section and neighbours as `hashi_link.apply` places it in the text just read |
-| F3-AC2 | connect_moc | WHEN graph or text show a link to the note, mark the entry as done |
+| F3-AC2 | connect_moc | WHEN the MOC links the note by the rule of ADR-9, mark the entry as done |
 | F3-AC3 | connect_items | WHEN the parent is kept and its MOC does not list the note, make that MOC the target of the entry |
 | F3-AC4 | connect_moc | WHEN the picks name a new section, place it with `place_entries` and mark it as new |
 | F3-AC5 | connect_items | WHEN parent or entry is dropped, leave the other unchanged |
-| F3-AC6 | connect_place | IF the name of a linked note is not unique in the vault, THEN write `[[path\|name]]`; also when the count is unknown |
+| F3-AC6 | connect_place | IF the name of a linked note is not unique in the vault, THEN write `[[path\|name]]`; also when the count is unknown, and for a `/note` draft as soon as one note has that name |
 | F4-AC1 | connect_items | THE SYSTEM SHALL refuse more than three related picks by Tomo, and any without a reason |
 | F4-AC2 | connect_related | THE SYSTEM SHALL offer only notes read in this run, without the note, its parents and related ones |
 | F4-AC3 | connect_place | WHEN related notes are added, keep everything on the line or in the property |
@@ -720,7 +746,7 @@ One owner per criterion. "Skill" rows are pinned in prose and walked live; the o
 | F5-AC7 | property_edit | WHEN a frontmatter item is taken and the frontmatter holds a comment, add the notice to the view |
 | F6-AC1 | connect_place | use the place that is there, also against the configuration |
 | F6-AC2 | connect_place | IF there is none, THEN use the configured place when it exists in the note |
-| F6-AC3 | connect_place | IF that does not exist either, THEN answer `needs-place` with the headings that occur once |
+| F6-AC3 | connect_place | IF that does not exist either, THEN answer `needs-place` with the headings that occur once; without one, or with "none", block this relationship and build the others |
 | F6-AC4 | connect_place | IF the line cannot be read for certain, THEN block this item with its cause and build the others |
 | F6-AC5 | property_edit | IF the frontmatter cannot be read, THEN block the items that need it and build the others |
 | F7-AC1 | connect_set | show number, old, new, reason and choice of every item |
@@ -755,7 +781,7 @@ One owner per criterion. "Skill" rows are pinned in prose and walked live; the o
 
 ¹ One rule, two forms of the same place: `connect_place` for lines, `property_edit` for properties.
 
-**Step 2, `/note`:** `connect-instructions.py new|look|propose|choose` take `--draft <note stem>` instead of a target. The files then lie in `tomo-tmp/note/<stem>/connect/`, and the note text is the filled draft. `note-instructions.py stage` writes the taken items into `note.md` and puts the list above it in its view. `deliver` checks the basis of the entry again, adds `link_to_moc` as the last action with `depends_on: ["I01"]`, and answers `changed` when the place no longer fits. The built entry is stored before the first write, so that a resumed delivery compares against the same set.
+**Step 2, `/note`:** `connect-instructions.py new|look|propose|choose` take `--draft <note stem>` instead of a target. The files then lie in `tomo-tmp/note/<stem>/connect/`. `propose` always reads `draft.md` without items; reading `note.md` would show it its own parent as already there. One function builds the note text, from `draft.md` over the source link to the taken items, and both `stage` and `deliver` call it, because `deliver` never reads `note.md`. `stage` records a hash of the items next to `staged_sha256`, puts the list above the note in its view, and `deliver` refuses items that changed since. It then checks the basis of the entry again, adds `link_to_moc` with the last id and `depends_on: ["I01"]`, and answers `changed` when the place no longer fits. The built entry is stored before the first write, so that a resumed delivery compares against the same set.
 
 ## Risks and Technical Debt
 
@@ -764,6 +790,8 @@ One owner per criterion. "Skill" rows are pinned in prose and walked live; the o
 - Kado's frontmatter and graph come from Obsidian's index, which lags after a write (#352). ADR-7 and ADR-9 handle both.
 - Hashi cannot drop an entry whose place is gone; the user corrects the place or leaves it.
 - The MOC list stores one parent per MOC (`up_target`). A MOC that lies below the note only through its second parent is found on the chosen MOC's own text, not further up the chain.
+
+- A MOC whose list stands in a callout gets the entry below the callout, not inside it, as with `/inbox` today.
 
 ### Technical Debt
 

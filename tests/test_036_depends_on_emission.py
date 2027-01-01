@@ -123,9 +123,9 @@ DAILY_CFG = {
 }
 
 
-def _tracker_entry(source_item_key: str, source_stem: str, accepted: bool = True) -> dict:
+def _tracker_entry(source_item_key: str, source_stem: str, accepted: bool = True, field: str = "Sleep") -> dict:
     return {
-        "field": "Sleep", "value": "23:00", "accepted": accepted,
+        "field": field, "value": "23:00", "current_value": "", "accepted": accepted,
         "source_item_key": source_item_key, "source_stem": source_stem,
     }
 
@@ -208,7 +208,7 @@ def test_three_atomic_origin_names_all_three_move_ids():
 
 def test_audio_peer_delete_names_same_move_id_set_as_origin_delete():
     """An origin with an audio peer emits two deletes; both name the same
-    move-id set (SDD/Implementation Gotchas — separate actions hanging off the
+    move-id set, the audio peer's also its transcript's delete (spec 052) (SDD/Implementation Gotchas — separate actions hanging off the
     same move set; naming only one leaves the other unguarded).
     """
     confirmed = [_confirmed(), _confirmed()]
@@ -224,8 +224,8 @@ def test_audio_peer_delete_names_same_move_id_set_as_origin_delete():
     audio_delete = _by_path(deletes, AUDIO_FULL)
 
     assert sorted(origin_delete["depends_on"]) == ["A01", "A02"]
-    assert sorted(audio_delete["depends_on"]) == sorted(origin_delete["depends_on"]), (
-        "audio-peer delete must name the same move-id set as the origin delete"
+    assert audio_delete["depends_on"] == [*origin_delete["depends_on"], origin_delete["id"]], (
+        "audio-peer delete must name the same move-id set as the origin delete, then that delete"
     )
 
 
@@ -332,7 +332,7 @@ def test_two_origins_with_same_display_stem_in_different_folders_do_not_cross_co
         "2026-04-08",
         trackers=[
             _tracker_entry(key_a, stem),
-            _tracker_entry(key_b, stem),
+            _tracker_entry(key_b, stem, field="Steps"),  # one field would be one change (spec 052)
         ],
     )]
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_046_t5_5_delivery_choices.py — Pass 2 of a mapped review: section stops, choices, notices (spec 046 T5.5).
 
 SDD Internal API `review-instructions.py preview|deliver --stem <stem> [--section-choice <key>=skip|review ...]
@@ -36,7 +36,9 @@ TESTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS_DIR.parent / "tomo" / "scripts"))
 sys.path.insert(0, str(TESTS_DIR))
 
-from review_deliver_helpers import GuardedVault, ins, schema_errors, SCHEMAS  # noqa: E402,F401 — ins is a fixture
+from review_deliver_helpers import (  # noqa: E402,F401 — ins is a fixture
+    GuardedVault, SCHEMAS, delivered_before, ins, schema_errors,
+)
 from test_046_t4_2_doc_sections import (  # noqa: E402,F401 — inst and script are fixtures
     MARKER, WEEK_PROPS, WEEK_ROWS, inst, map_config, mapped_week, script, section, write,
 )
@@ -58,8 +60,12 @@ PLACED = {"s1": "end", "s3": "before", "s4": "under"}       # WEEK_ROWS' placeme
 S4_LINE = "- Notiz zu X ([[2026-03-24]])"
 
 
-def approved(script, inst, monkeypatch, capsys, note=NOTE, props=WEEK_PROPS, **files) -> GuardedVault:
-    """Pass 1 of the mapped week into a guarded fake holding ``note``, then the user ticks Approved."""
+def approved(script, inst, monkeypatch, capsys, note=NOTE, props=WEEK_PROPS, known=True,
+             **files) -> GuardedVault:
+    """Pass 1 of the mapped week into a guarded fake holding ``note``, then the user ticks Approved; ``known``: Tomo
+    delivered the blocks ``note`` holds."""
+    if known:
+        delivered_before(inst, (TARGET, note))
     fake = GuardedVault({TARGET: note, **files})
     _, out, _ = write(script, monkeypatch, capsys, inst, mapped_week(), props, fake)
     path = out["doc_path"]
@@ -246,7 +252,8 @@ def test_a_rerun_replaces_the_block_and_says_so(script, inst, ins, monkeypatch, 
 
 @pytest.mark.parametrize(("stop", "choices"), [
     ("missing", ("skip", "review")), ("ambiguous", ("skip", "review")), ("broken", ("skip",)),
-    ("moved", ("skip", "confirm-moved")), ("in-review", ("skip",)), ("landing-off-limits", ())])
+    ("moved", ("skip", "confirm-moved")), ("in-review", ("skip",)), ("landing-off-limits", ()),
+    ("edited", ("keep", "replace"))])
 def test_every_section_stop_refuses_with_its_offered_choices(stop, choices):
     from lib import review_actions as ra
     from lib import review_delivery as rdl

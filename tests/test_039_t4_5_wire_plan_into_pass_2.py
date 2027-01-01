@@ -55,6 +55,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 import lib.render_actions as render_actions  # noqa: E402
 from lib.cost_history import build_entry  # noqa: E402
+from lib.kado_client import KadoError  # noqa: E402
 sys.path.insert(0, str(TESTS_DIR))
 
 from pass2_harness import (  # noqa: E402
@@ -68,6 +69,7 @@ from pass2_harness import (  # noqa: E402
     _suggestions,
     ir,
 )
+from readable_by_hand_helpers import without_by_hand  # noqa: E402
 from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 def _typed(source, *, folder, name):
@@ -269,7 +271,7 @@ GARDEN_ITEMS = [
 DAILY_UPDATES = [{
     "date": "2026-10-11",
     "daily_note_path": "Calendar/301 Daily/2026-10-11.md",
-    "trackers": [{"field": "Sleep", "value": "23:00", "accepted": True}],
+    "trackers": [{"field": "Sleep", "value": "23:00", "current_value": "", "accepted": True}],
 }]
 
 
@@ -299,6 +301,8 @@ def unaffected_runs(monkeypatch, tmp_path) -> dict[str, dict]:
     """
     results: dict[str, dict] = {}
     garden_client = CountingKado([], existing_folders=[NOTES])
+    monkeypatch.setattr(garden_client, "read_note", lambda path: (
+        garden_client._record("read_note", path), {"content": "up::\n"})[1])
     garden_dir = tmp_path / "garden"
     garden_dir.mkdir()
     rc, out = _run_main(
@@ -312,7 +316,8 @@ def unaffected_runs(monkeypatch, tmp_path) -> dict[str, dict]:
     daily_dir.mkdir()
     rc, out = _run_main(
         monkeypatch, daily_dir,
-        _suggestions([], daily_updates=DAILY_UPDATES), None,
+        # Since spec 052 T3.6 the run asks Kado whether the daily note exists; without Kado it goes on.
+        _suggestions([], daily_updates=DAILY_UPDATES), KadoError("no token"),
     )
     results["daily-only"] = {"rc": rc, **_outputs(out), "kado_log": []}
     return results
@@ -336,7 +341,38 @@ def test_garden_audit_and_daily_only_runs_are_byte_identical_to_before(
         actual[run]["instructions.json"] = doc.replace(current, v3)
         # #275 added the miyo-tomo-doc class to the instruction set's frontmatter
         # after this baseline was recorded: stripped exactly once, or it fails.
-        actual[run]["instructions.md"] = without_tomo_doc_class(actual[run]["instructions.md"])
+        # Spec 052 T4.5: the general rule at the top. No entry of these runs needs another.
+        actual[run]["instructions.md"] = without_by_hand(without_tomo_doc_class(actual[run]["instructions.md"]))
+    # Spec 052 T3.3: a tracker carries the value it replaces. Taken out exactly once.
+    expectation = '      "expected_value": "",\n'
+    assert actual["daily-only"]["instructions.json"].count(expectation) == 1
+    actual["daily-only"]["instructions.json"] = actual["daily-only"]["instructions.json"].replace(expectation, "")
+    # Spec 052 T3.2: the note is read first, the line names what was read, and the
+    # heading names the note that changes instead of the MOC.
+    garden = actual["garden-audit"]
+    assert garden["kado_log"].pop(0) == ["read_note", "Atlas/202 Notes/Waldweg.md"]
+    for key, now, before in (
+        ("instructions.json", '      "expected_line": "up::",\n', ""),
+        ("instructions.json", '      "target_moc_path": "Atlas/202',
+         '      "target_moc": "Rivers (MOC)",\n      "target_moc_path": "Atlas/202'),
+        ("instructions.md", "Update up:: on [[Waldweg]]", "Update up:: on [[Rivers (MOC)]]"),
+        # Spec 052 T4.5: the user is told which line it is, and when to stop.
+        ("instructions.md", "- **Find the line:** the first one that begins with `up::`. A `>` or a list mark before it does not count, and stays.\n"
+         "- **If the note has no such line**, change nothing.\n"
+         "- **If it does not read** `up::`, change nothing: it was changed after Tomo read the note.\n", ""),
+    ):
+        assert garden[key].count(now) == 1, now
+        garden[key] = garden[key].replace(now, before)
+    # Spec 052 T4.5: the same for a tracker.
+    tracker = (
+        "- **Find the tracker:** the first line in the note that begins with `Sleep::`; before it may stand a `-` or `*`, then a `>`, "
+        "each with a space behind it. Its value is all that follows. Without one, the first `[Sleep:: …]` in a line, and without that "
+        "the first `(Sleep:: …)`: keep the brackets and everything around them.\n"
+        "- **If the note has no such line**, change nothing.\n"
+        "- **If it has a value already**, change nothing (spaces are no value): it was entered after Tomo read the note.\n"
+        "- **Add the value.** The tracker then reads:\n")
+    assert actual["daily-only"]["instructions.md"].count(tracker) == 1
+    actual["daily-only"]["instructions.md"] = actual["daily-only"]["instructions.md"].replace(tracker, "- **Add to tracker section:**\n")
     for run in ("garden-audit", "daily-only"):
         for key in ("rc", "instructions.json", "instructions.md",
                     "manifest.json", "kado_log"):
@@ -384,7 +420,7 @@ def test_a_daily_only_run_records_measured_zeros_without_a_client(
     history = tmp_path / "state" / "inbox-cost-history.jsonl"
     rc, _out = _run_main(
         monkeypatch, tmp_path,
-        _suggestions([], daily_updates=DAILY_UPDATES), None,
+        _suggestions([], daily_updates=DAILY_UPDATES), KadoError("no token"),
         cost_history=history,
     )
     assert rc == 0

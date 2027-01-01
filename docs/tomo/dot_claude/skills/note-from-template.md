@@ -335,7 +335,7 @@ because a refused update changes nothing in `meta.json`.
 
 ## Why Exit 1 Branches on status, Then on step
 
-WHY: `deliver` exits 1 for three different stops, and only the `status` field tells them apart. A guard that withdrew
+WHY: `deliver` exits 1 for several different stops, and only the `status` field tells them apart. A guard that withdrew
 an action reports exit 1, `status` `withdrawn` and an empty step: the same exit code and step as a failed filled-note
 check. Without the `status` branch the model would read the empty step as "fix the draft" and loop on a refusal no
 draft edit can cure. Withdrawn writes nothing in this run, so the skill says so and why the action was withdrawn,
@@ -357,6 +357,40 @@ either the filled-note check failed or the frontmatter stamp failed (malformed d
 both because `stage` reports `check.ok` true for a draft whose frontmatter cannot take the stamp; naming only the check
 would leave the model looking at a check that passed and no reason to look at the frontmatter. Either way the fix is in
 `draft.md`, then `stage` reruns and the step 6 question is asked again.
+
+## Why `set-outdated` and `set-gone` Ask the User (0.2.13, spec 052 T3.4)
+
+WHY: A set from before the update with an action left to apply has two ways on, and they need opposite actions: delete the
+set and deliver again, or drop the draft because the older Hashi applied part of it. One with no action left is not asked
+about (0.2.15): `deliver` reports it as already applied. Without the first way the draft would be lost,
+because Resume meets the same set every time. The note stays where it is: it tells `deliver` that the set was not
+applied. For `set-gone` no second delivery is offered, since it would stop the same way.
+
+Drop first names what is left in the inbox, as the other drop paths do (0.2.14). It does not go by `steps_done` as they do:
+after `set-gone` the note and the set are known to be gone, so only the readable file can be left; after `set-outdated` the
+set is there even when its step was never recorded, and the note may have been filed by the older Hashi.
+
+## Why a Set That Is Already Applied Gets a Report of Its Own (0.2.14, spec 052 T3.4)
+
+WHY: A delivery can fail after its set landed, and the user can apply the set before the next `/note`. The resume then ends
+with exit 0, and the exit 0 report listed files that were gone and asked the user to apply a set with nothing left in it.
+`already_applied` tells the two apart. "Applied or dropped" is what `/review` says of a finished review: a dropped change is
+finished too. The branch lists no files, because the user has nothing left to do with them.
+
+Whether the source was marked is still said, but only where it is known. The entry of a resumed draft does not tell whether
+it has a source; `source_mark` in `steps_done` does. "May have been moved or deleted", because usually the applied set
+deleted the source itself. For a set from before the update `deliver` does not try to mark (`note-instructions.md`), so
+nothing is said unless an earlier run recorded the step.
+
+## Why Step 10 Answers for a Set From an Earlier Delivery (0.2.14)
+
+WHY: The three answers belong to step 7, but the eval case's mutation patch `header-after-delivery` holds that step from the
+`deliver` call to the heading of step 8, line numbers included. A line added there makes the patch apply only with fuzz, and
+`tests/test_eval_conductor_cases.py` refuses that. So step 7 points to step 10, and the pointer replaces the blank line under
+the heading to keep the line numbers.
+
+The rule to name only the paths in the output stands in the same line for that reason (0.2.15). `deliver` leaves out
+`note_path` once Hashi has moved the note, and the exit 0 report names all three paths.
 
 ## Why Delivery Is One Script (ADR-2)
 
@@ -468,6 +502,14 @@ at the Deliver question. When several fit, the user decides: the skill prints th
 text "Which number, or 0 Abort?" (see "Why Questions About a Draft or a List Are Plain Text"). Up to 0.2.6 the question
 was an `AskUserQuestion` with at most three candidates plus Abort, to stay within its four-option cap; a plain-text
 question has no cap, so any number from the list is a valid answer.
+
+## Why a Source Can Stay Although the User Did Not Keep It (0.2.12, spec 052 T3.4)
+
+WHY: Hashi deletes a source only when its text is still the one `new` read. For a draft from before that hash existed,
+or a source with text between two `---` lines at its top, there is no such hash and the set holds no deletion. The header
+would still announce one, so `stage` and `deliver` report `source_stays` and the skill says it instead. The sentence
+stands at the end of a rule instead of in steps 6 and 7, because the mutation patches of the eval case hold those lines.
+With text at the top it has other words (0.2.16): "Delete it by hand" alone would lose that text.
 
 ## Why One Shared Parser (ADR-4)
 

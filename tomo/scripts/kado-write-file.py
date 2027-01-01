@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.5.1
 """kado-write-file.py — Upload a local file to the vault via Kado.
 
 Auto-selects the Kado write operation by target extension:
@@ -66,6 +66,7 @@ from lib.kado_client import (  # noqa: E402
     KadoConflictError,
     KadoError,
     KadoNotFoundError,
+    error_text,
 )
 from lib.kado_conflict import cause_of  # noqa: E402
 
@@ -137,7 +138,7 @@ def main() -> int:
     try:
         client = KadoClient()
     except KadoError as exc:
-        print(f"error: cannot connect to Kado: {exc}", file=sys.stderr)
+        print(f"error: cannot connect to Kado: {error_text(exc)}", file=sys.stderr)
         return 1
 
     # Collision check: refuse write if vault path already exists.
@@ -145,7 +146,7 @@ def main() -> int:
         try:
             exists = client.path_exists(args.vault)
         except KadoError as exc:
-            print(f"error: cannot check vault path: {exc}", file=sys.stderr)
+            print(f"error: cannot check vault path: {error_text(exc)}", file=sys.stderr)
             return 1
         if exists:
             print(f"EXISTS:{args.vault}")
@@ -163,7 +164,7 @@ def main() -> int:
         try:
             expected_modified = _resolve_expected_modified(client, args.vault, is_markdown)
         except KadoError as exc:
-            print(f"error: cannot read vault path for concurrency guard: {exc}", file=sys.stderr)
+            print(f"error: cannot read vault path for concurrency guard: {error_text(exc)}", file=sys.stderr)
             return 1
 
     try:
@@ -188,7 +189,7 @@ def main() -> int:
         )
         return 4
     except KadoError as exc:
-        print(f"error: kado-write operation={op} failed: {exc}", file=sys.stderr)
+        print(f"error: kado-write operation={op} failed: {error_text(exc)}", file=sys.stderr)
         return 1
 
     modified = result.get("modified") if isinstance(result, dict) else None

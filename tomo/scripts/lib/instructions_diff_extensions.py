@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.4.0
 """instructions_diff_extensions.py — per-member check of extend_moc items.
 
 Extracted from instructions-diff.py (#216). An extend_moc item has no file
@@ -7,21 +7,28 @@ checked instead against the renderer's tomo.extensions record (spec 042 T4.4).
 """
 from __future__ import annotations
 
-from lib.instructions_diff_keys import _bullet_titles, _moc_stem, _stem
+from lib.instructions_diff_keys import _moc_stem
+from lib.instructions_diff_left_out import LeftOutRecords, explains_gap, markers_of, same_name, stands_in
 
 
 def _reconcile_extensions(
     expected: dict, instrs: dict, unresolvable: list[dict],
+    records: LeftOutRecords | None = None,
 ) -> tuple[list[str], list[str], bool]:
     """Check each extend_moc member against the renderer's tomo.extensions record.
 
-    Per member: an add_relationship naming [[MOC]] unless the record lists the
-    member in no_relationship; exactly one link_to_moc into the MOC unless
-    already linked (or withheld as unresolvable), else none. Subtracts the
-    links not owed from expected link_to_moc. Returns (lines, notes, hard_fail).
+    Per member: an add_relationship with the MOC on the line it was approved
+    for, unless the record lists the member in no_relationship; exactly one
+    link_to_moc into the MOC unless already linked (or withheld as
+    unresolvable), else none. Subtracts the links not owed from expected
+    link_to_moc. A `tomo.left_out` record settles the link it names, or the
+    relationship when it explains why that line lacks the MOC. Returns
+    (lines, notes, hard_fail).
     """
     tomo_block = instrs.get("tomo") or {}
-    records = {r.get("id"): r for r in tomo_block.get("extensions") or []}
+    left_out = records or LeftOutRecords(instrs)
+    markers = markers_of(instrs)
+    reports = {r.get("id"): r for r in tomo_block.get("extensions") or []}
     withheld = {w.get("id"): w for w in tomo_block.get("withheld_extensions") or []}
     actions = instrs.get("actions") or []
     lines: list[str] = []
@@ -29,6 +36,7 @@ def _reconcile_extensions(
     hard_fail = False
     for ext in expected.get("extensions") or []:
         moc, members = ext["target_moc"], ext["members"]
+        approved_line = markers.peer_marker if ext["beside"] else markers.parent_marker
         if ext["id"] in withheld:
             expected["counts"]["link_to_moc"] -= len(members)
             w = withheld[ext["id"]]
@@ -39,7 +47,7 @@ def _reconcile_extensions(
             )
             lines.append(f"    {ext['id']:<6s} extend_moc  [[{moc}]] withheld")
             continue
-        record = records.get(ext["id"])
+        record = reports.get(ext["id"])
         if record is None:
             hard_fail = True
             lines.append(f"    {ext['id']:<6s} extend_moc  [[{moc}]] [MISSING — not rendered]")
@@ -53,22 +61,26 @@ def _reconcile_extensions(
         }
         for member in members:
             owes_link = (member.casefold() not in already
-                         and member not in withheld_links)
+                         and member not in withheld_links
+                         and not left_out.take("link_to_moc", same_name(moc), member))
             if not owes_link:
                 expected["counts"]["link_to_moc"] -= 1
-            has_rel = any(
-                a["action"] == "add_relationship"
-                and _stem(a.get("target_moc_path")) == member
-                and f"[[{moc}]]" in (a.get("line") or "")
-                for a in actions
-            )
+            on_member = [a for a in actions if a["action"] == "add_relationship"
+                         and same_name(member)(a.get("target_moc_path") or "")]
+            has_rel = stands_in(on_member, moc, approved_line)
             n_links = sum(
                 1 for a in actions
                 if a["action"] == "link_to_moc" and _moc_stem(a.get("target_moc")) == moc
-                and (a.get("source_note_title") == member
-                     or member in _bullet_titles(a.get("line_to_add")))
+                and a.get("source_note_title") == member
             )
-            rel_ok = has_rel == (member.casefold() not in no_rel)
+            # A member the MOC is a parent of already can still stand in a line
+            # that another MOC of the run changes.
+            rel_ok = has_rel or member.casefold() in no_rel
+            if member.casefold() in no_rel:
+                # Its own record is about the parent line. Left over, it would excuse another MOC.
+                left_out.take("add_relationship", same_name(member), markers.parent_marker)
+            while not rel_ok and (entry := left_out.take("add_relationship", same_name(member), approved_line)):
+                rel_ok = explains_gap(entry)
             link_ok = n_links == (1 if owes_link else 0)
             if not (rel_ok and link_ok):
                 hard_fail = True

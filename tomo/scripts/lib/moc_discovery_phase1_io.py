@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.1.1
 """moc_discovery_phase1_io.py — Two-pass Phase-1 file I/O of moc-discovery (`--emit-phase1` / `--phase1-input`).
 
 Pass 1 writes the candidates with cache topics (null plus a body excerpt for
@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from lib.kado_client import error_text
 from lib.moc_discovery_common import ABORT_MESSAGES, Candidate, _log
 from lib.moc_discovery_topics import LLM_BATCH_SIZE, _build_topics_index
 
@@ -107,7 +108,7 @@ def _write_phase1_emit(
                 content = (note.get("content") if isinstance(note, dict) else "") or ""
                 body_excerpt = content[:_BODY_EXCERPT_CHARS]
             except Exception as exc:  # noqa: BLE001 — kado errors are heterogeneous
-                _log(f"emit-phase1: read_note failed for {c.path}: {exc}; body_excerpt empty")
+                _log(f"emit-phase1: read_note failed for {c.path}: {error_text(exc)}; body_excerpt empty")
         out_candidates.append(
             {
                 "stem": c.stem,

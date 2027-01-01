@@ -19,7 +19,9 @@ from pathlib import Path
 TESTS_DIR = Path(__file__).resolve().parent
 SCRIPTS_DIR = TESTS_DIR.parent / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
+sys.path.insert(0, str(TESTS_DIR))
 
+from baselines_kit import every_source_has_a_baseline  # noqa: E402
 from lib import doc_frontmatter  # noqa: E402
 from lib.kado_client import KadoNotFoundError  # noqa: E402
 
@@ -125,6 +127,8 @@ class CountingKado:
 def _client_or_refuse(client):
     if client is None:
         raise AssertionError("this run must not construct a Kado client")
+    if isinstance(client, Exception):
+        raise client
     return client
 
 
@@ -156,6 +160,7 @@ def _run_main(monkeypatch, tmp_path, suggestions, client, *,
     body_file = tmp_path / "upstream-body.md"
     body_file.write_text("# upstream\n", encoding="utf-8")
 
+    every_source_has_a_baseline(monkeypatch)
     monkeypatch.delenv("TOMO_VERSION", raising=False)
     monkeypatch.setattr(ir, "datetime", _FrozenDatetime)
     # The tomo-block builder stamps `updated_at` from its own clock, not
@@ -166,7 +171,7 @@ def _run_main(monkeypatch, tmp_path, suggestions, client, *,
     monkeypatch.setattr(ir, "load_tracker_fields", lambda _path: {})
     monkeypatch.setattr(ir, "KadoClient", lambda: _client_or_refuse(client))
     monkeypatch.setattr(ir, "read_template", lambda _c, _r: "# {{title}}\n{{body}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda *_a, **_kw: "")
+    monkeypatch.setattr(ir, "read_source", lambda *_a, **_kw: "")
 
     def _render(*_a, **_kw):
         if events is not None:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """live_walk_vault_graders.py — the vault graders of `live_walk.py grade` and the changed list they read (spec 049 T2.5, spec 051 T5.2a).
 
 Why this file exists: the transcript graders share one semantics with the eval
@@ -32,7 +32,8 @@ pattern, a `vault_changed` without a valid pattern, count or content pattern.
 `read_changed(file)`: the lines of the runner's `changed-files.txt` (one
 vault-relative path per line: changed, new or gone); an unreadable file refuses.
 `amend_sets(changed)`: the changed paths that are a delivered amend set,
-`<INBOX>/<YYYY-MM-DD_HHMMSS>_instructions.json`, sorted.
+`<INBOX>/<YYYY-MM-DD_HHMMSS>_instructions.json`, sorted. `inbox_sets(changed)`:
+the same for a set of `/inbox`, whose name ends the time at the minute.
 """
 from __future__ import annotations
 
@@ -46,6 +47,7 @@ from live_walk_common import Refusal, real, require_module
 INBOX = "100 Inbox"
 VAULT_GRADER_TYPES = ("vault_exists", "vault_absent", "vault_matches", "vault_changed")
 AMEND_SET = re.compile(rf"{re.escape(INBOX)}/\d{{4}}-\d{{2}}-\d{{2}}_\d{{6}}_instructions\.json")
+INBOX_SET = re.compile(rf"{re.escape(INBOX)}/\d{{4}}-\d{{2}}-\d{{2}}_\d{{4}}_instructions\.json")
 
 
 def read_changed(file: str) -> List[str]:
@@ -59,6 +61,11 @@ def read_changed(file: str) -> List[str]:
 def amend_sets(changed: List[str]) -> List[str]:
     """The changed paths that are a delivered amend set, sorted and unique."""
     return sorted({rel for rel in changed if AMEND_SET.fullmatch(rel)})
+
+
+def inbox_sets(changed: List[str]) -> List[str]:
+    """The changed paths that are a set of ``/inbox``, sorted and unique."""
+    return sorted({rel for rel in changed if INBOX_SET.fullmatch(rel)})
 
 
 def vault_graders(grader_dir: Path) -> List[Tuple[str, dict]]:

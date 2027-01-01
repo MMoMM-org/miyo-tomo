@@ -64,6 +64,7 @@ from lib.render_actions import (  # noqa: E402
     withdraw_unjustified_deletes,
 )
 # test-side: the plan-less vault this suite relies on; production build_actions requires a plan (spec 039 T4.3)
+from baselines_kit import every_source_has_a_baseline  # noqa: E402
 from attachment_plan_fakes import build_actions_without_vault as build_actions  # noqa: E402
 from lib.render_md import render_instructions_md  # noqa: E402
 
@@ -490,6 +491,7 @@ def _drive_render(monkeypatch, tmp_path, pairs) -> Path:
     """
     from unittest.mock import MagicMock
 
+    every_source_has_a_baseline(monkeypatch)
     ir = _load("instruction_render_t5_4", "instruction-render.py")
     built = _build(pairs)
     suggestions_file = tmp_path / "suggestions.json"
@@ -506,7 +508,7 @@ def _drive_render(monkeypatch, tmp_path, pairs) -> Path:
     monkeypatch.setattr(ir, "load_config", lambda _p: {
         "concepts.inbox": INBOX, "profile": "miyo", "callouts.editable": ["NOTE"],
     })
-    monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock())
+    monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock(**{"read_note.return_value": {"content": "Text\n"}}))
     monkeypatch.setattr(
         ir, "build_actions",
         lambda *_a, **_kw: ([dict(a) for a in built[0]], [dict(s) for s in built[1]]),

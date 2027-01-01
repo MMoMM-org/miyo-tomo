@@ -39,7 +39,7 @@ stateDiagram-v2
     source_new --> suggestions_pending : Pass 1 writes suggestions doc
     suggestions_pending --> suggestions_approved : user ticks [x] Approved
     suggestions_approved --> instructions_pending : Pass 2 (synthesize) renders instructions
-    instructions_pending --> instructions_applied : Hashi applies all actions
+    instructions_pending --> instructions_applied : clean-up by Hashi (off by default)
     instructions_applied --> [*]
 
     note right of suggestions_approved
@@ -86,7 +86,7 @@ covered.
 | Brand-new note (no `tomo` state) | `compute_new_sources` | **suggest** (Pass 1) |
 | Audio with no transcript | `check_audio` | **transcribe** (stop-gate) |
 | Suggestion approved, never synthesized | `to_process` (uncovered) | **synthesize** (Pass 2) |
-| Approved suggestion **edited** after instructions exist | drift (`checksum_mismatch`) → uncovered | **synthesize** (re-render) |
+| Approved suggestion **edited** after instructions exist | drift (`checksum_mismatch`) → uncovered, only with `--pass2` or `--force` | **synthesize** (re-render); a plain `/inbox` does not read a document in state `approved` and stays **idle** |
 | Approved suggestion already covered, unchanged | covered ∧ ¬drift → empty `to_process` | **idle** |
 | `[x] Force Atomic Note` ticked on an item | `force_atomic_items` | **fan-resolve** |
 | Captured source, but every downstream doc vanished | `orphaned_state` drift | **idle** + recommend `--recover` |
@@ -157,7 +157,8 @@ work before starting new intake.**
 |-----------------|---------------|-----------|
 | approved-uncovered **+** new note | **synthesize** (Pass 2 on the approved doc) | the new note → next run suggests it |
 | approved-covered-unchanged **+** new note | **suggest** (covered doc is `to_process`-empty, so skipped) | nothing — covered doc stays done |
-| drifted-covered doc **+** new note | **synthesize** (drift → uncovered → re-render) | the new note |
+| drifted-covered doc **+** new note, plain `/inbox` | **suggest** (the doc is in state `approved` and is not read) | the re-render → `/inbox --pass2` |
+| drifted-covered doc **+** new note, `/inbox --pass2` | **synthesize** (drift → uncovered → re-render) | the new note |
 | audio **+** anything | **transcribe** (blocking precondition) | everything else |
 
 So each `/inbox` moves the inbox **one step**, draining higher-priority work first.

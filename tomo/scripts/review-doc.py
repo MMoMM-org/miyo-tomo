@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-doc.py — The review document of /review in the inbox: write it, parse it back, replace or discard it.
-# version: 0.12.1
+# version: 0.12.2
 """The review document of /review: write (Pass 1), parse (Pass 2), replace (start over), discard (spec 045, PRD F4-F6;
 spec 047 walk F-R5-2).
 
@@ -156,7 +156,7 @@ from lib import review_stage  # noqa: E402
 from lib.kado_client import KadoAuthError, KadoClient, KadoError, KadoNotFoundError  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text, load_vault_config  # noqa: E402
 from lib.period import Period, render_name  # noqa: E402
-from lib.review_doc_read import doc_path_of, read_document  # noqa: E402
+from lib.review_doc_read import doc_path_of, read_review  # noqa: E402
 from lib.review_stage_codec import encode  # noqa: E402
 from lib.review_state import META_FILE, read_meta, safe_stem  # noqa: E402
 from lib.review_vault import Stopped, Vault  # noqa: E402
@@ -436,11 +436,11 @@ def write_document(args: argparse.Namespace) -> dict:
 
 def parse_document(args: argparse.Namespace) -> dict:
     """The ``parse`` subcommand: the edited document → counts and ids on stdout, nothing written."""
-    meta = read_meta(Path(args.tmp), args.stem) or {}
+    meta = read_meta(Path(args.tmp), args.stem)
     doc_path = doc_path_of(meta, args.doc_path)
     if doc_path is None:
         return {"status": "not-found", "stem": args.stem}
-    read = read_document(Vault(KadoClient), doc_path, meta)
+    _, read = read_review(Vault(KadoClient), args.stem, meta, args.doc_path, foreign=True)
     if read is None:
         return {"status": "not-found", "stem": args.stem, "doc_path": doc_path}
     parsed = read.parsed

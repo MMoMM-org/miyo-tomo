@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.3.0
 """instructions_diff_garden.py — garden-audit mode of the coverage audit.
 
 Extracted from instructions-diff.py (#216). Garden-audit envelopes carry
@@ -7,7 +7,14 @@ report path (spec 030) that `run_diff` routes to by shape.
 """
 from __future__ import annotations
 
+from lib.instructions_diff_left_out import (
+    LeftOutRecords,
+    markers_of,
+    same_name,
+    same_path,
+)
 from lib.instructions_diff_reconcile import _unresolvable_link_notes
+from lib.profile_conventions import Conventions, marker_word
 
 # ── Garden-audit mode (spec 030) ──────────────────────────────────────────────
 # Garden confirmed_items are semantic fix items keyed by garden_action, not the
@@ -37,11 +44,26 @@ def _is_garden_parsed(parsed: dict) -> bool:
     return bool(items) and all("garden_action" in i for i in items)
 
 
+def _garden_action_matches(kind: str, item: dict, action: dict) -> bool:
+    """True when `action` is the `kind` this garden item owes, by its path
+    anchor (mirrors build_garden_audit_actions field wiring)."""
+    if action["action"] != kind:
+        return False
+    if kind == "link_to_moc":  # file_note bullet on the MOC
+        return action.get("source_note_title") == item.get("stem", "")
+    if kind == "add_relationship":
+        return action.get("target_moc_path") == item.get("path", "")
+    if action.get("path") != item.get("path", ""):
+        return False
+    if kind == "resolve_dead_link":
+        return action.get("target") == item.get("target")
+    return kind != "remove_up_link" or action.get("link") == item.get("link")
+
+
 def _garden_item_covered(
     item: dict, actions: list[dict], withheld_link_titles: set[str] | None = None,
 ) -> bool:
-    """True when every instruction kind this garden item owes exists with a
-    matching path anchor (mirrors build_garden_audit_actions field wiring).
+    """True when every instruction kind this garden item owes exists.
 
     `withheld_link_titles` names the source notes whose `link_to_moc` the
     renderer deliberately withheld (spec 034 T6.0d): a garden `file_note` whose
@@ -49,42 +71,24 @@ def _garden_item_covered(
     suggestions path does, and an absent instruction there is the guard
     working, not a coverage gap.
     """
-    ga = item.get("garden_action")
-    path = item.get("path", "")
-    stem = item.get("stem", "")
-    for kind in _GARDEN_EXPECTED_KINDS.get(ga, ()):
-        if kind == "link_to_moc" and stem in (withheld_link_titles or set()):
-            continue
-        if kind == "resolve_dead_link":
-            ok = any(
-                a["action"] == kind and a.get("path") == path
-                and a.get("target") == item.get("target")
-                for a in actions
-            )
-        elif kind == "remove_up_link":
-            ok = any(
-                a["action"] == kind and a.get("path") == path
-                and a.get("link") == item.get("link")
-                for a in actions
-            )
-        elif kind == "add_relationship":
-            ok = any(
-                a["action"] == kind and a.get("target_moc_path") == path
-                for a in actions
-            )
-        elif kind == "edit_frontmatter":
-            ok = any(
-                a["action"] == kind and a.get("path") == path
-                for a in actions
-            )
-        else:  # link_to_moc (file_note bullet on the MOC)
-            ok = any(
-                a["action"] == kind and a.get("source_note_title") == stem
-                for a in actions
-            )
-        if not ok:
-            return False
-    return True
+    return all(
+        any(_garden_action_matches(kind, item, a) for a in actions)
+        for kind in _GARDEN_EXPECTED_KINDS.get(item.get("garden_action"), ())
+        if not (kind == "link_to_moc" and item.get("stem", "") in (withheld_link_titles or set()))
+    )
+
+
+def _take_record(kind: str, item: dict, records: LeftOutRecords, markers: Conventions) -> bool:
+    """Whether the change `kind` this item owes was left out on purpose."""
+    if kind == "link_to_moc":
+        return records.take(kind, same_name(item.get("target_moc")), item.get("stem")) is not None
+    field = {
+        "resolve_dead_link": item.get("target"),
+        "remove_up_link": item.get("link"),
+        "add_relationship": markers.parent_marker,
+        "edit_frontmatter": marker_word(markers.parent_marker),
+    }[kind]
+    return records.take(kind, same_path(item.get("path")), field) is not None
 
 
 def run_diff_garden(parsed: dict, instrs: dict) -> tuple[int, list[str]]:
@@ -111,13 +115,34 @@ def run_diff_garden(parsed: dict, instrs: dict) -> tuple[int, list[str]]:
                 continue
             expected_counts[kind] = expected_counts.get(kind, 0) + 1
 
+    # One action answers for one item. An item without one needs a record of
+    # its own (spec 052), so two fixes on one line cannot hide behind each other.
+    records = LeftOutRecords(instrs)
+    markers = markers_of(instrs)
+    unclaimed = list(actions)
+    owed = [(item, kind) for item in confirmed
+            for kind in _GARDEN_EXPECTED_KINDS.get(item.get("garden_action"), ())
+            if not (kind == "link_to_moc" and item.get("stem") in withheld_link_titles)]
+    uncovered: set[int] = set()
+    for item, kind in owed:
+        found = next((a for a in unclaimed if _garden_action_matches(kind, item, a)), None)
+        if found is not None:
+            unclaimed = [a for a in unclaimed if a is not found]
+            records.claim(found)
+        elif _take_record(kind, item, records, markers):
+            expected_counts[kind] -= 1
+        else:
+            uncovered.add(id(item))
+    records.expect_replacements(expected_counts)
+    disagreements = records.close()
+
     actual_counts: dict[str, int] = {}
     for a in actions:
         actual_counts[a["action"]] = actual_counts.get(a["action"], 0) + 1
 
     lines: list[str] = []
     observations: list[str] = []
-    hard_fail = False
+    hard_fail = bool(disagreements)
 
     acked = parsed.get("acked_advisories") or []
     lines.append("=" * 72)
@@ -157,7 +182,7 @@ def run_diff_garden(parsed: dict, instrs: dict) -> tuple[int, list[str]]:
     lines.append("")
     lines.append("  per-item coverage (garden_action → instruction kinds):")
     for item in confirmed:
-        covered = _garden_item_covered(item, actions, withheld_link_titles)
+        covered = id(item) not in uncovered
         if not covered:
             hard_fail = True
         mark = "[OK]" if covered else "[MISSING]"
@@ -165,6 +190,16 @@ def run_diff_garden(parsed: dict, instrs: dict) -> tuple[int, list[str]]:
             f"    {item.get('id', '?'):<6s} {item.get('garden_action', '?'):<17s} "
             f"{(item.get('stem') or '')[:44]:<46s} {mark}"
         )
+
+    if disagreements:
+        lines.append("")
+        lines.append("  records that do not match:")
+        lines.extend(f"    {line}" for line in disagreements)
+
+    if records.total:
+        lines.append("")
+        lines.append(f"  note: {records.note()}")
+        observations.append(records.note())
 
     for note in _unresolvable_link_notes(unresolvable_links):
         lines.append("")

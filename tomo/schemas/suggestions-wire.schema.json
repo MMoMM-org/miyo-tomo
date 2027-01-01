@@ -109,6 +109,7 @@
               "properties": {
                 "field": {"type": "string", "description": "Read-only."},
                 "value": {"type": "string", "description": "Read-only."},
+                "current_value": {"type": ["string", "null"], "description": "Read-only, optional — the tracker's value in the daily note when Tomo proposed the update. \"\" = no value, null = unknown, absent = a document from before this field existed."},
                 "reason": {"type": "string", "description": "Read-only."},
                 "source_stem": {"type": "string", "description": "Read-only — origin note."},
                 "source_item_key": {"type": "string", "minLength": 1, "description": "Read-only — the origin note's identity: its vault-relative path, verbatim (F9/ADR-1). source_stem stays display text."},

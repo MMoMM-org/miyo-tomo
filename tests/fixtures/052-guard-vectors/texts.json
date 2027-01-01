@@ -1,0 +1,468 @@
+{
+  "about": "Spec 052, canonical texts, shared by Tomo and Hashi. sha256 is the lowercase hex SHA-256 of canonical in UTF-8. blocks: lines as split on LF -> expected_block_sha256; section_of names a note and heading whose expected_section_sha256 is the same hash. bodies: content of a whole note -> expected_body_sha256.",
+  "blocks": [
+    {
+      "name": "spec 051 vector: section A with a sub-heading",
+      "lines": [
+        "x",
+        "",
+        "### s",
+        "y"
+      ],
+      "section_of": {
+        "note": "# T\n\n## A\nx\n\n### s\ny\n## B\nz\n",
+        "heading": "A"
+      },
+      "canonical": "x\n\n### s\ny",
+      "sha256": "34facf5e30e84d478fd73330747250878f91fd0b39e1e42c4548870494088249"
+    },
+    {
+      "name": "spec 051 vector: section B",
+      "lines": [
+        "z"
+      ],
+      "section_of": {
+        "note": "# T\n\n## A\nx\n\n### s\ny\n## B\nz\n",
+        "heading": "B"
+      },
+      "canonical": "z",
+      "sha256": "594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06"
+    },
+    {
+      "name": "spec 051 vector: empty section",
+      "lines": [],
+      "section_of": {
+        "note": "## E\n## F\n",
+        "heading": "E"
+      },
+      "canonical": "",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "CRLF lines hash like section A",
+      "lines": [
+        "x\r",
+        "\r",
+        "### s\r",
+        "y\r"
+      ],
+      "section_of": {
+        "note": "# T\r\n\r\n## A\r\nx\r\n\r\n### s\r\ny\r\n## B\r\nz\r\n",
+        "heading": "A"
+      },
+      "canonical": "x\n\n### s\ny",
+      "sha256": "34facf5e30e84d478fd73330747250878f91fd0b39e1e42c4548870494088249"
+    },
+    {
+      "name": "only one trailing CR is removed",
+      "lines": [
+        "x\r\r"
+      ],
+      "canonical": "x\r",
+      "sha256": "896dfdaceccde1790c65d5cf32aa62d534947892db8caf916ec499f84f3ae398"
+    },
+    {
+      "name": "only one trailing CR is removed in a section of a note",
+      "lines": [
+        "x\r\r",
+        "y"
+      ],
+      "section_of": {
+        "note": "# T\n\n## A\nx\r\r\ny\n## B\nz\n",
+        "heading": "A"
+      },
+      "canonical": "x\r\ny",
+      "sha256": "b81d54de3d39c210c9579f8b7f4c0cf68d4394a068c150ae6d2556371675b32d"
+    },
+    {
+      "name": "a CR inside a line stays",
+      "lines": [
+        "x\ry"
+      ],
+      "canonical": "x\ry",
+      "sha256": "029adb4e81fda56ca4173173940e5c2015e946d72ea36dc52a16db3cc3b1c810"
+    },
+    {
+      "name": "trailing spaces and tabs count",
+      "lines": [
+        "x  ",
+        "y\t"
+      ],
+      "canonical": "x  \ny\t",
+      "sha256": "41436828cf8a00dde6893378939052698f2f239e2448294bc2a9047ee8b63dbf"
+    },
+    {
+      "name": "blank lines at both ends count",
+      "lines": [
+        "",
+        "x",
+        ""
+      ],
+      "canonical": "\nx\n",
+      "sha256": "d23f9b4076f55f1e650c593f80f451f2094dc59cce470c063eb22aea63e4cb39"
+    },
+    {
+      "name": "a leading U+FEFF counts",
+      "lines": [
+        "\ufeffx"
+      ],
+      "canonical": "\ufeffx",
+      "sha256": "84144a41283d6dc344addf4e83189d83fdd656439675abf54e6f44ccb73b4eb6"
+    },
+    {
+      "name": "frontmatter fences are ordinary lines",
+      "lines": [
+        "---",
+        "a: 1",
+        "---",
+        "x"
+      ],
+      "canonical": "---\na: 1\n---\nx",
+      "sha256": "b15b8bf31993ed467791e7cd9b8179b96d424fb28f21ecfb523c6f7365a609ef"
+    },
+    {
+      "name": "U+2028, form feed and U+0085 do not split a line",
+      "lines": [
+        "x\u2028y\fz\u0085w"
+      ],
+      "canonical": "x\u2028y\fz\u0085w",
+      "sha256": "aad02a94b717d30b654308504abe9910fb5ca282ba662682c55a23bf32685e42"
+    },
+    {
+      "name": "a composed umlaut is not normalised",
+      "lines": [
+        "\u00fc"
+      ],
+      "canonical": "\u00fc",
+      "sha256": "607474ca475a9724d7360aba71a56d5df77e61350e3f724cfa1f46e857e2d85f"
+    },
+    {
+      "name": "a decomposed umlaut is not normalised",
+      "lines": [
+        "u\u0308"
+      ],
+      "canonical": "u\u0308",
+      "sha256": "f6a166c825947779f740e71de9b4c25feb1e1b3901f7155910a862256549690a"
+    }
+  ],
+  "bodies": [
+    {
+      "name": "base: LF without frontmatter",
+      "content": "# Tea\n\nGreen tea\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "no newline at the end",
+      "content": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "CRLF",
+      "content": "# Tea\r\n\r\nGreen tea\r\n  - steep 2 min\r\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "mixed CRLF and LF",
+      "content": "# Tea\r\n\nGreen tea\r\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "frontmatter added",
+      "content": "---\ntitle: Tea\n---\n# Tea\n\nGreen tea\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "frontmatter changed",
+      "content": "---\ntitle: Green Tea\ntags:\n  - drink\n---\n# Tea\n\nGreen tea\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "empty frontmatter",
+      "content": "---\n---\n# Tea\n\nGreen tea\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "CRLF with frontmatter",
+      "content": "---\r\ntitle: Tea\r\n---\r\n# Tea\r\n\r\nGreen tea\r\n  - steep 2 min\r\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "one leading U+FEFF",
+      "content": "\ufeff# Tea\n\nGreen tea\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "one leading U+FEFF before the frontmatter",
+      "content": "\ufeff---\ntitle: Tea\n---\n# Tea\n\nGreen tea\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "trailing spaces and tabs on lines",
+      "content": "# Tea  \n \t\nGreen tea\t\n  - steep 2 min \t \n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "several CR at a line end",
+      "content": "# Tea\r\r\n\nGreen tea \r\r\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "blank lines at both ends",
+      "content": "\n \n\t\n# Tea\n\nGreen tea\n  - steep 2 min\n\n  \n\t\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "blank lines after the frontmatter",
+      "content": "---\ntitle: Tea\n---\n\n\n# Tea\n\nGreen tea\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n  - steep 2 min",
+      "sha256": "22463d5f6016fd33a89c3a30c4cfb582358dff61dd0f37d8d42331dac73b2eb6"
+    },
+    {
+      "name": "a word added",
+      "content": "# Tea\n\nGreen tea leaves\n  - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea leaves\n  - steep 2 min",
+      "sha256": "691f5f84c0803571a35dc69764fe162b96f692dc14ae3e0b460c7ff26ef8e583"
+    },
+    {
+      "name": "a blank line added inside",
+      "content": "# Tea\n\n\nGreen tea\n  - steep 2 min\n",
+      "canonical": "# Tea\n\n\nGreen tea\n  - steep 2 min",
+      "sha256": "ca7c83bf55c9eb360be7660b3d6e1fd1e6645f90bc4b1365c1683ead1a78415b"
+    },
+    {
+      "name": "leading spaces of a line count",
+      "content": "# Tea\n\nGreen tea\n    - steep 2 min\n",
+      "canonical": "# Tea\n\nGreen tea\n    - steep 2 min",
+      "sha256": "f54785ff570ae4a30f705829bffb9d3530275f12c66db767ddc0456dc1267f6e"
+    },
+    {
+      "name": "leading spaces of the first line count",
+      "content": "  x\n",
+      "canonical": "  x",
+      "sha256": "ba90e73bf19ee63ca4995ef4dda4160e8af7eb5b347b20aeb4a26295f97779e6"
+    },
+    {
+      "name": "unclosed fence is body",
+      "content": "---\ntitle: Tea\nx\n",
+      "canonical": "---\ntitle: Tea\nx",
+      "sha256": "1ee1c124c8c5acf5245da5f69702955fe658fdd9cbc33b30ea89805bffc04f36"
+    },
+    {
+      "name": "opening fence with a trailing space is no fence",
+      "content": "--- \ntitle: Tea\n---\nx\n",
+      "canonical": "---\ntitle: Tea\n---\nx",
+      "sha256": "bd26ecfe1c3767249014f9c542ffd536db0fb3b32d6f48d13b094efa29ec816f"
+    },
+    {
+      "name": "closing fence with a trailing space does not close",
+      "content": "---\ntitle: Tea\n--- \nx\n",
+      "canonical": "---\ntitle: Tea\n---\nx",
+      "sha256": "bd26ecfe1c3767249014f9c542ffd536db0fb3b32d6f48d13b094efa29ec816f"
+    },
+    {
+      "name": "the next exact fence closes after one with a trailing space",
+      "content": "---\ntitle: Tea\n--- \nmore: 1\n---\nx\n",
+      "canonical": "x",
+      "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+    },
+    {
+      "name": "opening fence with an extra CR is no fence",
+      "content": "---\r\r\ntitle: Tea\r\n---\r\nx\r\n",
+      "canonical": "---\ntitle: Tea\n---\nx",
+      "sha256": "bd26ecfe1c3767249014f9c542ffd536db0fb3b32d6f48d13b094efa29ec816f"
+    },
+    {
+      "name": "closing fence with an extra CR does not close",
+      "content": "---\r\ntitle: Tea\r\n---\r\r\nx\r\n",
+      "canonical": "---\ntitle: Tea\n---\nx",
+      "sha256": "bd26ecfe1c3767249014f9c542ffd536db0fb3b32d6f48d13b094efa29ec816f"
+    },
+    {
+      "name": "four dashes are no fence",
+      "content": "---\ntitle: Tea\n----\nx\n",
+      "canonical": "---\ntitle: Tea\n----\nx",
+      "sha256": "1f7f1ad98069c2853db61c1360a29c01f868957e027491f0d2fa1053fb46254d"
+    },
+    {
+      "name": "an indented fence is no fence",
+      "content": " ---\ntitle: Tea\n---\nx\n",
+      "canonical": " ---\ntitle: Tea\n---\nx",
+      "sha256": "fedf0d9c5efc914748cc469622610a6eef8c1e93eb86e99e3640c73d9cb447b3"
+    },
+    {
+      "name": "a blank first line means no frontmatter",
+      "content": "\n---\ntitle: Tea\n---\nx\n",
+      "canonical": "---\ntitle: Tea\n---\nx",
+      "sha256": "bd26ecfe1c3767249014f9c542ffd536db0fb3b32d6f48d13b094efa29ec816f"
+    },
+    {
+      "name": "only the first fence pair is frontmatter",
+      "content": "---\ntitle: Tea\n---\n---\nx\n---\ny\n",
+      "canonical": "---\nx\n---\ny",
+      "sha256": "4d6a910b476b939a0d8bf18bd88ba522a44fdf9312499705a77ac1a886dfdb82"
+    },
+    {
+      "name": "closing fence is the last line without a newline",
+      "content": "---\ntitle: Tea\n---",
+      "canonical": "",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "frontmatter only",
+      "content": "---\ntitle: Tea\n---\n",
+      "canonical": "",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "empty text",
+      "content": "",
+      "canonical": "",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "only blank lines",
+      "content": "\n \t\r\n\n",
+      "canonical": "",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "only U+FEFF",
+      "content": "\ufeff",
+      "canonical": "",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "a second leading U+FEFF is text",
+      "content": "\ufeff\ufeffx\n",
+      "canonical": "\ufeffx",
+      "sha256": "84144a41283d6dc344addf4e83189d83fdd656439675abf54e6f44ccb73b4eb6"
+    },
+    {
+      "name": "a second leading U+FEFF hides the frontmatter",
+      "content": "\ufeff\ufeff---\na: 1\n---\nx\n",
+      "canonical": "\ufeff---\na: 1\n---\nx",
+      "sha256": "6b3becdb8b6e9a6bdda791eef5aaa9bd71f832ec07e5cd2b6ce3cea8efc57fca"
+    },
+    {
+      "name": "U+FEFF inside and at a line end is text",
+      "content": "x\ufeffy\nz\ufeff\n",
+      "canonical": "x\ufeffy\nz\ufeff",
+      "sha256": "741bfd20b4bf43c6381b21817594c15f9f3cc97c5a00033962adb9fb3fd4e84a"
+    },
+    {
+      "name": "U+FEFF after the frontmatter is text",
+      "content": "---\ntitle: Tea\n---\n\ufeffx\n",
+      "canonical": "\ufeffx",
+      "sha256": "84144a41283d6dc344addf4e83189d83fdd656439675abf54e6f44ccb73b4eb6"
+    },
+    {
+      "name": "U+2028 and U+2029 do not end a line",
+      "content": "x \u2028y \u2029z\n",
+      "canonical": "x \u2028y \u2029z",
+      "sha256": "01161c93c5de9e37de81898092495c6b3f1e930e231f05111204f806cbea4e2b"
+    },
+    {
+      "name": "U+0085 does not end a line",
+      "content": "x \u0085y\n",
+      "canonical": "x \u0085y",
+      "sha256": "7797c8c4d3c742d24bbcba8c2d5c0c6037552d986423fc0f8ecfd232186ede88"
+    },
+    {
+      "name": "form feed and vertical tab do not end a line",
+      "content": "x \fy \u000bz\n",
+      "canonical": "x \fy \u000bz",
+      "sha256": "9e47b165c3da90f6ee28e574535734c6e1cd5c5704f1838f70cefc4f5ddc8bcb"
+    },
+    {
+      "name": "U+001C to U+001E do not end a line",
+      "content": "x \u001cy \u001dz \u001ew\n",
+      "canonical": "x \u001cy \u001dz \u001ew",
+      "sha256": "cc445fd5f00d11b5742485afb52479f3ec8d87fbbb3991e69e11175c61c1cd78"
+    },
+    {
+      "name": "a CR inside a line does not end it",
+      "content": "x \ry\n",
+      "canonical": "x \ry",
+      "sha256": "6c8ba597d1b266cd0ac7e9de044b289c48fef4878217cfcdaea9b3b554f45231"
+    },
+    {
+      "name": "frontmatter is not closed across U+2028",
+      "content": "---\na: 1\u2028---\u2028x\n",
+      "canonical": "---\na: 1\u2028---\u2028x",
+      "sha256": "21ee9ae1ee3f56e3a9219c4f1e6776d4d8a5f11deb677c1c40f80a36fb970681"
+    },
+    {
+      "name": "U+2028 at a line end is text",
+      "content": "x\u2028\n",
+      "canonical": "x\u2028",
+      "sha256": "13080b42e257ca2ca2d89618fd5effedc2d520991571a48b0b26c8831e8d8cf7"
+    },
+    {
+      "name": "form feed at a line end is text",
+      "content": "x\f\n",
+      "canonical": "x\f",
+      "sha256": "0f658c108121ada098931de58f9e9e8f70c9b8abb78c3d7a4ff8496589421f51"
+    },
+    {
+      "name": "NBSP at a line end is text",
+      "content": "x\u00a0\n",
+      "canonical": "x\u00a0",
+      "sha256": "4ba9ef244790ff62af3f48a4c08e20e1911f05ede14e8a85293cc8a2a71d5613"
+    },
+    {
+      "name": "U+0085 at a line end is text",
+      "content": "x\u0085\n",
+      "canonical": "x\u0085",
+      "sha256": "593ab8113dc188f95ef74652045d8e7c34f16997dfca0479ba11ba38cbef366c"
+    },
+    {
+      "name": "U+001F at a line end is text",
+      "content": "x\u001f\n",
+      "canonical": "x\u001f",
+      "sha256": "8827785853903e59e964768b5b6cf2a124178524e29cb4c4690a918254202c54"
+    },
+    {
+      "name": "spaces before a trailing NBSP stay",
+      "content": "x \u00a0 \n",
+      "canonical": "x \u00a0",
+      "sha256": "647dc3d41ded1b7390917f92e7386721a6d94ccfafc6404acc8b51213813b5d5"
+    },
+    {
+      "name": "lines of only NBSP or form feed at the ends are text",
+      "content": "\u00a0\nx\n\f\n",
+      "canonical": "\u00a0\nx\n\f",
+      "sha256": "196754663342e8fca0a479bed36faba4768010a44e0964625da60fbe4151d08f"
+    },
+    {
+      "name": "a composed umlaut is not normalised",
+      "content": "\u00fc\n",
+      "canonical": "\u00fc",
+      "sha256": "607474ca475a9724d7360aba71a56d5df77e61350e3f724cfa1f46e857e2d85f"
+    },
+    {
+      "name": "a decomposed umlaut is not normalised",
+      "content": "u\u0308\n",
+      "canonical": "u\u0308",
+      "sha256": "f6a166c825947779f740e71de9b4c25feb1e1b3901f7155910a862256549690a"
+    },
+    {
+      "name": "a character outside the BMP",
+      "content": "\ud83c\udf75\n",
+      "canonical": "\ud83c\udf75",
+      "sha256": "c71290e28f2018be2dbbec1d94d6cd6b0ac9057f9e4916ea4c753345476329cd"
+    }
+  ]
+}

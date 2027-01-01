@@ -35,7 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from lib import wire_version  # noqa: E402
+from lib import set_check, wire_version  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
 
 
@@ -144,6 +144,8 @@ def _drive_instruction_render(monkeypatch, tmp_path):
 def test_instruction_render_emits_its_schemas_declared_version(monkeypatch, tmp_path):
     scratch = _scratch_schemas_dir(tmp_path, "instructions.schema.json", "99")
     monkeypatch.setattr(wire_version, "_default_schemas_dir", lambda: scratch)
+    # Hashi knows no version 99, so the check before the delivery would stop the run.
+    monkeypatch.setattr(set_check, "require_deliverable", lambda *_: None)
 
     out_dir = _drive_instruction_render(monkeypatch, tmp_path)
     doc = json.loads((out_dir / "instructions.json").read_text(encoding="utf-8"))

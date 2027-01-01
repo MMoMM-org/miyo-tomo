@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """
 vault-scan.py — Scan vault folder structure via Kado and output JSON.
 
@@ -21,7 +21,7 @@ import yaml
 
 # Allow importing from scripts/lib/
 sys.path.insert(0, os.path.dirname(__file__))
-from lib.kado_client import KadoClient  # noqa: E402
+from lib.kado_client import KadoClient, error_text  # noqa: E402
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ def scan_path(client: KadoClient, path: str) -> dict:
     try:
         items = client.list_dir(path)
     except Exception as exc:
-        print(f"[warn] Could not list {path!r}: {exc}", file=sys.stderr)
+        print(f"[warn] Could not list {path!r}: {error_text(exc)}", file=sys.stderr)
         return result
 
     base = path.rstrip("/")
@@ -203,7 +203,7 @@ def run_scan(config_path: str) -> dict:
     try:
         client = KadoClient()
     except Exception as exc:
-        print(f"[error] Failed to initialise KadoClient: {exc}", file=sys.stderr)
+        print(f"[error] Failed to initialise KadoClient: {error_text(exc)}", file=sys.stderr)
         sys.exit(1)
 
     # Collect all configured paths (for unmapped detection)
@@ -263,7 +263,7 @@ def run_scan(config_path: str) -> dict:
                 root_folder_names.add(name)
         unmapped_folders = sorted(name + "/" for name in root_folder_names)
     except Exception as exc:
-        print(f"[warn] Could not list vault root: {exc}", file=sys.stderr)
+        print(f"[warn] Could not list vault root: {error_text(exc)}", file=sys.stderr)
 
     return {
         "vault_structure": {

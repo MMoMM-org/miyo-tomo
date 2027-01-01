@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.3.3
 """proposed_moc_block.py — read the Proposed MOCs block of an approved suggestions document.
 
 Parses the `### Proposed MOC:` blocks into create_moc records, merges
@@ -10,12 +10,14 @@ Rationale: docs/tomo/scripts/lib/proposed_moc_block.md
 import json
 import re
 
+from lib import section_ids
+from lib.obsidian_filename import REPLACEMENT
 from lib.supporting_items import union_supporting_items as _union_supporting_items
 from lib.vault_paths import path_key
 from lib.suggestion_md import (
-    RE_CHECKED,
-    RE_UNCHECKED,
     RE_FIELD,
+    begins_part,
+    decided,
     _wikilink_or_text,
     _parse_tags,
 )
@@ -28,13 +30,18 @@ from lib.suggestion_md import (
 RE_PROPOSED_MOC_HEADER = re.compile(r"^###\s+Proposed MOC:\s*(.*)", re.IGNORECASE)
 
 
+def moc_title(name: str) -> str:
+    """The name a new MOC gets. It is a name, but the links to it are read like paths, and would be cut at a slash."""
+    return name.replace("/", REPLACEMENT)
+
+
 def _load_json_doc(path: str) -> dict:
     """Load a structured suggestions-doc JSON, or {} on any error."""
     try:
         with open(path, encoding="utf-8") as fh:
             d = json.load(fh)
         return d if isinstance(d, dict) else {}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):       # no JSON, or cut inside a letter
         return {}
 
 
@@ -53,25 +60,71 @@ def _parent_marker_from_doc(path: str) -> str:
     return "up::"
 
 
-def _topic_member_stems(doc: dict) -> dict[str, list[str]]:
-    """Map proposed-MOC topic → member source-stems from a structured doc.
+def _topic_member_stems(doc: dict, from_resolve: bool = False) -> dict[str, list[dict]]:
+    """Map proposed-MOC topic → its members ``{from_resolve, id, stem, item_key, title}`` from a structured doc.
 
-    The reducer records each proposed MOC's member SNN ids in ``items``; the
-    markdown render drops them (only ``note_titles`` survive). Recover them by
-    resolving each ``items`` SNN id to its section ``stem``.
+    The reducer records each proposed MOC's members in ``items``; the
+    markdown render drops them (only ``note_titles`` survive). ``from_resolve``
+    says which document the id belongs to: both begin at S01.
     """
-    id_to_stem: dict[str, str] = {}
-    for sec in doc.get("sections") or []:
-        sid, stem = sec.get("id"), sec.get("stem")
-        if sid and stem:
-            id_to_stem[sid] = stem
-    out: dict[str, list[str]] = {}
+    members = section_ids.by_cluster_key(doc)
+    out: dict[str, list[dict]] = {}
     for pm in doc.get("proposed_mocs") or []:
         topic = (pm.get("topic") or "").strip()
-        stems = [id_to_stem[i] for i in (pm.get("items") or []) if i in id_to_stem]
-        if topic and stems:
-            out[topic] = stems
+        found = [{"from_resolve": from_resolve, **members[i]} for i in (pm.get("items") or []) if i in members]
+        if topic and found:
+            out[topic] = found
     return out
+
+
+def bind_members(confirmed_items: list[dict], main_doc: dict | None = None, resolve_doc: dict | None = None) -> list[dict]:
+    """Turn each new MOC's ``member_stems`` into ``supporting_items``, the ids of the notes that are made.
+
+    A member is the suggestion the MOC was proposed for, so another note of the same source does not stand in for
+    it. Only a note that comes from the other document does: it is the same proposal, made anew under Force Atomic Note.
+    Returns ``{moc, note}`` for each member of which it is not clear which of several notes there is meant.
+    """
+    made: dict[tuple, str] = {}
+    taken: dict[bool, list[dict]] = {False: [], True: []}
+    for item in confirmed_items:
+        shown = item.pop("resolve_id", None)
+        if item.get("source_path") and item.get("id"):
+            made[(shown is not None, shown or item["id"])] = item["id"]
+            taken[shown is not None].append({"id": shown or item["id"], "stem": item["source_path"],
+                                             "item_key": item.get("item_key"), "title": item.get("title")})
+    offered = {False: _suggestions(main_doc) or taken[False], True: _suggestions(resolve_doc) or taken[True]}
+    unclear: list[dict] = []
+    for item in confirmed_items:
+        if item.get("action") == "create_moc":
+            found: list[str] = []
+            for member in item.get("member_stems") or []:
+                own, other = member["from_resolve"], not member["from_resolve"]
+                if (own, member["id"]) in made:
+                    found.append(made[(own, member["id"])])
+                    continue
+                alike = [one for one in offered[other] if _same_source(one, member)]
+                if len(alike) > 1:
+                    by_title = [one for one in alike if one["title"] and one["title"] == member["title"]]
+                    if len(by_title) != 1 and any((other, one["id"]) in made for one in alike):
+                        unclear.append({"moc": item.get("title"), "note": member["title"] or member["stem"]})
+                    alike = by_title
+                if len(alike) == 1 and (other, alike[0]["id"]) in made:
+                    found.append(made[(other, alike[0]["id"])])
+            if found:
+                item["supporting_items"] = ", ".join(dict.fromkeys(found))
+        item.pop("member_stems", None)
+        item.pop("topic", None)
+    return unclear
+
+
+def _suggestions(doc: dict | None) -> list[dict]:
+    return list(section_ids.by_cluster_key(doc or {}).values())
+
+
+def _same_source(one: dict, other: dict) -> bool:
+    if one.get("item_key") and other.get("item_key"):
+        return one["item_key"] == other["item_key"]
+    return bool(one.get("stem")) and one["stem"] == other.get("stem")
 
 
 def parse_proposed_mocs(
@@ -81,7 +134,7 @@ def parse_proposed_mocs(
 
     Each approved Proposed MOC becomes a confirmed_item with action=create_moc.
 
-    ``topic_members`` (topic → member source-stems, from the structured doc)
+    ``topic_members`` (topic → members, from the structured doc)
     enriches each block's ``member_stems`` BEFORE the same-name merge, so a name
     merged from multiple topics keeps every topic's members.
     """
@@ -95,12 +148,11 @@ def parse_proposed_mocs(
     current_block: list[str] = []
 
     for line in lines:
+        if in_section and begins_part(line):
+            break
         if line.startswith("## Proposed MOCs"):
             in_section = True
             continue
-        if in_section and line.startswith("## "):
-            # Next top-level section ends Proposed MOCs
-            break
         if not in_section:
             continue
 
@@ -119,7 +171,7 @@ def parse_proposed_mocs(
         name = ""
         parent = ""
         items_str = ""
-        approved = False
+        approved = decided(block).get("approve", False)
         tags: list[str] = []
         # The block's first line is the "### Proposed MOC: <topic>" header. The
         # markdown render drops the SNN members (only note_titles survive), so
@@ -130,19 +182,6 @@ def parse_proposed_mocs(
 
         for line in block:
             stripped = line.strip()
-
-            # Check for approve/skip checkboxes — only the checked one matters
-            cb_checked = RE_CHECKED.match(stripped)
-            cb_unchecked = RE_UNCHECKED.match(stripped)
-            if cb_checked:
-                cb_text = cb_checked.group(1).lower()
-                if "approve" in cb_text:
-                    approved = True
-            elif cb_unchecked:
-                # Only unchecked approve line can revoke approval
-                cb_text = cb_unchecked.group(1).lower()
-                if "approve" in cb_text:
-                    approved = False
 
             # Parse fields
             field_line = stripped
@@ -180,7 +219,7 @@ def parse_proposed_mocs(
             "approved": True,
             "delete_source": False,
             "action": "create_moc",
-            "title": name,
+            "title": moc_title(name),
             "tags": tags,
             "parent_moc": parent,
             "parent_mocs": [parent] if parent else [],
@@ -191,7 +230,7 @@ def parse_proposed_mocs(
             "supporting_items": items_str,
             # Internal (stripped before output by the binding pass): the topic
             # keys structured-doc member recovery; member_stems holds the
-            # recovered source-stems until they're mapped to confirmed ids.
+            # recovered members until bind_members maps them to confirmed ids.
             "topic": topic,
             "member_stems": list(topic_members.get(topic, [])),
         })

@@ -39,7 +39,9 @@ These live alongside config but aren't user-edited:
 - **`tomo-instance/config/discovery-cache.yaml`** — output of `/explore-vault`. Acts as the L4 advisory layer; agents may consult it for hints but never use it as ground truth.
 - **`tomo-instance/config/moc-structure-cache.yaml`** — MOC scan cache for `/moc-propose` and discovery. Tomo rebuilds it when it is out of date.
 - **`tomo-instance/config/garden-audit-pushback.yaml`** — advisory findings paused by an approved audit report.
-- **`<parent>/<name>/tomo-install.json`** — install state, host-side, at the instance root (next to `begin-tomo.sh`). Holds instance/launcher paths, the source repo path, vault path, profile name, Kado connection (host/port/protocol; no token), and the voice block.
+- **`tomo-instance/config/vault-config.md`** — readable summary of `vault-config.yaml`, written by `/explore-vault`.
+- **`tomo-instance/state/`** and **`tomo-instance/cache/`** — what has to outlast a run, and the note lists of the `@` picker. [PRIVACY.md](../PRIVACY.md#where-read-content-rests) names the files.
+- **`<parent>/<name>/tomo-install.json`** — install state, host-side, at the instance root (next to `begin-tomo.sh`). Holds instance/launcher paths, the source repo path, vault path, profile name, Kado connection (host/port/protocol; no token), and the voice block. With Tomo Context it also holds the port and token of Tomo Hashi.
 
 ## Settings reference
 

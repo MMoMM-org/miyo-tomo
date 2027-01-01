@@ -173,6 +173,13 @@ uncompared (see the two scripts' WHY pages). `read_meta`
 accepts only `""` or a SHA-256 hex digest; the field holds a hash, never draft
 text (PRIVACY.md).
 
+## WHY the Source's Hash Is Taken at new and Kept Here (spec 052 T3.4)
+
+The draft can wait for days, and a delivery can be resumed later still. What the note was made from is the text `new`
+read, so its hash has to survive with the draft. `source.md` is no substitute: it is the same text, but nothing
+protects it from a later write in the session. An absent field reads as "", like every defaulted field, so older drafts stay usable; `source_stays`
+tells the script that the source is kept although the user did not ask for it.
+
 ## WHY read_meta Checks Every Field's Type
 
 meta.json sits on disk where a crash, a hand edit or a future writer bug can
@@ -264,3 +271,9 @@ both views with it, so the two views never coexist (spec 051, #299; see
 `docs/tomo/scripts/lib/amend_meta.md`). This module is the one both already
 import: `amend_meta` imports `note_meta`, never the reverse, so the constant adds
 no cycle.
+
+## `source_stays_reason` (spec 052 T5.5)
+
+Set together with an empty hash, at `new` or by `keep_uncovered`. It is "" for a draft from before the field and for a source
+that could not be read: the usual sentence is true there. An empty one is
+not written, so the drafts of every other run stay as they were.

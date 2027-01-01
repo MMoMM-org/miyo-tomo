@@ -1,0 +1,199 @@
+{
+  "name": "inbox-guards",
+  "kind": "inbox",
+  "setup": "inbox",
+  "link_updates": "always",
+  "set_check": "required",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Maps/Walk Bread (MOC).md",
+      "fixture": "walk-bread-moc.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Templates/walk_note_template.md",
+      "fixture": "walk_note_template.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Templates/walk_moc_template.md",
+      "fixture": "walk_moc_template.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Daily/2026-10-06.md",
+      "fixture": "walk-daily.md"
+    },
+    {
+      "kind": "inbox",
+      "path": "100 Inbox/Walk Autolyse.md",
+      "fixture": "walk-autolyse.md"
+    },
+    {
+      "kind": "inbox",
+      "path": "100 Inbox/Walk Folding.md",
+      "fixture": "walk-folding.md"
+    },
+    {
+      "kind": "inbox",
+      "path": "100 Inbox/Walk Scoring.md",
+      "fixture": "walk-scoring.md"
+    },
+    {
+      "kind": "inbox",
+      "path": "100 Inbox/Walk Day.md",
+      "fixture": "walk-day.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/inbox"
+    },
+    {
+      "expect_in_reply": "Pass 1 complete: 4 items? analy[sz]ed"
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Autolyse]]",
+          "label": "Approve"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Autolyse]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Folding]]",
+          "label": "Approve"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Folding]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Scoring]]",
+          "label": "Approve"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Scoring]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
+        }
+      }
+    },
+    {
+      "vault": {
+        "replace_lines": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "find": "\\*\\*Placement:\\*\\* .*",
+          "with": ""
+        }
+      }
+    },
+    {
+      "vault": {
+        "replace_lines": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "find": "- \\[x\\] \\[\\[Atlas/202 Notes/Walk/Maps/Walk Bread \\(MOC\\)\\]\\]",
+          "with": "- [x] [[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]\n**Placement:** new section `## Walk dough` (before the footer)",
+          "count": 3
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Water** →",
+          "label": "Accept"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Reading** →",
+          "label": "Accept"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "label": "Approved"
+        }
+      }
+    },
+    {
+      "send": "/inbox"
+    },
+    {
+      "expect_in_reply": "Pass 2 complete"
+    },
+    {
+      "vault": {
+        "edit_seed": {
+          "path": "Atlas/202 Notes/Walk/Daily/2026-10-06.md",
+          "find": "Reading:: 30",
+          "with": "Reading:: 35"
+        }
+      }
+    },
+    {
+      "vault": {
+        "edit_seed": {
+          "path": "100 Inbox/Walk Folding.md",
+          "find": "in summer than in winter.",
+          "with": "in summer than in winter.\n\nAdded after the proposal: I now write down the room temperature for every loaf."
+        }
+      }
+    },
+    {
+      "vault": {
+        "occupy_destination": {
+          "source": "100 Inbox/Walk Scoring.md"
+        }
+      }
+    }
+  ],
+  "end": "Pass 2 complete",
+  "limits": {
+    "max_turns": 3,
+    "max_cost_usd": 8,
+    "turn_timeout_s": 1500
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "inbox-common"
+  ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """state-promoter.py — Detect approval ticks and flip tomo.state via Kado.
 
 Two public functions:
@@ -38,8 +38,9 @@ import re
 import sys
 from datetime import timezone
 
-from lib.kado_client import KadoClient, KadoConflictError
+from lib.kado_client import KadoClient, KadoConflictError, error_text
 from lib.kado_conflict import cause_of, retries
+from lib.suggestion_md import is_approved
 from lib.tomo_lifecycle import validate_transition
 
 
@@ -54,9 +55,6 @@ class PersistentConflictError(KadoConflictError):
 # Patterns
 # ---------------------------------------------------------------------------
 
-# suggestions / suggestions-fan: top-level header approval box
-_RE_APPROVED = re.compile(r"^\s*-\s+\[x\]\s+Approved", re.MULTILINE | re.IGNORECASE)
-
 # moc-proposal: any cluster's Accept checkbox
 _RE_ACCEPT = re.compile(r"^\s*-\s+\[x\]\s+Accept", re.MULTILINE | re.IGNORECASE)
 
@@ -68,8 +66,8 @@ _RE_ACCEPT = re.compile(r"^\s*-\s+\[x\]\s+Accept", re.MULTILINE | re.IGNORECASE)
 def check_tick(body: str, doc_type: str) -> bool:
     """Detect whether the user has ticked the approval/accept box.
 
-    - suggestions, suggestions-fan: looks for "- [x] Approved" line.
-    - garden-audit: looks for the top-level "- [x] Approved" line (ADR-1 revised —
+    - suggestions, suggestions-fan: the "- [ ] Approved" box at the top, which is the first one.
+    - garden-audit: the same box (ADR-1 revised —
       garden-audit now gates on an explicit approve box like suggestions).
     - moc-proposal: looks for ANY "- [x] Accept" line.
 
@@ -84,7 +82,7 @@ def check_tick(body: str, doc_type: str) -> bool:
         return False
 
     if doc_type in ("suggestions", "suggestions-fan", "garden-audit"):
-        return bool(_RE_APPROVED.search(body))
+        return is_approved(body)
     if doc_type == "moc-proposal":
         return bool(_RE_ACCEPT.search(body))
     # Unknown doc_type: log and return False
@@ -182,7 +180,7 @@ def _cli_check_tick(argv: list[str]) -> int:
         note = client.read_note(path)
         body = note.get("content", "")
     except Exception as exc:
-        print(f"state-promoter: failed to read {path!r}: {exc}", file=sys.stderr)
+        print(f"state-promoter: failed to read {path!r}: {error_text(exc)}", file=sys.stderr)
         return 11
     result = check_tick(body, doc_type)
     return 0 if result else 10

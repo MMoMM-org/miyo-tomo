@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """test_instruction_render_up_preservation.py — Rule 4.x existing-up:: preservation.
 
 F-43 T4.2: Verifies that emit_up_preservation_actions produces correct
@@ -37,6 +37,8 @@ SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 SCRIPT_PATH = SCRIPTS_DIR / "instruction-render.py"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
+
+from relationship_kit import child_actions  # noqa: E402
 
 # Load instruction-render.py as a module (hyphen in filename → importlib).
 _spec = importlib.util.spec_from_file_location("instruction_render", SCRIPT_PATH)
@@ -142,10 +144,10 @@ def test_rule_41_no_up_default() -> None:
     the new MOC stem.
     """
     kado = _FakeKadoClient(
-        notes={"zsh-aliases": ("Atlas/202 Notes/zsh-aliases.md", "# zsh aliases\n\nProse only.\n")},
+        notes={"zsh-aliases": ("Atlas/202 Notes/zsh-aliases.md", "# zsh aliases\n\nup::\n")},
         existing_paths=set(),
     )
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "zsh-aliases", "Shell & Terminal (MOC)", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert len(actions) == 1, f"Expected 1 action, got {actions!r}"
@@ -163,20 +165,20 @@ def test_rule_42_valid_up_default() -> None:
     PRD AC-4.2: WHEN Override is unchecked AND child has a valid existing
     up:: <X>, THE SYSTEM SHALL emit two add_relationship actions.
     """
-    body = "# oh-my-zsh\n\nup:: [[2600 - Applied Sciences]]\n\nProse.\n"
+    body = "# oh-my-zsh\n\nup:: [[2600 - Applied Sciences]]\nrelated::\n"
     kado = _FakeKadoClient(
         notes={"oh-my-zsh": ("Atlas/202 Notes/oh-my-zsh.md", body)},
         existing_paths={"2600 - Applied Sciences"},
     )
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "oh-my-zsh", "Shell & Terminal (MOC)", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert len(actions) == 2, f"Expected 2 actions, got {actions!r}"
     markers = _action_markers(actions)
-    assert markers[0][0] == "up::", f"First marker must be up::; got {markers[0][0]!r}"
-    assert "Shell & Terminal (MOC)" in markers[0][1]
-    assert markers[1][0] == "related::", f"Second marker must be related::; got {markers[1][0]!r}"
-    assert "2600 - Applied Sciences" in markers[1][1]
+    assert markers[0][0] == "related::", f"First marker must be related::; got {markers[0][0]!r}"
+    assert "2600 - Applied Sciences" in markers[0][1]
+    assert markers[1][0] == "up::", f"Second marker must be up::; got {markers[1][0]!r}"
+    assert "Shell & Terminal (MOC)" in markers[1][1]
 
 
 # ── Rule 4.3 ───────────────────────────────────────────────────────────────────
@@ -188,17 +190,17 @@ def test_rule_43_retired_unresolved_up_kept_as_related() -> None:
     Spec 042 T5.3d retired Rule 4.3 (owner decision 2026-10-29): no
     user-written up:: is dropped; the old target becomes related::.
     """
-    body = "# tmux Setup\n\nup:: [[Old MOC No Longer Exists]]\n"
+    body = "# tmux Setup\n\nup:: [[Old MOC No Longer Exists]]\nrelated::\n"
     kado = _FakeKadoClient(
         notes={"tmux-setup": ("Atlas/202 Notes/tmux-setup.md", body)},
         existing_paths=set(),  # broken — target not live
     )
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "tmux-setup", "Shell & Terminal (MOC)", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert _action_markers(actions) == [
-        ("up::", "up:: [[Shell & Terminal (MOC)]]"),
         ("related::", "related:: [[Old MOC No Longer Exists]]"),
+        ("up::", "up:: [[Shell & Terminal (MOC)]]"),
     ]
 
 
@@ -212,10 +214,10 @@ def test_rule_44_no_up_override() -> None:
     there's no existing up::, the intent is related:: for the new MOC.
     """
     kado = _FakeKadoClient(
-        notes={"bash-vs-zsh": ("Atlas/202 Notes/bash-vs-zsh.md", "# Bash vs Zsh\n\nContent.\n")},
+        notes={"bash-vs-zsh": ("Atlas/202 Notes/bash-vs-zsh.md", "# Bash vs Zsh\n\nup::\nrelated::\n")},
         existing_paths=set(),
     )
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "bash-vs-zsh", "Shell & Terminal (MOC)", override_flag=True, kado_client=kado, counter=_counter()
     )
     assert len(actions) == 1, f"Expected 1 action (related:: override), got {actions!r}"
@@ -233,12 +235,12 @@ def test_rule_45_valid_up_override() -> None:
     THE SYSTEM SHALL emit one add_relationship action (related:: <newMOC>) and
     not modify the existing up::.
     """
-    body = "# iTerm Configuration\n\nup:: [[2600 - Applied Sciences]]\n\nProse.\n"
+    body = "# iTerm Configuration\n\nup:: [[2600 - Applied Sciences]]\nrelated::\n"
     kado = _FakeKadoClient(
         notes={"iterm-configuration": ("Atlas/202 Notes/iterm-configuration.md", body)},
         existing_paths={"2600 - Applied Sciences"},
     )
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "iterm-configuration", "Shell & Terminal (MOC)", override_flag=True, kado_client=kado, counter=_counter()
     )
     assert len(actions) == 1, f"Expected 1 action (related:: only), got {actions!r}"
@@ -264,29 +266,29 @@ def test_rule_46_per_child_individual_target() -> None:
     """
     kado = _FakeKadoClient(
         notes={
-            "child-a": ("Atlas/202 Notes/child-a.md", "# A\n\nup:: [[MOC-A]]\n"),
-            "child-b": ("Atlas/202 Notes/child-b.md", "# B\n\nup:: [[MOC-B]]\n"),
-            "child-c": ("Atlas/202 Notes/child-c.md", "# C\n\nProse only.\n"),
+            "child-a": ("Atlas/202 Notes/child-a.md", "# A\n\nup:: [[MOC-A]]\nrelated::\n"),
+            "child-b": ("Atlas/202 Notes/child-b.md", "# B\n\nup:: [[MOC-B]]\nrelated::\n"),
+            "child-c": ("Atlas/202 Notes/child-c.md", "# C\n\nup::\n"),
         },
         existing_paths={"MOC-A", "MOC-B"},
     )
     new_moc = "New Cluster MOC"
     counter = _counter()
 
-    actions_a = ir.emit_up_preservation_actions("child-a", new_moc, False, kado, counter)
-    actions_b = ir.emit_up_preservation_actions("child-b", new_moc, False, kado, counter)
-    actions_c = ir.emit_up_preservation_actions("child-c", new_moc, False, kado, counter)
+    actions_a = child_actions("child-a", new_moc, False, kado, counter)
+    actions_b = child_actions("child-b", new_moc, False, kado, counter)
+    actions_c = child_actions("child-c", new_moc, False, kado, counter)
 
-    # child-a: 2 actions (up:: new + related:: MOC-A)
+    # child-a: 2 actions (related:: MOC-A + up:: new)
     assert len(actions_a) == 2, f"child-a: expected 2 actions; got {actions_a!r}"
-    assert actions_a[0]["marker"] == "up::"
-    assert "MOC-A" in actions_a[1]["line"], f"child-a: expected MOC-A in related::; got {actions_a[1]['line']!r}"
+    assert actions_a[1]["marker"] == "up::"
+    assert "MOC-A" in actions_a[0]["line"], f"child-a: expected MOC-A in related::; got {actions_a[0]['line']!r}"
 
-    # child-b: 2 actions (up:: new + related:: MOC-B) — DIFFERENT target, not MOC-A
+    # child-b: 2 actions (related:: MOC-B + up:: new) — DIFFERENT target, not MOC-A
     assert len(actions_b) == 2, f"child-b: expected 2 actions; got {actions_b!r}"
-    assert actions_b[0]["marker"] == "up::"
-    assert "MOC-B" in actions_b[1]["line"], f"child-b: expected MOC-B in related::; got {actions_b[1]['line']!r}"
-    assert "MOC-A" not in actions_b[1]["line"], "child-b: must not reference MOC-A from child-a"
+    assert actions_b[1]["marker"] == "up::"
+    assert "MOC-B" in actions_b[0]["line"], f"child-b: expected MOC-B in related::; got {actions_b[0]['line']!r}"
+    assert "MOC-A" not in actions_b[0]["line"], "child-b: must not reference MOC-A from child-a"
 
     # child-c: 1 action (up:: new only)
     assert len(actions_c) == 1, f"child-c: expected 1 action; got {actions_c!r}"
@@ -309,7 +311,7 @@ def test_self_link_skipped() -> None:
         notes={"some-note": ("Atlas/202 Notes/some-note.md", body)},
         existing_paths={new_moc},
     )
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "some-note", new_moc, override_flag=False, kado_client=kado, counter=_counter()
     )
     assert actions == [], f"Expected no actions for self-link; got {actions!r}"
@@ -329,7 +331,7 @@ def test_child_missing_at_render_time() -> None:
     intercepts it. This test covers only the emit function contract, not the wire.
     """
     kado = _FakeKadoClient(notes={})
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "deleted-note", "Some MOC", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert len(actions) == 1, f"Expected one sentinel action; got {actions!r}"
@@ -414,7 +416,7 @@ def test_wire_actions_have_no_error_field_on_child_missing() -> None:
     must not appear in the kept list.
     """
     kado = _FakeKadoClient(
-        notes={"present-note": ("Atlas/202 Notes/present-note.md", "# Present\n\nProse.\n")},
+        notes={"present-note": ("Atlas/202 Notes/present-note.md", "# Present\n\nup::\n")},
         existing_paths=set(),
     )
     manifest = [{
@@ -469,7 +471,7 @@ def test_wire_actions_have_no_error_field_on_non_markdown_asset() -> None:
             return super().resolve_stem_to_path(stem)
 
     kado = _NonMarkdownKado(
-        notes={"real-note": ("Atlas/202 Notes/real-note.md", "# Real\n\nProse.\n")},
+        notes={"real-note": ("Atlas/202 Notes/real-note.md", "# Real\n\nup::\n")},
         existing_paths=set(),
     )
     manifest = [{
@@ -504,23 +506,6 @@ def test_wire_actions_have_no_error_field_on_non_markdown_asset() -> None:
     assert skipped_rel[0].get("error") == "non-markdown-asset"
 
 
-# ── Fix 2: extract_first_up_marker ignores frontmatter ─────────────────────────
-
-
-def test_extract_first_up_marker_ignores_frontmatter_up() -> None:
-    """up:: in YAML frontmatter must NOT be returned; only body up:: counts.
-
-    FIX 2: A note whose frontmatter contains ``up:: [[X]]`` should return None
-    when there is no up:: line in the body.  Previously the regex scanned the
-    full content including frontmatter, causing a false positive.
-    """
-    content = "---\nup:: [[FrontmatterMOC]]\ntags: [foo]\n---\n\n# Title\n\nBody text only.\n"
-    result = ir.extract_first_up_marker(content)
-    assert result is None, (
-        f"Expected None (up:: in frontmatter only); got {result!r}"
-    )
-
-
 # ── Fix 1: assembler end-to-end wiring ─────────────────────────────────────────
 
 
@@ -539,8 +524,8 @@ def test_assembler_wires_up_preservation_for_moc_proposal() -> None:
     """
     kado = _FakeKadoClient(
         notes={
-            "zsh-aliases": ("Atlas/202 Notes/zsh-aliases.md", "# zsh aliases\n\nProse only.\n"),
-            "oh-my-zsh":   ("Atlas/202 Notes/oh-my-zsh.md",   "# oh-my-zsh\n\nProse only.\n"),
+            "zsh-aliases": ("Atlas/202 Notes/zsh-aliases.md", "# zsh aliases\n\nup::\n"),
+            "oh-my-zsh":   ("Atlas/202 Notes/oh-my-zsh.md",   "# oh-my-zsh\n\nup::\n"),
         },
         existing_paths=set(),
     )
@@ -593,7 +578,7 @@ def test_assembler_wires_up_preservation_for_moc_proposal() -> None:
 
 
 def _up_child(target: str, **kw) -> "_FakeKadoClient":
-    body = f"# child\n\nup:: [[{target}]]\n"
+    body = f"# child\n\nup:: [[{target}]]\nrelated::\n"
     return _FakeKadoClient(notes={"child": ("Atlas/202 Notes/child.md", body)}, **kw)
 
 
@@ -607,12 +592,12 @@ def test_dangling_up_target_with_a_similarly_named_note_is_kept() -> None:
     kado.resolve_stem_to_path = lambda stem: (
         "Atlas/202 Notes/child.md" if stem == "child" else "Atlas/Mapping Method.md"
     )
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "child", "New MOC", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert _action_markers(actions) == [
-        ("up::", "up:: [[New MOC]]"),
         ("related::", "related:: [[Map]]"),
+        ("up::", "up:: [[New MOC]]"),
     ]
 
 
@@ -623,12 +608,12 @@ def test_up_target_outside_the_key_scope_is_kept() -> None:
     as related::.
     """
     kado = _up_child("Private Parent", existing_paths=set(), out_of_scope={"Private Parent"})
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "child", "New MOC", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert _action_markers(actions) == [
-        ("up::", "up:: [[New MOC]]"),
         ("related::", "related:: [[Private Parent]]"),
+        ("up::", "up:: [[New MOC]]"),
     ]
 
 
@@ -639,12 +624,12 @@ def test_path_qualified_up_target_is_kept_verbatim() -> None:
         existing_paths={"atlas/maps/tools moc"},
         resolved_paths={"atlas/maps/tools moc": "Atlas/Maps/Tools MOC.md"},
     )
-    actions = ir.emit_up_preservation_actions(
+    actions = child_actions(
         "child", "New MOC", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert _action_markers(actions) == [
-        ("up::", "up:: [[New MOC]]"),
         ("related::", "related:: [[atlas/maps/tools moc]]"),
+        ("up::", "up:: [[New MOC]]"),
     ]
 
 
@@ -655,7 +640,7 @@ def test_up_preservation_makes_no_graph_call() -> None:
         existing_paths={"Parent MOC"},
         resolved_paths={"Parent MOC": "Atlas/Maps/Parent MOC.md"},
     )
-    ir.emit_up_preservation_actions(
+    child_actions(
         "child", "New MOC", override_flag=False, kado_client=kado, counter=_counter()
     )
     assert kado.graph_calls == []

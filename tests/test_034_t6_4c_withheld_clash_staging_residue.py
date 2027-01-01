@@ -137,7 +137,7 @@ def _run_render(monkeypatch, tmp_path: Path, items: list[dict], out_name: str) -
     )
     monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock())
     monkeypatch.setattr(ir, "read_template", lambda _client, _ref: "# {{title}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda _client, _path: "body\n")
+    monkeypatch.setattr(ir, "read_source", lambda _client, _path: "body\n")
     monkeypatch.setattr(
         ir, "render_via_script",
         lambda _tmpl, _tokens, _cfg: "---\ntags: []\n---\n# Rendered\nbody\n",
@@ -152,7 +152,6 @@ def _run_render(monkeypatch, tmp_path: Path, items: list[dict], out_name: str) -
     monkeypatch.setattr(ir, "make_folder_listing", lambda _client: (lambda _folder: {}))
     monkeypatch.setattr(ir, "resolve_target_moc_paths", lambda _actions, _client: 0)
     monkeypatch.setattr(ir, "resolve_section_names", lambda *_a, **_kw: 0)
-    monkeypatch.setattr(ir, "_rewrite_existing_section_anchors", lambda _a, _c: 0)
     monkeypatch.setattr(ir, "filter_missing_daily_notes", lambda actions, _c: (actions, []))
     monkeypatch.setattr(ir, "_validate_action_paths", lambda _actions: [])
     monkeypatch.setattr(ir, "backfill_supporting_items_parents", lambda _items: None)

@@ -17,7 +17,7 @@ resume path and the tests share one implementation.
 ## WHY the Set Is Built Only From the Draft State
 
 Every input is in `NoteDraftMeta` (stem, `generated`, title, destination,
-`inbox_file`, `source_path`, `keep_source`, `profile`) plus the wire version. Nothing reads the clock or Kado. A resume therefore rebuilds a
+`inbox_file`, `source_path`, `keep_source`, `source_body_sha256`, `profile`) plus the wire version. Nothing reads the clock or Kado. A resume therefore rebuilds a
 byte-identical JSON file, which is what lets "identical target counts as done"
 (F6-AC3) work: a builder that stamped `now()` would turn every resume into a
 name collision.
@@ -45,6 +45,13 @@ user-requested deletion with no partner", which this is not (spec 036 F5-AC2).
 
 The delete is emitted only when there is a source and `keep_source` is false
 (F5-AC2). A text-in-call draft has nothing to delete.
+
+## WHY a Source Without a Hash Is Not Deleted (spec 052 T3.4)
+
+`expected_body_sha256` is the body `new` read, the text the note was made from. With it Hashi keeps a source the user
+changed since. A draft from before the hash existed has none, and neither has a source with text between two `---`
+lines at its top, which no hash covers (`text_at_top.md`). The set then holds the move only: taking a hash at
+delivery would approve edits the note does not contain, and a deletion without the field makes Hashi refuse the set.
 
 ## WHY schema_version Comes From the Schema File
 

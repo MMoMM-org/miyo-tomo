@@ -212,8 +212,8 @@ decision (T5.5: it refuses `choice-invalid`; docs/tomo/scripts/review-instructio
 `SectionPlan.offers` names the choices a stop that stays offers, so the
 output can list them next to the stop and the skill never offers one the
 planner would ignore: the tuple the stop accepts, plus `confirm-moved` where
-it opens another path — a missing heading whose block is intact (the moved
-path decides from there), and a block moved under a heading (`skip` or
+it opens another path — a missing heading whose intact block can be replaced
+where it sits (below), and a block moved under a heading (`skip` or
 `confirm-moved`; moved into the preamble only `skip`, never replaced
 without a scope). `landing-off-limits` offers nothing. A choice that was
 taken leaves `offers` empty: the section has no stop.
@@ -242,6 +242,15 @@ intact pair keeps it at `section-missing`. A hidden copy (fenced,
 indented, quoted, inside other text) never reaches these steps: step 3b
 stops it `section-broken` first, which offers `skip` only, as does a
 broken block whose mapped heading is found.
+
+### WHY `confirm-moved` Is Offered Only Where It Is Taken (spec 052 T2.5)
+
+When the mapped heading was gone, every intact, unedited block used to offer `confirm-moved`. A block above the first
+heading, under a heading that is there twice, around a heading, inside "Tomo Review" or in an off-limits section cannot
+be replaced there. The answer ran into that next stop and came back as `choice-invalid`: the user read that the note
+had changed and was asked the same question again. The planner now tries the answer on a copy of the plan and offers it
+only when the block would be replaced, so the rules of the moved path stay in one place. Everywhere else `skip` is the
+only choice, as beside a broken block.
 
 ## WHY Notices `block-replaced` and `block-moved-confirmed`
 
@@ -314,3 +323,50 @@ comparisons, which the re-review found incomplete. A CRLF line inside a fence co
 alike. Without off-limits rows the planner reads the note as before (the whole list, no check), so nothing
 that was delivered is refused. The check is lifted once the gate and the positions move to `hashi_anchor`
 (backlog).
+
+## WHY an Edited Block Stops as `block-edited` (spec 052 ADR-9, F3-AC3, F3-AC4)
+
+The set's own check only covers edits made after the run. An edit made before it is part of the note the plan
+is built on, and a re-run would replace it. So a block is replaced without a question only when `edited(...)`
+answers False: it matches a block Tomo delivered there. True and None (no usable record) both stop; `edit_state`
+(`edited`, `unknown`) says which, because the user is told something different.
+
+`keep` leaves the block, `replace` replaces it. `keep` does what `skip` does, under the name that fits a block that
+is already there. A choice counts only at this stop, like every other: `keep` for a block that is unedited again is
+`choice-invalid`. `replace` is not, because the block is then replaced as the user asked.
+
+### WHY Every Replace Goes Through `_replace` (spec 052 T3.4)
+
+An edit made after the plan is Hashi's to find: `expected_block_sha256` is the hash of the lines this plan read
+between the markers. A block at home, a moved one the user confirmed and an unscoped one above its heading are the
+same action, so one function sets mode and hash together and none can be built without it. An edited block the user
+chose to replace carries the hash of the edited lines, the ones the user was asked about.
+
+### WHY a Moved, Edited Block Is One Stop
+
+There is one choice per section key, and a choice that no plan took is `choice-invalid`. Two stops in a row for
+one block would need two answers under one key: `--confirm-moved` would lead to `block-edited`, count as not taken,
+and send the user back to the first question, for ever. So a block that is edited and moved, or whose mapped heading
+is gone, stops only as `block-edited`, with `block_at`; `replace` then also confirms the place. `--confirm-moved`
+alone never covers edits: a block edited between the preview and Deliver stops again.
+
+### WHY Items for a Kept "Tomo Review" Are Their Own Stop
+
+`review` sends a section's items to "Tomo Review", and `keep` leaves "Tomo Review" as it is. Each answer is valid, but
+together they give the items no place. The first version delivered the rest and reported success, so approved items were
+lost unseen. `stop_without_place` turns the pair into the stop `items-without-place`. It lists the sections that hold such
+items and "Tomo Review" itself, each with the choices it had before: any one of them alone would be a dead end, because
+`skip` belongs to the section and `replace` to "Tomo Review". Both answers count as taken (`review_section_report.untaken`),
+since `choice-invalid` would say that the note changed.
+
+Items that go to "Tomo Review" without an answer (the groups, the rows a query fills) do not stop: their only way out is
+the question about "Tomo Review" itself, and that has just been answered. The preview shows them as left out.
+
+Stops where the block cannot be replaced at all (broken, inside "Tomo Review", off limits, ambiguous) come first
+and stay as they were.
+
+## WHY the Mode `done` (spec 052 T5.0)
+
+A review that was delivered before sends only what is missing. Dropping the finished sections from the plan would hide them
+from the preview, and `skip` or `keep` would say that their lines do not land. `done` has no action, no stop and no
+notice, and the skill has its own sentence for it.

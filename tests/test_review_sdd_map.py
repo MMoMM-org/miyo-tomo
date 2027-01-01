@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.6.0
 """test_review_sdd_map.py — spec 045 Phase 5: the SDDs' Directory Maps list every /review file that exists.
 
 The Directory Map of docs/XDD/specs/045-weekly-monthly-review/solution.md is
@@ -14,7 +14,8 @@ map block of its component in spec 045's OR spec 046's Directory Map names it
 (spec 046 lists only its new and changed files, per component block).
 Spec 047 (T1.1) adds a third map with its own block roots — ``tomo/`` (Tomo runtime
 and scripts), ``docs/`` (Documentation) and ``tests/`` (Tests); its ``docs/`` block
-stands for the ``docs/tomo/`` component, so a file named in any of the three maps passes.
+stands for the ``docs/tomo/`` component. Spec 052 (T1.5) adds a fourth map with the same roots.
+A file named in any of the maps passes.
 
 Also pinned, as drift found at the Phase 5 checkpoint (round D):
 - the map lines of the three runtime documents of Phase 5 carry an implemented marker (D3);
@@ -41,11 +42,13 @@ ROOT = Path(__file__).resolve().parent.parent
 SDD = ROOT / "docs" / "XDD" / "specs" / "045-weekly-monthly-review" / "solution.md"
 SDD_046 = ROOT / "docs" / "XDD" / "specs" / "046-review-template-sections" / "solution.md"
 SDD_047 = ROOT / "docs" / "XDD" / "specs" / "047-review-chunked-read" / "solution.md"
+SDD_052 = ROOT / "docs" / "XDD" / "specs" / "052-v5-stale-write-guards" / "solution.md"
 # spec -> {component block of GLOBS: the first line of that component's block in the spec's map}
 MAPS: dict[Path, dict[str, str]] = {
     SDD: {},
     SDD_046: {},
     SDD_047: {"docs/tomo/": "docs/"},
+    SDD_052: {"docs/tomo/": "docs/"},
 }
 
 GLOBS: dict[str, list[str]] = {
@@ -110,7 +113,7 @@ def _named_in(block_text: str, *names: str) -> bool:
 
 
 def _mapped(block: str, path: Path) -> bool:
-    """Whether the block of ``block``'s component in spec 045's, 046's or 047's Directory Map names ``path``."""
+    """Whether the block of ``block``'s component in the Directory Map of any spec in ``MAPS`` names ``path``."""
     return any(_named_in(_map_blocks(sdd)[block], *_names(path)) for sdd in MAPS)
 
 

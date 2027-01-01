@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.1.1
 """moc_scan.py — Tag-primary MOC discovery with scope/exclude filtering.
 
 Implements the tag-primary discovery strategy for the MOC-structure cache
@@ -31,6 +31,8 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+
+from lib.kado_client import error_text
 
 if TYPE_CHECKING:
     from lib.kado_client import KadoClient  # pragma: no cover
@@ -152,7 +154,7 @@ def _discover_moc_paths(
     try:
         results = client.search_by_tag(MOC_TAG)
     except Exception as exc:
-        print(f"[warn] moc_scan: could not search by tag {MOC_TAG!r}: {exc}", file=sys.stderr)
+        print(f"[warn] moc_scan: could not search by tag {MOC_TAG!r}: {error_text(exc)}", file=sys.stderr)
         return set()
 
     moc_paths: set[str] = set()
@@ -187,7 +189,7 @@ def _collect_in_scope_notes(
             items = client.list_notes(folder_path)
         except Exception as exc:
             print(
-                f"[warn] moc_scan: skipping scope path {folder_path!r} — {exc}",
+                f"[warn] moc_scan: skipping scope path {folder_path!r} — {error_text(exc)}",
                 file=sys.stderr,
             )
             continue

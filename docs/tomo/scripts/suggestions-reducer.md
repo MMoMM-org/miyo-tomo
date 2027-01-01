@@ -79,10 +79,14 @@ which create their targets). PR #58 added the Pass-2 backstop
 skip in `instructions.md` — *after* the user already accepted the entry. The
 daily-log decision is made in the Pass-1 SUGGESTIONS doc (the
 `### [[<date>]]` Daily-Notes-Updates block), so the existence warning belongs
-there too. `annotate_daily_note_existence` does one deduplicated Kado read per
+there too. `annotate_daily_notes` (`lib/tracker_proposals.py`) does one deduplicated Kado read per
 unique daily-note path and flags `exists=False`; the heading then renders the
 `⚠️ daily note doesn't exist` warning. Symmetric with #58, not a replacement —
 #58 stays as the Pass-2 drop.
+
+WHY it is a full read since spec 052: the same call gives each tracker's current
+value, which the proposal shows. The reading, the comparison and the suffix live
+in `lib/tracker_proposals.py`; see `docs/tomo/scripts/lib/tracker_proposals.md`.
 
 WHY fail-open: a None client (offline / `--no-kado` / no Kado config) or any
 error other than a definitive `KadoNotFoundError` keeps `exists=True`. A false
@@ -332,6 +336,13 @@ so `suggestions-render._wire_note` mirrors it into the wire (`summary`), giving 
 Hashi editor the same preview. Optional field — legacy items without it render and
 validate unchanged (schema_version stays "1").
 
+## The group files of this run (spec 052 T5.5, v1.74.0)
+
+`collect_tag_handler_groups` gets the routing plan and leaves out what an earlier run left in the folder. The filter
+below asks only whether all notes of a group are gone; notes the user keeps are still there, and an applied text was
+offered a second time. The rule and its reasons are in `docs/tomo/scripts/lib/approved_groups.md`. A line on stderr has the
+number of files, no path.
+
 ## Stale tag-handler group drop — `filter_stale_tag_handler_groups` (B)
 
 WHY the reducer drops tag-handler groups whose `source_paths` are ALL missing
@@ -533,7 +544,7 @@ WHY `load_asset_folder` fails open to `DEFAULT_ASSET_FOLDER` (imported from
 `lib.render_actions`, never restated as a literal) on a missing/unreadable/malformed
 `shared-ctx.json` or an absent/blank key: this mirrored the fail-open shape of
 `load_field_sections` (removed with #162; the same shape now lives in
-`instruction-render.load_tracker_fields`), and a missing default here would mean the
+`lib/tracker_proposals.load_tracker_fields`), and a missing default here would mean the
 preamble either crashes the run or renders an empty backtick pair — both worse than
 falling back to the same default `_asset_dest_join` (`render_actions.py`) uses when
 it actually resolves the destination at instruction-render time. The two functions
@@ -637,7 +648,7 @@ vault on demand.
 
 What replaces it: nothing here. The field→section map was never the reducer's
 to apply — the values are consumed at Pass 2, so the lookup now lives in
-`instruction-render.load_tracker_fields`, reading the same `shared-ctx.json`
+`lib/tracker_proposals.load_tracker_fields`, reading the same `shared-ctx.json`
 key. See `docs/tomo/scripts/instruction-render.md`.
 
 `--shared-ctx` stays on this script: `load_asset_folder` still uses it.
@@ -784,6 +795,10 @@ with.
 This is display bookkeeping local to the renderer; it never leaves the function.
 The emitted `delete_source` actions are a separate mechanism, re-keyed by T5.0b
 in `lib/render_actions.py`.
+
+WHY the heading above the boxes speaks of an outdated note (v1.75.1, spec 052 T5.6): "content fully captured above" read as if the tick was
+needed to delete an accepted note. That happens without it. The box is for a note whose entries are not accepted
+(`lib/delete_box.md`).
 
 `_entry_key` falls back to `source_stem` when an entry carries no
 `source_item_key`. Entries built by this run always carry one; the fallback is
@@ -2066,3 +2081,26 @@ The guard stays fail-open on a read it cannot interpret, as before.
 note on `target_unresolved` describes: a key that tallies correctly but never prints, because the summary
 names each key in its own f-string segment. `test_marker_ambiguous_tallied_and_logged` pins the printed
 segment.
+
+## `source_section` Names a Heading or Nothing (spec 052 T5.5, v1.72.1)
+
+WHY it is the first suggestion's number: the hint behind a tracker, `(S02)`, sends the user to a heading. It held the
+source's count, which stood for another note once the two had run apart. A source without a suggestion has no heading,
+so the field is null and the hint is left out.
+
+## The Groups of a Document Are Kept Under Its Run (spec 052 T5.5, v1.73.0)
+
+WHY the reducer writes them: it is the one that decides which groups the document shows, after the filter for stale ones
+and with their guard, and it has the run id. A `--fan-resolve` document shows none, so nothing is written for it. See
+`docs/tomo/scripts/lib/approved_groups.md`.
+
+## Each Text of the Analysis on One Line (spec 052 T5.5, v1.75.0)
+
+WHY right after a result is read, and for the error of a failed item: see `docs/tomo/scripts/lib/one_line.md`. The paths of
+attachments are merged in after that and stay as they are.
+
+## A Weak Suggestion With Entries for the Day (spec 052 T5.6, v1.76.0)
+
+WHY "kept in inbox" is not always said: an accepted entry for the day deletes the note, by the owner's decision. For a note with such an
+entry the block says that, and has a `Keep source files` box. The words and their reasons are in `lib/day_entries.md`. The entry
+table above calls the block "kept in inbox" for the case without entries.

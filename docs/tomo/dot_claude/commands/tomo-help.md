@@ -13,3 +13,11 @@ something to an existing note" must find it in the menu. It sits after `/review`
 set for Hashi. The topic entry names the two things users get wrong: Tomo changes nothing until the set is applied in
 Hashi, and a section maintained by `/review` goes through `/review`. Adding it renumbered the menu items below it; no
 step or test refers to an item by number.
+
+## WHY the State Entries Name Hashi's Clean-Up (spec 052 T4.2, 0.2.27)
+
+Three lines said that Hashi sets `applied` after the last `[x] Applied`. Hashi 0.36.0 writes that state in one place,
+`src/executor/fullApplyCleanup.ts`: right before it moves a finished set to the trash, and only with **Clean up after
+full apply** turned on (off by default). The boxes in the readable file are ticked by the user, or by Hashi for each
+action it applied, and no program decides anything by them. With the old lines, a user who asked why a set stays
+`pending-apply` was sent to look for a missing tick.

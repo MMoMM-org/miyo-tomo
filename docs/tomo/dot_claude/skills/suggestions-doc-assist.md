@@ -105,3 +105,11 @@ restating them, keeping one authoritative form table. Key facts captured there:
 
 (There is no separate `docs/tomo/dot_claude/skills/suggestions-doc-format.md` mirror at the
 time of writing; if one is created, move the bullet list above into it.)
+
+## WHY No Delete Box Without the User's Word (v0.2.1)
+
+The skill may change checkboxes. The box below the daily entries now deletes a note of which nothing is taken
+(spec 052 T5.6), so a tick by mistake costs the note.
+
+WHY the skill speaks up when an entry is accepted and the suggestion of its note declined (v0.2.2): the rest of the note's text goes with it. The
+user decides, but has to know (`docs/tomo/scripts/lib/day_entries.md`).

@@ -395,9 +395,59 @@ trailing newline. The comparison runs for steps already in `steps_done` too, so
 a note the user edited in Obsidian between two runs is reported as taken, not
 silently shipped. A step in `steps_done` whose target is now absent is never
 written again: the file may already have been applied by Hashi (the note moved
-to its destination), and a second copy would be a duplicate. The probe is `KadoClient.path_exists`, the same one
+to its destination), and a second copy would be a duplicate. The set is written
+again when the note proves that it was not applied (`lib/note_resume.md`). The probe is `KadoClient.path_exists`, the same one
 `kado-write-file.py --no-overwrite` uses, with the same exit code and stdout
 line, so the skill reads one contract.
+
+The set is the exception to "other text": Hashi writes into a set it works on, so the same set with Hashi's changes
+counts as done (`docs/tomo/scripts/lib/staged_delivery.md`, spec 052). When it was applied, the note is already at
+its destination, and the check below would stop the draft over its own note. It is skipped then, and only then.
+
+## WHY `source_stays` Is Reported Only When True (spec 052 T3.4)
+
+The user asked for a deletion and gets none, because no hash covers the whole source (`note_actions.md`). `stage` and
+`deliver` say so in their output and the view says it instead of announcing the deletion. The key is left out otherwise:
+it is an exception the skill reacts to, and the outputs of every other run stay as they were.
+
+`deliver` reports it with `delivered` only. On a stop the set in the inbox may be an older one that deletes the source,
+or already did, and the sentence would be false. The same holds for a set that was applied and is gone, and for an older
+one that is finished.
+
+## WHY `already_applied` Stands in Place of the Paths (spec 052 T3.4)
+
+A draft whose set was applied before the resume ends with `delivered`, because every step is done. The output then named
+the note, the set and the readable file as if they waited in the inbox, and the skill asked the user to apply the set.
+When nothing in the set is left to apply, `already_applied: true` replaces the three paths, so no path to a missing file
+can be passed on. Like `source_stays` the key is absent otherwise.
+
+Three states give it. A filed set (`lib/note_resume.md`) is gone, and so is the note at `note_path`. A set that is still in
+the inbox counts when every action of it is applied or dropped (`landed_set.worked_through`, on the text the delivery
+step compared, so without a further Kado call). Its files may still be there; they are left out all the same, because
+the user has nothing left to do with them.
+
+The third is a finished set from before the update (`finished`, `lib/note_resume.md`). Nothing at all is written for it,
+not even the source mark. Only an older Hashi can have finished it: today's refuses the set, and an older one has no Drop.
+So its source is gone, and a note at that path is a new one, which the mark would hide from `/inbox`.
+
+A set with an open action is reported as before: applying it is what is left to do. Only `note_path` is left out once the
+move is applied (`note_resume.move_applied`, on the same text), because the note is no longer there. A dropped move leaves
+it in the inbox, so the path stays.
+
+## WHY `set-outdated` and `set-gone` Are Stops of Their Own (spec 052 T3.4)
+
+A draft from before the update can have a set in the inbox whose deletion carries no hash. Hashi refuses that set as a
+whole, so finishing the draft while an action is open would report a delivery nobody can apply. `exists` was wrong too:
+it names a foreign file, and the set is the draft's own. `set-outdated` says why, and the user has two ways on: delete
+the set and deliver again, which writes one without the deletion, or drop the draft when an older Hashi applied part of
+it.
+
+`set-gone` is the case nobody can decide from the vault: the set and the note left the inbox, and no note is at the
+destination. The user may have deleted both, or applied the set and renamed the note. Writing again could make a second
+note, finishing could lose the draft, so the run stops and keeps it.
+
+Both exit 1, not 3: no name is taken, so there is no `EXISTS:` line and nothing to rename. A Kado error while the set is
+looked up fails the step `instructions_json`, because no state may be guessed from it.
 
 ## WHY the Destination Is Checked Before Any Write
 
@@ -548,3 +598,21 @@ terminal for a long draft. `view.md` is the deterministic copy the
   kept draft runs `deliver`, which asks no approval question).
 - It is local instance state like `note.md`; nothing on stdout or stderr
   changes (CON-3), and the exit codes are unchanged.
+
+## WHY a Set Hashi Would Refuse Stops at `instructions_json` (spec 052 T3.6)
+
+See `lib/set_check.md`. The check runs before the note is written, unless the set has landed.
+
+## WHY `deliver` Reads the Source Again (spec 052 T5.5)
+
+`new` read it hours before. Text typed between two `---` lines at its top since then is in no hash, so Hashi would delete
+it with the note. Before the set is written, `deliver` looks once more: with such text, or without an answer from Kado, the
+hash is dropped from the draft and with it the deletion. A source that is gone keeps its deletion; Hashi takes it as done.
+
+A set that is in the inbox already is not judged again, because a resumed delivery has to build the same one. The draft
+keeps the outcome for the same reason. What is typed after the set was written is not found, as for `/inbox`.
+
+`source_stays_reason` exists because the usual sentence ends in "Delete it by hand", and with text at the top that advice
+would lose the text.
+
+`/amend` has no such step: its sets never delete.

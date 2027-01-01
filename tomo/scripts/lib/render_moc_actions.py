@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.5.0
 """render_moc_actions.py — create_moc, link_to_moc and extend_moc action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns every
@@ -9,10 +9,15 @@ Kado `outgoing` read to skip members the MOC already links).
 """
 from __future__ import annotations
 
+import re
+from collections import Counter
+
 from lib.kado_client import KadoError
+from lib.new_section_place import placement_for
 from lib.obsidian_filename import sanitize_stem
 from lib.render_emit import _inbox_join, _next_id, _wikilink
 from lib.render_helpers import _moc_stem, _stem, exact_stem_paths
+from lib.render_member_lines import MemberLines
 from lib.render_up_preservation import emit_up_preservation_actions
 from lib.supporting_items import (
     parse_supporting_items as _parse_supporting_items,
@@ -79,14 +84,24 @@ def _build_create_moc_actions(
     return out
 
 
+def _section_text(value: object) -> str:
+    """The heading a new section gets: the first line of the model's answer, without leading `#`; "" for none."""
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"^[#\s]+", "", re.split(r"[\r\n]", value, maxsplit=1)[0]).strip()
+
+
 def _link_to_moc_action(
     counter: list[int], target_moc: str, source_title: str,
-    anchor: dict | None = None,
+    anchor: dict | None = None, author_id: str | None = None,
 ) -> dict:
-    """One link_to_moc action: a `- [[source_title]]` bullet into `target_moc`."""
-    # Internal-field lifetime: new_section / fit_confidence (and any future
-    # alt_headings) live on the action from here until
-    # _strip_internal_link_fields removes them — never on the wire.
+    """One link_to_moc action: a `- [[source_title]]` bullet into `target_moc`.
+
+    `author_id` is the action that files the note or creates the MOC the bullet links to.
+    """
+    # Internal-field lifetime: fit_confidence (and any future alt_headings)
+    # lives on the action from here until _strip_internal_link_fields
+    # removes it — never on the wire.
     # Decompose the Pass-1 anchor: the instructions.schema.json `anchor`
     # object allows ONLY {type, value} (additionalProperties:false).
     # `placement` and `new_section` are TOP-LEVEL fields on link_to_moc,
@@ -97,6 +112,8 @@ def _link_to_moc_action(
         "type": (anchor or {}).get("type", "callout"),
         "value": (anchor or {}).get("value"),
     }
+    section = _section_text((anchor or {}).get("new_section"))
+    placement = (anchor or {}).get("placement", "after")
     return {
         "id": _next_id(counter),
         "action": "link_to_moc",
@@ -109,12 +126,13 @@ def _link_to_moc_action(
         # specific entry must be collected inside a callout's body — none
         # of today's emission paths produce that.
         "anchor": stamped_anchor,
-        "placement": (anchor or {}).get("placement", "after"),
-        # new_section lifted to top-level per instructions schema (T5.2/ADR-3).
-        "new_section": (anchor or {}).get("new_section"),
+        "placement": placement_for(stamped_anchor["type"], placement) if section else placement,
+        # The heading the entry belongs under (spec 052 ADR-4). Hashi looks for
+        # it and writes it when it is missing. The wire knows no null here.
+        **({"new_section": section} if section else {}),
         # fit_confidence lifted to top-level (parallel to new_section) so
         # _emit_resolution_telemetry can observe the per-placement score
-        # (#64). Both are Tomo-internal and stripped before the wire — the
+        # (#64). It is Tomo-internal and stripped before the wire — the
         # anchor itself stays {type, value} (anchor no-leak contract).
         "fit_confidence": (anchor or {}).get("fit_confidence"),
         # Wikilink target resolves to the (possibly sanitised) filename
@@ -130,11 +148,33 @@ def _link_to_moc_action(
         "line_to_add": f"- {_wikilink(source_title)}",
         "source_note_title": source_title,
         "source_note_stem": sanitize_stem(source_title),
+        # Two notes can carry one name, and only the item says whose entry this is.
+        # Always first in the list: the coverage check and the path pass read it there.
+        **({"depends_on": [author_id]} if author_id else {}),
     }
 
 
-def _build_link_to_moc_actions(confirmed: list[dict], counter: list[int]) -> list[dict]:
-    """Emit link_to_moc actions from two sources:
+def authors_by_item(manifest: list[dict], create_mocs: list[dict], move_notes: list[dict]) -> dict[str, str]:
+    """Per item id: the id of the action that creates its MOC or files its note.
+
+    `move_notes` has one move per note of the manifest, in its order. An id two items share names neither.
+    """
+    moc_at = {path_key(a["destination"]): a["id"] for a in create_mocs}
+    moves = iter(move_notes)
+    made = [
+        (m.get("id"), moc_at.get(path_key(_dest_join(m.get("destination", ""), m.get("title", ""))))
+         if m.get("action") == "create_moc" else next(moves)["id"])
+        for m in manifest
+    ]
+    times = Counter(item_id for item_id, _ in made)
+    return {item_id: action_id for item_id, action_id in made if item_id and action_id and times[item_id] == 1}
+
+
+def _build_link_to_moc_actions(
+    confirmed: list[dict], counter: list[int], authors: dict[str, str] | None = None,
+    extension_links: list[dict] | None = None,
+) -> list[dict]:
+    """Emit every link_to_moc action of the set. Two sources are read here:
 
     1. Each confirmed item's parent_mocs[] — child-listing bullets on the
        parent MOC. The atomic note's own `up:: [[parent]]` line is written
@@ -152,11 +192,17 @@ def _build_link_to_moc_actions(confirmed: list[dict], counter: list[int]) -> lis
     callout it falls back to a heading anchor, and if it has none of those
     either the action lands with anchor.value=null.
 
-    Dedup by (target_moc, line_to_add) so a parent_moc that happens to also
-    appear in supporting_items isn't double-emitted.
+    One entry per note and MOC, so a parent_moc that also appears in
+    supporting_items isn't double-emitted. `authors` (`authors_by_item`) tells
+    two notes with one title apart; an item without one counts by its title.
+
+    `extension_links` are the entries `_build_moc_extension_actions` wants for the members of extended MOCs. They
+    get their ids here, because the entries of a new section need the smaller ids among all entries of the set:
+    first the sections, then the extended MOCs' entries, then the others, each group in the order of the document.
     """
+    authors = authors or {}
     id_index: dict[str, dict] = {it.get("id"): it for it in confirmed if it.get("id")}
-    out: list[dict] = []
+    wanted: list[tuple] = []
     seen: set[tuple[str, str]] = set()
 
     def _find_candidate(item: dict, target_stem: str) -> dict | None:
@@ -166,12 +212,13 @@ def _build_link_to_moc_actions(confirmed: list[dict], counter: list[int]) -> lis
                 return cand
         return None
 
-    def _emit(target_moc: str, source_title: str, anchor: dict | None = None) -> None:
-        key = (target_moc, source_title)
+    def _emit(target_moc: str, source_title: str, item: dict, anchor: dict | None = None) -> None:
+        author = authors.get(item.get("id"))
+        key = (target_moc, author or source_title)
         if not target_moc or not source_title or key in seen:
             return
         seen.add(key)
-        out.append(_link_to_moc_action(counter, target_moc, source_title, anchor))
+        wanted.append((target_moc, source_title, anchor, author))
 
     # Pass 1 — parent_mocs up-links from every confirmed item.
     for item in confirmed:
@@ -188,7 +235,7 @@ def _build_link_to_moc_actions(confirmed: list[dict], counter: list[int]) -> lis
             source_title = item.get("title") or _stem(item.get("source_path"))
         for parent in parents:
             cand = _find_candidate(item, _moc_stem(parent))
-            _emit(_moc_stem(parent), source_title, anchor=cand.get("anchor") if cand else None)
+            _emit(_moc_stem(parent), source_title, item, anchor=cand.get("anchor") if cand else None)
 
     # Pass 2 — supporting_items down-links: each new MOC pulls its approved
     # supporting atomic notes as children. Required because the suggestions
@@ -213,8 +260,14 @@ def _build_link_to_moc_actions(confirmed: list[dict], counter: list[int]) -> lis
             sup_title = sup.get("title") or _stem(sup.get("source_path"))
             if not sup_title:
                 continue
-            _emit(new_moc_title, sup_title)
-    return out
+            _emit(new_moc_title, sup_title, sup)
+    # Hashi runs the entries by id, each in the note the earlier ones left. A section that is written after an entry
+    # can take it over; an entry that is written after a section goes above it, or to its own place.
+    sections = [entry for entry in wanted if _section_text((entry[2] or {}).get("new_section"))]
+    out = [_link_to_moc_action(counter, *entry) for entry in sections]
+    for link in extension_links or []:
+        out.append({**_link_to_moc_action(counter, link["target_moc"], link["member"]), "target_moc_path": link["target_moc_path"]})
+    return out + [_link_to_moc_action(counter, *entry) for entry in wanted if entry not in sections]
 
 
 def _moc_linked_members(kado_client, moc_path: str | None, members: list[str]) -> list[str] | None:
@@ -237,13 +290,15 @@ def _build_moc_extension_actions(
     kado_client,
     counter: list[int],
     reports: list[dict],
-    parent_marker: str = "up::",
-    peer_marker: str = "related::",
+    member_lines: MemberLines,
+    links: list[dict],
 ) -> list[dict]:
-    """Expand each extend_moc item into add_relationship + link_to_moc actions.
+    """Expand each extend_moc item into its add_relationship actions, and name its MOC entries.
 
-    Per ticked member: emit_up_preservation_actions(member, moc, override).
-    Per member the MOC does not already link: one `- [[member]]` link_to_moc.
+    Per ticked member: emit_up_preservation_actions, whose stand-ins
+    `member_lines` replaces once every MOC of the run has asked.
+    Per member the MOC does not already link: one record in `links`, for
+    `_build_link_to_moc_actions`, which numbers all entries of the set.
     Appends one record per extension to `reports`.
     """
     if kado_client is None:
@@ -265,8 +320,7 @@ def _build_moc_extension_actions(
         no_relationship: list[dict] = []
         for member in members:
             emitted = emit_up_preservation_actions(
-                member, moc, override, kado_client, counter,
-                parent_marker=parent_marker, peer_marker=peer_marker,
+                member, moc, override, kado_client, counter, member_lines,
             )
             if not emitted:
                 no_relationship.append({"member": member, "cause": "up-already-points-to-moc"})
@@ -283,9 +337,7 @@ def _build_moc_extension_actions(
         linked = _moc_linked_members(kado_client, moc_path, members)
         for member in members:
             if linked is None or member not in linked:
-                link = _link_to_moc_action(counter, moc, member)
-                link["target_moc_path"] = moc_path
-                out.append(link)
+                links.append({"target_moc": moc, "member": member, "target_moc_path": moc_path})
         reports.append({
             "id": item.get("id"),
             "target_moc": moc,

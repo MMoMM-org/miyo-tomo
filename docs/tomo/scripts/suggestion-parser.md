@@ -1598,3 +1598,95 @@ moved modules as well: the spec 038 literal harvest (`PARSER_SOURCES`, same 63
 literals as before) and the ADR-7 marker test in `tests/test_link_members.py`.
 The rationale sections above still describe the moved functions. Only their
 file changed.
+
+## `source_run_ids` Names the Pass 1 Runs Behind the Output (spec 052 T2.2, v0.46.0)
+
+WHY: Pass 2 may delete a source only if its body is still the one Pass 1 read. Those hashes are
+stored under the id of the Pass 1 run, and `parsed-suggestions.json` is all the renderer gets, so
+the parser has to pass the id on. The list holds the id of the document, then the id of a merged
+fan. A document without a usable id adds nothing.
+
+WHY the id follows the authority of the run: an edited wire is the only source of its output
+(ADR-026), so its id counts and the frontmatter is not asked, even if the wire has none. When the
+Markdown is used, the ids come from the frontmatter.
+
+WHY the companion merge sets the field again: `build_from_wire` sees one combined wire that carries
+the primary's id only. Without the fan's id the sources the fan read would be judged by the text the
+primary run read.
+
+The rules for a single id are in `lib/source_run_ids.md`.
+
+## Places and Members Go by the Shown Number (spec 052 T5.5, v0.47.0)
+
+WHY `anchor_map_from_doc` and `item_keys_by_section_id` both read `section_ids.by_heading`: the first went by
+`sections[].id`, the heading shows `suggestion_id`. See `docs/tomo/scripts/lib/section_ids.md`.
+
+WHY the members of a proposed MOC go by the suggestion, not by its source: they went from the number to the source's
+name and from there to whichever confirmed note of that name came last. A source with two notes put the wrong one into
+the MOC, on both paths, and the wire already had the right number. The rule is in
+`docs/tomo/scripts/lib/proposed_moc_block.md`.
+
+## Force Atomic Note Goes by the Source (spec 052 T5.5, v0.49.0)
+
+WHY every step of the reconciliation compares `Sources.of`: see `docs/tomo/scripts/lib/source_identity.md`. The
+earlier "one derivation for both paths" (#165) still holds: there is one function, it only takes the path now.
+
+WHY a proposal of an unclear source stops its name: it can be the one that was asked for. Parking the tick would ask for
+the same proposal again on every run.
+
+WHY two edited wires keep an approved main note unless the companion has an approved one of the same source: the
+companion's version replaces a deferred note. Dropped without a replacement, the main note was not filed, and its
+accepted daily entry counted as all there was of the source and deleted it.
+
+## The Approved Groups Travel in the Output (spec 052 T5.5, v0.50.0)
+
+WHY `tag_handler_groups` stands beside the ids: an id is the same in every run, and the files behind it belong to the last
+one. The parser knows the run of the document, so it looks the groups up, also for an edited wire. The key is there
+whenever the document has a group, and empty when the user has declined them all (v0.51.0): the renderer then knows that
+the document was decided. See `docs/tomo/scripts/lib/approved_groups.md`.
+
+WHY `main` adds it and not `build_from_wire`: neither the wire nor the document holds the place of a group, and
+`build_from_wire` gets the wire alone.
+
+WHY the attachment remedies use the same document as everything else (v0.50.1): they read `suggestions-doc.json` whatever
+run it was from. See `docs/tomo/scripts/lib/suggestions_doc_source.md`.
+
+WHY suggestions, new MOCs, the day and attachments are read from the document without the Tag-Handler Updates section
+(v0.51.1): the text of a group can hold any line. See `docs/tomo/scripts/lib/tag_handler_doc.md`.
+
+WHY a suggestion begins only at `### S01 — …` or at an id the document offered (v0.52.0): a heading of the user's such as
+`### T5.5 done` or `### S24 Ultra` was read as a suggestion. It took the lines below it, ticks included. The user can change
+the heading of a suggestion, for example take the dash out. Its number is in the structured document then, so it still
+counts. A document without any such heading is written by hand or older than the renderer, and is read by the old rules.
+The rules for where a part ends and what a box says are in `docs/tomo/scripts/lib/suggestion_md.md`.
+
+WHY a box in the list of MOCs has to begin with the link: `- [x] Ask [[Anna]]` there made a MOC of that note. A box without a
+link no longer takes the Placement line away from the MOC above it.
+
+WHY only the line `**Decision …**` ends that list (v0.52.1): any bold label did, also one of the user's (`**Important:** ask
+Anna`). The ticked MOCs below it were read as decisions about the note, and their links were lost without a word.
+
+WHY a MOC is compared with those the document offered (v0.53.0): a name can hold what ends a link. `[[…/[JIRA-1] Nights]]` was no
+link, so its tick was lost without a word. `[[…/C# nights]]` was a MOC `C`, and the entry went to whatever note was found
+under that name. The same rule as for the log links, see `docs/tomo/scripts/lib/daily_updates_doc.md`.
+
+WHY emphasis marks in front of a link in the list of MOCs are passed over (v0.53.1): the user can add a MOC by hand and make it bold.
+
+WHY the boxes below the daily entries are read last (v0.54.0, spec 052 T5.6): whether a note is made of the source is known only after the
+Force Atomic promotions. The rules are in `docs/tomo/scripts/lib/delete_box.md`.
+
+WHY the boxes of a suggestion are read together after its last line (v0.54.1): what a box with more words than its label says depends on the
+others. See `docs/tomo/scripts/lib/suggestion_md.md`. The decision line tells which boxes are those of the document. A suggestion without
+one, the light block, offers no `Approve`, so a task such as `Approve the budget` is none there.
+
+WHY `Keep source files` beats `Delete source` (v0.54.1): with both ticked on a declined suggestion the note was deleted.
+
+WHY a declined suggestion with `Keep source files` ticked carries a cause (v0.54.2): only approved suggestions took the tick along. The note was
+deleted all the same, for an accepted line of the day, for another suggestion of it that was approved, or for `Delete source` at another one.
+The cause goes the way of the Delete box (`docs/tomo/scripts/lib/delete_box.md`): it holds back every deletion of the note in one place, the
+coverage check knows about it, and the user reads why the note stays.
+
+WHY `Keep source files` at a suggestion survives `Force Atomic Note` (v0.54.3, spec 052 T5.6): a weak suggestion with entries for the day
+offers both boxes. The note from the companion document took the place of the suggestion, and its record went with it, so an
+accepted entry deleted the note all the same. Now the note from the companion document takes the tick along. When none is made, the
+record of the declined suggestion stays. The same holds for the two JSON files.

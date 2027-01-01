@@ -101,24 +101,36 @@ Answer `Deliver` or `Abort`. To change something, edit the document and run `/re
 How the result lands in your note:
 
 - Items for a mapped section go between Tomo's own invisible markers. Your text around them stays untouched.
-- A later delivery replaces Tomo's earlier block in that section. Edits you made inside the block are replaced; text outside it is kept.
-- When the note already holds Tomo's review section, it is replaced, not added to.
+- A later delivery replaces Tomo's earlier block in that section. If you edited the block, or Tomo cannot tell whether you did, `/review` asks first whether to keep or replace it. Text outside the block is kept.
+- When the note already holds Tomo's review section, a later delivery replaces it; it is not added to. If you edited the section, or Tomo cannot tell whether you did, `/review` asks first whether to keep or replace it. If you keep it, the new items meant for it do not land.
+- Tomo cannot tell for a block it delivered before this check existed, or from another instance. It then asks once, and knows the block it delivers next.
 
 When the preview cannot place a mapped section, it names it and asks what to do with that section. That happens when the heading is missing from the note, appears twice, or Tomo's earlier block in it is broken or was moved. You can leave the section out, put its items into the "Tomo Review" section, or, for a moved block, replace the block where it sits now.
 
+## If you edit a note before you apply
+
+You can go on editing your weekly, monthly or quarterly note while the instruction set waits. If you edited a block or the "Tomo Review" section since `/review` read the note, Hashi keeps it as it is, refuses that one change and applies the others. Your text outside Tomo's blocks is never compared and never changed.
+
+You decide in Hashi's Instruction Fixer with **Apply anyway** or **Drop**; see [Troubleshooting → Hashi Refused a Change](../troubleshooting.md#hashi-refused-a-change-because-the-note-changed). **Apply anyway** replaces the whole block, your edits in it included.
+
+If you apply by hand, nothing compares for you: look at the block before you replace it. What else is protected and what is not: [Process inbox items](inbox.md#if-you-edit-a-note-before-you-apply).
+
 ## Open reviews
 
-A review stays open until its instruction set is applied. The next `/review` lists every open review first, before your new request:
+A review stays open until every change in its instruction set is applied or dropped in Hashi. The next `/review` lists every open review first, before your new request:
 
 | State | What you can do |
 |---|---|
 | Not delivered yet | `Continue` where you left off, `Start over` with a new read, `Discard`, or `Abort` |
+| Delivered before, but its instruction set is partly applied or gone | The same choices. `Continue` builds a new set from your edited document with only what is missing in the note |
 | Delivery failed part-way | `Resume` the delivery, or `Drop` it |
 | Delivered | Nothing to do: the instruction set waits for Hashi, or for you to apply it by hand |
 | Target note gone, or the move was refused because the note already existed | You decide in Obsidian |
-| Applied | Tomo says the review was applied |
+| Finished | Tomo says every change was applied or dropped in Hashi |
 
 `Discard` marks the document `discarded` and leaves the file in the inbox for you to delete. Tomo no longer offers it.
+
+If Hashi refuses the whole instruction set, delete its two files, keep the review document and run `/review` again: nothing you approved or edited is lost. When an instruction set is gone, Tomo looks in your note to see whether it was applied. If it finds every block there unchanged, the review is finished and is not offered again. If you applied the set, changed a block and deleted the set before the next `/review`, Tomo cannot tell and offers the review once more: choose `Discard` when you are done with it.
 
 A bare `/review` starts no new period while a review is listed. Name a period, such as `/review 2026-W13`, to start one anyway.
 

@@ -14,12 +14,17 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
 import jsonschema
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "tomo" / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from source_hash_helpers import with_source_hashes  # noqa: E402
 
 _spec_diff = importlib.util.spec_from_file_location(
     "instructions_diff", SCRIPTS_DIR / "instructions-diff.py"
@@ -128,21 +133,23 @@ def test_keep_source_voice_item_reconciles_with_zero_deletes():
     assert rc == 0, f"kept voice item must reconcile at 0 deletes, got rc={rc}\n{out}"
 
 
-def test_audio_peer_stripped_from_move_note_before_wire():
+def test_audio_peer_stripped_from_move_note_before_wire(tmp_path):
     """Wire hygiene: the internal audio_peer must be stripped from move_note before
     serialization, else Hashi rejects it (additionalProperties:false → "/actions/N
     must NOT have additional properties"). The strip runs AFTER the delete builder
     consumed it, so the paired audio delete_source survives. Regression for the live
     Hashi validation failure on 2026-07-01.
     """
-    confirmed = [_voice_item()]
-    actions, _skipped_assets = ir.build_actions([_voice_manifest()], confirmed, [], [], CFG)
+    path = {"item_key": f"100 Inbox/{_voice_item()['source_path']}.md"}       # nothing is deleted by a name (spec 052)
+    confirmed = [{**_voice_item(), **path}]
+    actions, _skipped_assets = ir.build_actions([{**_voice_manifest(), **path}], confirmed, [], [], CFG)
     # Pre-strip: build_actions already ran the delete builder → audio delete exists.
     assert any(
         a["action"] == "delete_source" and a["source_path"].endswith(".m4a")
         for a in actions
     ), "audio delete_source must exist before the strip"
 
+    actions = with_source_hashes(actions, tmp_path)
     ir._strip_internal_link_fields(actions)
 
     move = next(a for a in actions if a["action"] == "move_note")

@@ -108,22 +108,24 @@ edit to ship to the Docker instance.
 
 ## link_to_moc internal-field lifetime
 
-WHY `new_section` / `fit_confidence` (and the defensive `alt_headings` guard)
-live on the action object only between two well-defined points:
+WHY `fit_confidence` (and the defensive `alt_headings` guard) lives on the
+action object only between two well-defined points:
 
 - They are LIFTED onto the action in `_build_link_to_moc_actions._emit` from the
   Pass-1 anchor. They are deliberately TOP-LEVEL action fields, not nested in
   `anchor` — the `instructions.schema.json` `anchor` object is
   `additionalProperties:false {type,value}`, so anything extra inside it would
   be rejected (anchor no-leak contract).
-- They are CONSUMED in-place by the pipeline: `_serialize_new_sections` bakes
-  `new_section` into `line_to_add`; `_emit_resolution_telemetry` reads
-  `fit_confidence` for per-placement scoring.
+- They are CONSUMED in-place by the pipeline: `_emit_resolution_telemetry`
+  reads `fit_confidence` for per-placement scoring.
 - They are REMOVED by `_strip_internal_link_fields`, which MUST run after
-  serialize + telemetry. They never reach Hashi — the link_to_moc wire schema
+  the telemetry. They never reach Hashi — the link_to_moc wire schema
   is also `additionalProperties:false`, and leaving them on makes Hashi's
   un-discriminated `oneOf` fall through to `move_note` with a misleading
   "must have required property source" error.
+
+`new_section` was internal too until spec 052. It is a wire field now and stays
+on the action; see `docs/tomo/scripts/lib/render_moc_actions.md`.
 
 The one-line comment at `_emit` records this lifetime at the lift site; this
 section is the full rationale. Parity-locked with the wire-hygiene contract
@@ -300,6 +302,9 @@ and argued, not incidental.
 
 ## Tracker syntax and section are read from config here, not round-tripped (#162, v0.45.0)
 
+(`load_tracker_fields` lives in `lib/tracker_proposals.py` since spec 052: Pass 1 reads the
+current value where Pass 2 will write.)
+
 WHY `load_tracker_fields` reads `shared-ctx.json` at Pass 2 instead of the
 values travelling with each tracker from Pass 1: they cannot travel. The
 suggestions-reducer collects a tracker as
@@ -431,10 +436,8 @@ Two calls, deliberately far apart, because they need opposite timings:
 - `qualify_contested_moc_links(actions, contested_names)` after **both**
   guards — the path written into the MOC must belong to a move that survived.
 
-It sits before `resolve_target_moc_paths` and, critically, before
-`_merge_new_section_links` / `_serialize_new_sections`: those rewrite
-`line_to_add` into a multi-bullet block with a `## heading` prefix, and this
-pass reads one bare bullet. See `docs/tomo/scripts/lib/render_actions.md`, "A
+It reads one bare bullet, which `line_to_add` always is since spec 052. See
+`docs/tomo/scripts/lib/render_actions.md`, "A
 MOC Bullet Outlives the Run That Wrote It", for why the split exists at all.
 
 ## `merged_moc_proposals` Is Read AND Passed — Both, or It Is a No-Op (spec 034 T6.0c)
@@ -1284,10 +1287,12 @@ siblings — same anchor, same target, same fence — and the bucket is the one
 the section-action family already lives in; a bucket of its own would split
 siblings and widen the renderer beyond the two branches this task adds.
 
-render_md 0.37.1 (Phase 1 review) refined `_fenced_content` to split the fence
-body on `"\n"` only, so the copied text comes back byte for byte; the reason
-is in `docs/tomo/scripts/lib/render_md.md` ("WHY `_fenced_content` splits on
-`"\n"` only").
+render_md 0.37.1 (Phase 1 review) made the fence body split on `"\n"` only, so
+the copied text comes back byte for byte; the reason is in
+`docs/tomo/scripts/lib/render_md.md` ("WHY `_fenced_lines` splits on `"\n"` only").
+
+The anchor of an insert can also be a callout or the rows of a table since then.
+What each is called: `docs/tomo/scripts/lib/render_insert_place.md`.
 
 WHY a backtick in the anchor needs `code_span`: the anchor value is the
 heading text the user searches for, shown in inline code. A heading such as
@@ -1303,3 +1308,97 @@ What is unchanged, deliberately: every action block still opens with
 instruction-set listing and the `applied` reader depend on — and the
 `- **Target:**` / `- **Anchor:**` lines keep their shape, so nothing that
 parses the readable document for those lines moves.
+
+## The Pass 1 Run Ids Travel in `cfg` (spec 052 T2.2, v0.70.0)
+
+WHY: the builders of `delete_source` need `source_run_ids` from the parsed file to look up what
+Pass 1 read. `cfg` already reaches every action builder and already carries one value of the run,
+`daily_notes.tracker_fields`, so the ids go the same way and no signature changes.
+
+WHY an absent field is an empty list: a parsed file from before v0.46.0 of the parser has none. No
+run id means no baseline, so its sources are kept, not deleted on a guess.
+
+`--run-id` is the id of the Pass 2 run and never belongs in this list.
+
+## Sources Whose Text Is Not Certain Stay (spec 052 T2.3, v0.71.0)
+
+The render loop tells `SourceStates` for each new note which source text it was made from, and
+`withhold_uncertain_deletes` runs on the finished action list. The rules are in
+`lib/certain_deletions.md`.
+
+WHY it runs before `validate_destinations`: that guard reports the deletions a withheld move takes with it,
+and a deletion must appear in one report only, or the coverage audit subtracts it twice.
+
+WHY `add_not_filed` gets the approved items as parsed: the filter for missing sources has already shortened
+`confirmed`, and those items are the ones whose content is not filed.
+
+## Changes Left Out on Purpose (spec 052 T2.4, v0.72.0)
+
+`main` owns one list, `left_out_changes`. The builders get it, `filter_unappliable_relationships`' drops are
+added to it, and `withdraw_dependents` adds what goes with them. It becomes `tomo.left_out`, a block in
+`instructions.md` and lines in the run-level relay file. WHY one list: the coverage check, the document and the
+shell must agree on what is missing, and a producer must not have to know about any of them.
+
+WHY in `withheld-deletes.md`, although it is no deletion: `synthesis-conductor.md` copies every line of that file
+and is eval-gated. A third file would need a change there.
+
+## Nothing Leads to a Note That Is Not Made (spec 052 T2.4, v0.73.0)
+
+WHY several calls instead of one: `made_parents` runs before the notes are rendered, because their text cannot be
+changed later. `declare_dependencies` runs before the first guard, while every move is still there to be named.
+`MemberLines.withdraw` runs after the last guard and before `withdraw_dependents`, which then follows its records. The reasons are in `lib/new_moc_parents.md`,
+`lib/render_member_lines.md` and `lib/render_dependents.md`.
+
+WHY the guards' reports go into `withheld-deletes.md` as well: see `lib/left_out_notices.md`.
+
+## A Kado Client for Trackers Alone (spec 052 T3.3, v0.74.0)
+
+WHY a document without confirmed items can get a client: a tracker value the document does not know has to be read
+from the daily note, and a day without a daily note has to be found. The client is made when a change of a daily note
+is approved. WHY a failed connection is a warning
+there and fatal with confirmed items: the daily updates can still be written, and only the trackers of unknown
+value are left out. With the client, days without a daily note are skipped and told as in every other run.
+
+## Relationship Lines Follow the Vault Configuration (spec 052 T3.2, v0.74.0)
+
+WHY `load_config` reads the whole `relationships` block: a line needs its marker, separator, place and the number of
+links. The profile's markers stand in for a missing block (`lib/relationship_producers.md`). `build_actions` still gets
+the profile's markers for callers without a `MemberLines`. The set names the markers only when they differ from the
+profile's, because the coverage check reads the profile.
+
+## A Set Hashi Would Refuse Is Not Written (spec 052 T3.6, v0.76.0)
+
+WHY exit 2: the conductor calls it fatal, stops there and uploads nothing. WHY both relay files are written after the
+check: the shell report shows them, and a run that delivers nothing must not report what it left out.
+
+Neither set nor readable file of an earlier document stays beside this run's notes, see "The Folder Starts Without a Set"
+below. The rest is in `lib/set_check.md`.
+
+## The Look Before a Deletion Has Its Own Client (spec 052 T5.5)
+
+WHY `look_at_unread` gets a function: a document whose only decision is a ticked deletion, or an approved tag-handler
+group, made no Kado client before. Now it needs one, but only when a deletion is left to look at.
+
+## The Groups Come From the Parsed File (spec 052 T5.5, v0.78.0)
+
+WHY `--tag-handler-groups-dir` is no longer read in a run: its files belong to the last Pass 1, not to the document. The
+option stays for a caller whose parsed file does not name the approved groups. See
+`docs/tomo/scripts/lib/approved_groups.md`.
+
+## The Folder Starts Without a Set (spec 052 T5.5, v0.79.0)
+
+WHY the last set goes before anything is read: the output folder is used for every document, and this script can end
+without writing a set in several ways. Most of them are fatal and the conductor stops. But a document in which the user
+declined everything ends with exit 0 ("nothing to do"), and the conductor goes on with what lies there. A set that only
+inserted a tag-handler text passed the coverage check, because that expected nothing, and was delivered a second time.
+Until v0.79.0 only a refused set was cleared away.
+
+WHY `manifest.json` too: `upload-rendered.py` takes the notes from it.
+
+WHY the relay files of another run go here as well: the conductor passes on every line it finds in them, also after a run
+that ended early. Those of this run stay, because they tell about documents that were delivered.
+
+WHY a document whose tag-handler groups are all declined gets an empty set: it has nothing else, so it counted as "nothing
+to do". Without a set it would stay open for good, and `/inbox` takes an open document before new notes. The parser names
+the groups of a document as an empty list then. Hashi counts a set without actions as finished. When the parser read
+nothing at all, there is still no set, and coverage check and upload end with exit 2: that must not pass for a decision.

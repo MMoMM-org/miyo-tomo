@@ -12,3 +12,8 @@ The contested set is taken before the guards run, but the rewrite runs after the
 The decisions baked into this code are explained in `docs/tomo/scripts/lib/render_actions.md`:
 
 - A MOC Bullet Outlives the Run That Wrote It (spec 034 T5.5)
+
+## The Path Comes From the Entry's Own Move (spec 052 T3.5, v0.2.0)
+
+WHY: two notes of one name each have an entry. With the path of the first surviving move, both would lead to one note.
+An entry without a move of its own falls back to it.

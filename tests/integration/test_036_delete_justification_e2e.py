@@ -34,6 +34,7 @@ Run with:
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -48,6 +49,9 @@ SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from lib.kado_client import KadoError  # noqa: E402
+
+sys.path.insert(0, str(TESTS_DIR))
+from baselines_kit import every_source_has_a_baseline  # noqa: E402
 
 from .conftest import (  # noqa: E402
     PRIVAT_TEST_ROOT,
@@ -337,8 +341,11 @@ def _run_instruction_render(
 
     `KadoClient` is replaced in the instruction-render module namespace — the
     one place `main()` constructs it — and `sys.argv` supplies the arguments
-    the production launcher supplies. Nothing else is patched.
+    the production launcher supplies. Beyond that only the Pass 1 baselines
+    are given (spec 052): without them every delete would be withheld for the
+    missing record, not for the reasons this file proves.
     """
+    every_source_has_a_baseline(monkeypatch)
     groups_dir = tmp_path / "tag-handler-groups"
     groups_dir.mkdir()
     for index, group in enumerate(groups):
@@ -594,8 +601,8 @@ def test_all_three_data_loss_paths_in_one_run_emit_no_delete(monkeypatch, tmp_pa
         "the document must carry a Source Deletions heading for a run that "
         "withheld two of them"
     )
-    assert "⚠️ **Not deleted:** [[Dresden]] — the destination note was claimed " \
-           "by another approved item" in md, (
+    assert "⚠️ **Not deleted:** [[Dresden]] — the place of the new note is " \
+           "taken or claimed twice" in md, (
         f"P1's withheld delete must be stated in plain language where its "
         f"absence would otherwise be silent; document:\n{md}"
     )
@@ -696,12 +703,14 @@ def test_healthy_run_emits_its_deletes_and_withdraws_nothing(monkeypatch, tmp_pa
             f"every declared id must be present in the same written set; got "
             f"{delete}"
         )
-        # "Unchanged apart from the new field": the pre-036 delete_source
-        # carried exactly these four keys plus the `applied` flag every action
-        # gets. `depends_on` is the only addition.
+        # The pre-036 delete_source carried four keys plus the `applied` flag
+        # every action gets. Since then: `depends_on` (036) and, for a note,
+        # the hash of the text the deletion rests on (052).
         assert set(delete) == {
             "id", "action", "source_path", "reason", "applied", "depends_on",
-        }, f"delete_source gained a field beyond depends_on; got {sorted(delete)}"
+            "expected_body_sha256",
+        }, f"delete_source has a field nobody added on purpose; got {sorted(delete)}"
+        assert re.fullmatch(r"[0-9a-f]{64}", delete["expected_body_sha256"])
 
     # Nothing was withheld, so none of the three withdrawal surfaces exists.
     assert not doc.get("tomo", {}).get("delete_withdrawals"), (

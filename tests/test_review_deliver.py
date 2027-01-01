@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.3.3
 """test_review_deliver.py — review-instructions.py preview, deliver, drop, status (spec 045 T4.2, T4.3, T4.4;
 PRD F5-AC1, F5-AC2, F5-AC8 to F5-AC11, F6-AC2, F6-AC4; SDD Internal API Changes, Error Handling,
 ADR-3, ADR-11, ADR-13) and the shared document reader lib/review_doc_read.py.
@@ -111,7 +111,7 @@ def test_cli_parse_preview_and_deliver_parse_through_one_reader_with_pass1_links
     assert seen == [(expected, sections)] * 3
     # the reader is the lib's, not a private copy in either script
     assert not hasattr(doc_mod, "_read_document")
-    assert doc_mod.read_document is rdr.read_document and ins.read_document is rdr.read_document
+    assert doc_mod.read_review is rdr.read_review and ins.read_review is rdr.read_review
 
 
 def test_cli_reader_answers_not_found_and_stops_on_kado(doc_mod, ins, instance, monkeypatch, capsys):
@@ -135,7 +135,9 @@ def test_cli_every_problem_name_is_pinned_to_refusing_or_notice():
                                  "already-applied", "replan-differs", "anchor-needed",
                                  # spec 046 T5.5: the section stops and the choice refusals
                                  "section-missing", "section-ambiguous", "section-broken", "section-moved",
-                                 "block-in-review-section", "landing-off-limits", "choice-invalid", "choices-needed"}
+                                 "block-in-review-section", "landing-off-limits", "choice-invalid", "choices-needed",
+                                 "block-edited", "items-without-place",   # spec 052 T2.5
+                                 "nothing-left"}                          # spec 052 T5.0
     assert set(rdl.NOTICES) == {"heading-renamed", "unlanded-items", "variant_missing", "templater_hint",
                                 "template_unmergeable", "block-replaced", "block-moved-confirmed",
                                 "review-section-kept", "section-dropped", "section-empty"}
@@ -1010,7 +1012,7 @@ def test_cli_exit_codes_and_a_bare_class_name_on_stderr(doc_mod, ins, instance, 
 
     def boom(*_args, **_kw):
         raise RuntimeError(f"secret {MARKER}")
-    monkeypatch.setattr(ins, "read_document", boom)
+    monkeypatch.setattr(ins, "read_review", boom)
     monkeypatch.setattr(ins, "KadoClient", fake)
     assert ins.main(["--profiles-dir", "profiles", "deliver", "--stem", STEM]) == 1
     out, err = capsys.readouterr()

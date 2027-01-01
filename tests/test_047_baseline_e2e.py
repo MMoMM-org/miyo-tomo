@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.3
+# version: 0.3.4
 """test_047_baseline_e2e.py — the before-state of the /review document and of Pass 2 (spec 047 T1.3, ADR-11).
 
 Spec 047 rebuilds how /review reads a period; PRD F2-AC1 asks that the document keeps its shape and F2-AC2
@@ -25,9 +25,10 @@ Golden files, under tests/fixtures/047-baseline/, sorted-key JSON:
 Masked, and nothing else: the value of `generated` (the set JSON's top-level key and the MD peer's
 frontmatter key), and of `run_id` and `updated_at` in a `tomo:` frontmatter block — each only when the value
 has the timestamp / run-id shape (`2026-11-23T07:12:27Z`, `2026-11-23T07-12-27Z-bb64ac`); any other value
-stays and is compared. Action ids (`I01`) are deterministic and compared. One declared exception, #275:
-the MD peer's `cssclasses: [miyo-tomo-doc]` postdates the goldens and is stripped from it exactly once
-(`pass2_lines`) before the masking — on every write too, so a re-recorded golden keeps the pre-#275 shape.
+stays and is compared. Action ids (`I01`) are deterministic and compared. Two declared exceptions postdate the
+goldens and are stripped from the MD peer, exactly counted (`pass2_lines`), before the masking — on every write too, so
+a re-recorded golden keeps the older shape: #275's `cssclasses: [miyo-tomo-doc]`, and what spec 052 T4.5 added for a
+user who works by hand (the general rule; per insert the path of the note and the empty last line of its block).
 
 A normal run never writes a golden: a missing golden fails and names the command that writes it,
 `TOMO_047_WRITE_BASELINE=1 ./venv/bin/python -m pytest tests/test_047_baseline_e2e.py::test_baseline`. With
@@ -79,6 +80,7 @@ from review_privacy_fixture import (  # noqa: E402
     CONFIG, PRP, QUARTER_CONFIG, condense_files, propose_from_inputs, proposals,
 )
 from review_doc_fingerprint import diff, fingerprint  # noqa: E402  (after the walk: it puts tomo/scripts on the path)
+from readable_by_hand_helpers import without_by_hand  # noqa: E402
 from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 GOLDEN_DIR = TESTS_DIR / "fixtures" / "047-baseline"
@@ -147,8 +149,14 @@ def mask(text: str) -> List[str]:
 
 
 def pass2_lines(path: str, text: str) -> List[str]:
-    """A Pass 2 file as masked lines; the MD peer without #275's miyo-tomo-doc class (module docstring)."""
-    return mask(without_tomo_doc_class(text) if path.endswith("_instructions.md") else text)
+    """A Pass 2 file as masked lines; the MD peer without what postdates the goldens (module docstring)."""
+    if not path.endswith("_instructions.md"):
+        return mask(text)
+    text = without_by_hand(without_tomo_doc_class(text))
+    for added, kept in ((r"^- \*\*Path:\*\* `.*`\n", ""), (r"\n\n````$", "\n````")):
+        text, count = re.subn(added, kept, text, flags=re.M)
+        assert count == text.count("- **Insert this block:**"), added
+    return mask(text)
 
 
 def golden_paths(kind: str) -> Tuple[Path, Path]:

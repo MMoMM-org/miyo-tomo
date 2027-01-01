@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.1.1
 """moc_discovery_existing_up.py — Phase 6.5 of moc-discovery: existing-`up::` validation.
 
 Reads each kept cluster child once through Kado and classifies its declared
@@ -10,6 +10,7 @@ Rationale: docs/tomo/scripts/lib/moc_discovery_existing_up.md (issue #216).
 """
 from __future__ import annotations
 
+from lib.kado_client import error_text
 from lib.moc_discovery_common import Candidate, _log, _stem_from_path
 from lib.up_parse import parse_up_from_content, up_marker_re
 from lib.up_state import BROKEN, classify_up_target
@@ -156,7 +157,7 @@ def phase65_validate_existing_up(
             except Exception as exc:  # noqa: BLE001 — defensive boundary
                 _log(
                     f"phase6.5: WARN: kado read_note({path!r}) failed "
-                    f"({type(exc).__name__}: {exc}); treating as absent"
+                    f"({type(exc).__name__}: {error_text(exc)}); treating as absent"
                 )
                 rows.append({"stem": stem, "state": "absent", "target": None})
                 continue

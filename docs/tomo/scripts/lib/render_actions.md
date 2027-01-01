@@ -17,12 +17,16 @@ import X` keeps working for every caller and test.
 |---|---|
 | `render_actions.py` | `build_actions`, the path-shape contract (`_check_path_shape`, `_validate_action_paths`, `_CONTROL_CHARS_RE`), `assert_no_dangling_dependencies`, `DEFAULT_ASSET_FOLDER`, `_build_skip_actions`, re-exports |
 | `render_emit.py` | `_next_id`, `_inbox_join`, `_wikilink`, `_origin_key`, `_disambiguate_filename` |
-| `render_up_preservation.py` | Rule 4.x: `extract_first_up_marker`, `emit_up_preservation_actions`, `_build_up_preservation_actions`, related:: aggregation |
+| `render_up_preservation.py` | Rule 4.x: `emit_up_preservation_actions`, `_build_up_preservation_actions` |
 | `render_moc_actions.py` | `_build_create_moc_actions`, `_link_to_moc_action`, `_build_link_to_moc_actions`, `_build_moc_extension_actions`, `_moc_linked_members`, `_link_key` |
 | `render_garden_actions.py` | `build_garden_audit_actions`, edit_note_text and edit_frontmatter builders, `UnsupportedShapeError` |
 | `render_inbox_actions.py` | `_build_move_note_actions`, `_build_move_asset_actions`, `_resolve_daily_path`, `_build_daily_update_actions` |
 | `render_source_actions.py` | `group_id` loader, `_tag_handler_group_has_resolvable_target`, insert_under_marker and delete_source builders |
-| `render_withhold.py` | `validate_destinations` and its clash helpers, the shared withdrawal machinery, `withdraw_unjustified_deletes` |
+| `render_withhold.py` | `validate_destinations` and its clash helpers, the shared withdrawal machinery |
+| `render_dependents.py` | `declare_dependencies`, `withdraw_dependents`, `withdraw_unjustified_deletes` (spec 052) |
+| `render_member_lines.py` | `MemberLines`: the relationship lines of the notes MOCs list, one action per note and marker (spec 052) |
+| `garden_relationship_lines.py` | `GardenLines`: the garden-audit fixes that meet on one parent line (spec 052) |
+| `relationship_producers.py` | Configuration, note reads and records both of them share (spec 052) |
 | `render_attachment_withhold.py` | `suppress_moves_for_unfiled_attachments`, `claimed_rendered_files`, `manifest_without_withheld_staging` |
 | `render_contested_links.py` | `contested_note_names`, `qualify_contested_moc_links` |
 
@@ -714,8 +718,8 @@ which is why it is a pass and not a choice made at emit time:
   guaranteed would not exist, which is worse than the bare link it replaced. A
   test caught that before it shipped.
 
-It must also run before `_merge_new_section_links` and `_serialize_new_sections`
-(#70 / ADR-3), while `line_to_add` is still one bare bullet.
+Since spec 052 each entry names its own move in `depends_on`, and its path is
+taken from there. Before, the first surviving namesake gave the path to all.
 
 ### WHY the Display Text Comes From the Bullet, Not From `source_note_title`
 
@@ -1026,11 +1030,9 @@ filter must not silently start shipping a Tomo-internal field.
 ### The Filter Runs Beside the Resolver, Not Beside the Other Two Filters
 
 WHY it is called immediately after `resolve_target_moc_paths` rather than next to
-`filter_missing_daily_notes` and `filter_unappliable_relationships`: four passes
-sit between those two points and all four read `link_to_moc` — anchor resolution
-(a Kado read per target MOC), the `#70` same-section merge, the existing-heading
-rewrite, and new-section serialization. A withheld action must not be merged into
-a surviving one, and spending a Kado read on a MOC nobody will open is waste.
+`filter_missing_daily_notes` and `filter_unappliable_relationships`: the anchor
+resolution sits between those two points and reads every `link_to_moc` (a Kado
+read per target MOC). Spending one on a MOC nobody will open is waste.
 
 ## `source_note_title` Is Display Text, `source_note_stem` Is the Vault Key
 
@@ -1067,10 +1069,8 @@ the same shape ADR-2 gave `item_key` and `stem` one layer up.
 
 ### Its Lifetime, and Why the Garden Branch Does Not Carry It
 
-`source_note_stem` is emitted by `_emit`, read by the three passes above, cleared
-alongside `source_note_title` when `_merge_new_section_links` folds a section
-that spans several notes, and removed by `_strip_internal_link_fields` before the
-wire. Identical to `new_section`'s lifetime.
+`source_note_stem` is emitted by `_emit`, read by the three passes above,
+and removed by `_strip_internal_link_fields` before the wire.
 
 **WHY `_build_garden_audit_actions`' `file_note` branch deliberately omits it**,
 even though it emits `link_to_moc`: `scripts/gen-garden-audit-hashi-example.py`
@@ -1318,12 +1318,11 @@ a violation aborts the run with exit 2 and writes nothing — matching
 delete is unrecoverable, and that asymmetry is what justifies a second,
 independent check over trusting the filter to have worked.
 
-**Why it is `delete_source`-scoped**, even though PRD F5-AC4 reads
-generically ("every id in every `depends_on`"): Feature 5's title and all its
-ACs are delete-scoped, as is the SDD's Error Handling Criteria. The separate
-record that Hashi "will read the field on any action kind" describes
-*their* consumption policy, not our producer-side audit scope — no builder
-populates `depends_on` on any other action kind today.
+**Why it covers every kind (v0.35.0, spec 052 T2.4)**: spec 036 kept it to
+`delete_source`, because no other kind had the field. Spec 052 ADR-4 gives it to
+four more. An unknown id there means that a pass took an action out without
+reporting it, and the change would never be applied. Only a deletion must have the
+field at all.
 
 **Why self-reference and cycles are NOT checked** — a deliberate non-goal.
 The audit tests existence only, not semantic well-formedness.
@@ -1338,7 +1337,7 @@ above). The audit mirrors that same missing-vs-empty-list distinction.
 how the tests work instead.** `assert_no_dangling_dependencies` cannot see
 a dangling id or a missing `depends_on` in a live run, because
 `withdraw_unjustified_deletes` has already removed it upstream. The tests
-therefore patch `_ir.withdraw_unjustified_deletes` — the binding in
+therefore patch `_ir.withdraw_dependents` — the binding in
 `instruction-render`'s own namespace, never `lib.render_actions`'s — to
 make the offending delete survive to the audit. Each abort test carries an
 **unpatched control run** asserting exit 0 and a written file: if a refactor
@@ -2020,13 +2019,6 @@ resolved them (`kado-graph`, `KadoClient.graph`):
   The link is kept as valid. Keeping a link the user set is the safe side;
   dropping it is not reversible from the instruction set.
 
-`outgoing` cannot say which of the child's links is the `up::` link; it is a
-flat, deduplicated path list that can include the note itself. So the target
-name still comes from `extract_first_up_marker`, and the graph only answers
-"does this name resolve". `dangling` is called only when `outgoing` has no
-match, so the common case stays one call — the same count as the `byName`
-search it replaces.
-
 The child's own path is still found with `resolve_stem_to_path`: there is no
 source note to start a graph walk from. That substring risk is unchanged and
 out of scope here.
@@ -2125,3 +2117,16 @@ instructions-diff (the paired consumer) needs no change: it checks per
 extension member that SOME `add_relationship` names `[[MOC]]`, and counts no
 `add_relationship` actions per child, so one action (old 4.3) or two (4.2)
 both reconcile.
+
+## The Entries of Extended MOCs Are Numbered With All MOC Entries (spec 052 T3.5, v0.38.1)
+
+WHY: Hashi runs `link_to_moc` actions by id, and a new section must be written before any other entry of the set for the
+same MOC. `_build_moc_extension_actions` ran earlier and numbered its entries first. It now hands them to
+`_build_link_to_moc_actions` (`docs/tomo/scripts/lib/render_moc_actions.md`). The list of actions therefore holds them
+at step 5, after the moves; their relationship lines stay at step 2.
+
+## WHY a Skip Can Say That the Note Is Deleted (spec 052 T5.6, v0.39.0)
+
+"Skipped by user (kept in inbox)." stood in the same set as the deletion of that note, when an entry for the day was accepted and the
+suggestion declined. `correct_skip_reasons` compares both on the final list, because a guard can take the deletion out, and then the
+first words are true. Only the text of `reason` changes.

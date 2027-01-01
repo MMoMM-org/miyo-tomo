@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-session.py — Deterministic session start and setup preview of /review.
-# version: 0.8.3
+# version: 0.9.0
 """Session start and setup preview of /review: the request, the open reviews, the setup.
 
 /review reads a finished week or month and proposes a review section for its
@@ -37,10 +37,12 @@ Output: one JSON object on stdout, ASCII-escaped.
              | error {kind invalid-period|unfinished-period|not-periodic-note|unknown-argument,
                       expected, example, last_finished?},
            setup {week present|missing, month present|missing, quarter present|missing},
-           open_reviews [{period, kind, doc_path, stem, state, new_read, read_staged}] ordered by period
+           open_reviews [{period, kind, doc_path, stem, state, new_read, read_staged, delivered_before?}] ordered by period
              (new_read true: the stage holds proposals.json, a read whose document was not written;
               read_staged true: the stage holds manifest.json and no proposals.json, a read
-              interrupted before its proposals),
+              interrupted before its proposals;
+              delivered_before true, else absent: open again after a delivery whose set is partly applied, or
+              gone without having been applied),
            skipped_review_docs [{doc_path, reason}], problems [inbox-not-configured]?,
            notices [applied-not-recorded]? (the applied flag could not be written),
            error {kind kado-unreachable|kado-auth, detail} when stopped
@@ -87,7 +89,8 @@ Rules:
     approved document and probes the target and the inbox copy for a waiting
     set (ADR-6); a refused or failed probe stops the run, never reads as absent.
     A withdrawn review is not listed; an ``applied`` review is listed once —
-    ``start`` writes ``applied_reported`` into its ``meta.json`` after listing it.
+    ``start`` writes ``applied_reported`` into its ``meta.json`` after listing it. A review whose set is gone and
+    whose text the target note holds is finished: not listed, and recorded the same way.
     A stage that cannot be written (``OSError``) keeps the listing and ``status
     ok`` and adds ``notices: [applied-not-recorded]``; the review is offered
     again on the next start.
@@ -173,7 +176,7 @@ from lib.kado_client import KadoClient  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text, load_vault_config  # noqa: E402
 from lib.period import DAY_NAMES, ISO, KINDS, SETUP, WEEK, RequestError, parse_args  # noqa: E402
 from lib.review_match import configured_rule, propose, rows_path  # noqa: E402
-from lib.review_state import APPLIED, APPLIED_REPORTED, OpenReview, open_reviews, read_meta  # noqa: E402
+from lib.review_state import APPLIED, APPLIED_REPORTED, open_reviews, read_meta  # noqa: E402
 from lib.review_templates import anchor_text, template_choice  # noqa: E402
 from lib.review_vault import Stopped, Vault  # noqa: E402
 
@@ -234,7 +237,8 @@ def start(args: argparse.Namespace) -> dict:
     try:
         vault = Vault(KadoClient)
         docs = vault.review_documents(inbox)
-        reviews, skipped = open_reviews(docs, Path(args.tmp), vault, inbox, rule=rule, formats=formats)
+        finished: List[str] = []
+        reviews, skipped = open_reviews(docs, Path(args.tmp), vault, inbox, rule=rule, formats=formats, finished=finished)
     except Stopped as stop:
         result["status"] = "stopped"
         result["error"] = {"kind": stop.kind, "detail": stop.detail}
@@ -244,7 +248,10 @@ def start(args: argparse.Namespace) -> dict:
         return result
     result["open_reviews"] = [review.to_dict() for review in reviews]
     result["skipped_review_docs"] = skipped
-    if not _record_applied(Path(args.tmp), reviews):
+    # Recorded although nothing is said about them: the note goes on living, and a later edit in a block must not make
+    # a finished review look like one that was never applied. A failure only costs the comparison again next time.
+    _record_applied(Path(args.tmp), finished)
+    if not _record_applied(Path(args.tmp), [r.stem for r in reviews if r.state == APPLIED]):
         result["notices"] = [APPLIED_NOT_RECORDED]
     if reviews and not args.args.strip():
         # a bare /review names no period: while a review is listed there is no new request
@@ -253,16 +260,14 @@ def start(args: argparse.Namespace) -> dict:
     return result
 
 
-def _record_applied(root: Path, reviews: List[OpenReview]) -> bool:
-    """Mark the meta of every review listed as ``applied``: the listing offers it once. False when
+def _record_applied(root: Path, stems: List[str]) -> bool:
+    """Mark the meta of every review found applied: the listing offers it once at most. False when
     a stage could not be written; the review is offered again on the next start."""
     recorded = True
-    for review in reviews:
-        if review.state != APPLIED:
-            continue
-        meta = read_meta(root, review.stem) or {"stem": review.stem}
+    for stem in stems:
+        meta = read_meta(root, stem) or {"stem": stem}
         meta[APPLIED_REPORTED] = True
-        stage = root / review.stem
+        stage = root / stem
         try:
             stage.mkdir(parents=True, exist_ok=True)
             rdl.save_meta(stage, rdl.ReviewMeta(meta))

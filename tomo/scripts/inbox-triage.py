@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.41.0
+# version: 0.42.2
 """inbox-triage.py — Deterministic inbox triage for /inbox routing.
 
 Replaces inbox-discovery.py. Scans inbox state via Kado, reads approval
@@ -51,10 +51,13 @@ from lib.kado_client import (  # noqa: E402
     KadoClient,
     KadoError,
     KadoNotFoundError,
+    error_text,
     observed_call_count,
 )
 from lib.obsidian_filename import sanitize_stem  # noqa: E402
 from lib.run_id import generate as generate_run_id  # noqa: E402
+from lib.suggestion_md import decided, is_approved  # noqa: E402
+from lib.tag_handler_doc import without_section  # noqa: E402
 from lib.vault_paths import nfc_lower  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402 — ADR-026 wire-edit check
 from lib.wire_version import wire_schema_version  # noqa: E402
@@ -82,12 +85,7 @@ resolve_item = _resolver_mod.resolve_item
 # runs and tests pass --registry-dir to override (their cwd has no config/ here).
 _DEFAULT_REGISTRY_DIR = Path("config/tag-handlers")
 
-_RE_APPROVED = re.compile(r"^\s*-\s+\[x\]\s+Approved", re.MULTILINE | re.IGNORECASE)
 _RE_ACCEPT = re.compile(r"^\s*-\s+\[x\]\s+Accept", re.MULTILINE | re.IGNORECASE)
-_RE_FORCE_ATOMIC = re.compile(
-    r"^\s*-\s+\[x\]\s+Force Atomic Note",
-    re.MULTILINE | re.IGNORECASE,
-)
 _RE_SECTION_HEADING = re.compile(r"^### S\d+ — (.+)$", re.MULTILINE)
 # Matches both **Source:** [[stem]] (SNN sections) and
 # "  - Source: [[stem]]" (daily-notes-updates log entries)
@@ -289,7 +287,7 @@ def resolve_inbox_attachments(
     except KadoError as exc:
         print(
             f"[inbox-triage] WARNING: list_notes failed for {inbox_path!r}: "
-            f"{exc} — attachment resolution skipped, run continues",
+            f"{error_text(exc)} — attachment resolution skipped, run continues",
             file=sys.stderr,
         )
         return {}
@@ -416,7 +414,7 @@ def enrich_instructions_frontmatter(
             fm = client.read_frontmatter(path)
         except KadoError as exc:
             print(
-                f"[inbox-triage] WARNING: read_frontmatter failed for {path}: {exc}",
+                f"[inbox-triage] WARNING: read_frontmatter failed for {path}: {error_text(exc)}",
                 file=sys.stderr,
             )
             continue
@@ -489,7 +487,7 @@ def resolve_handlers(
             fm_result = client.read_frontmatter(path)
         except KadoError as exc:
             print(
-                f"[inbox-triage] WARNING: read_frontmatter failed for {path}: {exc}",
+                f"[inbox-triage] WARNING: read_frontmatter failed for {path}: {error_text(exc)}",
                 file=sys.stderr,
             )
             continue
@@ -668,7 +666,7 @@ def _extract_fan_items(
     note cannot be named unambiguously is declined, not guessed at.
     """
     items = []
-    lines = body.splitlines()
+    lines = without_section(body).splitlines()      # the text of a tag-handler group can hold any line
     last_reference = None
 
     for line in lines:
@@ -677,8 +675,8 @@ def _extract_fan_items(
         if source_match:
             last_reference = source_match.group(1)
 
-        # Detect FAN checkbox
-        if _RE_FORCE_ATOMIC.search(line) and last_reference:
+        # Detect FAN checkbox, by the rule of the parser
+        if last_reference and decided([line]).get("force atomic"):
             note_path, candidates = _resolve_fan_note(last_reference, inbox_index)
             if note_path is None:
                 _report_fan_decline(last_reference, source_path, candidates)
@@ -706,7 +704,7 @@ def _load_edited_wire(wire_cache_path: str) -> "dict | None":
     """
     try:
         wire = json.loads(Path(wire_cache_path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return None
     if not isinstance(wire, dict) or wire.get("schema_version") != wire_schema_version(
         "suggestions-wire.schema.json"
@@ -742,7 +740,7 @@ def _garden_suggest_pending(body: str, wire_cache_path: str | None) -> bool:
             wire = json.loads(Path(wire_cache_path).read_text(encoding="utf-8"))
             if isinstance(wire, dict) and wire.get("suggest_pending"):
                 return True
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
             pass
     # Markdown channel: split into `### F` blocks, flag a ticked-Suggest block
     # that has not been enriched yet.
@@ -767,7 +765,7 @@ def _wire_approved(wire_cache_path: str | None) -> bool:
         return False
     try:
         wire = json.loads(Path(wire_cache_path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return False
     return isinstance(wire, dict) and bool(wire.get("approved"))
 
@@ -933,13 +931,13 @@ def read_approval_state(
         """
         print(
             f"[inbox-triage] WARNING: wire sibling read failed for "
-            f"{vault_path}: {exc}",
+            f"{vault_path}: {error_text(exc)}",
             file=sys.stderr,
         )
         drift_indicators.append({
             "path": vault_path,
             "type": "wire_sibling_unreadable",
-            "detail": str(exc),
+            "detail": error_text(exc),
         })
 
     tagged_pending: list[tuple[dict, str]] = []
@@ -968,13 +966,13 @@ def read_approval_state(
             result = client.read_note(vault_path)
         except KadoError as exc:
             print(
-                f"[inbox-triage] WARNING: kado-read failed for {vault_path}: {exc}",
+                f"[inbox-triage] WARNING: kado-read failed for {vault_path}: {error_text(exc)}",
                 file=sys.stderr,
             )
             drift_indicators.append({
                 "path": vault_path,
                 "type": "missing_source",
-                "detail": str(exc),
+                "detail": error_text(exc),
             })
             continue
 
@@ -999,7 +997,7 @@ def read_approval_state(
         approved = False
         garden_wire_cache: str | None = None
         if doc_type in ("suggestions", "suggestions-fan"):
-            approved = bool(_RE_APPROVED.search(body))
+            approved = is_approved(body)
         elif doc_type == "moc-proposal":
             approved = bool(_RE_ACCEPT.search(body))
         elif doc_type == "garden-audit":
@@ -1016,7 +1014,7 @@ def read_approval_state(
                 _warn_and_drift(vault_path, exc)
                 approved = False
             else:
-                approved = bool(_RE_APPROVED.search(body)) or _wire_approved(
+                approved = is_approved(body) or _wire_approved(
                     garden_wire_cache
                 )
                 # Suggest-before-approve gate (2026-07-24): even when approved, do NOT
@@ -1119,13 +1117,13 @@ def read_approval_state(
                 result = client.read_note(vault_path)
             except KadoError as exc:
                 print(
-                    f"[inbox-triage] WARNING: kado-read failed for {vault_path}: {exc}",
+                    f"[inbox-triage] WARNING: kado-read failed for {vault_path}: {error_text(exc)}",
                     file=sys.stderr,
                 )
                 drift_indicators.append({
                     "path": vault_path,
                     "type": "missing_source",
-                    "detail": str(exc),
+                    "detail": error_text(exc),
                 })
                 continue
             body = result.get("content", "")
@@ -1852,7 +1850,7 @@ def main(
     try:
         client = factory()
     except KadoError as exc:
-        print(f"ERROR: Kado client init failed: {exc}", file=sys.stderr)
+        print(f"ERROR: Kado client init failed: {error_text(exc)}", file=sys.stderr)
         raise SystemExit(1)
 
     inbox_path = resolve_inbox_path(args.inbox_path)
@@ -1872,7 +1870,7 @@ def main(
             registry_dir=args.registry_dir,
         )
     except KadoError as exc:
-        print(f"ERROR: Triage failed: {exc}", file=sys.stderr)
+        print(f"ERROR: Triage of {inbox_path!r} failed: {error_text(exc)}", file=sys.stderr)
         raise SystemExit(1)
 
     t_discover = time.perf_counter()

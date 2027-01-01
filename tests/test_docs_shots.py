@@ -1019,7 +1019,8 @@ class TestInstructionSet:
         assert docs_demo.render_documents(DEMO_DIR) == documents
         assert _file_states(*watched) == before
         assert list(cwd.iterdir()) == []
-        assert len(relayed) == 2
+        # the renderer clears both files first and writes them at the end
+        assert len(set(relayed)) == 2
         for path in relayed:
             assert path.resolve().is_relative_to(temp_root.resolve()), path
             assert path.parent.name == "stage"
@@ -2150,10 +2151,10 @@ PRIVACY_PINS = {
         "open only for the length of a run."
     ),
     "app updates off": "Obsidian's app updates are off for that run.",
-    # The statement about the shipped product stays, unchanged.
+    # What the page says about the shipped product. The rest of its connections is pinned in test_052_user_docs.py.
     "the shipped product": (
-        "No other inbound or outbound network surfaces exist. Tomo accepts no inbound traffic and opens no "
-        "listening ports."
+        "One port listens on your machine: the launcher starts the notifier on `127.0.0.1:9998`, which only your own "
+        "machine can reach."
     ),
 }
 
@@ -2204,7 +2205,7 @@ def test_maintainer_page_links_resolve():
 
 def test_privacy_names_the_maintainer_tool():
     """SDD CON-3: PRIVACY.md names the tool and both of its surfaces as maintainer tooling that is not
-    shipped, and still says what it said about the shipped product."""
+    shipped, and says apart from it what the shipped product opens."""
     assert pin_problems("PRIVACY.md", PRIVACY_PAGE.read_text(encoding="utf-8"), PRIVACY_PINS) == []
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.2
+# version: 0.6.3
 """test-resolve-section-names.py — Unit tests for resolve_section_names + paired delete_source.
 
 Covers:
@@ -590,14 +590,10 @@ Some intro prose.
 > - [ ] do thing
 """
 
-# Nothing anchorable after filtering: ONLY the H1 title remains.
-# Tier 1 (callout) misses, tier 2 (content heading) misses — the lone H1 is
-# excluded from the heading tier — and tier 4 (last body line) finds nothing
-# because every non-blank line is a heading (filtered out by `#`). This is the
-# graceful-degradation residual: anchor stays null rather than fabricating a line.
-# NB: no YAML frontmatter — _pick_anchor scans the raw content it is given and
-# does not strip frontmatter, so a `title:` line would otherwise be picked up by
-# tier 4 as the last body line.
+# ONLY the H1 title. Tier 1 (callout) misses, tier 2 (content heading) misses:
+# the lone H1 is no content heading. Until spec 052 T3.5 tier 4 found nothing
+# either, because a heading is no `line` anchor. Now the title is named as a
+# whole line (`block`), and the entry goes below it.
 _NOTHING_MOC_BODY = """\
 # [[Empty (MOC)]]
 """
@@ -676,7 +672,7 @@ def test_new_section_before_footer_when_nothing_else_fits():
     callout with placement=before. The resolver sets up the footer anchor but
     no longer injects a hardcoded new-section name (ADR-6, spec 022 T5.2).
     line_to_add stays as the bare bullet — section heading only comes from a
-    Pass-1 anchor carrying new_section, serialized by _serialize_new_sections.
+    Pass-1 anchor carrying new_section.
     """
     # ADR-6: DEFAULT_NEW_SECTION_TITLE ("Key Concepts") retired as name source.
     # The heuristic footer tier no longer injects new_section; only Pass-1 LLM
@@ -700,21 +696,35 @@ def test_new_section_before_footer_when_nothing_else_fits():
 
 
 def test_nothing_anchorable_stays_null():
-    """Graceful-degradation residual: a MOC whose ONLY non-blank line is the H1
-    title has nothing usable after filtering — tier 1 (callout), tier 2 (content
-    heading), tier 3 (footer) AND tier 4 (last body line, which excludes headings)
-    all miss → anchor stays null. Body shape: H1 only, no prose/callouts/footer.
-    Contrast with test_tier4_last_body_line_when_only_prose, where a plain
-    paragraph body DOES leave a usable last line for tier 4."""
+    """Graceful-degradation residual: a MOC without a line has nothing Hashi could
+    find, so every tier misses and the anchor stays null."""
     path = "Atlas/200 Maps/Empty (MOC).md"
-    client = StubClient(notes={path: _NOTHING_MOC_BODY})
+    client = StubClient(notes={path: "\n"})
     actions = [_link_action("Empty (MOC)", path)]
     n = ir.resolve_section_names(actions, client, _CONTENT_CALLOUTS)
     a = actions[0]
     _must(n == 0, f"expected 0 resolutions, got {n}")
     _must(a["anchor"]["value"] is None,
-          f"expected null anchor for bare MOC, got {a['anchor']['value']!r}")
-    print("[PASS] residual: H1-only MOC (nothing usable) leaves the anchor null")
+          f"expected null anchor for an empty MOC, got {a['anchor']['value']!r}")
+    print("[PASS] residual: empty MOC (nothing usable) leaves the anchor null")
+
+
+def test_title_only_moc_takes_the_entry_below_the_title():
+    """Spec 052 T3.5: a MOC whose only line is the H1 title. No `line` anchor can
+    name a heading (it matches a part of any line), but a `block` anchor compares
+    whole lines, so the entry goes right below the title. Until then this MOC had
+    no place, and Hashi reported the entry.
+    Contrast with test_tier4_last_body_line_when_only_prose, where a plain
+    paragraph body leaves a last line that one `line` anchor names."""
+    path = "Atlas/200 Maps/Empty (MOC).md"
+    client = StubClient(notes={path: _NOTHING_MOC_BODY})
+    actions = [_link_action("Empty (MOC)", path)]
+    n = ir.resolve_section_names(actions, client, _CONTENT_CALLOUTS)
+    a = actions[0]
+    _must(n == 1, f"expected 1 resolution, got {n}")
+    _must((a["anchor"], a["placement"]) == ({"type": "block", "value": "# [[Empty (MOC)]]"}, "after"),
+          f"expected the title as block anchor, got {a['anchor']!r} / {a['placement']!r}")
+    print("[PASS] H1-only MOC: the entry goes below the title (block anchor)")
 
 
 def test_tier4_last_body_line_when_only_prose():
@@ -821,177 +831,6 @@ def test_filter_fail_open_without_client():
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# T5.2 — _serialize_new_sections (spec 022, ADR-3)
-#
-# These tests cover the independent serialize pass that builds line_to_add from
-# anchor.new_section for ALL link_to_moc actions — both honored (Pass-1) and
-# heuristic-resolved. The pass runs after resolve_section_names so that a
-# Pass-1 anchor carrying new_section but skipped by the resolver (because its
-# value was already set) still gets the correct "## <section>" prefix.
-#
-# ADR-3: render builds line_to_add from new_section AT SERIALIZE, not inside
-#         resolve_section_names.
-# ADR-6: retire DEFAULT_NEW_SECTION_TITLE ("Key Concepts") as the new-section
-#         name source.
-# AC-5:  new_section is derived from the note's dominant topic, not a hardcoded literal.
-# AC-6:  exact shape: "## <section>\n\n- [[<Note>]]\n" (trailing newline preserved).
-# ──────────────────────────────────────────────────────────────────────────────
-
-
-def _honored_link_action(
-    moc: str,
-    path: str,
-    *,
-    anchor_value: str,
-    anchor_type: str = "heading",
-    placement: str = "before",
-    new_section: str,
-    note_title: str = "New Note",
-) -> dict:
-    """Factory for a link_to_moc action with a pre-set (honored) anchor.
-
-    Follows the instructions schema contract:
-      - anchor = {type, value} ONLY (additionalProperties:false)
-      - placement and new_section are TOP-LEVEL fields on the action
-    """
-    return {
-        "id": "I10",
-        "action": "link_to_moc",
-        "target_moc": moc,
-        "target_moc_path": path,
-        "anchor": {
-            "type": anchor_type,
-            "value": anchor_value,
-        },
-        "placement": placement,
-        "new_section": new_section,
-        "line_to_add": f"- [[{note_title}]]",
-    }
-
-
-def test_serialize_honored_anchor_with_new_section():
-    """T5.2 / ADR-3: a HONORED anchor (value already set, skipped by resolver)
-    carrying new_section:"Reasoning" still serializes line_to_add as
-    "## Reasoning\\n\\n- [[Note]]\\n" via _serialize_new_sections.
-
-    This is the core bug the task fixes: resolve_section_names skips honored
-    anchors at :1661-1664 so the old mutation at :1681-1683 never fires for them.
-    The new independent pass covers all link_to_moc actions.
-    """
-    path = "Atlas/200 Maps/Philosophy (MOC).md"
-    actions = [
-        _honored_link_action(
-            "Philosophy (MOC)",
-            path,
-            anchor_value="[!video] Action Items",
-            anchor_type="callout",
-            placement="before",
-            new_section="Reasoning",
-            note_title="Note",
-        )
-    ]
-    # Serialize pass runs; resolve_section_names has NOT changed anchor
-    n = ir._serialize_new_sections(actions)
-    assert n == 1, f"expected 1 serialized, got {n}"
-    assert actions[0]["line_to_add"] == "## Reasoning\n\n- [[Note]]\n", (
-        f"got: {actions[0]['line_to_add']!r}"
-    )
-
-
-def test_serialize_ac6_exact_spacing():
-    """T5.2 / AC-6: exact spacing contract — '## <section>\\n\\n<bullet>\\n'.
-    The blank line between heading and bullet and the trailing newline are
-    both mandatory (Hashi writes line_to_add verbatim, hashi#65).
-    """
-    path = "Atlas/200 Maps/Engineering (MOC).md"
-    actions = [
-        _honored_link_action(
-            "Engineering (MOC)",
-            path,
-            anchor_value="[!blocks] Footer",
-            anchor_type="callout",
-            placement="before",
-            new_section="Mental Models",
-            note_title="First Principles",
-        )
-    ]
-    ir._serialize_new_sections(actions)
-    result = actions[0]["line_to_add"]
-    # Exact shape per AC-6
-    assert result == "## Mental Models\n\n- [[First Principles]]\n", (
-        f"AC-6 spacing violated: {result!r}"
-    )
-    # Explicit component checks to catch off-by-one whitespace regressions
-    parts = result.split("\n")
-    assert parts[0] == "## Mental Models", f"heading line wrong: {parts[0]!r}"
-    assert parts[1] == "", "blank line between heading and bullet must be empty"
-    assert parts[2] == "- [[First Principles]]", f"bullet wrong: {parts[2]!r}"
-    assert parts[3] == "", "trailing newline produces empty final element"
-
-
-def test_serialize_idempotent():
-    """T5.2: running _serialize_new_sections twice must NOT double-prepend the heading.
-    Guard: if line_to_add already starts with '## ', skip (idempotent).
-    """
-    path = "Atlas/200 Maps/Philosophy (MOC).md"
-    actions = [
-        _honored_link_action(
-            "Philosophy (MOC)",
-            path,
-            anchor_value="[!video] Action Items",
-            anchor_type="callout",
-            placement="before",
-            new_section="Reasoning",
-            note_title="Note",
-        )
-    ]
-    ir._serialize_new_sections(actions)
-    first = actions[0]["line_to_add"]
-    ir._serialize_new_sections(actions)
-    second = actions[0]["line_to_add"]
-    assert first == second, (
-        f"idempotency violated — second pass changed line_to_add:\n"
-        f"  first:  {first!r}\n"
-        f"  second: {second!r}"
-    )
-
-
-def test_serialize_skips_non_link_to_moc():
-    """_serialize_new_sections must only touch link_to_moc actions."""
-    actions = [
-        {"id": "I01", "action": "create_moc", "title": "X"},
-        # new_section is a TOP-LEVEL action field per schema — not inside anchor.
-        {"id": "I02", "action": "move_note", "line_to_add": "- [[Y]]",
-         "new_section": "Should Not Apply"},
-    ]
-    n = ir._serialize_new_sections(actions)
-    assert n == 0, f"expected 0 serializations on non-link_to_moc, got {n}"
-    # move_note line_to_add untouched
-    assert actions[1]["line_to_add"] == "- [[Y]]"
-
-
-def test_serialize_skips_action_without_new_section():
-    """Actions with top-level new_section=None or absent are left unchanged."""
-    path = "Atlas/200 Maps/Japan (MOC).md"
-    actions = [
-        {
-            "id": "I10",
-            "action": "link_to_moc",
-            "target_moc": "Japan (MOC)",
-            "target_moc_path": path,
-            # new_section at TOP LEVEL (per instructions schema), not inside anchor
-            "anchor": {"type": "callout", "value": "[!blocks] Key Concepts"},
-            "placement": "inside",
-            "new_section": None,
-            "line_to_add": "- [[Sapporo]]",
-        }
-    ]
-    n = ir._serialize_new_sections(actions)
-    assert n == 0, f"expected 0 serializations when new_section is None, got {n}"
-    assert actions[0]["line_to_add"] == "- [[Sapporo]]"
-
-
-# ──────────────────────────────────────────────────────────────────────────────
 # T5.2 schema regression — honored anchor decomposition
 #
 # Guards the contract that _emit decomposes the Pass-1 anchor dict so that the
@@ -1048,11 +887,10 @@ def test_honored_anchor_schema_compliance():
       - new_section is a TOP-LEVEL field on the link_to_moc action
 
     This test exercises the full emission path (_build_link_to_moc_actions +
-    _serialize_new_sections + _strip_internal_link_fields) and validates the
-    wire-ready action against the real instructions schema. It will FAIL if the
-    raw Pass-1 anchor dict (with extra fields) is stamped into the action, or if
-    the internal new_section/fit_confidence fields are not stripped before the
-    wire.
+    _strip_internal_link_fields) and validates the wire-ready action against the
+    real instructions schema. It will FAIL if the raw Pass-1 anchor dict (with
+    extra fields) is stamped into the action, or if the internal fit_confidence
+    is not stripped before the wire.
     """
     import jsonschema
 
@@ -1070,10 +908,8 @@ def test_honored_anchor_schema_compliance():
 
     counter = [0]
     actions = ir._build_link_to_moc_actions(confirmed, counter)
-    ir._serialize_new_sections(actions)
-    # Wire-hygiene (ADR-6/T5.2/#68): new_section + fit_confidence are
-    # Tomo-internal; the real pipeline strips them (after serialize bakes the
-    # heading into line_to_add) before emission. The schema forbids them
+    # Wire-hygiene (#68): fit_confidence is Tomo-internal; the real pipeline
+    # strips it before emission. The schema forbids it
     # (additionalProperties:false), so the wire-valid action is the stripped one.
     ir._strip_internal_link_fields(actions)
 
@@ -1094,22 +930,17 @@ def test_honored_anchor_schema_compliance():
         f"anchor value wrong: {anchor['value']!r}",
     )
 
-    # placement stays a top-level wire field; new_section/fit_confidence are
-    # internal and stripped before the wire (the heading is now baked into
-    # line_to_add).
+    # placement and new_section are top-level wire fields; Hashi writes the
+    # heading (spec 052 ADR-4). fit_confidence is stripped before the wire.
     _must(a.get("placement") == "before", f"top-level placement wrong: {a.get('placement')!r}")
-    _must(
-        "new_section" not in a,
-        f"new_section must be stripped before the wire, still present: {a.get('new_section')!r}",
-    )
+    _must(a.get("new_section") == "Reasoning", f"new_section wrong: {a.get('new_section')!r}")
     _must(
         "fit_confidence" not in a,
         f"fit_confidence must be stripped before the wire, still present: {a.get('fit_confidence')!r}",
     )
 
-    # line_to_add must be serialized with the section heading (AC-6).
     _must(
-        a.get("line_to_add") == "## Reasoning\n\n- [[First Principles Thinking]]\n",
+        a.get("line_to_add") == "- [[First Principles Thinking]]",
         f"line_to_add wrong: {a.get('line_to_add')!r}",
     )
 
@@ -1126,7 +957,7 @@ def test_honored_anchor_schema_compliance():
     except jsonschema.ValidationError as exc:
         _must(False, f"instructions.schema.json rejected the emitted action: {exc.message[:300]}")
 
-    print("[PASS] honored anchor decomposed: anchor={type,value}, placement top-level, new_section stripped + baked into line_to_add, schema valid")
+    print("[PASS] honored anchor decomposed: anchor={type,value}, placement and new_section top-level, schema valid")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1253,13 +1084,9 @@ def main() -> None:
     test_editable_callout_wins_over_heading()
     test_new_section_before_footer_when_nothing_else_fits()
     test_nothing_anchorable_stays_null()
+    test_title_only_moc_takes_the_entry_below_the_title()
     test_tier4_last_body_line_when_only_prose()
     test_before_multiline_validates_against_schema()
-    test_serialize_honored_anchor_with_new_section()
-    test_serialize_ac6_exact_spacing()
-    test_serialize_idempotent()
-    test_serialize_skips_non_link_to_moc()
-    test_serialize_skips_action_without_new_section()
     test_honored_anchor_schema_compliance()
     test_daily_action_kept_when_note_exists()
     test_daily_action_skipped_when_note_missing()

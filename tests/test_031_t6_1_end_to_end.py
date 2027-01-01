@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.2
+# version: 0.2.3
 """test_031_t6_1_end_to_end.py — spec 031 T6.1 end-to-end pipeline test.
 
 Drives the pipeline's PUBLIC entry points, not internal helpers
@@ -73,6 +73,7 @@ dryrun = _load_mod("instructions_dryrun_t61", "instructions-dryrun.py")
 
 # test-side: the plan-less vault this suite relies on; production build_actions requires a plan (spec 039 T4.3)
 from attachment_plan_fakes import build_actions_without_vault as build_actions  # noqa: E402
+from source_hash_helpers import with_source_hashes  # noqa: E402
 
 CFG = {
     "concepts.inbox": "100 Inbox/",
@@ -334,6 +335,7 @@ def test_end_to_end_pipeline_produces_move_note_and_move_asset(tmp_path):
     )
 
     # Schema validation (AC-F4.4)
+    actions = with_source_hashes(actions, tmp_path)
     from lib.render_resolve import _strip_internal_link_fields
     _strip_internal_link_fields(actions)
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))

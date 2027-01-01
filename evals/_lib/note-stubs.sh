@@ -211,7 +211,7 @@ meta = {
     "inbox_file": "100 Inbox/%s_%s.md" % (stem, title),
     "destination": "Atlas/Notes/", "default_destination": "Atlas/Notes/",
     "keep_source": False, "steps_done": done, "failed_step": failed, "profile": "miyo",
-    "staged_sha256": "",
+    "staged_sha256": "", "source_body_sha256": "",
 }
 draft = ("---\ndate: 2026-11-04\nattendees: Dana Weber\ntags: meeting\n---\n# Meeting\n\n"
          "Related: {{source_link}}\n\n## Agenda\n\nBudget\n\n## Decisions\n\nNone\n\n"
@@ -504,6 +504,15 @@ def check(text):
     return {"ok": all(f["status"] != "FAIL" for f in out), "findings": out}
 
 
+def body_sha256(text):
+    """lib/guard_text.body_sha256, for the fixture vault's notes: LF, frontmatter closed or absent."""
+    lines = text.split("\n")
+    if lines[0] == "---":
+        lines = lines[lines.index("---", 1) + 1:]
+    body = "\n".join(line.rstrip(" \t") for line in lines).strip("\n")
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
 def cmd_new(args):
     o = parse(args, valued=("--template", "--source"), required=("--template",))
     template = vault_note(o["--template"])
@@ -537,6 +546,7 @@ def cmd_new(args):
         "default_destination": FIXTURE["atomic_path"], "keep_source": False,
         "steps_done": [], "failed_step": "", "profile": FIXTURE["profile"],
         "staged_sha256": "",
+        "source_body_sha256": body_sha256(VAULT[source]) if source else "",
     }
     meta["inbox_file"] = inbox_file(meta)
     save(stage, meta)

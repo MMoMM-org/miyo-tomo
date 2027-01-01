@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """Spec 042 T4.4 — an accepted around:<MOC> extension, from confirmed item to wire.
 
 Covers PRD F1-AC5, F3-AC3, F3-AC4 and the extension edge cases:
@@ -31,6 +31,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(TESTS_DIR))
 
 from lib.kado_client import KadoError  # noqa: E402
+from relationship_kit import child_actions  # noqa: E402
 from test_instruction_render_up_preservation import _FakeKadoClient  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
@@ -98,9 +99,9 @@ def _vault(moc_body: str = "> [!blocks] Members\n> - [[Sleep Debt]]\n", **kw) ->
     """MOC linking Sleep Debt; Fresh Note has no up::, Other Up points elsewhere."""
     notes = {
         MOC: (MOC_PATH, moc_body),
-        "Fresh Note": ("Atlas/202 Notes/Fresh Note.md", "# Fresh\n\nProse.\n"),
-        "Other Up": ("Atlas/202 Notes/Other Up.md", "# Other\n\nup:: [[Fitness MOC]]\n"),
-        "Sleep Debt": ("Atlas/202 Notes/Sleep Debt.md", "# Sleep\n\nProse.\n"),
+        "Fresh Note": ("Atlas/202 Notes/Fresh Note.md", "# Fresh\n\nup::\n"),
+        "Other Up": ("Atlas/202 Notes/Other Up.md", "# Other\n\nup:: [[Fitness MOC]]\nrelated::\n"),
+        "Sleep Debt": ("Atlas/202 Notes/Sleep Debt.md", "# Sleep\n\nup::\n"),
         "Fitness MOC": ("Atlas/200 Maps/Fitness MOC.md", "# Fitness\n"),
     }
     existing = {"Sleep Debt", "Fresh Note", "Other Up", "Fitness MOC", MOC}
@@ -200,11 +201,11 @@ def test_no_client_keeps_the_extension():
 
 
 RULE_CASES = {
-    "4.1 no up, default": ("# c\n", False),
-    "4.2 valid up, default": ("up:: [[Fitness MOC]]\n", False),
-    "unresolved up, default (4.3 retired)": ("up:: [[Gone MOC]]\n", False),
-    "4.4 no up, override": ("# c\n", True),
-    "4.5 valid up, override": ("up:: [[Fitness MOC]]\n", True),
+    "4.1 no up, default": ("up::\nrelated::\n", False),
+    "4.2 valid up, default": ("up:: [[Fitness MOC]]\nrelated::\n", False),
+    "unresolved up, default (4.3 retired)": ("up:: [[Gone MOC]]\nrelated::\n", False),
+    "4.4 no up, override": ("up::\nrelated::\n", True),
+    "4.5 valid up, override": ("up:: [[Fitness MOC]]\nrelated::\n", True),
     "self-link": (f"up:: [[{MOC}]]\n", False),
 }
 
@@ -220,15 +221,16 @@ def test_member_gets_the_same_rule_4x_outcome_as_a_new_mocs_child(case):
         k._existing.add("child")
         return k
 
-    direct = ir.emit_up_preservation_actions(child_stem="child", new_moc_stem=MOC,
+    direct = child_actions(child_stem="child", new_moc_stem=MOC,
                                              override_flag=override,
                                              kado_client=kado(), counter=[0])
     built = _of(_build(kado(), [_extension(["child"], override)]), "add_relationship")
 
     def shape(acts):
-        return [(a["target_moc_path"], a["marker"], a["line"]) for a in acts]
+        return [(a["target_moc_path"], a["marker"], a["line"], a["expected_line"]) for a in acts]
 
     assert shape(built) == shape(direct)
+    assert bool(built) is (case != "self-link")
 
 
 def test_three_member_extension_emits_up_for_all_and_lines_for_unlinked():
@@ -238,8 +240,8 @@ def test_three_member_extension_emits_up_for_all_and_lines_for_unlinked():
     rels = [(a["target_moc_path"], a["line"]) for a in _of(actions, "add_relationship")]
     assert rels == [
         ("Atlas/202 Notes/Fresh Note.md", "up:: [[Health MOC]]"),
-        ("Atlas/202 Notes/Other Up.md", "up:: [[Health MOC]]"),
         ("Atlas/202 Notes/Other Up.md", "related:: [[Fitness MOC]]"),
+        ("Atlas/202 Notes/Other Up.md", "up:: [[Health MOC]]"),
         ("Atlas/202 Notes/Sleep Debt.md", "up:: [[Health MOC]]"),
     ]
     links = _of(actions, "link_to_moc")

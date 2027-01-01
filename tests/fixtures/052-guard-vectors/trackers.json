@@ -1,0 +1,1082 @@
+{
+  "about": "The current value of a daily note's tracker, as update_tracker finds it (Tomo spec 052). Inputs: content, field, syntax, section (null when the action has none). expected: the trimmed value; \"\" when the field is there without a value (an unticked box counts as none, a ticked one is \"true\"); null when the field or its section is absent. For inline_field and callout_body, expected is what expected_value is compared with. A note marks a case where Hashi differed when the file was written. All data is invented.",
+  "cases": [
+    {
+      "name": "inline: value on its own line",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "# Day\nSport:: run 5 km\nend\n",
+      "expected": "run 5 km"
+    },
+    {
+      "name": "inline: no final newline",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: 7",
+      "expected": "7"
+    },
+    {
+      "name": "inline: value is trimmed",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport::  \t 7 \t \n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: no space after the colons",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport::7\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: blank value",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport::\nnext\n",
+      "expected": ""
+    },
+    {
+      "name": "inline: only spaces is a blank value",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport::   \n",
+      "expected": ""
+    },
+    {
+      "name": "inline: field absent",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "# Day\nMood:: good\n",
+      "expected": null
+    },
+    {
+      "name": "inline: empty note",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "",
+      "expected": null
+    },
+    {
+      "name": "inline: a single colon is no field",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport: 7\n",
+      "expected": null
+    },
+    {
+      "name": "inline: field name is case-sensitive",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "inline: 0 is a value",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: 0\n",
+      "expected": "0"
+    },
+    {
+      "name": "inline: false is a value",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: false\n",
+      "expected": "false"
+    },
+    {
+      "name": "inline: a second field on the line belongs to the value",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: 7 [Mood:: 3]\n",
+      "expected": "7 [Mood:: 3]"
+    },
+    {
+      "name": "inline: line of its own after dash bullet",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "- Sport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: line of its own after star bullet",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "* Sport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: line of its own after indent",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "\t  Sport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: line of its own after indented bullet",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "  - Sport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: line of its own after callout prefix",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "> Sport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: line of its own after bullet then callout prefix",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "- > Sport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: line of its own after no-break space indent",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "\u00a0Sport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: line of its own after byte order mark",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "\ufeffSport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: not a line of its own after callout prefix without a space",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": ">Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "inline: not a line of its own after callout prefix then bullet",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "> - Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "inline: not a line of its own after plus bullet",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "+ Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "inline: not a line of its own after nested callout",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "> > Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "inline: not a line of its own after task box",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "- [ ] Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "inline: not a line of its own after words",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Today Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "inline: bracketed in prose",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Went out [Sport:: run ] today\n",
+      "expected": "run"
+    },
+    {
+      "name": "inline: parenthesized in prose",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Went out (Sport:: run ) today\n",
+      "expected": "run"
+    },
+    {
+      "name": "inline: bracketed blank",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Went out [Sport::] today\n",
+      "expected": ""
+    },
+    {
+      "name": "inline: parenthesized blank",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Went out (Sport:: ) today\n",
+      "expected": ""
+    },
+    {
+      "name": "inline: bracketed after a bullet",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "- [Sport:: 7]\n",
+      "expected": "7"
+    },
+    {
+      "name": "inline: unclosed bracket is no field",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Went out [Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "inline: bracketed value ends at the first closing bracket",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "x [Sport:: see [[Run]]] y\n",
+      "expected": "see [[Run"
+    },
+    {
+      "name": "inline: parenthesized value ends at the first closing parenthesis",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "x (Sport:: a (b) c) y\n",
+      "expected": "a (b"
+    },
+    {
+      "name": "priority: own line beats earlier bracketed and parenthesized",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "a [Sport:: 1]\nb (Sport:: 2)\nSport:: 3\n",
+      "expected": "3"
+    },
+    {
+      "name": "priority: bracketed beats earlier parenthesized",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "b (Sport:: 2)\na [Sport:: 1]\n",
+      "expected": "1"
+    },
+    {
+      "name": "priority: bracketed beats earlier parenthesized on one line",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "(Sport:: 2) [Sport:: 1]\n",
+      "expected": "1"
+    },
+    {
+      "name": "priority: a blank own line beats a bracketed value",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "a [Sport:: 1]\nSport::\n",
+      "expected": ""
+    },
+    {
+      "name": "priority: a blank bracketed field beats a parenthesized value",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "(Sport:: 2)\n[Sport::]\n",
+      "expected": ""
+    },
+    {
+      "name": "first match: two own lines",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: 1\nSport:: 2\n",
+      "expected": "1"
+    },
+    {
+      "name": "first match: a blank own line before a filled one",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport::\nSport:: 2\n",
+      "expected": ""
+    },
+    {
+      "name": "first match: two bracketed",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "x [Sport:: 1] [Sport:: 2]\n[Sport:: 3]\n",
+      "expected": "1"
+    },
+    {
+      "name": "first match: two parenthesized",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "x (Sport:: 1) (Sport:: 2)\n(Sport:: 3)\n",
+      "expected": "1"
+    },
+    {
+      "name": "name: Sport is not Sport extra",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport extra:: 7\nx [Sport extra:: 8] (Sport extra:: 9)\n",
+      "expected": null
+    },
+    {
+      "name": "name: Sport is not My Sport",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "My Sport:: 7\nx [My Sport:: 8] (My Sport:: 9)\n",
+      "expected": null
+    },
+    {
+      "name": "name: Sport after Sport extra",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport extra:: 7\nSport:: 8\n",
+      "expected": "8"
+    },
+    {
+      "name": "name: with a space",
+      "syntax": "inline_field",
+      "field": "For Me",
+      "section": null,
+      "content": "For Me:: read\n",
+      "expected": "read"
+    },
+    {
+      "name": "name: with regex characters, own line",
+      "syntax": "inline_field",
+      "field": "Weight (kg) [a.b]*+?^$|{1}\\",
+      "section": null,
+      "content": "Weight (kg) [a.b]*+?^$|{1}\\:: 70\n",
+      "expected": "70"
+    },
+    {
+      "name": "name: with regex characters, bracketed",
+      "syntax": "inline_field",
+      "field": "C++ (h)",
+      "section": null,
+      "content": "x [C++ (h):: 2] y\n",
+      "expected": "2"
+    },
+    {
+      "name": "name: a dot matches only a dot",
+      "syntax": "inline_field",
+      "field": "a.b",
+      "section": null,
+      "content": "aXb:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "name: with an umlaut",
+      "syntax": "inline_field",
+      "field": "Müdigkeit",
+      "section": null,
+      "content": "Müdigkeit:: 3\n",
+      "expected": "3"
+    },
+    {
+      "name": "inline: frontmatter lines are searched too",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "---\nSport:: 1\n---\nSport:: 2\n",
+      "expected": "1"
+    },
+    {
+      "name": "inline: fenced lines are searched too",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "```\nSport:: 1\n```\nSport:: 2\n",
+      "expected": "1"
+    },
+    {
+      "name": "inline: section is ignored",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "Sport:: 1\n## Habits\nSport:: 2\n",
+      "expected": "1"
+    },
+    {
+      "name": "characters: trims no-break space and byte order mark",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: \u00a07\ufeff\n",
+      "expected": "7"
+    },
+    {
+      "name": "characters: keeps U+0085 and U+001C",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: \u001c7\u0085\n",
+      "expected": "\u001c7\u0085"
+    },
+    {
+      "name": "characters: U+0085 before the field is no indent",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "\u0085Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "characters: form feed and vertical tab do not end the line",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: a\fb\u000bc\n",
+      "expected": "a\fb\u000bc"
+    },
+    {
+      "name": "characters: own line with U+2028 inside the value is no match",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: a\u2028b\n",
+      "expected": null
+    },
+    {
+      "name": "characters: bracketed value may hold U+2028",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "x [Sport:: a\u2028b]\n",
+      "expected": "a\u2028b"
+    },
+    {
+      "name": "crlf: own line",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "# Day\r\nSport:: 7\r\nend\r\n",
+      "expected": "7",
+      "note": "Hashi 0.35.x differs: reported CRLF bug (handoff 2026-12-27, three handler bugs, no. 2). The expected value is the contract."
+    },
+    {
+      "name": "crlf: own line beats bracketed",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport:: 7\r\n[Sport:: 8]\r\n",
+      "expected": "7",
+      "note": "Hashi 0.35.x differs: reported CRLF bug (handoff 2026-12-27, three handler bugs, no. 2). The expected value is the contract."
+    },
+    {
+      "name": "crlf: blank own line",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport::\r\nend\r\n",
+      "expected": ""
+    },
+    {
+      "name": "crlf: bracketed",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "x [Sport:: 7]\r\n",
+      "expected": "7"
+    },
+    {
+      "name": "crlf: parenthesized",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "x (Sport:: 7)\r\n",
+      "expected": "7"
+    },
+    {
+      "name": "crlf: field absent",
+      "syntax": "inline_field",
+      "field": "Sport",
+      "section": null,
+      "content": "Sport extra:: 7\r\n",
+      "expected": null
+    },
+    {
+      "name": "callout: value",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "# Day\n\n> [!habits] Habits\n> Sport:: 7\n> Mood:: 3\n\ntext\n",
+      "expected": "7"
+    },
+    {
+      "name": "callout: later field of the callout",
+      "syntax": "callout_body",
+      "field": "Mood",
+      "section": "[!habits] Habits",
+      "content": "# Day\n\n> [!habits] Habits\n> Sport:: 7\n> Mood:: 3\n\ntext\n",
+      "expected": "3"
+    },
+    {
+      "name": "callout: blank value",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> Sport::\n",
+      "expected": ""
+    },
+    {
+      "name": "callout: 0 is a value",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> Sport:: 0\n",
+      "expected": "0"
+    },
+    {
+      "name": "callout: value is trimmed",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> Sport::  \t7 \n",
+      "expected": "7"
+    },
+    {
+      "name": "callout: value is trimmed as JavaScript trims",
+      "syntax": "callout_body",
+      "field": "f",
+      "section": "H",
+      "content": "> [!note] H\n> f:: 7\ufeff",
+      "expected": "7"
+    },
+    {
+      "name": "callout: field absent",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> Mood:: 3\n",
+      "expected": null
+    },
+    {
+      "name": "callout: first match only",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> Sport:: 1\n> Sport:: 2\n",
+      "expected": "1"
+    },
+    {
+      "name": "callout: Sport is not Sport extra",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> Sport extra:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "callout: name with regex characters",
+      "syntax": "callout_body",
+      "field": "C++ (h.)",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> C++ (h.):: 2\n",
+      "expected": "2"
+    },
+    {
+      "name": "callout: section absent",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "callout: field before the section",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> Sport:: 1\n\n> [!habits] Habits\n> Mood:: 3\n",
+      "expected": null
+    },
+    {
+      "name": "callout: field after the callout ended",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> Mood:: 3\n\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "callout: an indented > line ends it",
+      "syntax": "callout_body",
+      "field": "f",
+      "section": "H",
+      "content": "> [!note] H\n  > x\n> f:: 1",
+      "expected": null
+    },
+    {
+      "name": "callout: field outside is skipped for the one inside",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> Sport:: 1\n\n> [!habits] Habits\n> Sport:: 2\n",
+      "expected": "2"
+    },
+    {
+      "name": "callout: opener with no line after it",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits",
+      "expected": null
+    },
+    {
+      "name": "callout: the next opener directly below does not end it",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> [!info] More\n> Sport:: 1\n",
+      "expected": "1"
+    },
+    {
+      "name": "callout: only a line starting with '> field::' counts",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n>Sport:: 1\n> - Sport:: 2\n>  Sport:: 3\n> [Sport:: 4]\n",
+      "expected": null
+    },
+    {
+      "name": "callout: type and title ignore case",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!HABITS] habits\n> Sport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "callout: opener without a space",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": ">[!habits]Habits\n> Sport:: 7\n",
+      "expected": "7"
+    },
+    {
+      "name": "callout: another type is another section",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!info] Habits\n> Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "callout: another title is another section",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits today\n> Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "callout: a fold sign belongs to the title",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits]- Habits\n> Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "callout: a type with a hyphen is no opener",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "> [!my-habits] Habits\n> Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "callout: indented opener is no opener",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": " > [!habits] Habits\n> Sport:: 7\n",
+      "expected": null
+    },
+    {
+      "name": "callout: first of two equal callouts",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\n> Mood:: 1\n\n> [!habits] Habits\n> Sport:: 2\n",
+      "expected": null
+    },
+    {
+      "name": "callout: opener in a fence is skipped",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "```\n> [!habits] Habits\n> Sport:: 1\n```\n> [!habits] Habits\n> Sport:: 2\n",
+      "expected": "2"
+    },
+    {
+      "name": "callout: opener in the frontmatter is skipped",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "---\n> [!habits] Habits\n> Sport:: 1\n---\n> [!habits] Habits\n> Sport:: 2\n",
+      "expected": "2"
+    },
+    {
+      "name": "callout: an unclosed frontmatter fence is body",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "---\n> [!habits] Habits\n> Sport:: 1\n",
+      "expected": "1"
+    },
+    {
+      "name": "callout: with a type a heading of the same name is no match",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "## Habits\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "callout: type without title",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits]",
+      "content": "> [!habits]\n> Sport:: 1\n",
+      "expected": "1"
+    },
+    {
+      "name": "callout: no section means the field names it",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": null,
+      "content": "> [!tracker] Sport\n> Sport:: 1\n",
+      "expected": "1"
+    },
+    {
+      "name": "callout: an empty section does not fall back to the field",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "",
+      "content": "> [!tracker] Sport\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "callout: plain name matches a callout title of any type",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "> [!info] habits\n> Sport:: 1\n",
+      "expected": "1"
+    },
+    {
+      "name": "heading: value",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\ntext\n> Sport:: 1\n",
+      "expected": "1"
+    },
+    {
+      "name": "heading: beats an earlier callout of that title",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "> [!info] Habits\n> Sport:: 1\n\n## Habits\n> Sport:: 2\n",
+      "expected": "2"
+    },
+    {
+      "name": "heading: name is case-sensitive",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## habits\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "heading: section name with '#' is no match",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "## Habits",
+      "content": "## Habits\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "heading: closing hashes belong to the name",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits ##\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "heading: a deeper heading stays in the section",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\n### More\n> Sport:: 1\n",
+      "expected": "1"
+    },
+    {
+      "name": "heading: a heading of the same level ends it",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\n## More\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "heading: a higher heading ends it",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\ntext\n# More\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "heading: last line before the next heading is inside",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\n> Sport:: 1\n## More\n> Sport:: 2\n",
+      "expected": "1"
+    },
+    {
+      "name": "heading: first of two equal headings",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\ntext\n## Habits\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "heading: a heading in a fence does not end it",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\n```\n# More\n```\n> Sport:: 1\n",
+      "expected": "1"
+    },
+    {
+      "name": "heading: a fenced field inside the section counts",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\n```\n> Sport:: 1\n```\n",
+      "expected": "1"
+    },
+    {
+      "name": "heading: a comment in the frontmatter is no heading",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "---\n# Habits\n---\n> Sport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "heading: field must have the callout prefix",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\nSport:: 1\n",
+      "expected": null
+    },
+    {
+      "name": "crlf: callout field under a heading",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\r\n> Sport:: 1\r\n## More\r\n",
+      "expected": "1"
+    },
+    {
+      "name": "crlf: callout field after the section",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\r\n## More\r\n> Sport:: 1\r\n",
+      "expected": null
+    },
+    {
+      "name": "crlf: callout without a title",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits]",
+      "content": "> [!habits]\r\n> Sport:: 1\r\n",
+      "expected": "1"
+    },
+    {
+      "name": "crlf: callout with a title",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "[!habits] Habits",
+      "content": "> [!habits] Habits\r\n> Sport:: 1\r\n",
+      "expected": "1",
+      "note": "Hashi 0.35.x differs: the callout opener is matched with its trailing \\r and the section is not found. Same cause as the reported CRLF bug (handoff 2026-12-27, no. 2) but not named there. The expected value is the contract."
+    },
+    {
+      "name": "crlf: blank callout field",
+      "syntax": "callout_body",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "## Habits\r\n> Sport::\r\n",
+      "expected": ""
+    },
+    {
+      "name": "checkbox: ticked",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [x] Sport\n",
+      "expected": "true"
+    },
+    {
+      "name": "checkbox: unticked is no value",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [ ] Sport\n",
+      "expected": ""
+    },
+    {
+      "name": "checkbox: absent",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [ ] Mood\n",
+      "expected": null
+    },
+    {
+      "name": "checkbox: Sport is not Sport extra",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [x] Sport extra\n",
+      "expected": null
+    },
+    {
+      "name": "checkbox: Sport beside a ticked Sport extra",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [x] Sport extra\n- [ ] Sport\n",
+      "expected": ""
+    },
+    {
+      "name": "checkbox: ticked wins when both exist",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [ ] Sport\n- [x] Sport\n",
+      "expected": "true"
+    },
+    {
+      "name": "checkbox: indented box is no match",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "  - [x] Sport\n",
+      "expected": null
+    },
+    {
+      "name": "checkbox: trailing space is no match",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [x] Sport \n",
+      "expected": null
+    },
+    {
+      "name": "checkbox: capital X is no match",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [X] Sport\n",
+      "expected": null
+    },
+    {
+      "name": "checkbox: star bullet is no match",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "* [x] Sport\n",
+      "expected": null
+    },
+    {
+      "name": "checkbox: name with regex characters",
+      "syntax": "checkbox",
+      "field": "C++ (h.)",
+      "section": null,
+      "content": "- [x] C++ (h.)\n",
+      "expected": "true"
+    },
+    {
+      "name": "checkbox: section is ignored",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": "Habits",
+      "content": "- [x] Sport\n## Habits\n- [ ] Sport\n",
+      "expected": "true"
+    },
+    {
+      "name": "crlf: ticked box",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [x] Sport\r\nend\r\n",
+      "expected": "true",
+      "note": "Hashi 0.35.x differs: reported CRLF bug (handoff 2026-12-27, three handler bugs, no. 2). The expected value is the contract."
+    },
+    {
+      "name": "crlf: unticked box",
+      "syntax": "checkbox",
+      "field": "Sport",
+      "section": null,
+      "content": "- [ ] Sport\r\nend\r\n",
+      "expected": "",
+      "note": "Hashi 0.35.x differs: reported CRLF bug (handoff 2026-12-27, three handler bugs, no. 2). The expected value is the contract."
+    }
+  ]
+}

@@ -137,7 +137,7 @@ Criteria marked **[H]** are carried out by Hashi and proven by its tests. All ot
   - [ ] F4-AC4 **[H]** Given only trailing spaces or blank lines at the end changed, When the set is applied, Then the source is deleted
   - [ ] F4-AC5 Given the user edits the source after Tomo read the text it carries over, but before the set is built, When the set is applied, Then the source is kept, unless the edited text is what was carried over
   - [ ] F4-AC6 Given the user asked for the deletion with a checkbox, When the set is built, Then the same protection applies
-  - [ ] F4-AC7 Given Tomo could not read the source in full, When it builds the set, Then the set contains no deletion of it
+  - [ ] F4-AC7 Given Tomo could not read the source in full when it analysed or when it builds the set, and no filed note holds the text it did read, When it builds the set, Then the set contains no deletion of it
 
 #### Feature 5: Only the colliding change is refused
 

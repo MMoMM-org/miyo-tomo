@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.6
+# version: 0.1.7
 """test_review_e2e.py — the 2-pass /review flow end to end on the fake vault, without an AI in the loop
 (spec 045 T6.1; PRD Secondary User Journeys 1, 2, 5, 6, 7; PRD Edge Cases; KPI Quality; F1-AC10; SDD Runtime View).
 
@@ -196,7 +196,7 @@ def test_rerun_replaces_the_section_instead_of_adding_a_second(ready: Walk, rena
     # the applied set of the first run still sits in the inbox: the rerun writes its set over it (owner decision)
     old_modified = walk.vault.modified[SET_JSON]
     out = walk.preview(WEEK_STEM)
-    assert out["mode"] == "replace" and out["problems"] == [] and out["set_applied"] is True, out
+    assert out["mode"] == "replace" and out["problems"] == [] and out["set_finished"] is True, out
     assert out["notices"] == (["heading-renamed"] if renamed else [])
     assert out["place"] == {"anchor": "Rückblick" if renamed else "Tomo Review", "placement": "replace", "level": 2}
     out = walk.deliver(WEEK_STEM)
@@ -279,9 +279,11 @@ def test_abort_after_pass_2_by_not_applying_changes_nothing_outside_the_inbox(re
     assert walk.listing() == [(WEEK_STEM, "delivered")]
     walk.user_deletes(SET_JSON, SET_MD)                                    # the set deleted by hand in Obsidian
     assert walk.vault.outside_inbox() == before
-    # the delivery was complete (doc_mark): a set gone from the inbox is the user's abort, not a failed delivery
-    # to resume (owner decision 2026-11-12; until then it was listed failed-delivery with a Resume that refused)
-    assert walk.listing() == [] and walk.status(WEEK_STEM) == {"state": None, "stem": WEEK_STEM}
+    # the delivery was complete (doc_mark), so there is nothing to resume; its text is not in the note, so the
+    # review is offered again (spec 052 T5.0) and Discard ends it
+    assert walk.listing() == [(WEEK_STEM, "open")]
+    walk.run("review-doc", "discard", "--stem", WEEK_STEM, "--doc-path", WEEK_DOC)
+    assert walk.listing() == []
     assert set(walk.vault.recorded) == {WEEK_DOC, SET_JSON, SET_MD}
 
 

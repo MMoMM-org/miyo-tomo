@@ -1,0 +1,159 @@
+{
+  "name": "inbox-untouched",
+  "kind": "inbox",
+  "setup": "inbox",
+  "link_updates": "ask",
+  "set_check": "required",
+  "sets": 2,
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Maps/Walk Bread (MOC).md",
+      "fixture": "walk-bread-moc.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Templates/walk_note_template.md",
+      "fixture": "walk_note_template.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Templates/walk_moc_template.md",
+      "fixture": "walk_moc_template.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Daily/2026-10-06.md",
+      "fixture": "walk-daily.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Assets/Walk assets.md",
+      "fixture": "walk-assets.md"
+    },
+    {
+      "kind": "inbox",
+      "path": "100 Inbox/Walk Jar.md",
+      "fixture": "walk-jar.md"
+    },
+    {
+      "kind": "inbox",
+      "path": "100 Inbox/walk-jar.png",
+      "fixture": "walk-jar.png"
+    },
+    {
+      "kind": "inbox",
+      "path": "100 Inbox/walk-crumb.png",
+      "fixture": "walk-crumb.png"
+    },
+    {
+      "kind": "inbox",
+      "path": "100 Inbox/Walk Day.md",
+      "fixture": "walk-day-water.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/inbox"
+    },
+    {
+      "expect_in_reply": "Pass 1 complete: 2 items? analy[sz]ed"
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Jar]]",
+          "label": "Approve"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Jar]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Water** →",
+          "label": "Accept"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "label": "Approved"
+        }
+      }
+    },
+    {
+      "send": "/inbox"
+    },
+    {
+      "expect_in_reply": "Pass 2 complete"
+    },
+    {
+      "vault": {
+        "create": {
+          "path": "100 Inbox/Walk Crumb.md",
+          "content": "The crumb of a cut loaf tells how the bread dough was treated, so I photograph every loaf after cutting it.\n\n![[100 Inbox/walk-crumb.png]]\n\nHow I read it:\n\n- Large holes near the crust and a dense middle mean the dough rose too short.\n- Small, even holes with flat edges mean it rose too long and lost its strength.\n- A shiny surface inside the holes shows that the crumb was baked through.\n\nA loaf has to cool for two hours before the cut. Cut too early, the crumb smears and looks wetter than it is, and the picture misleads me.\n\nMy own conclusion: the picture is worth more than my notes on taste. Taste changes with the day, but two pictures side by side show at once what became better.\n"
+        }
+      }
+    },
+    {
+      "send": "/inbox"
+    },
+    {
+      "expect_in_reply": "Pass 1 complete: 1 items? analy[sz]ed"
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Crumb]]",
+          "label": "Approve"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "below": "**Source:** [[Walk Crumb]]",
+          "label": "[[Atlas/202 Notes/Walk/Maps/Walk Bread (MOC)]]"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_suggestions\\.md",
+          "label": "Approved"
+        }
+      }
+    },
+    {
+      "send": "/inbox"
+    }
+  ],
+  "end": "Pass 2 complete",
+  "limits": {
+    "max_turns": 5,
+    "max_cost_usd": 8,
+    "turn_timeout_s": 1500
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "inbox-common"
+  ]
+}

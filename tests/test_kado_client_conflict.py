@@ -84,9 +84,8 @@ def test_non_conflict_is_a_tool_error_with_parsed_code(text, code):
 
 def test_str_keeps_the_tool_returned_an_error_form():
     exc = conflict_error("editor-unsaved", tool="kado-write")
-    text = json.loads(json.loads(conflict_body("editor-unsaved"))["result"]["content"][0]["text"])
-    assert str(exc) == f"kado-write returned an error: {json.dumps(text)}"
-    assert KADO_MESSAGES["editor-unsaved"] in str(exc)
+    assert str(exc) == 'kado-write returned an error: {"code": "CONFLICT", "reason": "editor-unsaved"}'
+    assert KADO_MESSAGES["editor-unsaved"] not in str(exc), "Kado's message can hold note text (spec 052)"
 
 
 def test_not_found_tool_error_is_unchanged():

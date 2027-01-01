@@ -385,7 +385,7 @@ def _run_main(monkeypatch, tmp_path, confirmed) -> dict:
         "callouts.editable": ["NOTE"]}))
     monkeypatch.setattr(IR, "KadoClient", lambda: MagicMock())
     monkeypatch.setattr(IR, "read_template", lambda _c, _r: "# {{title}}\n")
-    monkeypatch.setattr(IR, "read_note_body", lambda *_a, **_kw: "")
+    monkeypatch.setattr(IR, "read_source", lambda *_a, **_kw: "")
     monkeypatch.setattr(IR, "render_via_script", lambda *_a, **_kw: "body\n")
     out = tmp_path / "out"
     monkeypatch.setattr(sys, "argv", ["instruction-render.py", "--suggestions", str(sf),

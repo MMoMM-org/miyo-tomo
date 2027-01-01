@@ -1612,17 +1612,17 @@ _T52_GARDEN = f"{_T52_MAPS}Gardening (MOC).md"
 # `science`; xenon is linked FROM alpha and beta, yttrium from alpha and gamma
 # (each a link member of the energy cluster); zinc only from alpha (never one).
 # Gardening (MOC) links argon and neon; krypton links the MOC; none of the three
-# has an up:: to it → three missing members.
+# has an up:: to it (their up:: line is empty) → three missing members.
 _T52_VAULT: dict[str, tuple[list[str], list[str], str]] = {
-    "alpha": (["energy"], ["science"], "# alpha\n\n[[xenon]] [[yttrium]] [[zinc]]\n"),
-    "beta": (["energy"], ["science"], "# beta\n\n[[xenon]]\n"),
-    "gamma": (["energy"], ["science"], "# gamma\n\n[[yttrium]]\n"),
-    "xenon": (["noble"], [], "# xenon\n\nProse.\n"),
+    "alpha": (["energy"], ["science"], "# alpha\n\nup::\n\n[[xenon]] [[yttrium]] [[zinc]]\n"),
+    "beta": (["energy"], ["science"], "# beta\n\nup::\n\n[[xenon]]\n"),
+    "gamma": (["energy"], ["science"], "# gamma\n\nup::\n\n[[yttrium]]\n"),
+    "xenon": (["noble"], [], "# xenon\n\nup::\n"),
     "yttrium": (["metal"], [], "# yttrium\n\nProse.\n"),
     "zinc": (["metal"], [], "# zinc\n\nProse.\n"),
-    "argon": (["noble"], [], "# argon\n\nProse.\n"),
+    "argon": (["noble"], [], "# argon\n\nup::\n"),
     "neon": (["noble"], [], "# neon\n\nProse.\n"),
-    "krypton": (["noble"], [], "# krypton\n\nSee [[Gardening (MOC)]].\n"),
+    "krypton": (["noble"], [], "# krypton\n\nup::\nSee [[Gardening (MOC)]].\n"),
 }
 _T52_GARDEN_BODY = (
     "---\ntags:\n  - type/others/moc\n---\n# Gardening (MOC)\n\n"

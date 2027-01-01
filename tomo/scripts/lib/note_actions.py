@@ -1,10 +1,11 @@
 # note_actions.py — the instruction set one /note draft delivers.
-# version: 0.1.1
+# version: 0.2.0
 """Build the Hashi instruction set of a /note draft from its draft state.
 
 The set holds one ``move_note`` (I01) that files the inbox note at its
 destination and, when the draft came from an inbox note that is not kept, one
-``delete_source`` (I02) that depends on I01. ``note-instructions.py deliver``
+``delete_source`` (I02) that depends on I01 and expects the body ``new`` read;
+a source without that hash is not deleted. ``note-instructions.py deliver``
 writes it as ``<stem>_instructions.json``; a resumed delivery rebuilds it and
 compares, so the builder reads only its arguments: no clock, no filesystem,
 no Kado. The wire shape is ``tomo/schemas/hashi-instructions.schema.json``.
@@ -39,8 +40,8 @@ def build_move_note(meta: NoteDraftMeta) -> dict:
 
 
 def build_delete_source(meta: NoteDraftMeta) -> dict | None:
-    """Return the delete_source action, or None when there is no source or it is kept."""
-    if not meta.source_path or meta.keep_source:
+    """Return the delete_source action, or None when there is no source, it is kept or its text has no hash."""
+    if not meta.deletes_source():
         return None
     return {
         "id": DELETE_ID,
@@ -48,6 +49,7 @@ def build_delete_source(meta: NoteDraftMeta) -> dict | None:
         "source_path": meta.source_path,
         "reason": DELETE_REASON,
         "depends_on": [MOVE_ID],
+        "expected_body_sha256": meta.source_body_sha256,
     }
 
 

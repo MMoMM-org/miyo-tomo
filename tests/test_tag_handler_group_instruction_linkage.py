@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.3
+# version: 0.3.4
 """test_tag_handler_group_instruction_linkage.py — T4.1 (spec 024 Phase 4).
 
 Covers the approval→render linkage that turns an APPROVED tag-handler group
@@ -55,6 +55,7 @@ _render_mod = _load("instruction_render", "instruction-render.py")
 _diff_mod = _load("instructions_diff", "instructions-diff.py")
 
 import lib.render_source_actions as _render_source_actions_mod  # noqa: E402
+from source_hash_helpers import with_source_hashes  # noqa: E402
 
 group_id = _group_mod.group_id
 render_tag_handler_group = _reducer_mod.render_tag_handler_group
@@ -564,10 +565,10 @@ def test_skipped_group_emits_no_delete_source():
     assert _delete_sources(g, approved=[]) == []
 
 
-def test_tag_handler_delete_source_validates_against_schema():
+def test_tag_handler_delete_source_validates_against_schema(tmp_path):
     """An emitted tag-handler delete_source conforms to the instructions schema."""
     g = _group(source_paths=["100 Inbox/x.md"])
-    actions = _delete_sources(g, approved=[group_id(g)])
+    actions = with_source_hashes(_delete_sources(g, approved=[group_id(g)]), tmp_path)
     for a in actions:
         a["applied"] = False
     _validate(instance=_wrap_instructions(actions), schema=INSTRUCTIONS_SCHEMA)

@@ -61,3 +61,5 @@ fallback that reads the message text (CON-5). `PersistentConflictError` is raise
 
 Cause-based conflict recovery (spec 050 T2.1). `PersistentConflictError` added; the
 `KadoConcurrencyError` import removed.
+
+WHY `check_tick` reads the first `Approved` box only (v0.4.0): see `docs/tomo/scripts/lib/suggestion_md.md`.

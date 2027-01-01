@@ -109,6 +109,10 @@ never from files the model inspects:
 
 - `failed-delivery` → `1 Resume · 2 Drop`: resume reruns `review-instructions.py deliver` (steps already done are
   skipped, F5-AC10); drop runs `review-instructions.py drop` (see "Why drop Withdraws").
+- `open` with `delivered_before` → one sentence before the usual question (spec 052 T5.0). Without it the user meets a
+  review they delivered and does not know why it is back. It names both causes, a set partly applied or gone, because
+  the way on is the same. It says what Discard is for, because a review that was applied and changed in the note
+  before its set was deleted looks the same to Tomo.
 - `open` without `new_read` and without `read_staged` → `1 Continue · 2 Start over · 3 Discard · 4 Abort`: continue is Pass 2 (see "Why Pass 2
   Is parse, Then preview"); start over goes through `review-doc.py replace` (see "Why Start Over Asks Twice"); discard
   runs `review-doc.py discard` (see "Why an Open Review Offers Discard"); abort leaves the document as it is.
@@ -117,14 +121,16 @@ never from files the model inspects:
 - `open` with `read_staged` → `1 Resume the new read · 2 Continue · 3 Start over · 4 Discard · 5 Abort` (see "Why an
   Open Review With an Interrupted Read Offers Resume").
 - `delivered` → one line: the set waits for Hashi or for the user to apply it by hand; no second set is delivered
-  (F6-AC2, the script would refuse it as `set-exists` anyway). A set Hashi applied in full is no longer `delivered`:
+  (F6-AC2, the script would refuse it as `set-exists` anyway). A set finished in Hashi is no longer `delivered`:
   the stem reads `applied`, and a rerun of the period (Start over) writes its new set over it — the skill has no line
   for that, because `deliver` answers `delivered` as for any first set (owner decision 2026-11-12, T6.1 fix round;
   docs/tomo/scripts/review-instructions.md, "WHY a Fully Applied Set Is Written Over").
 - `move-refused` / `target-missing` → one line each: the target existed when Hashi applied the move, so the inbox
   copy is still there; or the target is gone since delivery (F6-AC4). Nothing to deliver; the user decides in
   Obsidian.
-- `applied` → one line, listed once (`start` records `applied_reported`); `notices: [applied-not-recorded]` means the
+- `applied` → one line: the review is finished in Hashi, every change applied or dropped. The state covers dropped
+  changes since spec 052, so "was applied" would be false for them; the line names both, because the state does not
+  say which. Listed once (`start` records `applied_reported`); `notices: [applied-not-recorded]` means the
   line will show once more next time.
 
 `skipped_review_docs` (`frontmatter-unreadable`, `period-missing`, `stem-unsafe`) are named in one line each, never
@@ -909,11 +915,11 @@ section: another heading or Abort, offered once — see "Why the Heading Pick Is
 for the stem waits for Hashi and is not applied yet; nothing is delivered, F6-AC2). The skill's `set-exists` line says
 "not applied yet" on purpose (0.1.6, T6.1 fix round), because the line must not claim that *any* set at the path
 blocks the delivery. `lib/review_delivery.second_set` answers `set-exists` in two cases: a set this record did not
-write sits at the path and any action in it waits (`set_applied` false), or this record's own delivery is already
-complete (`doc_mark` done) or withdrawn — the `set_applied` flag is not consulted then. A fully applied set is written
+write sits at the path, an action in it waits and none is applied, or this record's own delivery is already
+complete (`doc_mark` done) or withdrawn — the `set_finished` flag is not consulted then. A finished set is written
 over only by a *fresh* record: Start over (`replace --confirm`) resets `meta.json`, so the rerun's `deliver` meets the
-set with `set_applied` true and no `doc_mark`. A completed delivery whose set Hashi applied later never reaches the
-preview: `start` lists it as `applied` (step 1, line "the review was applied"), no branch of that entry goes to step
+set with `set_finished` true and no `doc_mark`. A completed delivery whose set Hashi applied later never reaches the
+preview: `start` lists it as `applied` (step 1, line "finished in Hashi"), no branch of that entry goes to step
 6 or 7, and once `applied_reported` is set it is not listed at all. No record with `doc_mark` done reaches
 `preview`/`deliver` through the listing any more: until the Phase 6 pre-live-walk fix, a completed delivery whose set
 the user deleted from the inbox by hand (Hashi marks actions `applied` and never deletes a set) was listed
@@ -993,8 +999,9 @@ the question, so the user reads what lands before deciding what does not. The st
   0 Abort; the user answers in words, and Rule "when it is unclear, ask again" covers a garbled answer.
 - **The offered choices come from the script, never from the skill.** Each `sections[]` entry with a `stop` carries
   `choices` (`lib/review_section_plan._stop` / `plan_section`, per case, not per stop name: a missing heading offers
-  skip and review, but skip and confirm-moved when Tomo's intact block pair is still in the note and skip only beside
-  a broken earlier block (a start or end marker alone, a duplicated pair); a heading there more than once offers skip
+  skip and review, but skip and confirm-moved when Tomo's intact block pair can be replaced where it sits, and skip
+  only beside any other earlier block (a start or end marker alone, a duplicated pair, a pair inside "Tomo Review");
+  a heading there more than once offers skip
   and review, skip only beside any earlier block of the section (one block per section, T5.7 owner decision); a moved block's ambiguous landing heading skip only; broken and in-review offer skip; a moved
   block skip and confirm-moved, skip only when no heading stands above it; `landing-off-limits` none). A stop-name →
   choices table in the skill would be wrong for some of these. A stop without choices can only be aborted: the skill names it and stops without a
@@ -1036,6 +1043,33 @@ the question, so the user reads what lands before deciding what does not. The st
   instructions beside it are deleted too, or Resume stops at `set_md`; at `set_md` the set JSON is this delivery's own
   and must stay. Drop is not offered: it would write a withdrawn set over the earlier set and leave the review
   unlisted with nothing delivered.
+
+### Why an Edited Block Is Asked About in the Same Bullet (Spec 052 ADR-9, F3-AC3, F3-AC4)
+
+`block-edited` is one more stop, so several edited blocks are listed together and answered in one turn, like the
+other stops. The line says by `edit_state` whether the user changed the block or Tomo cannot tell; saying "you edited
+this" about a block Tomo merely has no record of would be wrong. "Tomo Review" comes under the key `tomo-review`, which
+has no row in the config, so the plan bullet says how to name it.
+
+The answer flags are given as one rule (`--confirm-moved` for `confirm-moved`, `--section-choice` for every other
+choice) instead of one spelled-out flag per choice, because there are now five.
+
+`nothing-to-deliver` after section choices has its own line: "nothing is ticked" and an offer to start over would be
+wrong right after the user chose to keep every block. Beside `choice-invalid` that line would be untrue: everything was
+unticked since the preview, so no choice met a section. The rerun without choices then says that nothing is ticked.
+The `mode` `replace` line is left out beside `review-section-kept` and while the entry `tomo-review` stops: it would say
+that a kept section is replaced, or decide what the user is being asked.
+
+Approved items never disappear unsaid, so three lines name what does not land: the `keep` choice itself, the lines
+printed for a kept or skipped section, and `review-section-kept` for a "Tomo Review" the user chose to keep.
+`items-without-place` stops when the user sent a section's items to "Tomo Review" and keeps that section as it is. The two
+ways out belong to different entries, so the line names both.
+
+The stop line needs a name for `tomo-review` too, since that key has no row in the config and no placement. The edit
+lines go by `edit_state`, not by the stop's name, because "Tomo Review" carries it at both stops.
+
+A rerun repeats the flags of the last preview for the sections not listed. A second question can follow the first (the
+items sent to "Tomo Review" are what makes it stop), and a rerun with only the new answers would ask the first one again.
 
 ### Why the "Tomo Review" Place Landing Off Limits Has Its Own Line (Spec 046 T5.7)
 
@@ -1375,3 +1409,24 @@ heading from the numbered list, or rename one of the twins in Obsidian. So the c
 than getting its own bullet; the sentence says what is wrong without naming the executor. The replace line's
 "an earlier heading of the same name" became "another heading in the note has the same name", because
 since T3.5 a later twin is a collision too.
+
+## WHY `nothing-left` Offers Discard and `done` Has a Sentence (spec 052 T5.0, pass2.md 0.5.0)
+
+`nothing-left` comes up when the rest of a set was carried out by hand. The review would stay listed for ever, and
+Start over would make a new one of a finished period, so the offer is Discard. A `done` section shows its lines like every
+other one; without the sentence the user would take them for text that is written a second time.
+
+### WHY `name-taken` on the New Note Has One Sentence (pass2.md 0.5.2)
+
+The script finds a text it may not replace and cannot say whose it is. It is often Tomo's own note from an earlier
+delivery: after a lost record, after Start over, or with the user's edits in it. "Not Tomo's" was untrue then, and it
+named no way out. No key of the entry separates these cases, so one sentence covers them all, with the one step that
+helps in each: move or delete the note, then run `/review` again.
+
+## WHY Pass 2 Passes `--doc-path`, and Drop Without a Record Discards (spec 052 T5.0, pass2.md 0.5.1)
+
+The scripts find the document through `meta.json`; when that is lost or the document was renamed, only the listing knows the
+path. The rule stands once at the top and covers every rerun, because the skill cannot see beforehand which case it is.
+
+`drop` without a record only removes the stage. The document still says approved, so the review came back on every
+`/review` after the user had dropped it. `discard` marks the document, which is what the listing reads.

@@ -31,6 +31,11 @@ behaviour in their own suites. `hashi_anchor` adds only the two rules Hashi's PR
   fence mask: Hashi computes the fence mask over all lines and only then adds the
   frontmatter, so a fence opener inside the frontmatter still toggles.
 
+`non_body_mask` is that rule for every reader that must skip what is no note body: `tracker_values` (callout
+sections) and `relationship_lines` (marker lines and the `[!connect]` callout). `frontmatter_close` is public
+because `relationship_lines` also looks for a property inside the frontmatter, which the mask cannot tell from
+a fence.
+
 When Hashi's parser changes, this mirror changes with it.
 
 ## WHY `bare()` Duplicates (Deliberately Conservative)
@@ -49,6 +54,11 @@ sides must therefore hash the same bytes. The section lines come from `split("\n
 split Hashi does — with the last empty element after a final newline dropped and one
 trailing `\r` removed per line, joined by `"\n"`. Nothing else is normalised: any change by
 the user since the proposal is meant to refuse (PRD Rule 2).
+
+The `\r` rule, the join and the hash live in `guard_text.block_sha256` (spec 052), which the
+block guards share; `section_fingerprint` only picks the section. It passes the raw lines, not
+`hashi_lines`: both drop one `\r`, so together they would hash `x\r\r` as `x`, where Hashi
+hashes `x\r`.
 
 `str.splitlines()` is never used in the module. It also splits on `\x0b`, `\x0c`,
 `\x1c`–`\x1e`, `\x85`, U+2028 and U+2029, so a note holding one of them would yield a

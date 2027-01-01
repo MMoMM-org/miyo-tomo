@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.1
+# version: 0.6.2
 """garden-audit.py — Scan orchestrator for the Knowledge-Garden Audit skill (spec 030).
 
 Runs seven checks over the MOC-structure cache, kado-graph-audit results, and
@@ -43,6 +43,7 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from lib.kado_client import error_text  # noqa: E402
 from lib.orphan_link import emit_orphan_suggestions  # noqa: E402
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -370,7 +371,7 @@ def _check_stale_moc(
     try:
         items = list_dir_fn(path="/") or []
     except Exception as exc:  # noqa: BLE001 — graceful partial per SDD Error Handling
-        return [], ["stale_moc"], f"not run (listDir unavailable): {exc}"
+        return [], ["stale_moc"], f"not run (listDir unavailable): {error_text(exc)}"
 
     cutoff_dt = datetime(
         today.year, today.month, today.day, tzinfo=timezone.utc
@@ -484,7 +485,7 @@ def run_scan(
         graph_findings += _check_dead_link(graph_result, entries, exclusions, counter)
     except Exception as exc:  # noqa: BLE001 — graceful partial per SDD Error Handling
         skipped_checks = ["orphan", "dead_link"]
-        skipped_reason = f"not run (graph unavailable): {exc}"
+        skipped_reason = f"not run (graph unavailable): {error_text(exc)}"
 
     # ── listDir check ──
     stale_findings, stale_skipped, stale_reason = _check_stale_moc(
@@ -633,7 +634,7 @@ def main() -> int:
     try:
         client = KadoClient()
     except Exception as exc:  # noqa: BLE001
-        print(f"[error] Failed to initialise KadoClient: {exc}", file=sys.stderr)
+        print(f"[error] Failed to initialise KadoClient: {error_text(exc)}", file=sys.stderr)
         return 1
 
     # ── Run scan ──────────────────────────────────────────────────────────────

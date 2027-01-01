@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.45.1
+# version: 0.54.3
 """
 suggestion-parser.py — Parse an approved Tomo suggestions document.
 
@@ -23,20 +23,25 @@ import json
 import os
 import re
 import sys
+from typing import Iterable
 
 # Put the script dir on the path so `lib.*` resolves both when run as a
 # hyphenated top-level script and when loaded via spec_from_file_location.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E402
+from lib import approved_groups, section_ids, source_run_ids  # noqa: E402
 from lib.item_key import derive as derive_item_key  # noqa: E402
 from lib.render_md import compute_payload_digest  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
 from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
+    RE_BOX,
     RE_CHECKED,
     RE_UNCHECKED,
     RE_FIELD,
     RE_WIKILINK,
     RE_EMPTY_WIKILINK,
     RE_WIKILINK_ALIASED,
+    begins_part,
+    decided,
     _is_checked,
     _checkbox_text,
     _extract_wikilink,
@@ -44,11 +49,16 @@ from lib.suggestion_md import (  # noqa: E402, F401 — D-08 re-export
     _wikilink_display,
     _parse_tags,
 )
+from lib.delete_box import KEEP_TICKED, KEPT_BECAUSE, ticked_deletions  # noqa: E402
+from lib.source_identity import Sources, name_of  # noqa: E402
+from lib.suggestions_doc_source import structured_doc  # noqa: E402
 from lib.proposed_moc_block import (  # noqa: E402, F401 — D-08 re-export
     RE_PROPOSED_MOC_HEADER,
     _load_json_doc,
     _parent_marker_from_doc,
     _topic_member_stems,
+    bind_members,
+    moc_title,
     parse_proposed_mocs,
     _merge_proposed_mocs_by_name,
     _MERGE_CASE_NOTE,
@@ -80,15 +90,18 @@ from lib.daily_updates_doc import (  # noqa: E402, F401 — D-08 re-export
     RE_TIME_HH_MM,
     POSITION_TOKENS,
     _parse_time_position,
+    linked_notes,
     parse_daily_updates,
     _DAILY_DISCRIMINATOR,
     enrich_daily_updates_with_item_keys,
 )
 from lib.tag_handler_doc import (  # noqa: E402, F401 — D-08 re-export
     RE_TAG_HANDLER_GROUP_ID,
+    without_section,
     _walk_tag_handler_decisions,
     parse_tag_handler_groups,
     parse_tag_handler_keep_source,
+    shown_groups,
 )
 from lib.attachment_conflicts_doc import (  # noqa: E402, F401 — D-08 re-export
     RE_ATTACHMENT_CONFLICT_SOURCE,
@@ -113,7 +126,10 @@ from lib.attachment_conflicts_doc import (  # noqa: E402, F401 — D-08 re-expor
 #   ### S01: filename.md    ### S01 — Title
 #   ### A1. Title           ### B12. Another
 RE_SECTION_HEADER = re.compile(r"^#{2,3}\s+([A-Z]\d+)[.:\s—–-]+", re.IGNORECASE)
-
+# As `suggestions-render.py` writes it. In a document with such a heading the others are lines of the user's.
+RE_RENDERED_HEADER = re.compile(r"^### S\d+ —(?:\s|$)")
+# The line above the boxes of a suggestion: **Decision (atomic note):**
+RE_DECISION_LINE = re.compile(r"\*\*Decision\b", re.IGNORECASE)
 
 
 # Source field value: backtick or plain path
@@ -191,7 +207,6 @@ def parse_placement_line(line: str) -> dict | None:
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-
 def _moc_path_stem(ref: str | None) -> str:
     """Bare lowercase stem of a MOC path/wikilink target for matching.
 
@@ -255,7 +270,7 @@ def load_changed_wire(path: str | None) -> dict | None:
     try:
         with open(path, encoding="utf-8") as fh:
             wire = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:       # no JSON, or cut inside a letter
         print(
             f"warning: suggestions-json ignored ({exc}); using markdown",
             file=sys.stderr,
@@ -333,15 +348,9 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
     confirmed_items: list[dict] = []
     skipped_items: list[dict] = []
     pending_fan_resolutions: list[dict] = []
-    # id → item_key (ADR-1), not id → stem: proposed-MOC member_ids resolve
-    # through this map, and a bare stem binds a member to whichever same-named
-    # note was written into the join dict last.
-    id_to_item_key: dict[str, str] = {}
-
     for w in wire.get("suggestions", []):
         stem = w.get("stem")
         item_key = w.get("item_key") or stem
-        id_to_item_key[w.get("id")] = item_key
         # Suppressed light block promoted via Force Atomic → resolve subflow (#88).
         # Mirror the section-level pending_fan_resolutions shape (stem is the
         # lowercased source stem; Pass 2 verifies via kado-search).
@@ -354,6 +363,9 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
                 "source_path": stem or "",
                 "log_entry_summary": summary,
             })
+            if w.get("keep_source"):  # an accepted entry of the day would delete it
+                skipped_items.append({"id": w.get("id"), "source_path": stem, "item_key": item_key, "disposition": "skip",
+                                      KEPT_BECAUSE: KEEP_TICKED})
             continue
         if w.get("decision") == "approve":
             parent_mocs: list[str] = []
@@ -403,12 +415,13 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
                 "source_path": stem,
                 "item_key": item_key,
                 "disposition": "delete_source" if w.get("delete_source") else "skip",
+                **({KEPT_BECAUSE: KEEP_TICKED} if w.get("keep_source") else {}),
             })
 
     total_sections = len(wire.get("suggestions", []))
 
-    # Proposed MOCs (approve) → create_moc confirmed items; member_ids resolve to
-    # source stems via id_to_stem, then to confirmed ids in the binding pass below.
+    # Proposed MOCs (approve) → create_moc confirmed items; the binding pass below
+    # keeps those of the member_ids whose note is made.
     wire_mocs: list[dict] = []
     for idx, pm in enumerate(wire.get("proposed_mocs", []), start=1):
         if pm.get("decision") != "approve":
@@ -417,11 +430,6 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
         if not name:
             continue
         parent = _wikilink_or_text(pm.get("parent", "") or "")
-        member_stems = [
-            id_to_item_key[mid]
-            for mid in pm.get("member_ids", [])
-            if mid in id_to_item_key
-        ]
         wire_mocs.append({
             "id": f"MOC{idx:02d}",
             "source_path": None,
@@ -429,7 +437,7 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
             "approved": True,
             "delete_source": False,
             "action": "create_moc",
-            "title": name,
+            "title": moc_title(name),
             "tags": list(pm.get("tags") or []),
             "parent_moc": parent,
             "parent_mocs": [parent] if parent else [],
@@ -439,28 +447,11 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
             "classification": None,
             "supporting_items": "",
             "topic": pm.get("topic", ""),
-            "member_stems": member_stems,
+            "member_stems": [{"from_resolve": False, "id": mid} for mid in pm.get("member_ids", [])],
         })
     confirmed_items.extend(_merge_proposed_mocs_by_name(wire_mocs))
 
-    # Bind member_stems → supporting_items ids (mirrors the markdown path's final
-    # pass), then strip the internal helper fields.
-    key_to_id = {
-        _item_key_of(c.get("item_key") or c.get("source_path")): c.get("id")
-        for c in confirmed_items
-        if (c.get("item_key") or c.get("source_path")) and c.get("id")
-    }
-    for c in confirmed_items:
-        if c.get("action") == "create_moc":
-            ids = [
-                key_to_id[_item_key_of(s)]
-                for s in (c.get("member_stems") or [])
-                if _item_key_of(s) in key_to_id
-            ]
-            if ids:
-                c["supporting_items"] = ", ".join(ids)
-        c.pop("member_stems", None)
-        c.pop("topic", None)
+    bind_members(confirmed_items)
     # Lifted at the same site the other internal fields are stripped: the
     # carrier must not reach a confirmed item, and the record must reach the
     # output dict below.
@@ -516,6 +507,9 @@ def build_from_wire(wire: dict, moc_template: str) -> dict:
             }
             for c in wire.get("attachment_conflicts", [])
         ],
+        # The Pass 1 runs this output comes from: Pass 2 looks up the source
+        # baselines under them (spec 052).
+        "source_run_ids": source_run_ids.from_wires(wire),
         "total_sections": total_sections,
         "total_approved": len(confirmed_items),
         "total_skipped": len(skipped_items),
@@ -535,9 +529,11 @@ def build_from_wire_companion(
 
     - The fan's ids are re-namespaced (S## → F-S##, M## → F-M##; member_ids fixed)
       so they never clash with the primary's.
-    - The primary's deferred suggestions (the force-atomic'd stems the fan resolves)
+    - The primary's deferred suggestions (the force-atomic'd sources the fan resolves)
       are DROPPED and replaced by the fan's resolved (un-suppressed) versions — so
-      there are no leftover pending_fan_resolutions.
+      there are no leftover pending_fan_resolutions. An approved one stays unless the
+      fan has an approved note of its source: dropped, its accepted daily entry would
+      delete the source without the note (spec 052).
     - proposed_mocs are concatenated (build_from_wire merges same-name across both);
       daily_updates + tag_handler_groups come from the primary (the fan has none).
     """
@@ -553,16 +549,30 @@ def build_from_wire_companion(
             pm["id"] = f"F-{pm['id']}"
         pm["member_ids"] = [id_map.get(m, m) for m in (pm.get("member_ids") or [])]
 
-    fan_stems = {s.get("stem") for s in (fan.get("suggestions") or [])}
     combined = copy.deepcopy(primary_wire)
+    resolved = [_wire_source(s) for s in fan.get("suggestions") or []]
+    sources = Sources([*map(_wire_source, combined.get("suggestions") or []), *resolved])
+    offered = {sources.of(s) for s in resolved} - {None}
+    taken = {sources.of(s) for s in resolved if s["decision"] == "approve"} - {None}
+    kept = {sources.of(_wire_source(s)) for s in combined.get("suggestions") or [] if s.get("keep_source")} - {None}
+    for s in fan.get("suggestions") or []:  # it takes the place of the one the user ticked Keep source files at
+        s["keep_source"] = bool(s.get("keep_source")) or sources.of(_wire_source(s)) in kept
     combined["suggestions"] = [
         s for s in (combined.get("suggestions") or [])
-        if s.get("stem") not in fan_stems
+        if sources.of(_wire_source(s)) not in (taken if s.get("decision") == "approve" else offered)
     ] + (fan.get("suggestions") or [])
     combined["proposed_mocs"] = (
         (combined.get("proposed_mocs") or []) + (fan.get("proposed_mocs") or [])
     )
-    return build_from_wire(combined, moc_template)
+    out = build_from_wire(combined, moc_template)
+    out["source_run_ids"] = source_run_ids.from_wires(primary_wire, fan_wire)
+    return out
+
+
+def _wire_source(suggestion: dict) -> dict:
+    """A wire suggestion as `Sources` reads it."""
+    return {"item_key": suggestion.get("item_key"), "source_path": suggestion.get("stem"),
+            "decision": suggestion.get("decision")}
 
 
 def _load_moc_template() -> str:
@@ -578,8 +588,6 @@ def _load_moc_template() -> str:
         return cfg.get("templates", {}).get("mapping", {}).get("map_note", "")
     except Exception:  # noqa: BLE001
         return ""
-
-
 
 
 def _parse_attachments(value: str) -> list[str]:
@@ -603,11 +611,11 @@ def _parse_attachments(value: str) -> list[str]:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def load_doc_anchor_map(doc_path: str) -> dict[str, dict[str, dict]]:
-    """Build ``{section_id → {moc_stem → anchor}}`` from a suggestions-doc JSON.
+    """Build ``{heading id → {moc_stem → anchor}}`` from a suggestions-doc JSON.
 
     The reducer persists ``candidate_mocs: [{path, anchor}]`` on each
     create_atomic_note action (spec 022/023). This map is the structured
-    apply-time DEFAULT anchor, indexed by section id (S##) and MOC stem so
+    apply-time DEFAULT anchor, indexed by heading id (S##) and MOC stem so
     parse_section can look up the anchor for each checked MOC. Returns an empty
     map when the doc is absent or unreadable (backward-compatible — Pass-2 then
     relies on the rendered **Placement:** line alone).
@@ -628,12 +636,9 @@ def anchor_map_from_doc(doc: dict) -> dict[str, dict[str, dict]]:
     read instead of three.
     """
     out: dict[str, dict[str, dict]] = {}
-    for section in (doc or {}).get("sections") or []:
-        sec_id = section.get("id")
-        if not sec_id:
-            continue
+    for sec_id, _section, actions in section_ids.by_heading(doc):
         per_moc: dict[str, dict] = {}
-        for action in section.get("actions") or []:
+        for action in actions:
             for cand in action.get("candidate_mocs") or []:
                 anchor = cand.get("anchor")
                 path = cand.get("path")
@@ -703,10 +708,31 @@ def _default_doc_path(markdown_path: str, doc_text: str = "") -> str:
     return fallback
 
 
+def offered_mocs(doc: dict) -> frozenset[str]:
+    """The MOCs the structured document proposes for a note, as its page links to them."""
+    return frozenset(
+        candidate["path"].removesuffix(".md") for section in doc.get("sections") or [] for action in section.get("actions") or []
+        for candidate in action.get("candidate_mocs") or [] if candidate.get("path"))
+
+
+def _moc_of(box: str, offered: Iterable[str]) -> str | None:
+    """The MOC a box in the list of MOCs links to, None for any other box. One that was offered counts as it stands there: a
+    name can hold what ends a link (`#`, `|`, a bracket). The user can have made it bold."""
+    box = box.lstrip("*_=")
+    link = RE_WIKILINK.match(box)
+    return next((moc for moc in offered if box.startswith(f"[[{moc}]]")), link.group(1).strip() if link else None)
+
+
+_DECISION_FIELDS = {
+    "force atomic": "force_atomic", "approve": "approved", "keep source": "keep_source", "delete source": "delete_source",
+}
+
+
 def parse_section(
     section_id: str,
     lines: list[str],
     doc_anchors: dict[str, dict] | None = None,
+    mocs: Iterable[str] = (),
 ) -> dict | None:
     """
     Parse one section and return a structured dict, or None on fatal error.
@@ -735,6 +761,8 @@ def parse_section(
       - "Summary"                        → summary
       - "Type"                           → type (strips leading # and backticks)
       - "Tags" / "Tag"                   → tags list
+
+    ``mocs`` are the `offered_mocs` of the document the page was rendered from.
 
     Approval checkboxes:
       - "Accept" or "Approve" checked    → approved = true
@@ -771,13 +799,16 @@ def parse_section(
     }
     doc_anchors = doc_anchors or {}
 
-    # State: when we see "Link to MOC:" header, subsequent checkboxes are
-    # MOC selections (not approve/skip). Reset when we hit a Decision header
-    # or another field.
+    # State: when we see "Link to MOC:" header, subsequent checkboxes that
+    # begin with a link are MOC selections. Reset when we hit a Decision
+    # header; any other line in the list is a note of the user's.
     in_moc_list = False
     # The MOC checkbox most recently seen while in_moc_list — its following
     # **Placement:** line (if any) binds to it for anchor override.
     pending_moc: str | None = None
+    # Every other box, and where those of the decision begin. A suggestion without a decision has none.
+    boxes: list[str] = []
+    own = len(lines)
 
     for line in lines:
         stripped = line.strip()
@@ -795,34 +826,25 @@ def parse_section(
 
         # ── Checkbox lines ────────────────────────────────────────
         cb_checked = RE_CHECKED.match(stripped)
-        cb_unchecked = RE_UNCHECKED.match(stripped)
-        if cb_checked or cb_unchecked:
+        if RE_BOX.match(stripped):
             text = _checkbox_text(stripped)
 
             # MOC selection checkboxes (under "Link to MOC:" header)
             if in_moc_list:
-                wl = _extract_wikilink(text)
-                # Flush any prior checked MOC that had no Placement line — it
-                # falls back to its structured doc-JSON default.
-                if pending_moc:
-                    _bind_candidate_anchor(result, pending_moc, None, doc_anchors)
-                    pending_moc = None
-                if wl and cb_checked:
-                    result["parent_mocs"].append(wl)
-                    pending_moc = wl
-                continue
+                if moc := _moc_of(text, mocs):
+                    # Flush any prior checked MOC that had no Placement line — it
+                    # falls back to its structured doc-JSON default.
+                    if pending_moc:
+                        _bind_candidate_anchor(result, pending_moc, None, doc_anchors)
+                        pending_moc = None
+                    if cb_checked:
+                        pending_moc = moc
+                        result["parent_mocs"].append(moc)
+                    continue
 
-            # Decision checkboxes (force-atomic/approve/skip/delete/keep-source)
-            text_lower = text.lower()
-            if "force atomic" in text_lower:
-                result["force_atomic"] = bool(cb_checked)
-            elif "accept" in text_lower or "approve" in text_lower:
-                result["approved"] = bool(cb_checked)
-            elif "keep source" in text_lower:
-                result["keep_source"] = bool(cb_checked)
-            elif "delete source" in text_lower or text_lower.startswith("delete"):
-                result["delete_source"] = bool(cb_checked)
+            # Decision checkboxes (force-atomic/approve/skip/delete/keep-source), read together below.
             # "Skip" is the implicit inverse of Accept — no extra handling needed
+            boxes.append(stripped)
             continue
 
         # ── Field lines: - **Field:** value  OR  **Field:** value ─
@@ -851,12 +873,14 @@ def parse_section(
         if key in ("placement", "other sections in this moc"):
             continue
 
-        # Any new field header ends the MOC checkbox region. Flush a still-
+        # The decision ends the MOC checkbox region. Flush a still-
         # pending checked MOC to its structured doc-JSON default anchor.
-        if pending_moc:
-            _bind_candidate_anchor(result, pending_moc, None, doc_anchors)
-            pending_moc = None
-        in_moc_list = False
+        if RE_DECISION_LINE.match(field_line):
+            if pending_moc:
+                _bind_candidate_anchor(result, pending_moc, None, doc_anchors)
+                pending_moc = None
+            in_moc_list = False
+            own = min(own, len(boxes))
 
         if key == "source":
             src = RE_SOURCE.search(val)
@@ -874,6 +898,9 @@ def parse_section(
                     for target, alias in RE_WIKILINK_ALIASED.findall(val)
                 ]
                 result["source_path"] = wikilinks[0] if wikilinks else val
+                shown = RE_WIKILINK_ALIASED.search(val)
+                if shown and "/" in shown.group(1):
+                    result["source_link"] = shown.group(1).strip()
                 result["audio_peer"] = wikilinks[1] if len(wikilinks) >= 2 else None
 
         elif key == "type":
@@ -929,9 +956,13 @@ def parse_section(
     if not result["parent_moc"] and result["parent_mocs"]:
         result["parent_moc"] = result["parent_mocs"][0]
 
+    # ── Decision ─────────────────────────────────────────────────
+    result.update({_DECISION_FIELDS[decision]: ticked for decision, ticked in decided(boxes[own:], boxes[:own]).items()})
+
     # ── Delete semantics ─────────────────────────────────────────
-    # If Accept is checked, Delete is irrelevant — we keep the source.
-    if result["approved"]:
+    # If Accept is checked, Delete is irrelevant — we keep the source. With
+    # Keep source files checked nothing deletes it.
+    if result["approved"] or result["keep_source"]:
         result["delete_source"] = False
 
     return result
@@ -993,18 +1024,24 @@ def split_section_into_blocks(
 # Document splitter
 # ──────────────────────────────────────────────────────────────────────────────
 
-def split_into_sections(text: str) -> list[tuple[str, list[str]]]:
+def split_into_sections(text: str, offered: Iterable[str] = ()) -> list[tuple[str, list[str]]]:
     """
     Split the document into (section_id, lines) tuples for each S## section.
     Lines before the first S## header are ignored (document header/preamble).
+
+    A heading of the user's own (`### T5.5 done`, `## Notes`) begins and ends nothing. In a document of the renderer a
+    section begins at a heading of its shape, or at one with an id of `offered`, whose heading the user changed, and
+    ends at the next part. A document without such a heading, written by hand, is read by the looser rules.
     """
     sections: list[tuple[str, list[str]]] = []
     current_id: str | None = None
     current_lines: list[str] = []
+    lines, offered = text.splitlines(), set(offered)
+    rendered = any(RE_RENDERED_HEADER.match(line) for line in lines)
 
-    for line in text.splitlines():
+    for line in lines:
         m = RE_SECTION_HEADER.match(line)
-        if m:
+        if m and (not rendered or RE_RENDERED_HEADER.match(line) or m.group(1).upper() in offered):
             if current_id is not None:
                 sections.append((current_id, current_lines))
             current_id = m.group(1).upper()
@@ -1013,7 +1050,7 @@ def split_into_sections(text: str) -> list[tuple[str, list[str]]]:
             # A level-2 header that isn't an S## section ends the current section.
             # This prevents "## Proposed MOCs", "## Needs Attention", etc. from
             # bleeding into the last S## item.
-            if line.startswith("## ") and not RE_SECTION_HEADER.match(line):
+            if begins_part(line) if rendered else line.startswith("## "):
                 sections.append((current_id, current_lines))
                 current_id = None
                 current_lines = []
@@ -1024,12 +1061,6 @@ def split_into_sections(text: str) -> list[tuple[str, list[str]]]:
         sections.append((current_id, current_lines))
 
     return sections
-
-
-
-
-
-
 
 
 def item_keys_by_section_id(doc: dict) -> dict[str, tuple[str, str] | None]:
@@ -1061,38 +1092,12 @@ def item_keys_by_section_id(doc: dict) -> dict[str, tuple[str, str] | None]:
     note out of Elbsandstein's source, and it applies within each tier.
     """
     lookup: dict[str, tuple[str, str] | None] = {}
-    fallback: dict[str, tuple[str, str] | None] = {}
-
-    def _register(
-        target: dict[str, tuple[str, str] | None], sid: str | None, value: tuple[str, str]
-    ) -> None:
-        if not sid:
-            return
-        if sid in target and target[sid] != value:
-            target[sid] = None
-            return
-        target.setdefault(sid, value)
-
-    for section in (doc or {}).get("sections") or []:
+    for sid, section, _actions in section_ids.by_heading(doc):
         key = section.get("item_key")
         if not key:
             continue
         value = (key, section.get("stem") or "")
-        suggestion_ids = [
-            a.get("suggestion_id")
-            for a in (section.get("actions") or [])
-            if a.get("suggestion_id")
-        ]
-        if suggestion_ids:
-            for sid in suggestion_ids:
-                _register(lookup, sid, value)
-        else:
-            _register(fallback, section.get("id"), value)
-
-    # A fallback id never displaces a heading id, and never makes one
-    # ambiguous — the heading is what the document actually shows.
-    for sid, value in fallback.items():
-        lookup.setdefault(sid, value)
+        lookup[sid] = value if lookup.get(sid, value) == value else None
     return lookup
 
 
@@ -1121,12 +1126,6 @@ def bind_section_item_key(
     if doc_stem and parsed and parsed != doc_stem:
         return
     item["item_key"] = key
-
-
-
-
-
-
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1218,6 +1217,12 @@ def main() -> int:
         print(json.dumps(proposals, ensure_ascii=False, indent=2))
         return 0
 
+    def _add_groups(output: dict, shown: list[dict], run_ids: list[str]) -> None:
+        """Put in the approved tag-handler groups, with the text and place this document showed (spec 052)."""
+        if shown:
+            _doc_path = args.suggestions_doc or _default_doc_path(filename, text)
+            output.update(approved_groups.of_document(shown, run_ids, _doc_path))
+
     # ── ADR-026: JSON-only precedence ─────────────────────────────
     # When the vault _suggestions.json sibling was edited (its emit_digest no
     # longer matches a recomputation), it is the SOLE authoritative source:
@@ -1231,6 +1236,7 @@ def main() -> int:
             # directly — build_from_wire's verbatim passthrough already
             # reproduces it, no post-hoc restore needed (spec 035).
             _out = build_from_wire(_wire, _load_moc_template())
+            _add_groups(_out, _wire.get("tag_handler_groups") or [], _out["source_run_ids"])
             print(json.dumps(_out, indent=2, ensure_ascii=False))
             print(
                 "suggestions-json: edited wire is authoritative (JSON-only path)",
@@ -1246,6 +1252,7 @@ def main() -> int:
         if _p is not None and _f is not None:
             # F9: same passthrough as the primary flow above — no restore.
             _out = build_from_wire_companion(_p, _f, _load_moc_template())
+            _add_groups(_out, _p.get("tag_handler_groups") or [], source_run_ids.from_wires(_p))
             print(json.dumps(_out, indent=2, ensure_ascii=False))
             print(
                 "companion: both wires edited — JSON-only merge (build_from_wire_companion)",
@@ -1260,7 +1267,24 @@ def main() -> int:
             )
 
     # ── Split and parse ───────────────────────────────────────────
-    raw_sections = split_into_sections(text)
+    # The text of a tag-handler group can hold any line. Only its own reader gets it.
+    rest = without_section(text)
+
+    # spec 022/023: load the structured Pass-1 anchor map (section id → moc
+    # stem → anchor) from the structured doc this markdown was rendered from
+    # (spec 034 T6.4a — a fan document resolves its OWN doc). Supplies the
+    # apply-time DEFAULT anchor per checked MOC; the rendered **Placement:**
+    # line overrides it when hand-edited. Absent doc → empty map (back-compat).
+    _own_doc_path = args.suggestions_doc or _default_doc_path(filename, text)
+    _own_doc = structured_doc(text, _own_doc_path, args.suggestions_json)
+    doc_anchor_map = anchor_map_from_doc(_own_doc)
+    # spec 034: the rendered document carries a display stem only, so identity
+    # is joined back from the structured doc it was rendered from. Empty when
+    # no doc is reachable — every item then falls back to the reconstruction,
+    # exactly as before this existed.
+    doc_item_keys = item_keys_by_section_id(_own_doc)
+
+    raw_sections = split_into_sections(rest, doc_item_keys)
 
     if not raw_sections:
         print("warning: no S## sections found in document", file=sys.stderr)
@@ -1269,25 +1293,9 @@ def main() -> int:
     skipped_items: list[dict] = []
     total_sections = len(raw_sections)
 
-    # Keep parsed sections by item key (`_item_key_of`, module-level) so the
-    # Force-Atomic reconciliation pass can promote unapproved items later. A
-    # single rendered section can carry N atomic blocks (F-41), so the map is
-    # item_key → list of per-block items.
+    # Keep parsed sections so the Force-Atomic reconciliation pass can promote
+    # unapproved items later.
     parsed_sections: list[dict] = []
-    sections_by_stem: dict[str, list[dict]] = {}
-
-    # spec 022/023: load the structured Pass-1 anchor map (section id → moc
-    # stem → anchor) from the structured doc this markdown was rendered from
-    # (spec 034 T6.4a — a fan document resolves its OWN doc). Supplies the
-    # apply-time DEFAULT anchor per checked MOC; the rendered **Placement:**
-    # line overrides it when hand-edited. Absent doc → empty map (back-compat).
-    _own_doc_path = args.suggestions_doc or _default_doc_path(filename, text)
-    doc_anchor_map = load_doc_anchor_map(_own_doc_path)
-    # spec 034: the rendered document carries a display stem only, so identity
-    # is joined back from the structured doc it was rendered from. Empty when
-    # no doc is reachable — every item then falls back to the reconstruction,
-    # exactly as before this existed.
-    doc_item_keys = item_keys_by_section_id(_load_json_doc(_own_doc_path))
 
     # F-41: split each rendered section into per-atomic-block groups on
     # **Source:** boundaries. Sections with ≤1 Source line yield one group
@@ -1299,7 +1307,7 @@ def main() -> int:
             # Per-block ids carry a "#N" suffix (F-41); the anchor map is keyed
             # by the base section id.
             base_id = section_id.split("#", 1)[0]
-            item = parse_section(section_id, lines, doc_anchor_map.get(base_id))
+            item = parse_section(section_id, lines, doc_anchor_map.get(base_id), offered_mocs(_own_doc))
         except Exception as exc:  # noqa: BLE001
             print(
                 f"warning: skipping {section_id} — parse error: {exc}",
@@ -1318,9 +1326,6 @@ def main() -> int:
 
         bind_section_item_key(item, doc_item_keys)
         parsed_sections.append(item)
-        stem_key = _item_key_of(item.get("source_path"))
-        if stem_key:
-            sections_by_stem.setdefault(stem_key, []).append(item)
 
         if item["approved"]:
             confirmed_items.append({
@@ -1353,6 +1358,7 @@ def main() -> int:
                 "source_path": item["source_path"],
                 "item_key": item.get("item_key"),
                 "disposition": disposition,
+                **({KEPT_BECAUSE: KEEP_TICKED} if item["keep_source"] else {}),
             })
 
     # ── Parse Proposed MOCs ────────────────────────────────────
@@ -1383,21 +1389,21 @@ def main() -> int:
     # input markdown's are. Unreadable resolve markdown → no doc, and every
     # consumer below is already gated on `resolve_text`.
     _resolve_doc = (
-        _load_json_doc(_default_doc_path(args.fan_resolve_file, resolve_text))
+        structured_doc(resolve_text, _default_doc_path(args.fan_resolve_file, resolve_text), args.fan_resolve_json)
         if args.fan_resolve_file and resolve_text.strip() else {}
     )
     resolve_item_keys = item_keys_by_section_id(_resolve_doc)
     resolve_anchor_map = anchor_map_from_doc(_resolve_doc)
 
     # Recover proposed-MOC members from the structured docs (the render drops
-    # the SNN members; we resolve topic → source-stems and bind them to the
+    # the SNN members; we resolve topic → members and bind them to the
     # create_moc below so the new MOC gets its child down-links).
-    primary_members = _topic_member_stems(_load_json_doc(_own_doc_path))
-    fan_members = _topic_member_stems(_resolve_doc)
+    primary_members = _topic_member_stems(_own_doc)
+    fan_members = _topic_member_stems(_resolve_doc, from_resolve=True)
     # Enrich member_stems INSIDE parse (before its internal same-name merge) so
     # a name merged from multiple topics keeps every topic's members.
     primary_pmocs = parse_proposed_mocs(
-        text, config_template=moc_template, topic_members=primary_members
+        rest, config_template=moc_template, topic_members=primary_members
     )
     fan_pmocs = (
         parse_proposed_mocs(
@@ -1425,13 +1431,12 @@ def main() -> int:
         )
 
     # ── Parse Daily Notes Updates ─────────────────────────────
-    daily_updates = parse_daily_updates(text)
+    daily_updates = parse_daily_updates(rest, keep_links=True, offered=linked_notes(_own_doc))
     # The rendered daily block carries only a display stem, so the identity of
     # each entry's source note is recovered from the structured doc it was
     # rendered from — Pass 2 emits a delete_source for daily-only items.
-    enrich_daily_updates_with_item_keys(
-        daily_updates, _load_json_doc(_own_doc_path)
-    )
+    _entry_links = {id(e): e.get("source_link") for d in daily_updates for bucket in ("trackers", "log_entries") for e in d.get(bucket) or []}
+    enrich_daily_updates_with_item_keys(daily_updates, _own_doc)
     if daily_updates:
         accepted_count = sum(
             1 for d in daily_updates
@@ -1447,22 +1452,22 @@ def main() -> int:
     # When the user approved a <date>_suggestions-fan.md in addition to
     # the primary doc, its approved atomic sections carry the proposals
     # generated by the force_atomic=true Pass-2 subflow. Parse them into
-    # a {stem → section} map so the reconciliation pass below can pick
+    # a list so the reconciliation pass below can pick
     # them up for FAN log_entries that had no primary-doc section.
-    # F-41 (T4.2): resolve-doc is list-valued — a single SNN heading can carry
+    # F-41 (T4.2): a single SNN heading can carry
     # N atomic blocks (same multi-block render layout as the primary doc).
-    resolve_sections_by_stem: dict[str, list[dict]] = {}
+    resolve_sections: list[dict] = []
     if args.fan_resolve_file and resolve_text.strip():
         for section_id, lines in itertools.chain.from_iterable(
             split_section_into_blocks(sid, lns)
-            for sid, lns in split_into_sections(resolve_text)
+            for sid, lns in split_into_sections(resolve_text, resolve_item_keys)
         ):
             try:
                 # Per-block ids carry a "#N" suffix (F-41); both maps are keyed
                 # by the base section id.
                 base_id = section_id.split("#", 1)[0]
                 item = parse_section(
-                    section_id, lines, resolve_anchor_map.get(base_id)
+                    section_id, lines, resolve_anchor_map.get(base_id), offered_mocs(_resolve_doc)
                 )
             except Exception as exc:  # noqa: BLE001
                 print(
@@ -1476,13 +1481,7 @@ def main() -> int:
             # section, so a resolve atomic that never binds one addresses its
             # note by display stem and a subfolder note cannot be filed.
             bind_section_item_key(item, resolve_item_keys)
-            # Only approved atomic sections count. Unchecked = user
-            # hasn't accepted the proposal yet.
-            if not item.get("approved"):
-                continue
-            stem_key = _item_key_of(item.get("source_path"))
-            if stem_key:
-                resolve_sections_by_stem.setdefault(stem_key, []).append(item)
+            resolve_sections.append(item)
 
     # ── Reconcile Force Atomic Note promotions ─────────────────
     # When the user ticks [x] Force Atomic Note on a log_entry, they're
@@ -1492,18 +1491,36 @@ def main() -> int:
     #   (b) resolve-doc atomic section (XDD 012 new path)
     #   (c) neither → pending_fan_resolutions[] (Pass 2 will trigger the
     #       resolve subflow to generate (b) for next run)
-    force_atomic_stems: list[tuple[str, dict]] = []  # preserve order + log_entry ref
-    for d in daily_updates:
-        for le in d.get("log_entries", []):
-            if le.get("force_atomic_note"):
-                stem = _item_key_of(le.get("source_stem"))
-                if stem:
-                    force_atomic_stems.append((stem, le))
+    # All of it is joined over the source note, never over its name: two inbox
+    # notes can share one, and the other would be filed unasked (spec 052).
+    asked = [
+        {**le, "source_link": _entry_links.get(id(le))}
+        for d in daily_updates for le in d.get("log_entries", [])
+        if le.get("force_atomic_note") and le.get("source_stem")
+    ]
+    entries = [le for d in daily_updates for bucket in ("trackers", "log_entries", "log_links") for le in d.get(bucket) or []]
+    sources = Sources([*parsed_sections, *resolve_sections, *entries, *asked], (_own_doc, _resolve_doc))
+    source_by_section = {s["id"]: sources.of(s) for s in parsed_sections}
+    # Only approved atomic sections of the resolve doc count. Unchecked = user
+    # hasn't accepted the proposal yet.
+    resolve_sections = [s for s in resolve_sections if s.get("approved")]
+    # Names for which it cannot be told which note was asked for: nothing is
+    # promoted, and instruction-render tells the user.
+    unclear_sources: list[str] = []
+
+    def _is_unclear(item: dict, source: str | None) -> bool:
+        """True, and remembered, when the source of `item` or of a proposal of its name cannot be told."""
+        nameless = [s for s in resolve_sections if name_of(s) == name_of(item) and sources.of(s) is None]
+        if source is not None and not nameless:
+            return False
+        if name_of(item) not in unclear_sources:
+            unclear_sources.append(name_of(item))
+        return True
 
     promoted = 0
     from_resolve = 0
     pending_fan_resolutions: list[dict] = []
-    already_in = {_item_key_of(c.get("source_path")) for c in confirmed_items}
+    already_in = {source_by_section.get(c.get("id")) for c in confirmed_items} - {None}
     # Track per-block confirmations by id so a stem with N atomic blocks can
     # have some user-approved and the rest FAN-promoted without duplication.
     confirmed_ids = {c.get("id") for c in confirmed_items}
@@ -1522,6 +1539,8 @@ def main() -> int:
     def _alloc_resolve_id() -> str:
         _id_counter[0] += 1
         return f"S{_id_counter[0]:02d}"
+
+    kept_sources = {source_by_section[s["id"]] for s in parsed_sections if s.get("keep_source")} - {None}
 
     def _promote_entry(sec: dict, from_resolve: bool) -> dict:
         sec["approved"] = True
@@ -1553,14 +1572,19 @@ def main() -> int:
         }
         if from_resolve:
             entry["from_resolve"] = True
+            entry["keep_source"] = entry["keep_source"] or sources.of(sec) in kept_sources
+            entry["resolve_id"] = sec["id"]
         return entry
 
-    for stem, log_entry in force_atomic_stems:
+    for log_entry in asked:
+        source, stem = sources.of(log_entry), _item_key_of(log_entry.get("source_stem"))
+        if source is None and _is_unclear(log_entry, source):
+            continue
         # Branch (a): primary-doc per-item section(s). A stem may carry N
         # atomic blocks (F-41) — promote every block not already confirmed.
         primary_secs = [
-            s for s in sections_by_stem.get(stem, [])
-            if s.get("id") not in confirmed_ids
+            s for s in parsed_sections
+            if sources.of(s) == source and s.get("id") not in confirmed_ids
         ]
         if primary_secs:
             for sec in primary_secs:
@@ -1568,21 +1592,20 @@ def main() -> int:
                 confirmed_items.append(entry)
                 confirmed_ids.add(entry["id"])
                 promoted += 1
-            already_in.add(stem)
+            already_in.add(source)
             skipped_items[:] = [
-                s for s in skipped_items
-                if _item_key_of(s.get("source_path")) != stem
+                s for s in skipped_items if source_by_section.get(s.get("id")) != source
             ]
             continue
 
-        if stem in already_in:
+        if source in already_in:
             continue  # user already checked per-item Approve — Force is a no-op
 
         # Branch (b): resolve-doc atomic section(s). A stem may carry N
         # blocks (F-41 T4.2) — promote every block not already confirmed.
         resolve_secs = [
-            s for s in resolve_sections_by_stem.get(stem, [])
-            if s.get("id") not in resolve_promoted_ids
+            s for s in resolve_sections
+            if sources.of(s) == source and s.get("id") not in resolve_promoted_ids
         ]
         if resolve_secs:
             for sec in resolve_secs:
@@ -1592,18 +1615,17 @@ def main() -> int:
                 from_resolve += 1
                 confirmed_items.append(entry)
                 confirmed_ids.add(entry["id"])
-            already_in.add(stem)
+            already_in.add(source)
             # Drop the matching skipped entry (if any) so counts stay clean.
             skipped_items[:] = [
-                s for s in skipped_items
-                if _item_key_of(s.get("source_path")) != stem
+                s for s in skipped_items if source_by_section.get(s.get("id")) != source
             ]
-        else:
+        elif not _is_unclear(log_entry, source):
             # Branch (c): no matching section anywhere. Record the item so
             # Pass 2 can trigger the resolve subflow next.
-            if stem in seen_pending:
+            if source in seen_pending:
                 continue
-            seen_pending.add(stem)
+            seen_pending.add(source)
             # Pull a short summary from the log entry content (first 140
             # chars) for the resolve-doc writer to display.
             summary = (log_entry.get("content") or "").strip()
@@ -1633,14 +1655,16 @@ def main() -> int:
     for sec in parsed_sections:
         if not sec.get("force_atomic"):
             continue
-        stem = _item_key_of(sec.get("source_path"))
-        if not stem or stem in already_in or stem in seen_pending:
+        source, stem = sources.of(sec), _item_key_of(sec.get("source_path"))
+        if not stem or source in already_in or source in seen_pending:
+            continue
+        if source is None and _is_unclear(sec, source):
             continue
 
         # (b) resolve-doc atomic section(s) — a stem may carry N blocks (F-41).
         resolve_secs = [
-            s for s in resolve_sections_by_stem.get(stem, [])
-            if s.get("id") not in resolve_promoted_ids
+            s for s in resolve_sections
+            if sources.of(s) == source and s.get("id") not in resolve_promoted_ids
         ]
         if resolve_secs:
             for rsec in resolve_secs:
@@ -1650,15 +1674,16 @@ def main() -> int:
                 from_resolve += 1
                 confirmed_items.append(entry)
                 confirmed_ids.add(entry["id"])
-            already_in.add(stem)
+            already_in.add(source)
             skipped_items[:] = [
-                s for s in skipped_items
-                if _item_key_of(s.get("source_path")) != stem
+                s for s in skipped_items if source_by_section.get(s.get("id")) != source
             ]
+            continue
+        if _is_unclear(sec, source):
             continue
 
         # (c) no proposal yet — park so Pass 2 generates one.
-        seen_pending.add(stem)
+        seen_pending.add(source)
         summary = (sec.get("summary") or sec.get("title") or "").strip()
         if len(summary) > 140:
             summary = summary[:137] + "…"
@@ -1667,9 +1692,10 @@ def main() -> int:
             "source_path": sec.get("source_path") or f"{stem}.md",
             "log_entry_summary": summary,
         })
-        # Remove from skipped (it's being force-atomic'd, not skipped).
+        # Remove from skipped (it's being force-atomic'd, not skipped). With Keep source files
+        # ticked the record stays: an accepted entry of the day would delete the note.
         skipped_items[:] = [
-            s for s in skipped_items if _item_key_of(s.get("source_path")) != stem
+            s for s in skipped_items if source_by_section.get(s.get("id")) != source or s.get(KEPT_BECAUSE)
         ]
 
     if promoted:
@@ -1690,27 +1716,12 @@ def main() -> int:
             file=sys.stderr,
         )
 
+    # The boxes below the daily entries (spec 052 T5.6), after everything that makes a note of a source.
+    skipped_items += ticked_deletions(rest, _own_doc, daily_updates, _entry_links, parsed_sections, asked, already_in, sources)
+
     # Bind proposed-MOC members → supporting_items (down-links). Runs AFTER fan
     # reconciliation so a fan-promoted member (re-numbered id) is resolvable.
-    # member_stems were recovered from the structured docs; map them to the
-    # FINAL confirmed-item ids so _build_link_to_moc_actions emits the child
-    # links into the new MOC. Strip the internal helper fields afterwards.
-    _stem_to_id = {
-        _item_key_of(c.get("source_path")): c.get("id")
-        for c in confirmed_items
-        if c.get("source_path") and c.get("id")
-    }
-    for c in confirmed_items:
-        if c.get("action") == "create_moc":
-            ids = [
-                _stem_to_id[_item_key_of(s)]
-                for s in (c.get("member_stems") or [])
-                if _item_key_of(s) in _stem_to_id
-            ]
-            if ids:
-                c["supporting_items"] = ", ".join(ids)
-        c.pop("member_stems", None)
-        c.pop("topic", None)
+    unclear_members = bind_members(confirmed_items, _own_doc, _resolve_doc)
     # Lifted at the same site the other internal fields are stripped: the
     # carrier must not reach a confirmed item, and the record must reach the
     # output dict below.
@@ -1718,12 +1729,12 @@ def main() -> int:
 
     # spec 037 T3.0: the owner's Attachment-Conflicts remedy, joined to its
     # proposed rename basename from the structured doc already loaded above
-    # (_own_doc_path). Empty list when the document carries no ## Attachment
+    # (_own_doc). Empty list when the document carries no ## Attachment
     # Conflicts section — instruction-render.py forwards this key to
     # build_actions -> _build_move_asset_actions, which for now accepts it
     # and ignores it (T3.1 consumes it).
     attachment_conflict_remedies = _join_attachment_conflict_remedies(
-        parse_attachment_conflict_remedies(text), _load_json_doc(_own_doc_path)
+        parse_attachment_conflict_remedies(rest), _own_doc
     )
 
     output = {
@@ -1731,6 +1742,11 @@ def main() -> int:
         # spec 034 T6.0c — see the wire path's note. Same record, same shape;
         # this path merges twice, so the carrier is reentrant across both.
         "merged_moc_proposals": merged_moc_proposals,
+        # Members of a new MOC of which it is not clear which note is meant:
+        # instruction-render tells the user (spec 052).
+        **({"unclear_members": unclear_members} if unclear_members else {}),
+        # The same for a ticked Force Atomic Note: nothing was promoted.
+        **({"unclear_sources": unclear_sources} if unclear_sources else {}),
         "daily_updates": daily_updates,
         "skipped": skipped_items,
         # XDD 012: items with FAN-without-section that Pass 2 must
@@ -1744,11 +1760,15 @@ def main() -> int:
         # instruction-render suppresses the paired delete_source for these.
         "tag_handler_keep_source_group_ids": tag_handler_keep_source_group_ids,
         "attachment_conflict_remedies": attachment_conflict_remedies,
+        # Same field as on the wire path. `resolve_text` is empty without a
+        # readable fan document, which then adds no id.
+        "source_run_ids": source_run_ids.from_markdown(text, resolve_text),
         "total_sections": total_sections,
         "total_approved": len(confirmed_items),
         "total_skipped": len(skipped_items),
     }
 
+    _add_groups(output, shown_groups(text), source_run_ids.from_markdown(text))
     print(json.dumps(output, indent=2, ensure_ascii=False))
     return 0
 

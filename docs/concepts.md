@@ -20,7 +20,7 @@ So a change to your notes always takes two steps: Tomo proposes it, and you appl
 
 ## Where your notes go
 
-Tomo itself runs on your machine, but the Claude model does not. When you run a command such as `/inbox`, the text of the notes being processed is sent to the Anthropic API, along with MOC names and some MOC structure. Tomo sends nothing on its own, and it has no telemetry. [PRIVACY.md](../PRIVACY.md) lists exactly what reaches the model. Keep sensitive folders behind Kado's deny rules.
+Tomo itself runs on your machine, but the Claude model does not. When you run a command such as `/inbox` or ask about your vault, the text of the notes Tomo reads for it is sent to the Anthropic API, along with MOC names and some MOC structure. Tomo itself has no telemetry. Claude Code, the program it runs in, sends usage figures of its own, and you can turn that off. [PRIVACY.md](../PRIVACY.md) lists what reaches the model, what stays on your machine and every connection. Keep sensitive folders behind Kado's deny rules.
 
 ## The two passes
 
@@ -41,7 +41,7 @@ After that, `/inbox` reports `idle` for this work. See [Process inbox items](wor
 | **Instruction set** | `<inbox>/<YYYY-MM-DD_HHMM>_instructions.md` | The actions to apply, each with an `Applied` checkbox |
 | **`instructions.json`** | Next to the instruction set | The same actions for Tomo Hashi. The format is in the [contract](instructions-json.md) |
 
-These documents stay in your inbox until you remove them. If you do, remove a suggestions document together with its instruction set. See step 5 in [Process inbox items](workflows/inbox.md) for why.
+These documents stay in your inbox until you remove them. Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default. If you do it yourself, remove a suggestions document together with its instruction set. See step 5 in [Process inbox items](workflows/inbox.md) for why.
 
 ## Terms
 

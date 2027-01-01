@@ -15,7 +15,7 @@ The first run, and every run with `--confirm`, goes through detection. Each step
 
 1. **Structure:** your folders mapped to concepts, with note counts. Folders Tomo could not map are listed, and you choose which to add and to which concept.
 2. **Templates:** the templates mapped in your config are read to seed the next steps. This step asks nothing.
-3. **Tags, relationships, callouts, trackers:** what your notes and templates use, one section at a time.
+3. **Tags, relationships, callouts, trackers:** what your notes and templates use, one section at a time. The model reads up to seven recent daily notes for the trackers and about 20 notes from the inbox and your note folders for the callouts, and in such a sample it also looks for relationship markers when your templates show none. [PRIVACY.md](../../PRIVACY.md#other-commands) lists what else it sees.
 4. **Template check:** a mapped template that is missing gets three choices: Tomo writes a starter template to your inbox for you to review and move into place, Tomo uses a minimal built-in fallback, or you name a different template file.
 5. **MOCs and cache:** every MOC is indexed and the discovery cache is rebuilt.
 
@@ -30,10 +30,11 @@ At the end Tomo prints a summary: notes per concept, MOC count and depth, tags, 
 | File in the instance | Written when |
 |---|---|
 | `config/vault-config.yaml` | Only for sections you confirmed during detection |
-| `config/discovery-cache.yaml` | Every run |
+| `config/moc-structure-cache.yaml` | Every run: titles, topic words, tags and parents of your notes, headings and callouts of your MOCs |
+| `config/discovery-cache.yaml` | Every run: the same about your MOCs, and your folders with note counts |
 | `config/vault-config.md` | Every run: a readable summary of your config |
 
-Nothing else changes, except a starter template in your inbox if you asked for one. How the cache fits with your own settings is in [Configuration → Override mechanism](../configuration.md#override-mechanism).
+In your vault nothing changes, except a starter template in your inbox if you asked for one. How the cache fits with your own settings is in [Configuration → Override mechanism](../configuration.md#override-mechanism).
 
 ## Folders Tomo cannot read
 

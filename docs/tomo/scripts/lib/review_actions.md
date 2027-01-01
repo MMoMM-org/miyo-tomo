@@ -424,3 +424,35 @@ would fail at apply time after the user approved it. Both actions are therefore 
 - Replace: another heading with that heading's exact text, earlier or later, is `user-heading-collision`; before
   T3.5 only an earlier one was caught (`_resolved` took the first exact match), so a later twin reached
   Hashi.
+
+## WHY an Edited "Tomo Review" Is `review_part` (spec 052 ADR-9)
+
+The section is planned here and not by `review_section_plan`, but the question is the same one, and the user
+answers all stops of a note together. So its stop is a `SectionPlan` under the key `tomo-review`, and
+`ReviewPlan.parts` hands it to the report, the record and the choices like a mapped section. It exists only when the
+section is not known to be unedited, or when nothing is left for it and the user answered (below); otherwise every
+output is what it was before. It stays out of `sections`, which compose the block actions.
+
+`keep` ends as an earlier section with nothing new does: notice `review-section-kept`, no `replace_section`, the
+mapped sections go on. `section_md` still holds the text that does not land, so the preview can show what is left out;
+an earlier section with nothing new has an empty `section_md`. A section whose items the user sent there stops instead
+(`lib/review_section_plan.md`, "WHY Items for a Kept "Tomo Review" Are Their Own Stop"). The question comes after the refusals that no choice can answer.
+
+### WHY Its Answer Counts When Nothing Is Left for It
+
+`items-without-place` asks about the sections and "Tomo Review" in one go. When the user leaves the sections out and
+nothing else goes to "Tomo Review", its own answer decides nothing any more: the section stays as it is, as every
+earlier section with nothing new does. The answer still counts as taken. It used to be refused as `choice-invalid`: the
+user did what the stop said, read that the note had changed, and lost all answers.
+
+`replace` replaces nothing here either, because an empty section would delete the review the user edited. The part has
+no lines, so the report leaves it out and `review-section-kept` says what happens. The record does not hold the answer
+either: a resume with the other one writes the same set.
+
+Single scenarios missed this pair of answers, so `tests/test_052_review_answers.py` follows every offered answer.
+
+## WHY a Finished Block Is Settled After Its Plan (spec 052 T5.0)
+
+`finished` comes from `review_landed` and is asked with the lines a block would get, so it needs the plan first. A
+finished section loses its stop as well: its heading may be missing or its block edited, but nothing is sent
+there, so there is nothing to ask. For "Tomo Review" the question comes before the one about edits, for the same reason.

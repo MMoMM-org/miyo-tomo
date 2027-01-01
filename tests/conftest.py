@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.0
+# version: 0.7.0
 """conftest.py — Host-side pytest bootstrap for the Tomo test suite.
 
 Injects /tmp/claude/py_deps onto sys.path so jsonschema (a Tomo runtime dep
@@ -17,6 +17,7 @@ directly as `python3 tests/test-kado.py`.
 from __future__ import annotations
 
 import atexit
+import json
 import os
 import shutil
 import sys
@@ -45,6 +46,29 @@ collect_ignore = ["test-kado.py"]
 _REGISTRY_DIR = tempfile.mkdtemp(prefix="tomo-test-registry-")
 os.environ.setdefault("TOMO_REGISTRY_FILE", str(Path(_REGISTRY_DIR) / "instances.json"))
 atexit.register(shutil.rmtree, _REGISTRY_DIR, ignore_errors=True)
+
+
+def _check_each_schema_once() -> None:
+    """`jsonschema.validate` checks the schema itself before every instance, and Tomo's schema files are the same in
+    thousands of tests: about a third of the time of spec 052's tests, which took the CI over its 20 minutes. A schema
+    found valid is not checked again. The key is its whole content, so a changed one is, and a broken one always fails."""
+    try:
+        from jsonschema import Draft202012Validator as validator
+    except ImportError:
+        return
+    check, valid = validator.check_schema, set()
+
+    def once(schema, *args, **kwargs):
+        key = None if args or kwargs else json.dumps(schema, sort_keys=True)
+        if key is None or key not in valid:
+            check(schema, *args, **kwargs)
+            if key is not None:
+                valid.add(key)
+
+    validator.check_schema = once
+
+
+_check_each_schema_once()
 
 # Scripts that write to the instance's persistent state directory address it
 # cwd-relative (state/moc-squelch.json, state/inbox-cost-history.jsonl) — correct

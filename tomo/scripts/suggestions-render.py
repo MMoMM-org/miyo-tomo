@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.26.0
+# version: 0.27.2
 """Render tomo-tmp/suggestions-doc.json to final suggestions markdown.
 
 Deterministic markdown renderer — no LLM involved. The orchestrator runs
@@ -507,21 +507,25 @@ def build_wire_payload(d: dict) -> dict:
     # Daily + tag-handler: mirror the exact parse-output by parsing our own
     # rendered markdown, so build_from_wire reproduces them verbatim (parity).
     pm = _parser_mod()
-    daily_updates = pm.parse_daily_updates(d.get("rendered_daily_updates_md") or "")
+    daily_updates = pm.parse_daily_updates(d.get("rendered_daily_updates_md") or "", offered=pm.linked_notes(d))
     # F9: source_item_key travels by construction, from the structured block
     # the markdown was rendered from — see _join_daily_source_item_keys.
     _join_daily_source_item_keys(daily_updates, d.get("daily_notes_updates") or [])
     # Tag-handler: decisions (approved/keep_source) come from parsing our own
     # rendered markdown; descriptive context (Hashi flag 3) is joined from the
     # doc's tag_handler_updates by the stable group_id so the editor card can
-    # show what's being approved, not a bare id.
+    # show what's being approved, not a bare id. Two notes can give one id: the
+    # blocks stand in the order of the groups, so each takes the next one.
     gid_fn = _group_id_fn()
-    doc_groups = {gid_fn(g): g for g in (d.get("tag_handler_updates") or [])}
+    doc_groups: dict[str, list[dict]] = {}
+    for g in d.get("tag_handler_updates") or []:
+        doc_groups.setdefault(gid_fn(g), []).append(g)
     tag_handler_groups = []
     for gid, approved, keep_source in pm._walk_tag_handler_decisions(
         d.get("rendered_tag_handler_updates_md") or ""
     ):
-        g = doc_groups.get(gid, {})
+        same = doc_groups.get(gid) or [{}]
+        g = same.pop(0) if len(same) > 1 else same[0]
         tag_handler_groups.append({
             "group_id": gid,
             "approved": approved,

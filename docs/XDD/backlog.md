@@ -782,9 +782,12 @@ Cheapest fix is a guard at the CLI boundary, where it is deterministic: reject a
 before the next live run over a subfolder-heavy inbox, since that is the first time the
 analyst meets these paths at scale.
 
-## Cross-run document join — a stale structured doc can bind a wrong anchor
+## ~~Cross-run document join — a stale structured doc can bind a wrong anchor~~ — FIXED
 
-**Found 2026-09-08** by T6.4a's implementer, as the assumption its diff could not verify.
+**Found 2026-09-08** by T6.4a's implementer, as the assumption its diff could not verify. **Fixed
+2026-12-30** in spec 052 T5.5: each document is read by the files of its own run, pairwise as asked
+for below. See `docs/tomo/scripts/lib/suggestions_doc_source.md` and, for the tag-handler groups,
+`docs/tomo/scripts/lib/approved_groups.md`.
 
 `suggestion-parser.py` resolves both `_own_doc_path` and the companion `_resolve_doc` by falling
 back to a **single cwd-relative filename** (`tomo-tmp/suggestions-doc.json`,
@@ -2869,3 +2872,13 @@ spec-051 T3.5 round-3 review (`probe7.py`).
 ## OPEN — Privacy-walk helpers copied three times (spec 051 T2.3)
 
 `_load`, `_kinds`, `_take` and the `Walk`/`_audit` shape exist in `tests/test_note_privacy.py`, `tests/test_review_privacy.py` and `tests/test_amend_privacy.py`. Extract once into `tests/privacy_walk.py` and have all three import it (code-quality review nit, 2026-12-23).
+
+## OPEN — a daily log entry can point to a note that was not moved (spec 052)
+
+`update_log_link` writes `[[<target_stem>]]` into the daily log and does not depend on the `move_note` that files that
+note. When Hashi cannot move the note, for example because another note took its place, the link is written anyway: it
+then leads to the other note of that name, or to none. Spec 052 closed this for `link_to_moc`, `add_relationship`,
+`insert_under_marker` and `edit_frontmatter` through `depends_on`. `update_log_link` and `update_log_entry` (a wikilink
+in its text) have no such field on the wire. Closing the gap needs the optional field in Hashi's schema first, then the
+two kinds in `lib/action_dependencies.py`. Known since the design of spec 052 (solution.md, Known Technical Issues); its
+requirements cover MOC entries only.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.14.1
+# version: 0.15.0
 """Pass-2 reader for garden-audit (ADR-4 / spec 030 two-artifact split).
 
 Pure reader: the markdown report (human-facing DECISIONS) + the wire JSON
@@ -40,7 +40,8 @@ confirmed_item shape (per fixable finding the user kept):
     "target", "replace",
     # remove_up_link (broken_up empty=remove, inline-declared parent):
     "link",
-    # add_relationship (broken_up repoint, inline-declared parent; filing up::):
+    # add_relationship (broken_up repoint, inline-declared parent): the new
+    # parent, and in "link" the broken one it replaces
     "up_line",
     # edit_frontmatter (broken_up, frontmatter-declared parent — spec 032):
     # routing only here; value/expected construction is a later phase.
@@ -419,6 +420,7 @@ def _confirmed_item_from_wire_finding(
                 "path": path,
                 "stem": stem,
                 "up_line": up_line(repoint),
+                "link": _up_link_stem(detail.get("up_target", "")),
             }
         if ga == "remove_up_link":
             # Empty / absent Repoint → remove ONLY the broken link from the up::
@@ -626,6 +628,7 @@ def build_from_wire(wire: dict) -> dict:
                         "path": path,
                         "stem": stem,
                         "up_line": up_line(target),
+                        "link": _up_link_stem(up_target),
                     })
                 elif ga == "remove_up_link":
                     # Wire remove intent (decision.action stays "edit_note_text"

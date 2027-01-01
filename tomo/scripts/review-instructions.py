@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-instructions.py — Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
-# version: 0.7.1
+# version: 0.11.0
 """Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
 
 ``preview`` builds the plan from the approved document and the target note as they are now and prints it; nothing is
@@ -10,9 +10,11 @@ failed delivery resumes without a duplicate. ``drop`` withdraws a begun delivery
 state.
 
 Usage (cwd = instance root):
-    python3 scripts/review-instructions.py preview --stem <period>_review [--place-anchor H] [CHOICES]
-    python3 scripts/review-instructions.py deliver --stem <period>_review [--place-anchor H] [CHOICES]
-        CHOICES: [--section-choice <key>=skip|review ...] [--confirm-moved <key> ...] — answers to section stops
+    python3 scripts/review-instructions.py preview --stem <period>_review [--doc-path P] [--place-anchor H] [CHOICES]
+    python3 scripts/review-instructions.py deliver --stem <period>_review [--doc-path P] [--place-anchor H] [CHOICES]
+        --doc-path: the document's path from the listing; used when it was renamed or meta.json is lost
+        CHOICES: [--section-choice <key>=skip|review|keep|replace ...] [--confirm-moved <key> ...] — answers to
+                 section stops; <key> tomo-review (keep|replace) is the "Tomo Review" section
     python3 scripts/review-instructions.py drop    --stem <period>_review
     python3 scripts/review-instructions.py status  --stem <period>_review
         [--config config/vault-config.yaml] [--profiles-dir profiles] [--tmp tomo-tmp/review]
@@ -21,12 +23,13 @@ Output: one JSON object on stdout, ASCII-escaped.
     preview: status ok, stem, doc_path, mode insert|replace|new-note, target, target_moved?, duplicates?,
              target_appeared?, place {anchor, placement, level}, section_md, escaped_lines, templater_hint,
              variant_missing?, template_unmergeable?, unlanded?, problems [refusing], notices, headings?,
-             set_exists, set_applied, resume; mapped: SECTIONS = sections [{key, mode, placement, notices, scope_level?, stop?,
-             choices?, block_at?, lines (preview only)}], dropped [{key, added}], empty [key], choices_invalid?
+             (mode done: an earlier delivery of this review finished it, nothing is sent),
+             set_exists, set_finished (every action applied or dropped), resume; mapped: SECTIONS = sections [{key, mode, placement, notices, scope_level?, stop?,
+             choices?, edit_state? edited|unknown, block_at?, lines (preview only)}], dropped [{key, added}], empty [key], choices_invalid?
     deliver: status delivered|resumed, stem, step "", paths {set_json, set_md, note?}, next hashi-or-by-hand,
              mode, target, place, notices, target_appeared?, SECTIONS
            | status refused, stem, problems [<refusing>|set-exists|set-withdrawn|replan-differs|anchor-needed|
-             choices-needed|name-taken], exists_path?, step?, headings? (anchor-needed only), SECTIONS?
+             choices-needed|name-taken|nothing-left], exists_path?, step?, headings? (anchor-needed only), SECTIONS?
            | status stopped, stem, step, failed_step, paths, problems [doc-changed|kado-write-failed],
              conflict? open-unsaved|changed-since-read|name-taken|guard-missing (always with doc-changed;
              with kado-write-failed only when a conflict refused the write)
@@ -39,7 +42,9 @@ Output: one JSON object on stdout, ASCII-escaped.
              setup-invalid|inbox-not-configured], errors? | status stopped, stem, error {kind, detail}
 
 Rules: a refusing problem means nothing is written; a second set for the stem is refused (set-exists) unless
-    an action of the set at the path is applied — then deliver writes over it, the set JSON under the modified
+    an action of the set at the path is applied, or every one is applied or dropped, or the set is gone and was not
+    applied (lib/review_state.delivers_again) — a review delivered before then sends only what is not finished
+    (nothing-left when that is nothing) — then deliver writes over it, the set JSON under the modified
     the probe read, the MD under its own modified read just before it (a conflict on either is
     kado-write-failed, resumable); an emptied set on a begun delivery is
     a drop that did not finish (set-withdrawn, before set-exists) — drop completes it, deliver never resumes over
@@ -59,6 +64,11 @@ Rules: a refusing problem means nothing is written; a second set for the stem is
     a new-note record, set_json, set_md) refuses replan-differs when the rebuilt mode, target, place.placement,
     place.level, place.anchor (when recorded) or sections (keys and modes, when recorded) differ — before the
     rebuilt plan's own problems; a finished or withdrawn delivery keeps set-exists or set-withdrawn.
+    a block or "Tomo Review" that differs from every one Tomo delivered there, or that Tomo has no record of,
+    stops block-edited (keep|replace); a delivery that ran to its end records the blocks it uploaded in
+    state/review-blocks.json beside the config folder, a stopped or refused one records nothing.
+    A section sent to a "Tomo Review" the user keeps stops items-without-place, both named with their choices.
+    A kept "Tomo Review" gets nothing: preview's section_md then holds the text that does not land.
     A stop of a section whose block holds lines refuses until a choice answers it; a choice no plan took refuses
     choice-invalid; a malformed or doubled choice exits 2; a plan without an action is nothing-to-deliver.
     drop refuses already-applied on any applied action (no partial withdrawal); its set read answers absent only
@@ -71,7 +81,8 @@ Rules: a refusing problem means nothing is written; a second set for the stem is
 
 Exit codes:
     0 — output usable (every status)
-    1 — unexpected exception; stderr carries the exception class name only
+    1 — unexpected exception; stderr carries the exception class name only. SetRefused: Hashi would refuse the
+        set, nothing was written; the lines before it name position, kind and field (lib/set_check)
     2 — bad invocation (unknown subcommand or flag, missing argument, unsafe --stem)
 
 Design notes: docs/tomo/scripts/review-instructions.md
@@ -98,7 +109,7 @@ from lib import review_kado_conflict as rkc  # noqa: E402
 from lib import review_stage  # noqa: E402
 from lib import review_state as rs  # noqa: E402
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
-from lib.review_doc_read import doc_path_of, read_document  # noqa: E402
+from lib.review_doc_read import doc_path_of, read_review  # noqa: E402
 from lib.review_instructions_run import NotFound, Refused, Run  # noqa: E402
 from lib.review_vault import Stopped, Vault  # noqa: E402
 from lib import review_config as rc  # noqa: E402
@@ -110,23 +121,22 @@ KADO_WRITE_FAILED, SET_CHANGED = rid.KADO_WRITE_FAILED, "set-changed"
 
 def load_run(args: argparse.Namespace) -> Run:
     """Read the document, then everything ``lib/review_instructions_run.build_run`` reads; build the plan."""
-    meta_data = rs.read_meta(Path(args.tmp), args.stem)
-    doc_path = doc_path_of(meta_data)
+    recorded = rs.read_meta(Path(args.tmp), args.stem)
+    doc_path = doc_path_of(recorded, args.doc_path)
     if doc_path is None:
         raise NotFound()
-    meta = rdl.ReviewMeta(meta_data or {})
     vault = Vault(KadoClient)
-    read = read_document(vault, doc_path, meta.data)
+    meta, read = read_review(vault, args.stem, recorded, args.doc_path)
     if read is None:
         raise NotFound(doc_path)
-    return rir.build_run(args, Path(args.tmp) / args.stem, meta, vault, read)
+    return rir.build_run(args, Path(args.tmp) / args.stem, rdl.ReviewMeta(meta), vault, read)
 
 
 # ---------------------------------------------------------------- preview
 
 def preview(args: argparse.Namespace) -> dict:
     run = load_run(args)
-    return run.output(section=True, status="ok", set_exists=run.set_exists, set_applied=run.set_applied,
+    return run.output(section=True, status="ok", set_exists=run.set_exists, set_finished=run.set_finished,
                       resume=run.meta.started())
 
 

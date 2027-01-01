@@ -141,7 +141,7 @@ independent of whether that owner uses Hashi at all — was missed. Before this 
 non-NOT_FOUND `KadoError` there (a transient `KadoConnectionError`, a `KadoToolError`) had
 no catch anywhere above it: it propagated out of `read_approval_state`, out of the
 unguarded `discover()` call, into `main()`'s `except KadoError` handler —
-`ERROR: Triage failed: ...` + `SystemExit(1)`, aborting the run for every pending document
+`ERROR: Triage of '<inbox>' failed: ...` + `SystemExit(1)`, aborting the run for every pending document
 in the inbox, not just the one garden-audit doc that hit the error. That is reachable by a
 plain markdown-only user with no Hashi editor, and it contradicts the owner's 2026-10-10
 ruling above — per document: warn, record a drift indicator, skip that one doc — rather
@@ -570,3 +570,16 @@ and `/review` still finds it by frontmatter. `pending-accept` is left alone:
 Tomo never stamps a review document with that state.
 
 Pinned by `tests/test_inbox_triage_review_skip.py`.
+
+## Force Atomic Note Is Not Looked for in the Text of a Tag Handler (spec 052 T5.5, v0.41.3)
+
+WHY: such a text can hold a line like `- [x] Force Atomic Note works again`. It counted as the tick of the last entry
+above it, and Pass 1 made a second document. The section is left out by the function the parser uses, see
+`docs/tomo/scripts/lib/tag_handler_doc.md`.
+
+WHY only the first `Approved` box counts (v0.42.0): see `docs/tomo/scripts/lib/suggestion_md.md`.
+
+WHY the box `Force Atomic Note` is read by the rule of the parser (v0.42.1, since v0.42.2 `decided`): triage had a pattern of its own. It
+took `Force Atomic Note works again` for the box, and the parser did not. Pass 1 then made a second document, and Pass 2 dropped its
+note. `Force Atomic` alone was the other way round. Which of the two is right with more words matters less than that both say the
+same. See `docs/tomo/scripts/lib/suggestion_md.md`.

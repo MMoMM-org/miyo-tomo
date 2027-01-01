@@ -24,11 +24,15 @@ Tomo picks up Markdown notes that carry no Tomo state. A note with `tomo.state: 
 
 ### Why does `/inbox` run the same pass again?
 
-The usual cause is a missing tick: Pass 2 starts only when `- [x] Approved` is set at the top of the suggestions document. Pass 2 runs again if you deleted an instruction set but kept its suggestions document, or edited that document afterwards. See [/inbox Keeps Running the Same Pass](troubleshooting.md#inbox-keeps-running-the-same-pass).
+The usual cause is a missing tick: Pass 2 starts only when `- [x] Approved` is set at the top of the suggestions document. `/inbox --pass2` builds a set again if you deleted it but kept its suggestions document, or edited that document afterwards. See [/inbox Keeps Running the Same Pass](troubleshooting.md#inbox-keeps-running-the-same-pass).
 
 ### Does ticking `Applied` affect `/inbox`?
 
-No. Nothing in Tomo reads those boxes. They are your record, and Hashi's.
+No. Nothing in Tomo reads those boxes, and Tomo Hashi only ticks them. A box you tick yourself is a note to yourself: Hashi still tries that action when you run the set.
+
+### I made some changes by hand. Can Hashi do the rest?
+
+Yes. Hashi looks at your notes, not at the boxes. A change that is there exactly as the instruction set has it counts as done. If you made it in another way, Hashi can refuse it, report an error or add the line once more. A change to a property is refused in both cases: choose **Drop** there, see [Hashi Refused a Change Because the Note Changed](troubleshooting.md#hashi-refused-a-change-because-the-note-changed).
 
 ### Why did my note not update the daily note?
 
@@ -44,7 +48,7 @@ If you have not applied yet, edit the suggestions document and run `/inbox --pas
 
 ### Can I delete old suggestions documents and instruction sets?
 
-Yes, but delete both halves together. If you remove only the instruction set, the next `/inbox` builds it again. Tomo never removes them for you. See step 5 in [Process inbox items](workflows/inbox.md).
+Yes, but delete both halves together. If you remove only the instruction set, the next `/inbox --pass2` builds it again. Tomo never removes them for you. Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default. See step 5 in [Process inbox items](workflows/inbox.md).
 
 ### Should I run `/clear` between passes?
 

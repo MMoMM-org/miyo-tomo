@@ -137,9 +137,24 @@ note. It is never a substring test: a VALIDATION_ERROR whose message says
 `"code":"CONFLICT"` stays a plain `KadoToolError`. Every `KadoToolError` now
 carries `.code` (Kado's error code when the text is a JSON object with a string
 `code`, else `None`) so callers can tell codes apart without parsing `str()`.
-`str(exc)` keeps the form `"<tool> returned an error: <text>"`.
+`str(exc)` has the form `"<tool> returned an error: {"code": …}"` (since spec 052, see below).
 
 `KadoConcurrencyError` and the `write_frontmatter` promotion were removed in
 spec 050 (T3.3), once every caller had moved to `KadoConflictError`.
 `write_frontmatter` now lets any `KadoToolError` from `_call_tool` through
 untouched, so there is one conflict class.
+
+## Kado's Words Stay Out of Every Error (spec 052 T5.5)
+
+WHY the message is dropped where the error is made: Kado names headings and values in it ("Section not found: …"), and
+the constitution keeps note content out of logs. Some twenty places printed it, three stored it in `routing-plan.json`,
+and an error nobody catches prints its text too. The code and the conflict's reason stay, as JSON, because
+`review_previous` looks for the quoted code. Of a NOT_FOUND the fixed words `Path not found` stay:
+`vault_folder_lookup` tells an absent folder from a wrong address by them. An answer that is no JSON is told by its
+length.
+
+WHY scripts call `error_text` all the same: they then say one short code, and do not rely on what a client put into the
+error. A code that is no single word is not repeated. Classes are matched by name, because `shared-ctx-builder.py`
+imports this module as `kado_client`, whose classes are other objects.
+
+Kado's own audit log has the operation and the path when a code is not enough to find the reason.

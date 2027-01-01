@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.69.0
+# version: 0.79.3
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -23,7 +23,7 @@ Usage:
 Exit codes:
   0 — all items rendered successfully
   1 — one or more items failed (partial output, both JSON+MD still written)
-  2 — fatal error (no output)
+  2 — fatal error, or a set Hashi would refuse (no instructions.json, no instructions.md)
 """
 from __future__ import annotations
 
@@ -52,7 +52,13 @@ from lib.attachment_plan import build_attachment_plan  # noqa: E402
 from lib.basename_census import make_basename_census  # noqa: E402
 from lib.vault_folder_lookup import VaultFolderLookup  # noqa: E402
 from lib.profile_conventions import resolve_conventions  # noqa: E402
-from lib.kado_client import KadoClient, KadoError, observed_call_count  # noqa: E402,F401
+from lib.certain_deletions import SourceStates, look_at_unread, withhold_uncertain_deletes  # noqa: E402
+from lib import approved_groups, left_out, set_check  # noqa: E402
+from lib.left_out_notices import dropped_source_notices, guard_notices, left_out_notices  # noqa: E402
+from lib.new_moc_parents import made_parents, mocs_not_created  # noqa: E402
+from lib.relationship_producers import relationships_of  # noqa: E402
+from lib.render_member_lines import MemberLines  # noqa: E402
+from lib.kado_client import KadoClient, KadoError, error_text, observed_call_count  # noqa: E402,F401
 from lib.cost_history import append_entry, build_entry  # noqa: E402
 from lib.render_actions import (  # noqa: E402,F401
     _build_create_moc_actions,
@@ -71,8 +77,9 @@ from lib.render_actions import (  # noqa: E402,F401
     build_actions,
     build_garden_audit_actions,
     contested_note_names,
+    correct_skip_reasons,
+    declare_dependencies,
     emit_up_preservation_actions,
-    extract_first_up_marker,
     group_id,
     claimed_rendered_files,
     make_folder_listing,
@@ -80,7 +87,7 @@ from lib.render_actions import (  # noqa: E402,F401
     qualify_contested_moc_links,
     suppress_moves_for_unfiled_attachments,
     validate_destinations,
-    withdraw_unjustified_deletes,
+    withdraw_dependents,
 )
 from lib.render_helpers import (  # noqa: E402,F401
     WITHDRAWAL_GUARDS,
@@ -90,7 +97,8 @@ from lib.render_helpers import (  # noqa: E402,F401
     describe_withdrawal_cause,
     resolve_source_path,
 )
-from lib.render_io import read_note_body, read_template  # noqa: E402,F401
+from lib.render_inbox_actions import has_accepted_change  # noqa: E402
+from lib.render_io import note_body, read_source, read_template  # noqa: E402,F401
 from lib.wire_version import wire_schema_version  # noqa: E402
 from lib.render_md import (  # noqa: E402,F401
     SECTION_TITLES,
@@ -104,13 +112,11 @@ from lib.render_md import (  # noqa: E402,F401
     backfill_supporting_items_parents,
     render_instructions_md,
     unchecked_target_notices,
+    withdrawn_delete_notices,
 )
 from lib.render_resolve import (  # noqa: E402,F401
     FOOTER_CALLOUTS,
     _emit_resolution_telemetry,
-    _merge_new_section_links,
-    _rewrite_existing_section_anchors,
-    _serialize_new_sections,
     _strip_internal_link_fields,
     filter_missing_daily_notes,
     filter_missing_extension_targets,
@@ -121,6 +127,7 @@ from lib.render_resolve import (  # noqa: E402,F401
     resolve_target_moc_paths,
     unresolvable_link_reports,
 )
+from lib.tracker_proposals import load_tracker_fields  # noqa: E402
 from lib.supporting_items import (  # noqa: E402
     parse_supporting_items as _parse_supporting_items,
     union_supporting_items as _union_supporting_items,  # noqa: F401 — re-exported for tests
@@ -141,40 +148,9 @@ CONFIG_DEFAULTS = {
     # Fallback set of callout names Tomo treats as editable when the user
     # hasn't run /explore-vault yet. Config wins when present.
     "callouts.editable": ["connect", "blocks", "anchor"],
+    # The user's relationship lines; the profile's markers stand in for it.
+    "relationships": None,
 }
-
-
-def load_tracker_fields(shared_ctx_path) -> dict[str, dict]:
-    """Read {field_name: {syntax, section}} from shared-ctx.json.
-
-    shared-ctx's `tracker_fields` is the vault config's `trackers:` already
-    flattened by shared-ctx-builder, so this reads the derived artifact rather
-    than duplicating that flattening (which also computes keywords and
-    descriptions nothing here needs).
-
-    Fail-open: a missing, unreadable, or shapeless file yields {}, which the
-    emitter treats as "no configuration" and falls back to exactly the values
-    it emitted before this existed. Pass 2 must not become unrunnable because
-    a derived cache is absent.
-    """
-    path = Path(shared_ctx_path) if shared_ctx_path else None
-    if not path or not path.exists():
-        return {}
-    try:
-        ctx = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
-        return {}
-    if not isinstance(ctx, dict):
-        return {}
-    out: dict[str, dict] = {}
-    for f in (ctx.get("daily_notes") or {}).get("tracker_fields", []) or []:
-        if not isinstance(f, dict):
-            continue
-        name = (f.get("name") or "").strip()
-        if not name:
-            continue
-        out[name] = {"syntax": f.get("syntax"), "section": f.get("section")}
-    return out
 
 
 def _get_dotted(data: dict, dotted: str):
@@ -363,11 +339,10 @@ def main() -> int:
     p.add_argument(
         "--tag-handler-groups-dir",
         default="tomo-tmp/tag-handler-groups",
-        help="Directory of tag-handler group-result JSONs (spec 024 T4.1). Each "
-             "group whose group_id is approved in the suggestions doc becomes one "
-             "insert_under_marker action. Default: cwd-relative "
-             "tomo-tmp/tag-handler-groups (instance runtime); absent/empty → no "
-             "such actions. Host/tests override.",
+        help="Directory of tag-handler group-result JSONs (spec 024 T4.1), for a "
+             "caller whose parsed file does not hold the approved groups. Those of "
+             "suggestion-parser.py do (spec 052), and then it is not read. Default: "
+             "cwd-relative tomo-tmp/tag-handler-groups (instance runtime).",
     )
     p.add_argument(
         "--cost-history",
@@ -380,6 +355,12 @@ def main() -> int:
 
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    # Every document uses this folder. However this run ends, the set of the last one must not pass for its own.
+    for name in ("instructions.json", "instructions.md", "manifest.json"):
+        (out_dir / name).unlink(missing_ok=True)
+    # Without notices this removes the relay files of another run and keeps those of this one.
+    for relay in (WITHHELD_DELETES_RELAY, WITHHELD_ATTACHMENTS_RELAY):
+        sync_notice_relay_file(out_dir.parent / relay, args.run_id, [])
 
     with open(args.suggestions, encoding="utf-8") as f:
         suggestions = json.load(f)
@@ -388,8 +369,8 @@ def main() -> int:
     daily_updates = suggestions.get("daily_updates", [])
     skipped = suggestions.get("skipped", [])
     # spec 024 T4.1: approved tag-handler group ids (from suggestion-parser) +
-    # the group-result JSONs they map to. Either being empty means no
-    # insert_under_marker actions are emitted.
+    # the groups they map to. Either being empty means no insert_under_marker
+    # actions are emitted.
     approved_tag_handler_group_ids = suggestions.get(
         "approved_tag_handler_group_ids", []
     )
@@ -409,10 +390,13 @@ def main() -> int:
     attachment_conflict_remedies = suggestions.get(
         "attachment_conflict_remedies", []
     )
-    tag_handler_groups = _load_tag_handler_groups(args.tag_handler_groups_dir)
+    tag_handler_groups = approved_groups.of_parsed(suggestions, args.tag_handler_groups_dir)
 
     cfg = load_config(args.config)
     cfg["daily_notes.tracker_fields"] = load_tracker_fields(args.shared_ctx)
+    # The Pass 1 runs behind this set, for source_baselines.lookup (spec 052).
+    # Absent in an older parsed file: no run, so no source has a baseline.
+    cfg["source_run_ids"] = suggestions.get("source_run_ids") or []
     inbox_path = cfg["concepts.inbox"]
     profile_name = cfg["profile"]
     conventions = resolve_conventions(
@@ -420,19 +404,24 @@ def main() -> int:
     )
 
     # No confirmed items AND no daily updates AND no skipped items AND no
-    # approved tag-handler groups → nothing to do.
+    # tag-handler groups → nothing to do. A document whose groups are all
+    # declined is decided: it gets an empty set, or it would never be finished.
     if (not confirmed and not daily_updates and not skipped
-            and not approved_tag_handler_group_ids):
+            and not approved_tag_handler_group_ids and "tag_handler_groups" not in suggestions):
         print("instruction-render: no confirmed items, daily updates, skips, or tag-handler groups", file=sys.stderr)
         return 0
 
     client: KadoClient | None = None
-    if confirmed:
+    if confirmed or has_accepted_change(daily_updates):
         try:
             client = KadoClient()
         except KadoError as exc:
-            print(f"FATAL: Cannot connect to Kado: {exc}", file=sys.stderr)
-            return 2
+            if confirmed:
+                print(f"FATAL: Cannot connect to Kado: {error_text(exc)}", file=sys.stderr)
+                return 2
+            # Daily updates alone go on without the vault: a tracker value that
+            # stays unknown is left out and named (spec 052).
+            print(f"  [warn] Cannot connect to Kado: {error_text(exc)}", file=sys.stderr)
 
     # #116: drop confirmed items whose source note is gone BEFORE anything
     # consumes the list — otherwise the renderer fabricates an empty stub and
@@ -501,6 +490,12 @@ def main() -> int:
             census=census,
         )
 
+    # The new MOCs no rendered note may name as its parent (spec 052).
+    not_created = mocs_not_created(confirmed, folder_lookup.notes if folder_lookup is not None else None)
+
+    # Which text each source's deletion rests on (spec 052).
+    source_states = SourceStates(cfg["source_run_ids"])
+
     for item in confirmed:
         item_id = item.get("id", "?")
         if item.get("action") == "extend_moc":
@@ -519,8 +514,7 @@ def main() -> int:
         audio_peer = item.get("audio_peer")
         template_ref = item.get("template", "")
         tags = item.get("tags", [])
-        parent_moc = item.get("parent_moc", "")
-        parent_mocs = item.get("parent_mocs", [])
+        parent_moc, parent_mocs = made_parents(item, not_created)
         destination = item.get("destination", "")
         summary = item.get("summary", "")
         attachments = item.get("attachments", [])
@@ -540,12 +534,14 @@ def main() -> int:
 
         # 2. Read source note body — addressed by item_key (spec 034 ADR-1),
         #    falling back to the inbox-root reconstruction only when absent.
-        body = ""
+        source_text: str | None = None
+        full_path = ""
         if source_path:
             full_path = resolve_source_path(item_key_value, source_path, inbox_path)
             if not full_path.endswith(".md"):
                 full_path += ".md"
-            body = read_note_body(client, full_path)
+            source_text = read_source(client, full_path)
+        body = note_body(source_text)
 
         # 3. Prepare tokens
         up_value = ""
@@ -630,6 +626,8 @@ def main() -> int:
         used_filenames.add(filename)
         rendered_path = out_dir / filename
         rendered_path.write_text(rendered, encoding="utf-8")
+        if full_path:
+            source_states.add_read(full_path, source_text, rendered)
 
         entry: dict = {
             "id": item_id,
@@ -681,9 +679,22 @@ def main() -> int:
     # untouched (spec 030 SDD: "no new apply path… mirror /moc-propose").
     skipped_assets: list[dict] = []
     extension_reports: list[dict] = []
+    # Every approved change that gets no action, or an action of another kind
+    # (spec 052): the builders and withdraw_dependents append records.
+    left_out_changes: list[dict] = [
+        left_out.record("link_to_moc", one["moc"], one["note"], "member-unclear", None)
+        for one in suggestions.get("unclear_members") or []
+    ] + [
+        left_out.record(left_out.FORCE_ATOMIC, name, None, "source-unclear", None)
+        for name in suggestions.get("unclear_sources") or []
+    ]
+    relationships = relationships_of(
+        cfg.get("relationships"), conventions.parent_marker, conventions.peer_marker)
+    member_lines = MemberLines(client, relationships)
     if args.upstream_type == "garden-audit":
         actions = build_garden_audit_actions(
             confirmed, parent_marker=conventions.parent_marker,
+            left_out_changes=left_out_changes, kado_client=client, relationships=relationships,
         )
     else:
         actions, skipped_assets = build_actions(
@@ -695,7 +706,21 @@ def main() -> int:
             peer_marker=conventions.peer_marker,
             attachment_plan=attachment_plan,
             extension_reports=extension_reports,
+            left_out_changes=left_out_changes,
+            member_lines=member_lines,
         )
+    # ── Name what each action needs (spec 052 ADR-4) ─────────────────────
+    # On the complete list and before every pass that takes an action out:
+    # afterwards the move an entry needs could no longer be named.
+    declare_dependencies(actions, folder_lookup.notes if folder_lookup is not None else None)
+
+    # ── Keep every source whose text is not certain (spec 052) ───────────
+    # Before the guards below: they report the deletes a withheld move takes
+    # with it, and a delete taken out here must not be counted there again.
+    source_states.add_not_filed(suggestions.get("confirmed_items", []), manifest, inbox_path)
+    source_states.add_kept(skipped, inbox_path)
+    look_at_unread(actions, source_states, lambda: client or KadoClient())
+    actions, uncertain_deletes = withhold_uncertain_deletes(actions, source_states)
 
     # The staging notes the action list claims before any guard runs. Paired
     # with the post-guard set below to tell a withheld move apart from an
@@ -768,8 +793,7 @@ def main() -> int:
     # ── Name a contested note by path in its MOC bullet (spec 034 T5.5) ──
     # The bullet outlives the run inside a MOC, so it must not resolve by a
     # filename this run claims twice. Runs over the guards' output, so the path
-    # it writes belongs to the move that survived; before the #70 merge, while
-    # line_to_add is still one bare bullet.
+    # it writes belongs to the move that survived.
     qualified_links = qualify_contested_moc_links(actions, contested_names)
     if qualified_links:
         print(
@@ -791,10 +815,8 @@ def main() -> int:
     # validation, the dryrun and the audit and reaches the user as an ordinary
     # `- [ ] Applied` checkbox telling them to open a MOC that will never
     # exist. Filtered HERE rather than beside the other two filters below: the
-    # four passes in between (anchor resolution, same-section merge, heading
-    # rewrite, new-section serialization) all read link_to_moc, and a
-    # withheld action should not be merged into a surviving one or spend a
-    # Kado read on a MOC nobody is going to open.
+    # anchor resolution in between reads link_to_moc, and a withheld action
+    # should not spend a Kado read on a MOC nobody is going to open.
     actions, unresolvable_links = filter_unresolvable_moc_links(actions)
     unresolvable_links = unresolvable_link_reports(unresolvable_links)
     if unresolvable_links:
@@ -813,39 +835,10 @@ def main() -> int:
     # ── Resolve anchor.value by reading each target MOC ─────────────────
     # For each link_to_moc with a resolved target_moc_path, open the MOC via
     # Kado and capture the full first line of its first editable callout.
-    # Actions targeting not-yet-existing MOCs (tier-1 in-set) stay null —
-    # the create_moc template provides its own callout, which Tomo Hashi
-    # can discover at execute time.
-    resolved_sections = resolve_section_names(actions, client, cfg["callouts.editable"])
+    # A MOC the set creates is read as its template and as rendered in out_dir.
+    resolved_sections = resolve_section_names(actions, client, cfg["callouts.editable"], out_dir)
     if resolved_sections:
         print(f"  [resolve] anchor.value populated for {resolved_sections} link_to_moc action(s)",
-              file=sys.stderr)
-
-    # ── Merge same-section links (#70) ───────────────────────────────────
-    # Collapse link_to_moc actions sharing (target_moc, new_section) into one
-    # bullet list BEFORE serialization, so two notes in the same new section
-    # yield one heading, not duplicate `## <section>` headings.
-    merged_sections = _merge_new_section_links(actions)
-    if merged_sections:
-        print(f"  [render] {merged_sections} duplicate new-section link(s) merged",
-              file=sys.stderr)
-
-    # ── Rewrite new_section → existing-heading anchor (#73) ───────────────
-    # Before serializing a fresh `## <name>`, check the live MOC: if a heading
-    # with that name already exists (re-run, cross-run, or LLM proposing an
-    # existing name), anchor under it instead of emitting a duplicate heading.
-    rewritten_sections = _rewrite_existing_section_anchors(actions, client)
-    if rewritten_sections:
-        print(f"  [render] {rewritten_sections} new-section link(s) rewritten to existing heading",
-              file=sys.stderr)
-
-    # ── Serialize new-section headings (T5.2 / ADR-3) ────────────────────
-    # Build line_to_add from anchor.new_section for ALL link_to_moc actions
-    # (both honored Pass-1 anchors and heuristic-resolved ones). Runs here so
-    # both paths are covered exactly once before the JSON/MD writes.
-    serialized_sections = _serialize_new_sections(actions)
-    if serialized_sections:
-        print(f"  [render] new-section heading serialized for {serialized_sections} link_to_moc action(s)",
               file=sys.stderr)
 
     # ── T7.1: Metadata-only four-tier resolution telemetry ───────────────
@@ -891,17 +884,11 @@ def main() -> int:
                 file=sys.stderr,
             )
 
-    # ── Withdraw deletes whose declared justification did not survive ────
-    # (spec 036 T2.1/T2.3, ADR-2/ADR-4). Runs ONCE, here, after every drop
-    # site above (filter_missing_daily_notes, filter_unappliable_relationships,
-    # and the two render_actions guards — validate_destinations,
-    # suppress_moves_for_unfiled_attachments). Supersedes the path-keyed
-    # delete withdrawal those two guards used to perform inline: a
-    # `delete_source` now declares the ids that justify it (`depends_on`) and
-    # is withdrawn here if any of them did not survive. See
-    # docs/tomo/scripts/lib/render_actions.md for why the id-keyed pass
-    # replaces the path-keyed one.
-    actions, withdrawn_deletes = withdraw_unjustified_deletes(actions)
+    # ── Withdraw what depends on an action that was left out ─────────────
+    # (spec 036 T2.1/T2.3, spec 052 ADR-4). Runs ONCE, after every drop site
+    # above, over every kind that declares `depends_on`. See
+    # docs/tomo/scripts/lib/render_dependents.md.
+    # First the reports of the guards, whose drops are what the pass follows.
     # Attribute each withdrawal to the guard that dropped its missing id
     # (spec 036 T4.3, PRD F2-AC4/F6-AC1): the five ids-dropping guards run
     # above this line — validate_destinations, suppress_moves_for_unfiled_
@@ -936,11 +923,26 @@ def main() -> int:
         "drop_sources guard keys drifted from render_helpers.WITHDRAWAL_"
         "GUARDS — keep the two lists in sync"
     )
-    delete_withdrawals = build_delete_withdrawal_reports(withdrawn_deletes, drop_sources)
+    left_out_changes += [left_out.from_action(a, a["error"]) for a in skipped_rel]
+    actions = member_lines.withdraw(actions, left_out_changes)
+    actions, withdrawn_deletes, other_causes = withdraw_dependents(
+        actions,
+        [i for ids in drop_sources.values() for i in ids] + [d["id"] for d in uncertain_deletes],
+        left_out_changes,
+        guard_causes={a["id"]: left_out.DAILY_NOTE_MISSING for a in skipped_daily},
+    )
+    if left_out_changes:
+        print(f"  [skip] {len(left_out_changes)} change(s) left out or made another way:",
+              file=sys.stderr)
+        for r in left_out_changes:
+            print(f"    • {r['id'] or '?'} {r['kind']} [{r['cause']}]", file=sys.stderr)
+    delete_withdrawals = build_delete_withdrawal_reports(
+        uncertain_deletes + withdrawn_deletes, drop_sources, other_causes
+    )
     if delete_withdrawals:
         print(
             f"  [skip] {len(delete_withdrawals)} delete_source action(s) withdrawn — "
-            "declared justification did not survive:",
+            "the source is uncertain or a declared justification did not survive:",
             file=sys.stderr,
         )
         for w in delete_withdrawals:
@@ -952,6 +954,8 @@ def main() -> int:
                 f"[{causes_text}]",
                 file=sys.stderr,
             )
+
+    correct_skip_reasons(actions)
 
     # ── Path Shape Contract guard (Hashi handoff 2026-04-26) ─────────────
     # Catch non-conforming paths before they reach the JSON. Hashi fails
@@ -969,8 +973,8 @@ def main() -> int:
         return 2
 
     # ── Dangling-dependency audit (spec 036 T4.2, PRD F5-AC4) ────────────
-    # Producer-side tripwire, not a live filter: withdraw_unjustified_deletes
-    # (above) already withdraws every delete_source this would catch, so a
+    # Producer-side tripwire, not a live filter: withdraw_dependents (above)
+    # already withdraws every action this would catch, so a
     # violation here means an unknown-shaped bug upstream (ADR-6). Runs after
     # every drop site (including _validate_action_paths, which only checks
     # path shape and removes nothing) and before any write, matching
@@ -978,52 +982,13 @@ def main() -> int:
     dangling_violations = assert_no_dangling_dependencies(actions)
     if dangling_violations:
         print(
-            "instruction-render: aborting — dangling delete_source "
+            "instruction-render: aborting — dangling "
             f"dependencies ({len(dangling_violations)}):",
             file=sys.stderr,
         )
         for v in dangling_violations:
             print(f"  • {v}", file=sys.stderr)
         return 2
-
-    # ── Relay withheld-delete notices to the run-level file (Step 4's ────
-    # only source, replacing the v0.17.0 grep-and-remember relay — see
-    # docs/tomo/scripts/instruction-render.md). Same strings
-    # render_instructions_md below writes into "## Source Deletions" — this
-    # calls the same function a second time rather than re-deriving them, so
-    # the two surfaces cannot drift apart. Placed after both fatal-abort
-    # guards above (return 2), matching every other artifact write in this
-    # function: a run that aborts before this point writes nothing.
-    sync_notice_relay_file(
-        out_dir.parent / WITHHELD_DELETES_RELAY,
-        args.run_id,
-        [_render_withdrawn_delete_notice(w) for w in delete_withdrawals],
-    )
-
-    # ── Relay withheld-attachment notices the same way (spec 038 T4.5) ────
-    # A withheld attachment was reported on the wire, in instructions.md and
-    # on stderr, and in none of the three places the owner reads first: a skip
-    # is not an error, so this script exits 0 and Step 4 reports plain success.
-    # Same strings render_instructions_md writes under "**Attachments still in
-    # the inbox**" — `_render_skipped_asset_notice` called a second time, never
-    # re-derived, so the two surfaces cannot drift apart. One line per withheld
-    # attachment, never a count. `skipped_assets` is final above
-    # (suppress_moves_for_unfiled_attachments takes it read-only), and this sits
-    # after both fatal-abort guards: a run that aborts before this point writes
-    # nothing.
-    # Spec 039 T5.1: the same file also carries one line per move whose target
-    # the vault did not answer for — the line its move block carries in
-    # instructions.md, read off the final `actions` so a move a guard withdrew
-    # is never reported.
-    attachment_reports = (
-        attachment_plan.reports_by_source() if attachment_plan is not None else {}
-    )
-    sync_notice_relay_file(
-        out_dir.parent / WITHHELD_ATTACHMENTS_RELAY,
-        args.run_id,
-        [_render_skipped_asset_notice(s) for s in skipped_assets]
-        + unchecked_target_notices(actions, attachment_reports),
-    )
 
     # ── Write instructions.json (T1.3) ───────────────────────────────────
     generated_iso = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -1187,10 +1152,68 @@ def main() -> int:
         ]
     # Extension records and withheld extensions (spec 042 T4.4): what
     # instructions-diff needs to check each member. Names and flags only.
+    # What was left out or made another way (spec 052): note, field and cause.
     for key, records in (("extensions", extension_reports),
+                         ("left_out", left_out_changes),
                          ("withheld_extensions", withheld_extensions)):
         if records:
             instructions_doc.setdefault("tomo", {})[key] = records
+    # The coverage check reads the markers from the profile unless told otherwise.
+    markers = (relationships.parent_marker, relationships.peer_marker)
+    if markers != (conventions.parent_marker, conventions.peer_marker):
+        instructions_doc.setdefault("tomo", {})["relationship_markers"] = dict(zip(("parent", "peer"), markers))
+    # Hashi refuses a whole set for one wrong action (spec 052, PRD F7-AC1).
+    try:
+        set_check.require_deliverable(instructions_doc, "instruction-render")
+    except set_check.SetRefused:
+        return 2
+
+    # ── Relay withheld-delete notices to the run-level file (Step 4's ────
+    # only source, replacing the v0.17.0 grep-and-remember relay — see
+    # docs/tomo/scripts/instruction-render.md). Same strings
+    # render_instructions_md below writes into "## Source Deletions" — this
+    # calls the same function a second time rather than re-deriving them, so
+    # the two surfaces cannot drift apart. Placed after every fatal abort
+    # above (return 2), matching every other artifact write in this
+    # function: a run that aborts before this point writes nothing.
+    sync_notice_relay_file(
+        out_dir.parent / WITHHELD_DELETES_RELAY,
+        args.run_id,
+        withdrawn_delete_notices(delete_withdrawals) + left_out_notices(left_out_changes)
+        + dropped_source_notices(dropped_missing_source)
+        + guard_notices(
+            destination_clashes=destination_clashes,
+            attachment_suppressions=attachment_suppressions,
+            skipped_daily=skipped_daily, unresolvable_links=unresolvable_links,
+            withheld_extensions=withheld_extensions,
+        ),
+    )
+
+    # ── Relay withheld-attachment notices the same way (spec 038 T4.5) ────
+    # A withheld attachment was reported on the wire, in instructions.md and
+    # on stderr, and in none of the three places the owner reads first: a skip
+    # is not an error, so this script exits 0 and Step 4 reports plain success.
+    # Same strings render_instructions_md writes under "**Attachments still in
+    # the inbox**" — `_render_skipped_asset_notice` called a second time, never
+    # re-derived, so the two surfaces cannot drift apart. One line per withheld
+    # attachment, never a count. `skipped_assets` is final above
+    # (suppress_moves_for_unfiled_attachments takes it read-only), and this sits
+    # after every fatal abort: a run that aborts before this point writes
+    # nothing.
+    # Spec 039 T5.1: the same file also carries one line per move whose target
+    # the vault did not answer for — the line its move block carries in
+    # instructions.md, read off the final `actions` so a move a guard withdrew
+    # is never reported.
+    attachment_reports = (
+        attachment_plan.reports_by_source() if attachment_plan is not None else {}
+    )
+    sync_notice_relay_file(
+        out_dir.parent / WITHHELD_ATTACHMENTS_RELAY,
+        args.run_id,
+        [_render_skipped_asset_notice(s) for s in skipped_assets]
+        + unchecked_target_notices(actions, attachment_reports),
+    )
+
     instructions_json_path = out_dir / "instructions.json"
     instructions_json_path.write_text(
         json.dumps(instructions_doc, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -1228,6 +1251,7 @@ def main() -> int:
             "attachment_reports": attachment_reports,
             "extension_reports": extension_reports,
             "withheld_extensions": withheld_extensions,
+            "left_out": left_out_changes,
         },
         cfg,
     )

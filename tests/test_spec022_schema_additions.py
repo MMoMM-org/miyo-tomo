@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.5
 """test_spec022_schema_additions.py — Schema addition tests for spec 022 Phase 2.
 
 Three additive optional fields:
@@ -330,21 +330,18 @@ class TestT22SharedCtxMocFields:
 
 
 class TestT23InstructionsLinkToMocNewSection:
-    """new_section is Tomo-INTERNAL and stripped before the wire (#68 reverses
-    spec 022 T2.3): the heading is baked into line_to_add by _serialize_new_sections,
-    so new_section is redundant on the wire and Hashi's link_to_moc schema
-    (additionalProperties:false) rejects it. Tomo's schema now matches Hashi's."""
+    """new_section was Tomo-internal and refused on the wire (#68). Since spec 052
+    ADR-4 it is an optional string there: Hashi finds or writes the heading."""
 
-    def test_link_to_moc_with_new_section_string_rejected(self, instructions_schema):
-        """link_to_moc WITH new_section on the wire is now rejected (#68)."""
-        with pytest.raises(ValidationError):
-            validate(
-                instance=_make_instructions_link_to_moc({"new_section": "## New Section"}),
-                schema=instructions_schema,
-            )
+    def test_link_to_moc_with_new_section_string_accepted(self, instructions_schema):
+        """link_to_moc carries the text of the heading (spec 052 ADR-4)."""
+        validate(
+            instance=_make_instructions_link_to_moc({"new_section": "New Section"}),
+            schema=instructions_schema,
+        )
 
     def test_link_to_moc_with_new_section_null_rejected(self, instructions_schema):
-        """Even new_section=null is rejected — the key itself is not allowed (#68)."""
+        """new_section=null is rejected: an entry without a section omits the key."""
         with pytest.raises(ValidationError):
             validate(
                 instance=_make_instructions_link_to_moc({"new_section": None}),
@@ -352,7 +349,7 @@ class TestT23InstructionsLinkToMocNewSection:
             )
 
     def test_link_to_moc_without_new_section_validates(self, instructions_schema):
-        """link_to_moc WITHOUT new_section is the only valid wire shape (#68)."""
+        """link_to_moc WITHOUT new_section is valid: only an entry for a new heading carries it (spec 052 ADR-4)."""
         validate(instance=_make_instructions_link_to_moc(), schema=instructions_schema)
 
     def test_link_to_moc_extra_field_rejected(self, instructions_schema):

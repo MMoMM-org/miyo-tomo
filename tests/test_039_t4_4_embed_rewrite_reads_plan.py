@@ -307,7 +307,7 @@ def _run_main(monkeypatch, tmp_path, items, remedies, vault):
     monkeypatch.setattr(ir, "VaultFolderLookup", lambda _client: vault.lookup)
     monkeypatch.setattr(ir, "make_basename_census", lambda _client: vault.census)
     monkeypatch.setattr(ir, "read_template", lambda _c, _r: "# {{title}}\n{{body}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda *_a, **_kw: "")
+    monkeypatch.setattr(ir, "read_source", lambda *_a, **_kw: "")
     monkeypatch.setattr(
         ir, "render_via_script",
         lambda *_a, **_kw: "Map: ![[karte.png|300]]\n",

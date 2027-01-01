@@ -34,7 +34,7 @@ diff = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
 _spec.loader.exec_module(diff)
 
-from lib.render_actions import build_garden_audit_actions  # noqa: E402
+from relationship_kit import garden_actions  # noqa: E402
 
 
 def _parsed_garden() -> dict:
@@ -89,7 +89,7 @@ class TestGardenRoute:
 class TestGardenReconcile:
     def test_real_builder_output_reconciles_exit_0(self):
         parsed = _parsed_garden()
-        actions = build_garden_audit_actions(parsed["confirmed_items"])
+        actions = garden_actions(parsed["confirmed_items"])
         code, out = _run(parsed, _instrs(actions))
         assert code == 0, out
         assert "RESULT: OK" in out
@@ -110,7 +110,7 @@ class TestGardenReconcile:
 class TestGardenFalsify:
     def test_missing_action_fails(self):
         parsed = _parsed_garden()
-        actions = build_garden_audit_actions(parsed["confirmed_items"])
+        actions = garden_actions(parsed["confirmed_items"])
         dropped = [a for a in actions if a["action"] != "remove_up_link"]
         code, out = _run(parsed, _instrs(dropped))
         assert code == 1
@@ -118,7 +118,7 @@ class TestGardenFalsify:
 
     def test_wrong_link_value_fails_per_item_coverage(self):
         parsed = _parsed_garden()
-        actions = build_garden_audit_actions(parsed["confirmed_items"])
+        actions = garden_actions(parsed["confirmed_items"])
         for a in actions:
             if a["action"] == "remove_up_link":
                 a["link"] = "Wrong MOC"
@@ -128,7 +128,7 @@ class TestGardenFalsify:
 
     def test_extra_unexpected_action_fails(self):
         parsed = _parsed_garden()
-        actions = build_garden_audit_actions(parsed["confirmed_items"])
+        actions = garden_actions(parsed["confirmed_items"])
         actions.append({"id": "I99", "action": "skip", "reason": "stray",
                         "applied": False})
         code, out = _run(parsed, _instrs(actions))
@@ -205,14 +205,14 @@ class TestGardenEditFrontmatter:
 
     def test_mismatched_path_not_covered(self):
         item = self._item()
-        actions = build_garden_audit_actions([item])
+        actions = garden_actions([item])
         for a in actions:
             a["path"] = "Notes/Wrong.md"
         assert diff._garden_item_covered(item, actions) is False
 
     def test_correct_item_is_covered(self):
         item = self._item()
-        actions = build_garden_audit_actions([item])
+        actions = garden_actions([item])
         assert diff._garden_item_covered(item, actions) is True
 
     def test_end_to_end_missing_action_hard_fails(self):

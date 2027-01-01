@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.0
+# version: 0.6.1
 """voice-transcribe.py — Batch CLI for audio → markdown transcription.
 
 Loads the Whisper model once, iterates all inputs, emits a single JSON
@@ -62,6 +62,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 # Re-exported at module scope so tests can monkey-patch them.
+from lib.kado_client import error_text  # noqa: E402
 from lib.voice_transcriber import load_model, transcribe  # noqa: E402
 from lib.voice_render import render_markdown  # noqa: E402
 from lib.obsidian_filename import sanitize_stem  # noqa: E402
@@ -162,7 +163,7 @@ def main() -> int:
         except Exception as exc:
             entry["error"] = {
                 "code": "audio_not_found",
-                "detail": f"{str(audio)} ({type(exc).__name__}: {exc})",
+                "detail": f"{str(audio)} ({type(exc).__name__}: {error_text(exc)})",
             }
 
         if transcribe_path is not None:

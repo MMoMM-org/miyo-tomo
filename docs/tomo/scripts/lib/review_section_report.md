@@ -53,3 +53,16 @@ stop that offers it, so a choice for a section without that stop leaves
 the mode as it was, and comparing the result catches every such case
 without repeating the planner's rules (docs/tomo/scripts/review-instructions.md,
 "WHY Every Section Stop Refuses Until a Choice Answers It").
+
+## WHY `edit_state` Is Reported and "Tomo Review" Has No `lines` (spec 052 T2.5)
+
+`block-edited` covers an edited block and one Tomo has no record of; `edit_state` lets the skill say which. The
+entry `tomo-review` carries no `lines`, because the preview prints the same text as `section_md`.
+A kept block reports its `edit_state` too: the stop `items-without-place` lists a "Tomo Review" the user chose to keep, and
+its edits still decide what `replace` would discard.
+
+## WHY a Choice for a `done` Section Counts as Taken (spec 052 T5.0)
+
+"Tomo Review" can become finished only through another answer: once a section is put into it, its text equals the one
+an earlier set applied. The choice given with that answer has nothing left to decide. Called invalid, it would send the
+skill back to the first question without end.

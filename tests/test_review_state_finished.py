@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.2.0
 """test_review_state_finished.py — a completed delivery whose set the user deleted is finished, not failed
-(spec 045 Phase 6, pre-live-walk fix; owner decision 2026-11-12; SDD Complex Logic stem_state step 3b).
+(spec 045 Phase 6, pre-live-walk fix; owner decision 2026-11-12, for a set never applied replaced 2026-12-30; SDD Complex Logic stem_state step 3b).
 
 A delivery that reached `doc_mark` wrote the set JSON and marked the document `approved`; Hashi applied it and
 the user deleted the set JSON (and its MD) from the inbox by hand. The document still says `approved`, the set
@@ -10,7 +10,8 @@ on every /review, and Resume → `deliver` refused `set-exists` (`second_set` is
 skill said a set waits for Hashi although none was there. The rule now:
 
 - approved document, no set JSON, meta records `doc_mark` in steps_done → None (finished, not listed —
-  like `applied_reported` and withdrawn); `stem_state` still spends the one set read to learn the set is gone
+  like `applied_reported` and withdrawn) once `applied_reported` says so or the target note holds what was
+  delivered; without either it is `open` (spec 052 T5.0: a set deleted because Hashi refused it), never `failed-delivery`
 - approved document, no set JSON, a begun delivery without `doc_mark` → `failed-delivery` (resumable: the
   loop writes the missing steps; `second_set` is False with no set at the path)
 - approved document, no set JSON, meta None or never begun → `failed-delivery` unchanged (the record of the
@@ -52,8 +53,13 @@ def test_a_complete_delivery_whose_set_is_gone_is_finished_not_failed():
     assert rs.review_state(doc, dict(COMPLETE, applied_reported=True), None) is None
     # stem_state reads the set once (the document is approved) and learns it is gone
     vault, fake = _vault({})
-    assert rs.stem_state(vault, doc, COMPLETE, STEM, INBOX) is None
+    assert rs.stem_state(vault, doc, dict(COMPLETE, applied_reported=True), STEM, INBOX) is None
     assert _probes(fake) == [("read_file", SET)]
+    # not reported and nothing to compare: open, never finished on a guess (spec 052 T5.0)
+    assert rs.review_state(doc, COMPLETE, None, landed=False) == "open"
+    assert rs.review_state(doc, COMPLETE, None, landed=True) is None
+    assert rs.review_state(doc, dict(COMPLETE, applied_reported=True), None, landed=False) is None
+    assert rs.stem_state(vault, doc, COMPLETE, STEM, INBOX) == "open"
 
 
 def test_a_begun_delivery_without_doc_mark_whose_set_is_gone_stays_failed_delivery():
@@ -120,7 +126,7 @@ def test_a_fresh_record_without_applied_reported_beside_an_applied_set_reads_ope
 
 
 def test_open_reviews_omits_the_finished_stem_and_still_lists_the_resumable_one(tmp_path):
-    _meta(tmp_path, "2026-W12_review", **COMPLETE)                               # the set deleted after applying
+    _meta(tmp_path, "2026-W12_review", **COMPLETE, applied_reported=True)        # the set deleted after applying
     _meta(tmp_path, "2026-W11_review", **BEGUN)                                  # died at the mark, the set gone
     _meta(tmp_path, "2026-W09_review", **COMPLETE)                               # complete, the set still there
     vault, fake = _vault({INBOX + "2026-W09_review_instructions.json": _set_bytes(_move(True))})

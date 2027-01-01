@@ -76,6 +76,20 @@ README_FACTS = {
     "amend set check": r"For an amend walk, the same check finds the one changed",
     "seeded note compared by content": r"a seeded note is compared by its content \(SHA-256\)",
     "field set_check": r"^\| `set_check` \| `required`, `if-delivered` or `none`",
+    # spec 052 T5.2a
+    "kinds inbox and garden-audit": r"^\| `kind` \| .*`inbox` or `garden-audit`",
+    "inbox seed": r"^\| `seed` \| .*`\{\"kind\": \"inbox\", \"path\": \"100 Inbox/",
+    "field setup": r"^\| `setup` \| .*`walks/_setup/`",
+    "field link_updates": r"^\| `link_updates` \| .*`ask` or `always`",
+    "field sets": r"^\| `sets` \| ",
+    "step expect_in_reply": r"^- `\{\"expect_in_reply\": .*any line",
+    "steps on a document by its name": r"^- .*`\{\"vault\": \{\"replace_lines\".*regex on the name of a file",
+    "edits outside the inbox": r"^- `\{\"vault\": \{\"edit_seed\".*only a note the walk seeded itself",
+    "the inbox is emptied": r"^An inbox and a garden-audit walk start with an empty inbox: .*removed from the run's vault copy",
+    "a setup folder's files": r"^A setup folder may hold `vault-config\.yaml`.*nothing else",
+    "unreadable seeds stop the run": r"the run's Kado key cannot read seeded notes",
+    "background agents": r"the agents may run in the background",
+    "inbox set check": r"their number must be `sets`",
     "set_check none and if-delivered": r"A walk with `set_check: none` gets no set check",
 }
 
@@ -85,6 +99,7 @@ SCRIPTS_CLAUDE_FACTS = {
     "run usage with --hold": r"`node scripts/live-walk/walk\.mjs run <walk> \[--keep\] \[--hold\] \[--runs N\]`",
     "lib/live_walk.py entry": r"^- `lib/live_walk\.py` ",
     "lib/grader_eval.py entry": r"^- `lib/grader_eval\.py` ",
+    "user-edit only in the vault copy": r"`user-edit` changes or adds one `\.md` file in a run's own vault copy",
     "prepare-vault seeds never overwrite": r"seeded notes, never over a file the",
 }
 

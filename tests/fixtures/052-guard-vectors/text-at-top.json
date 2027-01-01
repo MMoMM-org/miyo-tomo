@@ -1,0 +1,655 @@
+{
+  "about": "Spec 052, shared by Tomo and Hashi: does a note hold ordinary text between its first two --- lines? A delete_source of a note with text_at_top true is refused, because expected_body_sha256 leaves that part out. Names that begin with 'lost' or 'kept without need' are known limits.",
+  "cases": [
+    {
+      "name": "a mapping",
+      "content": "---\ntitle: Sleep\ntags: [a, b]\nup: \"[[Health]]\"\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a mapping, CRLF",
+      "content": "---\r\ntitle: Sleep\r\ntags: [a, b]\r\nup: \"[[Health]]\"\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a name of several words",
+      "content": "---\ndate created: 2026-12-27\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a name of several words, CRLF",
+      "content": "---\r\ndate created: 2026-12-27\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a name in quotes",
+      "content": "---\n\"my title\": Sleep\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a name in quotes, CRLF",
+      "content": "---\r\n\"my title\": Sleep\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "an empty value",
+      "content": "---\naliases:\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "an empty value, CRLF",
+      "content": "---\r\naliases:\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a list",
+      "content": "---\ntags:\n- a\n- b\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a list, CRLF",
+      "content": "---\r\ntags:\r\n- a\r\n- b\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a list of maps",
+      "content": "---\npeople:\n- name: A\n  role: B\n- name: C\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a list of maps, CRLF",
+      "content": "---\r\npeople:\r\n- name: A\r\n  role: B\r\n- name: C\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "an indented list",
+      "content": "---\ntags:\n  - a\n  - b\ntitle: x\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "an indented list, CRLF",
+      "content": "---\r\ntags:\r\n  - a\r\n  - b\r\ntitle: x\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "an empty list item",
+      "content": "---\ntags:\n-\ntitle: x\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "an empty list item, CRLF",
+      "content": "---\r\ntags:\r\n-\r\ntitle: x\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a list behind a comment",
+      "content": "---\ntags: # mine\n# more\n- a\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a list behind a comment, CRLF",
+      "content": "---\r\ntags: # mine\r\n# more\r\n- a\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a nested mapping",
+      "content": "---\ntomo:\n  state: done\n  list:\n    - a\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a nested mapping, CRLF",
+      "content": "---\r\ntomo:\r\n  state: done\r\n  list:\r\n    - a\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a long text value",
+      "content": "---\nsummary: |\n  Slept well.\n\n  - Woke at six.\ntitle: x\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a long text value, CRLF",
+      "content": "---\r\nsummary: |\r\n  Slept well.\r\n\r\n  - Woke at six.\r\ntitle: x\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a value over two lines",
+      "content": "---\nsummary: Slept well\n  and woke at six\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a value over two lines, CRLF",
+      "content": "---\r\nsummary: Slept well\r\n  and woke at six\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a list in brackets over lines",
+      "content": "---\ntags: [\n  a,\n  b\n]\ntitle: x\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a list in brackets over lines, CRLF",
+      "content": "---\r\ntags: [\r\n  a,\r\n  b\r\n]\r\ntitle: x\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a comment beside properties",
+      "content": "---\n# mine\ntitle: x\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a comment beside properties, CRLF",
+      "content": "---\r\n# mine\r\ntitle: x\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "JSON",
+      "content": "---\n{\n\"title\": \"Sleep\",\n\"tags\": [\"a\"]\n}\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "JSON, CRLF",
+      "content": "---\r\n{\r\n\"title\": \"Sleep\",\r\n\"tags\": [\"a\"]\r\n}\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "the same name twice",
+      "content": "---\ntitle: a\ntitle: b\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "the same name twice, CRLF",
+      "content": "---\r\ntitle: a\r\ntitle: b\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a tab before the name",
+      "content": "---\n\ttitle: a\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a tab before the name, CRLF",
+      "content": "---\r\n\ttitle: a\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a tab behind the colon",
+      "content": "---\ntitle:\ta\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a tab behind the colon, CRLF",
+      "content": "---\r\ntitle:\ta\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a tab before a list item",
+      "content": "---\ntags:\n\t- a\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a tab before a list item, CRLF",
+      "content": "---\r\ntags:\r\n\t- a\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a quote never closed",
+      "content": "---\ntitle: \"a\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a quote never closed, CRLF",
+      "content": "---\r\ntitle: \"a\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a colon in the value",
+      "content": "---\ntitle: Sleep: part 2\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a colon in the value, CRLF",
+      "content": "---\r\ntitle: Sleep: part 2\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a Templater line",
+      "content": "---\n<% tp.file.title %>\ntitle: x\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a Templater line, CRLF",
+      "content": "---\r\n<% tp.file.title %>\r\ntitle: x\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a Templater line alone",
+      "content": "---\n<% tp.file.title %>\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a Templater line alone, CRLF",
+      "content": "---\r\n<% tp.file.title %>\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a Templater script over lines",
+      "content": "---\n<%*\nconst day = 1\ntR += day\n%>\ntitle: x\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a Templater script over lines, CRLF",
+      "content": "---\r\n<%*\r\nconst day = 1\r\ntR += day\r\n%>\r\ntitle: x\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a Templater value and name",
+      "content": "---\ntitle: <% tp.file.title %>\n<% name %>: x\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a Templater value and name, CRLF",
+      "content": "---\r\ntitle: <% tp.file.title %>\r\n<% name %>: x\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a placeholder right behind the colon",
+      "content": "---\ntags:{{tags}}\naliases:{{aliases}}\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a placeholder right behind the colon, CRLF",
+      "content": "---\r\ntags:{{tags}}\r\naliases:{{aliases}}\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a template placeholder",
+      "content": "---\n{{frontmatter}}\ntitle: {{title}}\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "a template placeholder, CRLF",
+      "content": "---\r\n{{frontmatter}}\r\ntitle: {{title}}\r\n---\r\nBeta\r\n",
+      "text_at_top": false
+    },
+    {
+      "name": "one word",
+      "content": "---\nAlpha\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "one word, CRLF",
+      "content": "---\r\nAlpha\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a paragraph",
+      "content": "---\nSlept well.\n\nWoke at six.\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a paragraph, CRLF",
+      "content": "---\r\nSlept well.\r\n\r\nWoke at six.\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a list (2)",
+      "content": "---\n- Milk\n- Eggs\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a list, CRLF (2)",
+      "content": "---\r\n- Milk\r\n- Eggs\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a list with colons",
+      "content": "---\n- Milk: two\n- Eggs: ten\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a list with colons, CRLF",
+      "content": "---\r\n- Milk: two\r\n- Eggs: ten\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "tasks",
+      "content": "---\n- [ ] Call: the bank\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "tasks, CRLF",
+      "content": "---\r\n- [ ] Call: the bank\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a numbered list",
+      "content": "---\n1. Milk: two\n2) Eggs: ten\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a numbered list, CRLF",
+      "content": "---\r\n1. Milk: two\r\n2) Eggs: ten\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "another kind of list",
+      "content": "---\n* Milk: two\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "another kind of list, CRLF",
+      "content": "---\r\n* Milk: two\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a quote",
+      "content": "---\n> Said: nothing\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a quote, CRLF",
+      "content": "---\r\n> Said: nothing\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a callout",
+      "content": "---\n> [!note] Mind: this\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a callout, CRLF",
+      "content": "---\r\n> [!note] Mind: this\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a table",
+      "content": "---\n| a: | b |\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a table, CRLF",
+      "content": "---\r\n| a: | b |\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a link",
+      "content": "---\n[[Sleep]]: see there\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a link, CRLF",
+      "content": "---\r\n[[Sleep]]: see there\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "an embed",
+      "content": "---\n![[map.png]]\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "an embed, CRLF",
+      "content": "---\r\n![[map.png]]\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "bold",
+      "content": "---\n**Time**: ten\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "bold, CRLF",
+      "content": "---\r\n**Time**: ten\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a heading alone",
+      "content": "---\n# Sleep\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a heading alone, CRLF",
+      "content": "---\r\n# Sleep\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a time",
+      "content": "---\n10:30 Meeting\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a time, CRLF",
+      "content": "---\r\n10:30 Meeting\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a web address",
+      "content": "---\nhttps://example.com/a\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a web address, CRLF",
+      "content": "---\r\nhttps://example.com/a\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a line indented under nothing",
+      "content": "---\n  Slept well.\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a line indented under nothing, CRLF",
+      "content": "---\r\n  Slept well.\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text behind properties",
+      "content": "---\ntitle: x\nSlept well.\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text behind properties, CRLF",
+      "content": "---\r\ntitle: x\r\nSlept well.\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text before properties",
+      "content": "---\nSlept well.\ntitle: x\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text before properties, CRLF",
+      "content": "---\r\nSlept well.\r\ntitle: x\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a list behind a property with a value",
+      "content": "---\ntitle: x\n- Milk\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a list behind a property with a value, CRLF",
+      "content": "---\r\ntitle: x\r\n- Milk\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a closing fence with a space behind it, a rule further down",
+      "content": "---\nt: x\n--- \nAlpha\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a closing fence with a space behind it, a rule further down, CRLF",
+      "content": "---\r\nt: x\r\n--- \r\nAlpha\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a closing fence of four dashes, a rule further down",
+      "content": "---\nt: x\n----\nAlpha\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a closing fence of four dashes, a rule further down, CRLF",
+      "content": "---\r\nt: x\r\n----\r\nAlpha\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a mistyped closing fence before text like a property",
+      "content": "---\ntags:\n--- \nTime: ten\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a mistyped closing fence before text like a property, CRLF",
+      "content": "---\r\ntags:\r\n--- \r\nTime: ten\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text behind a list",
+      "content": "---\ntags:\n- a\nSlept well.\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text behind a list, CRLF",
+      "content": "---\r\ntags:\r\n- a\r\nSlept well.\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text behind a Templater command",
+      "content": "---\n<% tp.date.now() %> Slept well.\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text behind a Templater command, CRLF",
+      "content": "---\r\n<% tp.date.now() %> Slept well.\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a Templater command never closed",
+      "content": "---\n<% tp.date.now()\nSlept well.\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a Templater command never closed, CRLF",
+      "content": "---\r\n<% tp.date.now()\r\nSlept well.\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a JSON list",
+      "content": "---\n[\"Milk\", \"Eggs\"]\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "a JSON list, CRLF",
+      "content": "---\r\n[\"Milk\", \"Eggs\"]\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text in brackets",
+      "content": "---\n{Slept well}\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "text in brackets, CRLF",
+      "content": "---\r\n{Slept well}\r\n---\r\nBeta\r\n",
+      "text_at_top": true
+    },
+    {
+      "name": "lost: a sentence that reads like a property",
+      "content": "---\nRemember: call the bank\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "lost: a list under a line with a colon",
+      "content": "---\nShopping:\n- Milk\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "lost: a heading above something like a property",
+      "content": "---\n# Meeting\nTime: ten\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "lost: indented text under a property",
+      "content": "---\ntitle: x\n  Slept well.\n---\nBeta\n",
+      "text_at_top": false
+    },
+    {
+      "name": "kept without need: no blank behind the colon",
+      "content": "---\ntitle:Sleep\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "kept without need: a value going on at the line start",
+      "content": "---\nsummary: \"Slept well\nand long\"\n---\nBeta\n",
+      "text_at_top": true
+    },
+    {
+      "name": "empty note",
+      "content": "",
+      "text_at_top": false
+    },
+    {
+      "name": "no fence",
+      "content": "Alpha\nBeta",
+      "text_at_top": false
+    },
+    {
+      "name": "the first fence never closed",
+      "content": "---\nAlpha",
+      "text_at_top": false
+    },
+    {
+      "name": "longer dashes are text of the body",
+      "content": "----\nAlpha\n---\nBeta",
+      "text_at_top": false
+    },
+    {
+      "name": "a rule further down",
+      "content": "Alpha\n---\nBeta\n---\n",
+      "text_at_top": false
+    },
+    {
+      "name": "nothing between",
+      "content": "---\n---\nBeta",
+      "text_at_top": false
+    },
+    {
+      "name": "blank lines between",
+      "content": "---\n\n \t\n---\nBeta",
+      "text_at_top": false
+    },
+    {
+      "name": "a rule in the body",
+      "content": "---\ntitle: x\n---\nAlpha\n---\nBeta",
+      "text_at_top": false
+    },
+    {
+      "name": "properties and no body",
+      "content": "---\ntitle: x\n---",
+      "text_at_top": false
+    },
+    {
+      "name": "text and no body",
+      "content": "---\nAlpha\n---",
+      "text_at_top": true
+    },
+    {
+      "name": "text and an empty line behind",
+      "content": "---\nAlpha\n---\n",
+      "text_at_top": true
+    },
+    {
+      "name": "U+FEFF before the note",
+      "content": "\ufeff---\nAlpha\n---\nBeta",
+      "text_at_top": true
+    },
+    {
+      "name": "U+FEFF before properties",
+      "content": "\ufeff---\ntitle: x\n---\nBeta",
+      "text_at_top": false
+    },
+    {
+      "name": "U+FEFF in the body",
+      "content": "---\ntitle: x\n---\n\ufeffBeta",
+      "text_at_top": false
+    }
+  ]
+}

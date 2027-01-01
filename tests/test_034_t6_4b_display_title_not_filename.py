@@ -43,7 +43,6 @@ if Path(_DEPS).is_dir() and _DEPS not in sys.path:
 from lib.obsidian_filename import is_obsidian_safe, sanitize_stem  # noqa: E402
 from lib.render_actions import build_actions, validate_destinations  # noqa: E402
 from lib.render_resolve import (  # noqa: E402
-    _merge_new_section_links,
     _strip_internal_link_fields,
 )
 
@@ -310,32 +309,6 @@ def test_withholding_still_withdraws_a_colon_titled_bullet():
     assert withdrawn[0]["source_note_title"] == COLON_TITLE, (
         f"the report names the note the user reads, not its filename: "
         f"{withdrawn[0]}"
-    )
-
-
-def test_merge_survivor_clears_both_identity_fields():
-    """A merged `new_section` spans several source notes, so the survivor may
-    not answer to any one of them. Clearing only the title would leave the
-    stem as a live join key — the withholding passes would then withdraw a
-    shared bullet on one member's account."""
-    def _link(action_id: str, title: str) -> dict:
-        return {
-            "id": action_id, "action": "link_to_moc", "target_moc": TRAVEL,
-            "target_moc_path": None, "new_section": "Tschechien",
-            "anchor": {"type": "callout", "value": None}, "placement": "after",
-            "line_to_add": f"- [[{sanitize_stem(title)}|{title}]]",
-            "source_note_title": title,
-            "source_note_stem": sanitize_stem(title),
-        }
-
-    actions = [_link("I01", COLON_TITLE), _link("I02", SAFE_TITLE)]
-    removed = _merge_new_section_links(actions)
-    assert removed == 1, removed
-    survivor = actions[0]
-    assert survivor["source_note_title"] is None, survivor
-    assert survivor["source_note_stem"] is None, (
-        f"the stem must be cleared with the title, or it stays a live join "
-        f"key on a bullet that belongs to nobody: {survivor}"
     )
 
 

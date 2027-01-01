@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.2
 """instructions_diff_reconcile.py — subtract deliberate withholdings from expected.
 
 Extracted from instructions-diff.py (#216). The renderer withholds some actions
@@ -11,24 +11,7 @@ a correct instruction set is not reported as a coverage gap;
 from __future__ import annotations
 
 from lib.instructions_diff_keys import _keys_match, _moc_stem, _stem
-from lib.render_helpers import WITHDRAWAL_GUARDS
-
-# Guards whose withdrawal is already accounted for via destination_clashes[]/
-# attachment_suppressions[]'s own `withdrawn_deletes` list — see
-# _subtract_withdrawn_deletes. A PROPER SUBSET of WITHDRAWAL_GUARDS
-# (render_helpers.py, the documented SSoT for the five guard names), asserted
-# the same way render_md.py validates its own inline-guard subset — a sixth
-# guard added to WITHDRAWAL_GUARDS without a decision here is caught rather
-# than silently falling through the subtraction it needs.
-_CLASH_WITHDRAWAL_GUARDS = frozenset({
-    "validate_destinations",
-    "suppress_moves_for_unfiled_attachments",
-})
-assert _CLASH_WITHDRAWAL_GUARDS <= set(WITHDRAWAL_GUARDS), (
-    "_CLASH_WITHDRAWAL_GUARDS names a guard absent from render_helpers."
-    "WITHDRAWAL_GUARDS — keep the two lists in sync"
-)
-
+from lib.obsidian_filename import sanitize_stem
 
 def _subtract_skipped_daily(expected: dict, skipped_daily: list[dict]) -> int:
     """Remove renderer-dropped daily-note actions from the expected tallies.
@@ -37,7 +20,7 @@ def _subtract_skipped_daily(expected: dict, skipped_daily: list[dict]) -> int:
     whose target daily note does not exist (Hashi cannot create daily notes) and
     records them in instructions.tomo.skipped_daily. Those are legitimate drops,
     not coverage gaps — subtract them from expected["counts"] and prune one
-    matching entry per kind from expected["expected_daily"] so BOTH the count
+    entry of the same kind and day from expected["expected_daily"] so BOTH the count
     table and the daily-coverage section reconcile. Returns the number removed.
     """
     daily_kinds = {"update_tracker", "update_log_entry", "update_log_link"}
@@ -50,7 +33,7 @@ def _subtract_skipped_daily(expected: dict, skipped_daily: list[dict]) -> int:
         # count, so counts and expected_daily stay consistent and never go
         # negative if skipped_daily lists more than were expected.
         for i, e in enumerate(expected["expected_daily"]):
-            if e.get("kind") == kind:
+            if e.get("kind") == kind and e.get("date") == entry.get("date"):
                 expected["expected_daily"].pop(i)
                 expected["counts"][kind] -= 1
                 removed += 1
@@ -58,8 +41,44 @@ def _subtract_skipped_daily(expected: dict, skipped_daily: list[dict]) -> int:
     return removed
 
 
-def _subtract_withheld_moves(expected: dict, withholdings: list[dict]) -> int:
+def _subtract_withheld_moc(expected: dict, title: str) -> int:
+    """Remove a withheld `create_moc`, its own entry and every entry into it.
+
+    The renderer withdraws the entries of other notes with it: the MOC they
+    were to stand in is not created.
+    """
+    key = sanitize_stem(title)
+    item_id = next((i for i, info in expected["by_item"].items()
+                    if info.get("kind") == "create_moc" and info.get("title") == title), None)
+    if not title or item_id is None:
+        return 0
+    own = expected["by_item"].pop(item_id)
+    expected["counts"]["create_moc"] -= 1
+    gone = [(moc, title) for moc in own.get("expected_links") or []]
+    for info in expected["by_item"].values():
+        links = info.get("expected_links") or []
+        gone += [(moc, info["title"]) for moc in links if sanitize_stem(moc) == key]
+        links[:] = [moc for moc in links if sanitize_stem(moc) != key]
+    expected["counts"]["link_to_moc"] -= len(gone)
+    expected.setdefault("withheld_links", []).extend(gone)
+    return 1
+
+
+def _withheld_note(by_item: dict, origin: str, title: str | None) -> str | None:
+    """The approved note a withheld move was to file: a source can yield several, so its title decides. None fits: the first."""
+    of_source = [item_id for item_id, info in by_item.items()
+                 if info.get("kind") == "move_note" and _keys_match(info.get("item_key") or "", origin)]
+    return next((item_id for item_id in of_source if by_item[item_id].get("title") == title), next(iter(of_source), None))
+
+
+def _subtract_withheld_moves(
+    expected: dict, withholdings: list[dict], recorded_deletes: frozenset[str] = frozenset(),
+) -> int:
     """Remove guard-withheld moves and their paired deletes from expected.
+
+    A path in `recorded_deletes` has its own records in `delete_withdrawals`;
+    `_subtract_withdrawn_deletes` counts those one by one, which a list of
+    paths cannot when one source has two deletes or a namesake.
 
     Two Pass-2 post-passes withhold a move deliberately, and both report it in
     this shape — a `dropped` list of moves and a `withdrawn_deletes` list of
@@ -91,14 +110,11 @@ def _subtract_withheld_moves(expected: dict, withholdings: list[dict]) -> int:
     whole job is to derive what should have been emitted from the suggestions
     document rather than to accept the emitter's account of itself.
 
-    That derivation also lands on the right count when a bullet is *shared*.
-    `_build_link_to_moc_actions` dedups by (target MOC, title) while
-    `derive_expected` counts one per item, so two same-titled items under one
-    MOC expect 2 and emit 1. Dropping one of them subtracts 1 and the emitted
-    bullet survives (the other item still authors it); dropping both subtracts
-    2 and the bullet is withdrawn. Either way both sides agree.
+    Two same-titled items under one MOC have an entry each. Dropping one
+    subtracts 1 and leaves the other's entry; dropping both subtracts 2.
 
-    The move join is `_keys_match`, not set membership: a clash entry's
+    The move join is `_withheld_note`: by source and title. Its source part is
+    `_keys_match`, not set membership: a clash entry's
     `source_inbox_item` is the inbox-joined path a rendered action carries,
     while `by_item`'s key comes straight from `confirmed_items` and is never
     inbox-prefixed. Deletions are matched by the raw path first (an audio peer
@@ -110,21 +126,25 @@ def _subtract_withheld_moves(expected: dict, withholdings: list[dict]) -> int:
     removed = 0
     for clash in withholdings or []:
         for dropped in clash.get("dropped") or []:
+            if dropped.get("action") == "create_moc":
+                removed += _subtract_withheld_moc(expected, dropped.get("title") or "")
+                continue
             origin = dropped.get("source_inbox_item") or ""
             if not origin:
                 continue
-            for item_id, info in list(expected["by_item"].items()):
-                if info.get("kind") != "move_note":
-                    continue
-                if _keys_match(info.get("item_key") or "", origin):
-                    del expected["by_item"][item_id]
-                    expected["counts"]["move_note"] -= 1
-                    expected["counts"]["link_to_moc"] -= len(
-                        info.get("expected_links") or []
-                    )
-                    removed += 1
-                    break
+            item_id = _withheld_note(expected["by_item"], origin, dropped.get("title"))
+            if item_id is not None:
+                info = expected["by_item"].pop(item_id)
+                expected["counts"]["move_note"] -= 1
+                links = info.get("expected_links") or []
+                expected["counts"]["link_to_moc"] -= len(links)
+                expected.setdefault("withheld_links", []).extend(
+                    (moc, info.get("title")) for moc in links
+                )
+                removed += 1
         for path in clash.get("withdrawn_deletes") or []:
+            if path in recorded_deletes:
+                continue
             for candidate in (path, _stem(path)):
                 if candidate in expected["expected_deletions"]:
                     expected["expected_deletions"].remove(candidate)
@@ -138,23 +158,10 @@ def _subtract_withdrawn_deletes(expected: dict, delete_withdrawals: list[dict]) 
     """Remove T4.3-reported delete withdrawals from expected["expected_deletions"].
 
     `tomo.delete_withdrawals` (spec 036 T4.3) is the full record of every
-    withdrawn `delete_source`, independent of *why* it was withdrawn — unlike
-    `destination_clashes[]`/`attachment_suppressions[]`'s own `withdrawn_
-    deletes`, which only lists the ones THEY caused. T2.3 kept both reports
-    (retired only the path-keyed *removal*), so a clash- or suppression-
-    caused withdrawal is ALREADY subtracted by `_subtract_withheld_moves`
-    before this runs, and the SAME delete also appears here.
-
-    Subtracting both double-counts and drives `expected` below `actual` — the
-    same halt `_subtract_withheld_moves` exists to prevent, with the opposite
-    sign and a harder cause to find. So this filters by GUARD, not by path: an
-    entry is skipped in full when ANY of its `causes` names
-    `validate_destinations` or `suppress_moves_for_unfiled_attachments`
-    (`_CLASH_WITHDRAWAL_GUARDS`) — already accounted for — and subtracted
-    otherwise. `causes` is not guaranteed single-guard (a delete can depend on
-    both a move id and a daily id), so every cause is checked, not just the
-    first; a path-based dedup collapses exactly this mixed case, which is why
-    it is not used here.
+    withdrawn `delete_source`, whatever withdrew it: one record, one delete.
+    `destination_clashes[]`/`attachment_suppressions[]` list some of them again
+    as `withdrawn_deletes`; `run_diff` has `_subtract_withheld_moves` pass over
+    those, so that no delete is subtracted twice.
 
     Matches `source_path` first, then its bare stem — mirroring
     `_subtract_withheld_moves` and `derive_expected`'s own append convention
@@ -166,9 +173,6 @@ def _subtract_withdrawn_deletes(expected: dict, delete_withdrawals: list[dict]) 
     """
     removed = 0
     for withdrawal in delete_withdrawals or []:
-        causes = withdrawal.get("causes") or []
-        if any(c.get("guard") in _CLASH_WITHDRAWAL_GUARDS for c in causes):
-            continue
         path = withdrawal.get("source_path") or ""
         if not path:
             continue
@@ -227,11 +231,10 @@ def _subtract_unresolvable_links(expected: dict, records: list[dict]) -> int:
     two of them unsubtracted turns a deliberate withholding into a hard fail,
     which is the wrong answer for all of them.
 
-    One withheld action can cover several expected entries: the emitter dedups
-    by (target MOC, source title) while `derive_expected` counts one per item,
-    so two same-titled items under one MOC expect 2 and emit 1. Every matching
-    expectation is therefore subtracted, not just the first — the same
-    shared-bullet arithmetic `_subtract_withheld_moves` documents.
+    A record names the entry by title only, and a missing MOC withholds the
+    entries of every item with that title. Every matching expectation is
+    therefore subtracted, not just the first; a second record of the same
+    title then finds none left.
 
     Returns the number of expected entries removed.
     """

@@ -35,7 +35,10 @@ baseline was recorded from a pre-v4 tree, so re-recording cannot absorb it;
 the replay reads the version off the schema the renderer reads and compares
 the rest unchanged. And #275 added `cssclasses: [miyo-tomo-doc]` to the
 instruction set's frontmatter; the replay strips it exactly once
-(`without_tomo_doc_class`) before comparing the markdown.
+(`without_tomo_doc_class`) before comparing the markdown. Spec 052 T3.4 put
+`expected_body_sha256` on every deletion of a note; the replay takes it off after
+checking its value. Spec 052 T4.5 asks before each of these deletions whether the
+note was edited; the replay takes the three lines out.
 
 Mechanism falsified: "an untouched document changes Pass 2's output". Mutation
 proven RED in an isolated `git archive` copy: drop the subtraction of this
@@ -53,6 +56,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from baselines_kit import every_source_has_a_baseline
+from readable_by_hand_helpers import without_by_hand
 from tomo_doc_class_helpers import without_tomo_doc_class
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -187,6 +192,7 @@ def run_untouched(scripts_dir: Path, tmp_path: Path, monkeypatch) -> dict:
     body_file = tmp_path / "upstream-body.md"
     body_file.write_text("# upstream\n", encoding="utf-8")
 
+    every_source_has_a_baseline(monkeypatch)
     monkeypatch.delenv("TOMO_VERSION", raising=False)
     monkeypatch.setattr(ir, "datetime", _Frozen)
     monkeypatch.setattr(doc_frontmatter, "_utc_now", lambda: FROZEN_NOW)
@@ -194,7 +200,7 @@ def run_untouched(scripts_dir: Path, tmp_path: Path, monkeypatch) -> dict:
     monkeypatch.setattr(ir, "load_tracker_fields", lambda _p: {})
     monkeypatch.setattr(ir, "KadoClient", Kado)
     monkeypatch.setattr(ir, "read_template", lambda _c, _r: "# {{title}}\n{{body}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda *_a, **_kw: "")
+    monkeypatch.setattr(ir, "read_source", lambda *_a, **_kw: "")
     monkeypatch.setattr(ir, "render_via_script",
                         lambda *_a, **_kw: "Map: ![[karte.png]] ![[plan.png]] ![[foto.png]]\n")
     out_dir = tmp_path / "rendered"
@@ -262,11 +268,20 @@ def test_an_untouched_document_renders_todays_output_apart_from_two_sanctioned_c
             origin = action["source_path"]
             assert action["depends_on"] == old_deps[origin] + embeds[origin], action
             action["depends_on"] = old_deps[origin]
+            assert action.pop("expected_body_sha256") == "0" * 64, "spec 052: the hash baselines_kit recorded"
     assert after == before
 
     # instructions.md: exactly one line differs — the Keep-in-inbox remedy.
     old_lines = expected["files"]["instructions.md"].splitlines()
-    new_lines = without_tomo_doc_class(actual["files"]["instructions.md"]).splitlines()  # #275
+    question = "- **Have you edited the text of this note since Tomo read it?** Then keep the note: your edits would be lost.\n"
+    text = without_tomo_doc_class(actual["files"]["instructions.md"])  # #275
+    # spec 052 T4.5: a deletion needs the note's move and the move of its attachment.
+    text = without_by_hand(text, (("steps I01 and I04 are", "keep it"), ("steps I02 and I05 are", "keep it"), ("step I03 is", "keep it")))
+    for name in ("Eins", "Zwei", "Drei"):          # and the new note has its source's name, so the links say which
+        assert text.count(f"[[{INBOX}{name}|{name}]]") == 2
+        text = text.replace(f"[[{INBOX}{name}|{name}]]", f"[[{name}]]")
+    assert text.count(question + "- **Action:** Delete the note") == text.count(question) == 3  # spec 052 T4.5
+    new_lines = text.replace(question, "").splitlines()
     assert len(new_lines) == len(old_lines)
     changed = [i for i, (o, n) in enumerate(zip(old_lines, new_lines)) if o != n]
     assert len(changed) == 1, [(old_lines[i], new_lines[i]) for i in changed]

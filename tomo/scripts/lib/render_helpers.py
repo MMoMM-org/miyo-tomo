@@ -1,4 +1,4 @@
-# version: 0.7.1
+# version: 0.13.2
 """render_helpers.py — pure, cross-module primitives for instruction rendering.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Holds the
@@ -97,6 +97,14 @@ def resolve_source_path(
     return f"{(inbox_path or '').rstrip('/')}/{source_path}"
 
 
+def names_its_note(item_key: str | None, source_path: str | None) -> bool:
+    """Whether `resolve_source_path` returns the note's own path and not one made up from its name.
+
+    A made-up path can be that of a namesake, so nothing may be deleted by it (spec 052).
+    """
+    return "/" in (item_key or source_path or "") or (item_key or "").endswith(".md")
+
+
 def _ensure_md_extension(path: str | None) -> str | None:
     """Append `.md` to a wikilink-derived path unless it already names a file.
 
@@ -181,7 +189,8 @@ WITHDRAWAL_GUARDS = (
 
 
 def attribute_withdrawal_causes(
-    withdrawal: dict, drop_sources: dict[str, list[str]]
+    withdrawal: dict, drop_sources: dict[str, list[str]],
+    other_causes: dict[str, str] | None = None,
 ) -> list[dict]:
     """Join one `withdraw_unjustified_deletes` record to the guard(s) that
     dropped its missing id(s) (spec 036 T4.3, PRD F2-AC4 / F6-AC1).
@@ -195,13 +204,18 @@ def attribute_withdrawal_causes(
     Returns one "cause" dict per missing id, `{"missing_id": ..., "guard":
     ...}`:
 
+    - a record of `certain_deletions.withhold_uncertain_deletes`, which names
+      its own `cause`: nothing it depends on is missing, the source itself is
+      uncertain. One cause with that token (a key of `_KEPT_SOURCE_REASONS`).
     - `depends_on_declared is False` -> a single cause `{"missing_id": None,
       "guard": None}`. The delete never named a justification, so there is
       nothing to join on — distinct wording from an unresolved join below,
       which DID name something.
     - a missing id present in exactly one guard's dropped-id list -> `guard`
       names that guard.
-    - a missing id present in NO guard's list -> `guard: "unattributed"`.
+    - a missing id in `other_causes` (spec 052: a change that was left out, or
+      withdrawn with what it needed) -> its kept-source `cause`, no guard.
+    - a missing id present in neither -> `guard: "unattributed"`.
       Structurally unreachable today: `withdraw_unjustified_deletes` runs
       after all five guards (SDD ADR-2), so every id it can name either was
       dropped by one of them or never existed in the set at all. Kept as a
@@ -209,19 +223,25 @@ def attribute_withdrawal_causes(
       without reporting what it removed — a withdrawal must never go
       silently unexplained.
     """
+    if withdrawal.get("cause"):
+        return [{"missing_id": None, "guard": None, "cause": withdrawal["cause"]}]
     if not withdrawal.get("depends_on_declared", True):
         return [{"missing_id": None, "guard": None}]
     id_to_guard: dict[str, str] = {}
     for guard, ids in drop_sources.items():
         for dropped_id in ids:
             id_to_guard.setdefault(dropped_id, guard)
-    return [
-        {
-            "missing_id": missing_id,
-            "guard": id_to_guard.get(missing_id, "unattributed"),
-        }
-        for missing_id in withdrawal.get("missing_dependencies") or []
-    ]
+    causes: list[dict] = []
+    for missing_id in withdrawal.get("missing_dependencies") or []:
+        cause = (other_causes or {}).get(missing_id)
+        if cause and missing_id not in id_to_guard:
+            causes.append({"missing_id": missing_id, "guard": None, "cause": cause})
+        else:
+            causes.append({
+                "missing_id": missing_id,
+                "guard": id_to_guard.get(missing_id, "unattributed"),
+            })
+    return causes
 
 
 def describe_withdrawal_cause(cause: dict) -> str:
@@ -240,6 +260,8 @@ def describe_withdrawal_cause(cause: dict) -> str:
     for the full rationale. Reads only the id and guard name this module
     already carries — never note content (Constitution L2).
     """
+    if cause.get("cause"):
+        return f"source kept: {cause['cause']}"
     guard = cause.get("guard")
     if guard is None:
         return "no dependency was ever declared (depends_on missing)"
@@ -256,11 +278,60 @@ def describe_withdrawal_cause(cause: dict) -> str:
 # reader can act on, matching the register of the rest of instructions.md
 # (e.g. "target MOC could not be confirmed" in _unresolvable_link_notes).
 _USER_FACING_WITHDRAWAL_REASONS: dict[str, str] = {
-    "validate_destinations": "the destination note was claimed by another approved item",
+    "validate_destinations": "the place of the new note is taken or claimed twice",
     "suppress_moves_for_unfiled_attachments": "an attachment it carries could not be filed",
     "filter_unresolvable_moc_links": "the target MOC could not be confirmed",
     "filter_missing_daily_notes": "its daily note does not exist",
     "filter_unappliable_relationships": "the related note could not be found",
+}
+
+
+# Why Tomo keeps a source although nothing its deletion waits for is missing
+# (spec 052): certain_deletions' and source_baselines' cause tokens.
+# A source can stay although nothing was to be filed from it (a ticked "Delete
+# source"), so the advice does not speak of filed content.
+_CHECK_IT = "Check it, then delete it yourself"
+_KEPT_SOURCE_REASONS: dict[str, str] = {
+    "no-path": (
+        "Tomo cannot tell which note of this name the suggestion was made from. "
+        f"{_CHECK_IT}"
+    ),
+    "not-recorded": (
+        "Tomo has no record of the text it analysed, so it cannot tell whether "
+        f"you changed the note since. {_CHECK_IT}"
+    ),
+    "unread-before": (
+        f"Tomo could not reliably read it before the analysis. {_CHECK_IT}"
+    ),
+    "changed-between": (
+        f"it was analysed more than once and changed in between. {_CHECK_IT}"
+    ),
+    "unread-now": (
+        "Tomo could not read it while writing the instructions, so the new note "
+        f"may lack its text. {_CHECK_IT}"
+    ),
+    "unseen-now": (
+        "Tomo could not read it while writing the instructions, so it cannot tell "
+        f"whether you added text to it. {_CHECK_IT}"
+    ),
+    "text-at-top": (
+        "the text between the two --- lines at its top counts as properties, "
+        f"which are not filed, so it would be lost. {_CHECK_IT}"
+    ),
+    "not-filed": "a note you approved from it could not be created",
+    "note-asked": (
+        "you ticked \"Force Atomic Note\" for it as well, and that note is not in "
+        "these instructions"
+    ),
+    "text-behind": (
+        "there is text behind the link in its Delete box, so Tomo cannot tell "
+        f"whether you want the note deleted. {_CHECK_IT}"
+    ),
+    "keep-ticked": "you ticked \"Keep source files\" for it",
+    "content-left-out": (
+        "a change that was to carry its content over is not in these instructions"
+    ),
+    "transcript-kept": "it stays together with its transcript, which is not deleted",
 }
 
 
@@ -276,6 +347,10 @@ def describe_withdrawal_cause_for_user(cause: dict) -> str:
     only the guard name this module already carries — never note content
     (Constitution L2).
     """
+    if cause.get("cause"):
+        return _KEPT_SOURCE_REASONS.get(
+            cause["cause"], "Tomo is not certain that its content is safe"
+        )
     guard = cause.get("guard")
     if guard is None:
         return "no reason was ever recorded for this delete"
@@ -287,9 +362,11 @@ def describe_withdrawal_cause_for_user(cause: dict) -> str:
 
 
 def build_delete_withdrawal_reports(
-    withdrawn_deletes: list[dict], drop_sources: dict[str, list[str]]
+    withdrawn_deletes: list[dict], drop_sources: dict[str, list[str]],
+    other_causes: dict[str, str] | None = None,
 ) -> list[dict]:
-    """Shape `withdraw_unjustified_deletes`' output for the three report
+    """Shape the records of `withdraw_unjustified_deletes` and
+    `certain_deletions.withhold_uncertain_deletes` for the three report
     surfaces — stderr, the `tomo` block, markdown (spec 036 T4.3).
 
     One record per withdrawal: id, action kind, source_path, the builder's
@@ -302,7 +379,7 @@ def build_delete_withdrawal_reports(
             "action": "delete_source",
             "source_path": w.get("source_path"),
             "reason": w.get("reason"),
-            "causes": attribute_withdrawal_causes(w, drop_sources),
+            "causes": attribute_withdrawal_causes(w, drop_sources, other_causes),
         }
         for w in withdrawn_deletes
     ]

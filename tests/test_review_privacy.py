@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.1
+# version: 0.6.2
 """test_review_privacy.py — No journal content in the output of the /review scripts (spec 045 T5.4).
 
 PRD F7-AC1 / SDD ADR-9: Tomo's own records — stdout, stderr and the files under
@@ -623,7 +623,7 @@ def _mapped(root: Path, monkeypatch, capsys, mods) -> Walk:
     carry markers. Pass 1 write and parse, a clean preview, a renamed heading (preview, refused deliver), a moved
     block (preview, refused deliver, deliver --confirm-moved), parse after it."""
     import test_046_t4_2_doc_sections as tds
-    from review_deliver_helpers import GuardedVault
+    from review_deliver_helpers import GuardedVault, delivered_before
 
     for folder in ("config", "profiles"):
         (root / folder).mkdir(parents=True)
@@ -657,6 +657,7 @@ def _mapped(root: Path, monkeypatch, capsys, mods) -> Walk:
     rc, out = w.run("review-instructions", "deliver", ["deliver", "--stem", stem])
     assert rc == 0 and out["status"] == "refused" and out["problems"] == ["section-missing"], out
     vault.files[target] = MAPPED_NOTE.replace("## In my own words", f"{MOVED_BLOCK}## In my own words")
+    delivered_before(root, (target, MOVED_BLOCK))
     rc, out = w.run("review-instructions", "preview", ["preview", "--stem", stem])
     assert rc == 0 and out["problems"] == ["section-moved"], out
     assert out["sections"][0]["block_at"]["heading"] == MOVED_HEADING, out

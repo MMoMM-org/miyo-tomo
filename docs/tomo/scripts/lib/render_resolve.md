@@ -44,3 +44,43 @@ withheld whole.
 - **No client keeps everything.** With `client is None` (offline render) nothing
   can be verified and nothing is withheld; the check is a guard, not a gate on
   rendering. Items of any other action pass through untouched.
+
+## All Entries of a Set for One MOC Are Placed Together (spec 052 T3.5, v0.10.0)
+
+WHY the four-way choice left this module: v0.9.0 resolved a section apart from an entry, each by its own rule, with a
+list of the entries' anchors between them. The rules disagreed in sets nobody had listed (two review rounds). Now
+`moc_entry_place.place_entries` gets all `link_to_moc` actions of the set for one MOC, in the order Hashi runs them, and
+checks every place on the applied set. The reasons are in `docs/tomo/scripts/lib/moc_entry_place.md`, the places of a
+section in `docs/tomo/scripts/lib/new_section_place.md`.
+
+WHAT stays here: reading each MOC once, the template of a MOC the set creates, and the count.
+
+WHY a MOC is not read when every anchor is set: an anchor from Pass 1 is honoured as before, without I/O.
+
+WHY the template is tried after the MOC, for what is still open: the MOC does not exist yet when the set creates it.
+The body is told to be a template, because `{{body}}` or `## About {{title}}` is another text in the MOC made from it,
+and Hashi would not find it there. In a MOC that exists it is a text like any other.
+
+WHY a `block` anchor counts as `line` in the telemetry: both name the end of the note. An entry without a section can
+have one since v0.10.0.
+
+WHY the entries are sorted by the number in their id: that is Hashi's order (`compareId`), and the check must run them
+as Hashi does.
+
+## A New MOC Is Also Read as It Was Rendered (spec 052 T4.5, v0.11.0)
+
+WHY: a template line with a placeholder names no place, because rendering replaces it. In a template of `# {{title}}`
+and `{{body}}` every line is one, so an entry into that MOC had no anchor and Hashi reported it. The MOC that
+`create_moc` puts into the vault is already rendered at this point (`rendered_dir`), and there `# Rest` is a line like any
+other.
+
+WHY only for what the template leaves open: an entry that has a place from the template keeps it, to the letter.
+
+WHY still `template=True`: Templater code is in the rendered text too, and Templater can replace it once the MOC exists.
+
+WHY `without_tomo_block`: the rendered file carries Tomo's own properties until Hashi has moved it
+(`stripTomoFrontmatter`). An anchor on one of these lines would be gone. The function does what Hashi's does, also the
+two fences it leaves in a note without other properties.
+
+Known limit: a place from the template is not checked against the rendered text. When the MOC's title is the same text
+as a heading or the last line of the template, Hashi finds the title first and writes below it.

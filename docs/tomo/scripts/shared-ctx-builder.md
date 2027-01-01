@@ -359,3 +359,16 @@ can write it, and the writer already rejects it, so only a config written by han
 by an older wizard can carry it. Passing it on repeats the invalid action; failing the
 run for one tracker costs the whole inbox run. The WARN is what `--warnings-out`
 relays, so the owner sees why the tracker is not proposed.
+
+## The Script Also Records What the Run Reads (spec 052 ADR-2, v1.18.0)
+
+WHY here: a source may only be deleted while its body is still the one that was analysed, so
+Pass 1 has to store a hash of every source before the analysts start. This script runs before
+every analyst in both Pass 1 flows, knows the run id and is called by skills that must not change.
+A step of its own would need a new call in an eval-gated skill. The script makes one call;
+which sources, the limits and the wording are in `lib/pass1_baselines.py` (see its page).
+
+WHY after the context is written: the recording cannot change the context, and when the
+command is killed while it waits for Kado the context is there to look at. The script still returns only when every read has ended.
+
+WHY not with `--skip-reconcile`: that flag means a run without Kado.

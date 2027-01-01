@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.4.1
 """instructions_diff_report.py — the suggestions-mode coverage report.
 
 Extracted from instructions-diff.py (#216). `run_diff` derives both sides,
@@ -8,10 +8,20 @@ the CLI hands back. Its printed text is the conductor's audit contract.
 """
 from __future__ import annotations
 
-from lib.instructions_diff_expected import derive_expected, summarize_actual
+from lib.instructions_diff_expected import derive_expected, links_per_item, summarize_actual
 from lib.instructions_diff_extensions import _reconcile_extensions
 from lib.instructions_diff_garden import _is_garden_parsed, run_diff_garden
-from lib.instructions_diff_keys import _keys_match, _moc_stem, _parse_supporting_items
+from lib.instructions_diff_keys import _keys_match, _moc_stem, _parse_supporting_items, _stem
+from lib.instructions_diff_left_out import (
+    LeftOutRecords,
+    lines_into_withheld_mocs,
+    markers_of,
+    missing_inserts,
+    missing_trackers,
+    settle_member_relationships,
+    subtract_left_out,
+    without_dropped_sources,
+)
 from lib.instructions_diff_reconcile import (
     _subtract_skipped_assets,
     _subtract_skipped_daily,
@@ -44,30 +54,27 @@ def run_diff(
     if _is_garden_parsed(parsed):
         return run_diff_garden(parsed, instrs)
 
+    tomo_block = instrs.get("tomo") or {}
+    total_conf = len(parsed.get("confirmed_items") or [])
+    dropped_sources = tomo_block.get("dropped_sources") or []
+    parsed, disagreements = without_dropped_sources(parsed, dropped_sources)
     expected = derive_expected(parsed, tag_handler_groups)
     actual = summarize_actual(instrs)
-
-    # Reconcile daily-note actions the renderer legitimately dropped (missing
-    # target daily note) before comparing — see _subtract_skipped_daily.
-    skipped_daily = (instrs.get("tomo") or {}).get("skipped_daily") or []
-    n_daily_skipped = _subtract_skipped_daily(expected, skipped_daily)
+    left_out_records = LeftOutRecords(instrs)
 
     # Reconcile the moves and paired deletes the two Pass-2 guards withheld,
     # and the attachments the renderer could not file — see
     # _subtract_withheld_moves and _subtract_skipped_assets.
-    tomo_block = instrs.get("tomo") or {}
     destination_clashes = tomo_block.get("destination_clashes") or []
     attachment_suppressions = tomo_block.get("attachment_suppressions") or []
     skipped_assets = tomo_block.get("skipped_assets") or []
-    _subtract_withheld_moves(expected, destination_clashes)
-    _subtract_withheld_moves(expected, attachment_suppressions)
+    delete_withdrawals = tomo_block.get("delete_withdrawals") or []
+    recorded_deletes = frozenset(w.get("source_path") or "" for w in delete_withdrawals)
+    _subtract_withheld_moves(expected, destination_clashes, recorded_deletes)
+    _subtract_withheld_moves(expected, attachment_suppressions, recorded_deletes)
     n_assets_skipped = _subtract_skipped_assets(expected, skipped_assets)
 
-    # Reconcile deletes withdrawn for a reason the clash/suppression reports
-    # above do not already cover (missing daily note, unresolvable MOC link,
-    # unappliable relationship, or an undeclared dependency) — see
-    # _subtract_withdrawn_deletes for why this must filter by guard.
-    delete_withdrawals = tomo_block.get("delete_withdrawals") or []
+    # Reconcile every withdrawn delete, one per record.
     _subtract_withdrawn_deletes(expected, delete_withdrawals)
 
     # Reconcile the MOC links withheld because their target could not be
@@ -75,17 +82,30 @@ def run_diff(
     unresolvable_links = tomo_block.get("unresolvable_moc_links") or []
     _subtract_unresolvable_links(expected, unresolvable_links)
 
+    # Reconcile the changes left out by name, then the daily-note actions the
+    # renderer dropped by day (missing daily note): a day's record would take
+    # any tracker of that day, also one that has a record of its own.
+    subtract_left_out(expected, left_out_records)
+    skipped_daily = tomo_block.get("skipped_daily") or []
+    n_daily_skipped = _subtract_skipped_daily(expected, skipped_daily)
+
     # Extensions are checked per member against the renderer's record.
     ext_lines, ext_notes, ext_fail = _reconcile_extensions(
-        expected, instrs, unresolvable_links
+        expected, instrs, unresolvable_links, left_out_records
     )
+    disagreements += settle_member_relationships(parsed, instrs, left_out_records, markers_of(instrs))
+    disagreements += missing_inserts(parsed, tag_handler_groups, instrs, left_out_records)
+    disagreements += missing_trackers(expected, instrs)
+    disagreements += lines_into_withheld_mocs(
+        parsed, destination_clashes, instrs, markers_of(instrs).parent_marker)
+    left_out_records.expect_replacements(expected["counts"])
+    disagreements += left_out_records.close()
 
     lines: list[str] = []
     observations: list[str] = list(ext_notes)
-    hard_fail = ext_fail
+    hard_fail = ext_fail or bool(disagreements)
 
     # Header
-    total_conf = len(parsed.get("confirmed_items") or [])
     total_daily_dates = len(parsed.get("daily_updates") or [])
     total_skipped = len(parsed.get("skipped") or [])
     action_count = instrs.get("action_count", len(instrs.get("actions") or []))
@@ -122,14 +142,15 @@ def run_diff(
     # Per-item coverage
     lines.append("")
     lines.append("  per-item coverage (file-action + parent_mocs):")
+    links = links_per_item(expected, actual)
     for item_id, info in expected["by_item"].items():
         if info["kind"] == "create_moc":
             found = any(a.get("title") == info["title"] for a in actual["create_mocs"])
         else:
             expected_key = info.get("item_key") or ""
-            found = bool(expected_key) and any(
-                _keys_match(expected_key, actual_key)
-                for actual_key in actual["move_by_key"]
+            found = any(
+                _keys_match(expected_key, actual_key) and (title is None or _stem(title) == _stem(info["title"]))
+                for actual_key, title in actual["moves"]
             )
         file_mark = "[OK]" if found else "[MISSING]"
         if not found:
@@ -138,9 +159,7 @@ def run_diff(
         # Links: expected parent stems vs actual links from this item's source
         # For create_moc: links carry source_note_title == new MOC title.
         # For move_note: links carry source_note_title == item title.
-        source_key = info["title"]
-        actual_links = actual["links_by_source"].get(source_key, [])
-        expected_links = info["expected_links"]
+        expected_links, actual_links = links[item_id]
         if sorted(actual_links) == sorted(expected_links):
             link_mark = "[OK]"
         else:
@@ -170,6 +189,25 @@ def run_diff(
             lines.append(
                 f"    {kind:<20s} expected={len(exp_items)} actual={len(act_items)} {mark}"
             )
+
+    if disagreements:
+        lines.append("")
+        lines.append("  changes and records that do not match:")
+        lines.extend(f"    {line}" for line in disagreements)
+
+    if dropped_sources:
+        note = (
+            f"{len(dropped_sources)} item(s) not rendered — the source note could not "
+            "be confirmed; see \"Source note not read\" in instructions.md"
+        )
+        lines.append("")
+        lines.append(f"  note: {note}")
+        observations.append(note)
+
+    if left_out_records.total:
+        lines.append("")
+        lines.append(f"  note: {left_out_records.note()}")
+        observations.append(left_out_records.note())
 
     if destination_clashes:
         withheld = sum(len(c.get("dropped") or []) for c in destination_clashes)

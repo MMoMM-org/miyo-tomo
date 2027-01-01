@@ -33,3 +33,13 @@ treats as a set to write over (`set_replaced`). Fixed at T6.2 and pinned by
 (`setup-missing`, `setup-invalid`, `inbox-not-configured`). One function per
 lookup keeps the refusal tokens in one file; the skill tests read them from
 here.
+
+## WHY `Run` Carries `block_log` (spec 052 T2.5)
+
+The plan asks the log about the note, and the delivery writes to it. Both take the path from the one place
+that knows `--config` (`review_block_edits.log_path`).
+
+## WHY the Record Is Opened Again in Memory (spec 052 T5.0)
+
+`preview` and a refused `deliver` write nothing. `build_run` therefore changes only the record it holds; the first
+step of the delivery saves it. Until then the review keeps the state it had.

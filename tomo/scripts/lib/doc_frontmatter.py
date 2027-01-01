@@ -1,4 +1,4 @@
-# version: 0.6.1
+# version: 0.7.0
 """doc_frontmatter.py — Producer helper for the 'tomo:' frontmatter block.
 
 Every Tomo-produced doc (suggestions, suggestions-fan, moc-proposal,
@@ -238,6 +238,23 @@ def merge_tomo_block_into_markdown(text: str, tomo_block: dict) -> str:
     # Insert the block right after the opening fence; existing lines untouched.
     merged = [lines[0], tomo_yaml + "\n", *existing_fm, *lines[close_idx:]]
     return "".join(merged)
+
+
+def without_tomo_block(content: str) -> str:
+    """``content`` as Hashi leaves it at its place: ``stripTomoFrontmatter`` of its ``actions/types.ts`` (bd029b2).
+
+    A note that had no other properties keeps two fences with an empty line between them.
+    """
+    end = content.find("\n---", 4)
+    if not content.startswith("---\n") or end == -1:
+        return content
+    kept: list[str] = []
+    skipping = False
+    for line in content[4:end].split("\n"):
+        skipping = line.startswith("tomo:") or skipping and (not line or line[0] in " \t")
+        if not skipping:
+            kept.append(line)
+    return "---\n" + "\n".join(kept) + content[end:]
 
 
 # ---------------------------------------------------------------------------

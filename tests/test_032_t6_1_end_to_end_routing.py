@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_032_t6_1_end_to_end_routing.py — end-to-end routing test (T6.1).
 
 Drives the PUBLIC entry points of the garden-audit Pass-1/Pass-2 pipeline
@@ -53,10 +53,11 @@ gap = _load("garden_audit_parser", "garden-audit-parser.py")
 diff = _load("instructions_diff", "instructions-diff.py")
 dryrun = _load("instructions_dryrun", "instructions-dryrun.py")
 
-from lib.render_actions import build_garden_audit_actions  # noqa: E402
+from relationship_kit import garden_actions  # noqa: E402
 
 INLINE_PATH = "Notes/Inline Child.md"
 INLINE_STEM = "Inline Child"
+INLINE_TEXT = "# Inline Child\n\nup:: [[Old Parent MOC]], [[Other MOC]]\n"
 PROPERTY_PATH = "Notes/Property Child.md"
 PROPERTY_STEM = "Property Child"
 
@@ -130,7 +131,7 @@ def _build_pipeline():
     report = _approve_both(report)
 
     parsed = gap.build_from_report(report, wire)
-    actions = build_garden_audit_actions(parsed["confirmed_items"])
+    actions = garden_actions(parsed["confirmed_items"], texts={INLINE_PATH: INLINE_TEXT})
     return parsed, actions
 
 
@@ -179,6 +180,9 @@ def test_inline_note_gets_body_action_property_note_gets_edit_frontmatter():
     # line is repointed in the note body), never edit_frontmatter.
     assert inline_action["action"] == "add_relationship"
     assert inline_action["action"] != "edit_frontmatter"
+    # Only the broken link gives way, and the line it was built from is named.
+    assert inline_action["expected_line"] == "up:: [[Old Parent MOC]], [[Other MOC]]"
+    assert inline_action["line"] == "up:: [[Other MOC]], [[New Parent MOC]]"
 
     # Property-declared → edit_frontmatter, never a body action.
     assert property_action["action"] == "edit_frontmatter"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_staged_delivery.py — the staged deliver loop shared by /note and /review
 (spec 045 T1.3, ADR-11; the rules come from spec 044 ADR-2).
 
@@ -30,7 +30,9 @@ from lib.kado_client import KadoError  # noqa: E402
 STEPS = ("summary", "set_json", "set_md", "stamp")
 TARGETS = {"summary": "Reviews/2026-W13.md", "set_json": "Reviews/2026-W13_instructions.json",
            "set_md": "Reviews/2026-W13_instructions.md"}
-PAYLOADS = {"summary": "# Week 13\n\nbody\n", "set_json": '{"a": 1}\n', "set_md": "# Set\n"}
+PAYLOADS = {"summary": "# Week 13\n\nbody\n", "set_md": "# Set\n", "set_json": (
+    '{"schema_version": "5", "type": "tomo-instructions", "generated": "2026-03-29T09:00:00Z", "profile": null, '
+    '"actions": []}\n')}
 MARKER = "zzpriv_step_7f3a"
 
 
@@ -131,6 +133,15 @@ def test_two_missing_newlines_are_not_one_missing_newline():
     delivery, _ = _delivery(vault, meta)
     with pytest.raises(sd.DeliveryStop):
         delivery.deliver_step("summary", PAYLOADS["summary"])
+
+
+@pytest.mark.parametrize("files, done, returned", [
+    ({TARGETS["set_md"]: "# Set"}, [], "# Set"), ({}, ["set_md"], None), ({}, [], None)],
+    ids=["landed", "skipped", "written"])
+def test_a_step_returns_the_text_it_found_at_its_target(files, done, returned):
+    """The text as it stands there, not the payload: the caller reads from it what Hashi did."""
+    delivery, _ = _delivery(nfv.NoteFakeVault(files), Meta(steps_done=done))
+    assert delivery.deliver_step("set_md", PAYLOADS["set_md"]) == returned
 
 
 # ── different text stops with EXISTS ──────────────────────────────────────

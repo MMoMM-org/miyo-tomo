@@ -9,6 +9,7 @@
 >
 > - Tag refs (`#MiYo-Tomo/instructions`, `#MiYo-Tomo/applied`) are superseded by frontmatter `tomo.state=pending-apply` / `tomo.state=applied`.
 > - The user workflow itself (per-action checkboxes, manual apply in Obsidian) is still accurate.
+> - Hashi plans a run from the `.json` alone. A box ticked by hand does not make it skip an action, see [An action done by hand](../../../../instructions-json.md#an-action-done-by-hand).
 > - The cleanup step after apply (vault-executor) is **not implemented** — see `instruction-set-cleanup.md` banner.
 
 ---
@@ -134,7 +135,7 @@ The user does NOT have to apply everything at once. Valid patterns:
 
 - **Apply a few, come back later:** check the boxes for applied actions, leave the tag as `#MiYo-Tomo/instructions`, come back tomorrow. Tomo sees it's still `instructions` and does nothing on next `/inbox`.
 - **Apply nothing, skip this batch:** change the tag directly to `#MiYo-Tomo/applied` with no boxes checked. Cleanup will still run, inbox items will still be archived.
-- **Partial apply + modify remaining:** apply some, realize the remaining are wrong, edit the instruction set or delete lines. Only checked actions are considered applied.
+- **Partial apply + modify remaining:** apply some, realize the remaining are wrong, edit the instruction set or delete lines. The boxes are your own record: neither Tomo nor Hashi reads them.
 
 ## 7. User-Modifiable Fields
 
@@ -145,7 +146,7 @@ Even in the instruction set, the user can still edit fields before applying:
 - Change a tag
 - Add a note to themselves
 
-These modifications are **local to the user's execution** — Tomo doesn't re-read the instruction set after generation (it only reads it during cleanup to check which actions were applied). Modifications the user makes change what they do in Obsidian, not what Tomo thinks happened.
+These modifications are **local to the user's execution** — Tomo doesn't re-read the instruction set after generation, and Hashi takes the actions from the `.json`. Modifications the user makes change what they do in Obsidian, not what Tomo thinks happened.
 
 ## 8. User Mistakes
 
@@ -156,7 +157,7 @@ What happens if the user makes a mistake while applying:
 | Applied the wrong content | User fixes manually in Obsidian; Tomo has no knowledge |
 | Moved file to wrong location | User moves it again; Tomo has no knowledge |
 | Skipped an action that should have been done | Leave unchecked; next `/inbox` run can be triggered from the original captured items (after deleting/recreating them) |
-| Checked a box but didn't actually do the action | Tomo will archive the instruction set thinking it was done; user must realize and recreate the action manually |
+| Checked a box but didn't actually do the action | Nothing notices it: no part of Tomo or Hashi reads the box. A later run in Hashi still carries the action out |
 | Applied too much (took extra actions not in the instruction set) | No problem; Tomo doesn't mind extra vault changes |
 
 **Key principle:** Tomo trusts the user. The `#MiYo-Tomo/applied` tag is the user's word that the work is done. Tomo does not verify.
@@ -178,7 +179,7 @@ To make the user's workflow smooth:
 When **Tomo Hashi** ships, this document becomes the operator-side view of the same contract Tomo Hashi automates:
 
 - Each action is already a structured payload in `<date>_instructions.json` (XDD 008 made JSON canonical; no parsing of the `.md` required).
-- Tomo Hashi reads the JSON, executes actions in the declared order, and syncs the `- [x] Applied` checkboxes in the `.md` companion back to the vault after each successful apply.
+- Tomo Hashi reads the JSON, executes actions in the order of their kinds, and at the end of the run ticks the `- [ ] Applied` checkboxes in the `.md` companion.
 - The user's role shifts from "run the mechanical steps" to "review + approve the proposed set" — the dual-vetting checkpoint remains in Pass 2 (ticking `[x] Approved` on the suggestions doc).
 
 **Contract location:** the authoritative consumer spec (both `.json` envelope and `.md` companion layout) lives in [`docs/instructions-json.md`](../../../../instructions-json.md). Tomo Hashi implementations should read that document; this one describes the manual workflow it replaces.

@@ -1,0 +1,55 @@
+# The whole configuration of the walks that run /inbox: every folder lies in one place of the vault copy, all names are invented.
+profile: miyo
+profile_version: "1.0"
+concepts:
+  inbox: "100 Inbox/"
+  atomic_note:
+    base_path: "Atlas/202 Notes/Walk/Notes/"
+  map_note:
+    paths:
+      - "Atlas/202 Notes/Walk/Maps/"
+    tags:
+      - "type/others/moc"
+  calendar:
+    base_path: "Atlas/202 Notes/Walk/"
+    granularities:
+      daily:
+        enabled: true
+        path: "Atlas/202 Notes/Walk/Daily/"
+      weekly:
+        enabled: true
+        path: "Atlas/202 Notes/Walk/Weekly/"
+  template: "Atlas/202 Notes/Walk/Templates/"
+  asset: "Atlas/202 Notes/Walk/Assets/"
+naming:
+  calendar_patterns:
+    daily: "YYYY-MM-DD"
+    weekly: "GGGG-[W]WW"
+templates:
+  base_path: "Atlas/202 Notes/Walk/Templates/"
+  mapping:
+    atomic_note: "walk_note_template.md"
+    map_note: "walk_moc_template.md"
+    weekly: "walk_week_template.md"
+review:
+  language: "en"
+  week:
+    first_day: "monday"
+    min_days_in_first_week: 4
+  daily:
+    sections: ["Daily Log"]
+  weekly:
+    heading: "Tomo Review"
+    place:
+      anchor: "In my own words"
+      placement: "before"
+    sections:
+      "walk_week_template.md":
+        - id: "s1"
+          heading: "Highlights"
+          level: 2
+          parent: null
+          occurrence: 1
+          description: "what went well this week: successes, good moments and things that worked"
+          placement: "end"
+          cap: 8

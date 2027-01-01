@@ -4,7 +4,7 @@
 
 ## Format Spec as Skill, Not Schema
 
-WHY: Suggestions docs are markdown with embedded conventions (checkbox patterns, heading structure, frontmatter shape). A JSON schema can validate frontmatter but cannot express "the approval checkbox must be `- [x] Approved`, case-sensitive, line-start anchored." The skill format lets the conductor (and any future consumer) load the full contract — markdown structure, checkbox semantics, frontmatter mapping — in one artifact.
+WHY: Suggestions docs are markdown with embedded conventions (checkbox patterns, heading structure, frontmatter shape). A JSON schema can validate frontmatter but cannot express "the document is approved by its first `- [x] Approved` box." The skill format lets the conductor (and any future consumer) load the full contract — markdown structure, checkbox semantics, frontmatter mapping — in one artifact.
 
 ## Separate Checkbox Patterns per Doc Type
 
@@ -40,3 +40,24 @@ special — re-deriving it, reverting it, or refusing the user's replacement.
 T5.3's Pass-2 guard depends on the opposite: it must not be able to tell an
 adjusted name from any other. Rationale for the check itself, including why the
 vault half fails open, lives in `docs/tomo/scripts/suggestions-reducer.md`.
+
+## Two Boxes With Almost One Word (v0.5.1)
+
+WHY the item box is `Approve` and the box of the document `Approved`: Tomo writes them that way, see
+`suggestions-render.py` for the document and `suggestions-reducer.py` for an item. Until v0.5.1 this skill showed `Approved` for
+the item too. A document edited after it still works: the parser takes `Approved` below a suggestion as the same box
+(`docs/tomo/scripts/lib/suggestion_md.md`).
+
+WHY "in any case, also indented": the skill said that both boxes are case-sensitive and stand at the start of the line. The
+scripts never asked for either. `tests/test_052_what_a_box_says.py` has the parser read the item this skill shows.
+
+## The Delete Box Below the Daily Entries (v0.6.0)
+
+WHY the skill names it: the box has an effect since spec 052 T5.6. It deletes a note although none of its entries is accepted; an
+accepted entry deletes the note without it. WHY the link stays and nothing is written behind it: the link says which note is meant,
+and with words behind it the note stays, because the line can be a task of the user's (`docs/tomo/scripts/lib/delete_box.md`).
+
+## An Accepted Entry Deletes Its Note (v0.6.1)
+
+WHY the skill says it: the owner decided that this stays so, also for a declined suggestion (2026-12-31), and the document now tells the user.
+See `docs/tomo/scripts/lib/day_entries.md`.

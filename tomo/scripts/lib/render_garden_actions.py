@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.3.1
 """render_garden_actions.py — garden-audit action assembly (spec 030/032).
 
 Split out of render_actions.py (#216, Constitution L2 file size). Garden-audit
@@ -9,7 +9,10 @@ Nothing here is reached from build_actions.
 """
 from __future__ import annotations
 
+from lib import relationship_lines
+from lib.garden_relationship_lines import GardenLines
 from lib.profile_conventions import marker_word
+from lib.relationship_producers import Relationships, relationships_of
 from lib.render_emit import _next_id
 from lib.render_md import bare_stem
 
@@ -211,6 +214,9 @@ def build_garden_audit_actions(
     confirmed: list[dict],
     counter: list[int] | None = None,
     parent_marker: str = "up::",
+    left_out_changes: list[dict] | None = None,
+    kado_client=None,
+    relationships: Relationships | None = None,
 ) -> list[dict]:
     """Assemble Hashi actions from garden-audit confirmed_items (spec 030).
 
@@ -230,9 +236,10 @@ def build_garden_audit_actions(
       - edit_note_text  → forward-compat only: no garden_action emits it now
         (dead_link moved to resolve_dead_link, broken_up remove to
         remove_up_link). Kept for the shared builder + Hashi's shipped surface.
-      - add_relationship→ one add_relationship up:: (broken_up repoint).
-      - file_note       → link_to_moc (bullet on the MOC) + add_relationship up::
-        (up-link on the note). Files an unparented/orphan note under a MOC.
+      - add_relationship→ one add_relationship (broken_up repoint: the broken
+        link goes, the new parent comes, the rest of the line stays).
+      - file_note       → link_to_moc (bullet on the MOC) + add_relationship
+        (parent link on the note). Files an unparented/orphan note under a MOC.
       - edit_frontmatter→ one edit_frontmatter (broken_up frontmatter-declared
         parent — spec 032 T3.3). Property name derived via
         marker_word(parent_marker) (ADR-6); operation/value/expected from
@@ -242,9 +249,18 @@ def build_garden_audit_actions(
     before an edit_note_text yields link_to_moc, add_relationship, edit_note_text
     with ascending IDs). Every action is stamped applied=False (build_actions does
     this centrally; this assembler bypasses it, so it stamps here).
+
+    `left_out_changes`, when given, receives a `left_out.record` for every
+    approved change that gets no action of its own or one of another kind.
+
+    A fix that adds a parent reads the note through `kado_client` first and is
+    left out when that fails, or without a client. Fixes that meet on the
+    parent line become one action (`GardenLines`). `relationships` holds the
+    vault's markers; without it `parent_marker` counts.
     """
     counter = counter or [0]
     out: list[dict] = []
+    lines = GardenLines(kado_client, relationships or relationships_of(None, parent_marker))
 
     for c in confirmed:
         ga = c.get("garden_action")
@@ -259,6 +275,7 @@ def build_garden_audit_actions(
                 "path": c["path"],
                 "link": c["link"],
             })
+            lines.note_removal(out[-1])
         elif ga == "resolve_dead_link":
             out.append({
                 "id": _next_id(counter),
@@ -267,16 +284,11 @@ def build_garden_audit_actions(
                 "target": c["target"],
                 "replace": c["replace"],
             })
+            lines.note_dead_link(out[-1])
         elif ga == "add_relationship":
-            out.append({
-                "id": _next_id(counter),
-                "action": "add_relationship",
-                "target_moc": None,
-                "target_moc_path": c["path"],
-                "marker": "up::",
-                "line": c["up_line"],
-                "source_note_title": None,
-            })
+            # Any marker: only the links of the line the parser wrote count. A name that cannot be a link gives none.
+            out.append(lines.add_parents(
+                _next_id(counter), c["path"], relationship_lines.links_on(c["up_line"], ""), c.get("link") or ""))
         elif ga == "file_note":
             target_moc = c.get("target_moc", "")
             out.append({
@@ -298,20 +310,13 @@ def build_garden_audit_actions(
                 # field here reaches Hashi and its schema rejects the action.
                 "source_note_title": c["stem"],
             })
-            out.append({
-                "id": _next_id(counter),
-                "action": "add_relationship",
-                "target_moc": target_moc,
-                "target_moc_path": c["path"],
-                "marker": "up::",
-                "line": f"up:: [[{target_moc}]]",
-                "source_note_title": None,
-            })
+            out.append(lines.add_parents(_next_id(counter), c["path"], [target_moc]))
         elif ga == "edit_frontmatter":
             # Reuse the shared builder on a one-item list — same pattern as
             # edit_note_text above, keeping this item's action in input order.
             out.extend(_build_edit_frontmatter_actions([c], counter, parent_marker))
 
+    out = lines.settle(out, left_out_changes if left_out_changes is not None else [])
     for a in out:
         a["applied"] = False
     return out

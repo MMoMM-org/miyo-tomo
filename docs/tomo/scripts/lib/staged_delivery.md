@@ -85,6 +85,32 @@ schema validation (`TOMO_SCHEMA_STRICT`) covers it and the key order is the
 in place). The default `None` omits the key, so `/note`'s stamped note and
 peer stay byte-identical.
 
+## WHY a Landed Set May Differ in What Hashi Writes (spec 052 T3.4)
+
+A delivery killed after its set landed and before that was recorded leaves a set the user can already apply. Hashi
+then writes into it, and a comparison of texts took it for a foreign file: `exists`, on every resume, for a draft
+that was delivered. `deliver_step` therefore also accepts the same set apart from Hashi's changes
+(`landed_set.same_set`). It is never written again.
+
+The comparison alone does not finish such a draft. Once the set is applied, `/note` finds its own note at the
+destination and `/amend` finds its own change in the target, and both checks stopped the delivery.
+The two callers skip exactly that check when the set at the path has a finished action (`landed_set.worked_on`); a set
+that still waits meets the checks as before.
+
+## WHY `rewrite` Exists (spec 052 T3.4)
+
+A recorded step whose target is absent is not written again, because the file may have been applied and cleaned up. For
+a set the user deleted by hand that rule reported a delivery with no set in the inbox. The loop cannot tell the two
+apart, the callers can: `/note` by where its note is (`note_resume.md`), `/amend` by the unchanged target. They pass
+`rewrite`, and `steps_done` stays as recorded, so a run that dies in between is judged anew.
+
+## WHY `deliver_step` Returns the Text It Found (spec 052 T3.4)
+
+Once a set counts as landed whatever Hashi wrote into it, the caller has to know what that was: a set with nothing left
+to apply must not be announced as waiting. The step has just read the file for its comparison. A second read would take a
+resumed `/amend` over its five Kado calls and could see another state than the one compared. The loop judges nothing: it
+returns the text as found, None for a target that was absent, and the caller asks `landed_set.worked_through`.
+
 ## WHY the stderr Line Carries the Caller's Script Name
 
 The failed-step line (`<script>: delivery failed at <step> (<ErrorClass>)`)
@@ -112,3 +138,11 @@ here and its reason recorded there.
 that sets it (the document mark, on Kado's refused guard) makes it non-`None`,
 so the output tests the field and the status gate is redundant. Behaviour is
 the same: `reason` reaches stdout for `doc-changed` only.
+
+## WHY `deliver_step` Asks Whether Hashi Accepts the Set (spec 052 T3.6)
+
+It is the one place that knows a set is about to be written: a new one, a stored one of an older Tomo, or a recorded
+one that was deleted (`rewrite`). A condition in the caller missed the last case. `/note` also calls `check_set`
+before its first step, because it writes the note before the set and nothing may be written when the set is refused.
+`/review` asks `set_check` before its first write and never writes a recorded set again, so the question here finds
+nothing new for it.

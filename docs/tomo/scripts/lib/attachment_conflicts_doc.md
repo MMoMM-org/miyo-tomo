@@ -15,3 +15,5 @@ The rationale for the remedies stays in `docs/tomo/scripts/suggestion-parser.md`
 "An Impossible Rename Resolves to `ignore`", "`_walk_attachment_conflicts` Reads
 Only the First Section", "The Remedy Reaches Pass 2 by Joining Two Sources",
 "The Folder Line Is Read, Recorded Verbatim, and Never Decided Here".
+
+WHY the conflicts end at the next part only (v0.1.1): see `suggestion_md.md`. A second `## Attachment Conflicts` still ends the first.

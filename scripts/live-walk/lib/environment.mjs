@@ -1,4 +1,4 @@
-// version: 0.2.7
+// version: 0.3.0
 // environment.mjs — builds one live walk's throw-away world and always takes
 // it down again (spec 049 T3.5, SDD Runtime View steps 4, 5 and 9). It exists
 // so that every walk runs on its own vault copy, Kado, Obsidian profile, Tomo
@@ -17,6 +17,7 @@ import path from "node:path";
 import { assertRemovable, planSession, realTmpBase, writeProfile } from "../../docs-shots/lib/session.mjs";
 import { errorText } from "./args.mjs";
 import { createContainer, stopByLabelSync } from "./container.mjs";
+import { INBOX_KINDS } from "./definition.mjs";
 import { installLoginArgs, removeCredentials, TOKEN_ENV } from "./login.mjs";
 import { callHelper } from "./python.mjs";
 import { LIVE_WALK_SESSION } from "./session-options.mjs";
@@ -105,6 +106,8 @@ function describeProbe(answer) {
 	for (const [port, refused] of Object.entries(answer.owner_refused ?? {})) {
 		if (!refused) parts.push(`owner port ${port} accepted the run key (${answer.owner_status?.[port] ?? "no status"})`);
 	}
+	const unreadable = (answer.unreadable ?? []).map(({ path: note, error }) => `${note} (${error?.code ?? error?.kind ?? "no reason"})`);
+	if (unreadable.length > 0) parts.push(`the run's Kado key cannot read seeded notes: ${unreadable.join(", ")}; the golden copy's Kado settings must allow their folder`);
 	if (parts.length === 0) parts.push(answer.error ? `error ${JSON.stringify(answer.error)}` : "not ok");
 	return parts.join("; ");
 }
@@ -124,6 +127,18 @@ export function runPaths(root, name) {
 		home,
 		credentials: path.join(home, ".claude", ".credentials.json"),
 	};
+}
+
+/** prepare-vault's flags for a walk that runs /inbox or pins Obsidian's link setting (spec 052); none for the others. */
+function vaultFlags(walk) {
+	return [...(INBOX_KINDS.includes(walk.kind) ? ["--empty-inbox"] : []), ...(walk.link_updates ? ["--link-updates", walk.link_updates] : [])];
+}
+
+/** With a setup the walk rests on its seeded notes, so the probe reads each before a turn is paid for. */
+function readFlags(walk) {
+	if (!walk.setup_dir) return [];
+	const notes = walk.seed.filter((entry) => entry.kind !== "dailies" && entry.path.endsWith(".md")).map((entry) => entry.path);
+	return notes.length > 0 ? ["--read-paths", JSON.stringify(notes)] : [];
 }
 
 function checkOptions(opts) {
@@ -245,7 +260,7 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 		let port;
 		try {
 			port = await pickKadoPort(deps);
-			const prepared = await callHelper("prepare-vault", ["--golden", golden, "--dest", session.vault, "--port", String(port), "--seeds", JSON.stringify(walk.seed ?? [])], { deps });
+			const prepared = await callHelper("prepare-vault", ["--golden", golden, "--dest", session.vault, "--port", String(port), "--seeds", JSON.stringify(walk.seed ?? []), ...vaultFlags(walk)], { deps });
 			if (prepared.ok !== true || prepared.key_ref !== keyFile || prepared.port !== port) {
 				throw new SetupAbort("prepare-vault", "the answer does not match this run's vault, key file or port");
 			}
@@ -297,13 +312,13 @@ export async function withRunEnvironment(walk, opts, fn, { deps }) {
 		try {
 			let stage = "probe";
 			try {
-				const probed = await callHelper("probe", ["--port", String(port), "--key-file", keyFile, "--owner-ports", OWNER_KADO_PORTS.join(",")], { deps });
+				const probed = await callHelper("probe", ["--port", String(port), "--key-file", keyFile, "--owner-ports", OWNER_KADO_PORTS.join(","), ...readFlags(walk)], { deps });
 				if (probed.ok !== true) throw new SetupAbort("probe", describeProbe(probed));
 
 				stage = "install";
 				const installed = await callHelper("install", [
 					"--root", root, "--name", name, "--vault", session.vault, "--port", String(port),
-					"--key-file", keyFile, "--review-block-from", reviewSetupFrom, ...installLoginArgs(login),
+					"--key-file", keyFile, ...(walk.setup_dir ? ["--setup", walk.setup_dir] : ["--review-block-from", reviewSetupFrom]), ...installLoginArgs(login),
 				], { deps });
 				// install checked .mcp.json itself (F8-AC4); here only: what gets mounted lies in this run's root.
 				const mismatch = [["ok", true], ["port", port], ["name", name], ["instance_path", instance], ["home", home]]

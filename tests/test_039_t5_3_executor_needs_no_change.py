@@ -45,6 +45,7 @@ from attachment_plan_fakes import FakeVault, plan_from_remedies  # noqa: E402
 from lib.render_actions import build_actions  # noqa: E402
 from lib.render_resolve import _strip_internal_link_fields  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
+from source_hash_helpers import with_source_hashes  # noqa: E402
 
 SCHEMA_PATH = REPO_ROOT / "tomo" / "schemas" / "hashi-instructions.schema.json"
 
@@ -149,10 +150,10 @@ def test_every_depended_on_kind_is_a_kind_the_vendored_schema_allows(actions, sc
             assert by_id[dep]["action"] in allowed, (d["id"], dep, by_id[dep]["action"])
 
 
-def test_produced_set_validates_against_vendored_schema(actions, schema):
-    # instruction-render strips Tomo-internal fields (move_note.audio_peer)
-    # before the wire; do the same, on a copy.
-    wire = json.loads(json.dumps(actions))
+def test_produced_set_validates_against_vendored_schema(actions, schema, tmp_path):
+    # instruction-render adds the source hashes and strips Tomo-internal fields
+    # (move_note.audio_peer) before the wire; do the same, on a copy.
+    wire = with_source_hashes(json.loads(json.dumps(actions)), tmp_path)
     _strip_internal_link_fields(wire)
     envelope = {
         # the version Tomo emits; the vendored contract accepts "3" and "4" (spec 046 T6.1)
@@ -187,11 +188,17 @@ def test_vendored_schema_records_no_kind_order(schema):
     """Execution order is Hashi's KIND_ORDER (planner.ts), not a vendored fact;
     the move_asset-before-delete_source claim is carried by the written trace.
     Reads the descriptions of the two kinds involved for ordering words, and
-    pins the top-level actions items to a bare oneOf of $refs."""
+    pins the top-level actions items to a oneOf of $refs beside the rule that
+    dropped and applied exclude each other (spec 052). The text of an
+    ``expected_*`` field is left out: its "before" is the check inside one
+    action."""
     for name in ("delete_source", "move_asset"):
-        for text in _descriptions(schema["$defs"][name]):
+        node = schema["$defs"][name]
+        fields = {k: v for k, v in node["properties"].items() if not k.startswith("expected_")}
+        for text in _descriptions({**node, "properties": fields}):
             hit = _ORDER_WORDS.search(text)
             assert hit is None, (name, hit.group(0), text)
     items = schema["properties"]["actions"]["items"]
-    assert set(items) == {"oneOf"}, sorted(items)
+    assert set(items) == {"$comment", "not", "oneOf"}, sorted(items)
+    assert set(items["not"]["properties"]) == {"dropped", "applied"}
     assert all(set(ref) == {"$ref"} for ref in items["oneOf"])

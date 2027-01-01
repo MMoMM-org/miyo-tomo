@@ -6,7 +6,7 @@ model: sonnet
 effort: low
 ---
 # /tomo-help — Context-aware help for Tomo
-# version: 0.2.26
+# version: 0.2.27
 
 You are a help assistant for **MiYo Tomo**. The user just ran `/tomo-help` — possibly with an argument describing what they need.
 
@@ -106,7 +106,7 @@ Use this keyword routing. When a query hits multiple buckets, offer them as alte
     - source: `captured` (terminal — Pass-1 marks it, then it stays)
     - suggestions / suggestions-fan: `pending-approval → approved`
     - moc-proposal: `pending-accept → accepted`
-    - instructions: `pending-apply → applied` (Hashi flips after `[x] Applied`)
+    - instructions: `pending-apply → applied` (`applied` only in Hashi's clean-up after a full apply, off by default)
   - MOC detection freshness: new-MOC discovery lives in `/moc-propose` (a live vault-wide scan), not `/inbox`. Run `/moc-propose` when you want to surface clusters of notes that lack a dedicated MOC.
   - Point at: `.claude/commands/inbox.md`, `tomo/scripts/lib/tomo_lifecycle.py`
 
@@ -137,8 +137,8 @@ Use this keyword routing. When a query hits multiple buckets, offer them as alte
   - Authoritative definition: `tomo/scripts/lib/tomo_lifecycle.py` (`STATE_MACHINE` dict)
   - State lives in `tomo.state` frontmatter on each doc — no separate lifecycle tags
   - Tomo (scripts) sets: `captured` (mark-captured.py after Pass-1), `pending-approval` / `pending-accept` / `pending-apply` (renderers on write), `approved` / `accepted` (state-promoter after user ticks the checkbox + Pass-2 succeeds)
-  - You (the user) tick: `[x] Approved` on suggestions, `[x] Accept` on moc-proposals, `[x] Applied` on instructions
-  - Hashi sets: `applied` on instructions after the last `[x] Applied` (pre-Hashi: doc stays `pending-apply` until you delete it manually)
+  - You (the user) tick: `[x] Approved` on suggestions, `[x] Accept` on moc-proposals. `[x] Applied` on instructions is your own checklist: Hashi ticks it too, but nothing reads it
+  - Hashi sets: `applied` on instructions in its clean-up after a full apply, right before it moves the set to the trash (setting **Clean up after full apply**, off by default). Without it the doc stays `pending-apply` until you delete it
   - Point at: `tomo/scripts/lib/tomo_lifecycle.py`, `.claude/commands/inbox.md`
 
 - **2-pass / pass model / suggestions vs instructions / why two passes** →

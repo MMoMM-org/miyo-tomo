@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.3
 """test_pass2_flat_instruction_golden.py — the Pass-2 no-regression baseline.
 
 WHAT THIS GUARDS: every future change to the Pass-2 chain —
@@ -32,9 +32,12 @@ cannot do is tell "this line changed for a reason we reviewed" from "someone
 added a delta to make the test pass" — only the pinned count and code review
 separate those, and a diff that touches this list is the review.
 
-One inserted line is not a line delta and so is not in that list: #275's
+Inserted lines are no line deltas and so are not in that list: #275's
 `cssclasses: [miyo-tomo-doc]`, stripped from the replay exactly once (the helper
-fails when it is missing or doubled) before any comparison.
+fails when it is missing or doubled) before any comparison, and what spec 052
+T4.5 added: the question before each of the three deletions
+(`_without_edit_question`), the general rule at the top, and in each entry that
+needs a move the condition that says so (`without_by_hand`).
 
 CON-7: fixtures and fakes only. No live vault, no live Kado, no Docker.
 """
@@ -54,6 +57,7 @@ GOLDEN_DIR = TESTS_DIR / "fixtures" / "034-t6-2-instructions-golden"
 
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from readable_by_hand_helpers import without_by_hand  # noqa: E402
 from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 RE_OLD_DELETE_HEADING = re.compile(
@@ -97,6 +101,20 @@ DELIBERATE_DELTAS = (
 )
 
 
+EDIT_QUESTION = "- **Have you edited the text of this note since Tomo read it?** Then keep the note: your edits would be lost.\n"
+
+
+def _without_edit_question(text: str) -> str:
+    """Spec 052 T4.5: asked once per deletion, right before the line that deletes."""
+    asked = EDIT_QUESTION + "- **Action:** Delete the note"
+    assert text.count(asked) == text.count(EDIT_QUESTION) == 3
+    return text.replace(EDIT_QUESTION, "")
+
+
+# Spec 052 T4.5: three entries and three deletions, each for the note that I01, I02 or I03 files.
+CONDITIONS = tuple((f"step I0{n} is", otherwise) for otherwise in ("change nothing", "keep it") for n in (1, 2, 3))
+
+
 def _load(module_name: str, filename: str, directory: Path):
     spec = importlib.util.spec_from_file_location(module_name, directory / filename)
     mod = importlib.util.module_from_spec(spec)
@@ -113,9 +131,9 @@ class TestFlatInboxInstructionGolden:
 
     @pytest.fixture(scope="class")
     def replayed(self, record, tmp_path_factory) -> str:
-        return without_tomo_doc_class(record.normalise(
+        return _without_edit_question(without_by_hand(without_tomo_doc_class(record.normalise(
             record.run_pass2(SCRIPTS_DIR, tmp_path_factory.mktemp("pass2_golden"))
-        ))
+        )), CONDITIONS))
 
     @pytest.fixture(scope="class")
     def golden(self) -> str:

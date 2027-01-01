@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """test_tomo_lifecycle.py — Tests for the tomo_lifecycle state-machine module.
 
 Covers T1.1 (F-47 Phase 1): validate_transition, is_terminal, is_pending, and
@@ -26,6 +26,30 @@ from lib.tomo_lifecycle import (  # noqa: E402
     is_terminal,
     validate_transition,
 )
+
+
+# ---------------------------------------------------------------------------
+# instructions: who sets `applied` (Hashi 0.36.0, src/executor/fullApplyCleanup.ts)
+# ---------------------------------------------------------------------------
+
+HELP = REPO_ROOT / "tomo" / "dot_claude" / "commands" / "tomo-help.md"
+
+
+def test_applied_is_set_by_hashis_clean_up_only():
+    """The state machine and /tomo-help name the clean-up, which is off by default, never the ticks in the readable file."""
+    trigger = next(t["trigger"] for t in STATE_MACHINE["instructions"]["transitions"] if t["to"] == "applied")
+    assert trigger == "Hashi's clean-up after a full apply (off by default)"
+    text = " ".join(HELP.read_text(encoding="utf-8").split())
+    for sentence in (
+        "`pending-apply → applied` (`applied` only in Hashi's clean-up after a full apply, off by default)",
+        "`[x] Applied` on instructions is your own checklist: Hashi ticks it too, but nothing reads it",
+        "Hashi sets: `applied` on instructions in its clean-up after a full apply, right before it moves the set to the "
+        "trash (setting **Clean up after full apply**, off by default). Without it the doc stays `pending-apply` until you "
+        "delete it",
+    ):
+        assert text.count(sentence) == 1, sentence
+    for wrong in ("Hashi flips after", "after the last `[x] Applied`"):
+        assert wrong not in text, wrong
 
 
 # ---------------------------------------------------------------------------

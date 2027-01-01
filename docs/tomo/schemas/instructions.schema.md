@@ -134,3 +134,24 @@ Hashi's `md_peer` description (Tomo's wording) replaced the older
 producer text, so the two documents describe the field identically. The
 shape manifest was regenerated with `scripts/wire-shape.py --regenerate`
 (version '4' -> '5').
+
+## WHY the Expectations of Spec 052 Joined v5 Without a New Version (CON-4, CON-5)
+
+`expected_line`, `expected_value`, `expected_block_sha256` and `expected_body_sha256` follow the pattern of the section
+fingerprint: required in v5 through the top-level `if`/`then`, never in an action's `required` list, so v3 and v4
+sets stay valid. The version stays `"5"` by owner decision (2026-12-27); Kokoro records the exception. A v5 set
+from before the update is therefore refused, and Hashi says to have Tomo build it again.
+
+The wire gate reads the added fields as consumer-affecting and asks for a version move and a handover. The
+handover came first: Hashi 0.36.0 has the fields. The version move is declined by the decision above, so the
+manifests were regenerated at `"5"` and, for `current_value` on the suggestions wire, at `"4"`.
+
+The producer copy takes the conditions, the new fields and the rule against `dropped` with `applied` text for text
+from the contract. It accepts `dropped`, which Tomo never writes, for two reasons: parity rule 3
+(`tests/test_tomo_schema_parity.py`) asks for every field of the contract, and Tomo reads sets again that Hashi has
+worked on, where `dropped` is as normal as `applied: true`.
+
+`new_section` was an internal field that never reached the wire (#68). It is now optional on `link_to_moc` (ADR-4).
+
+Both vendored copies are the files of Hashi's tag 0.36.0. Their SHA-256 is pinned in
+`tests/test_051_t3_2_wire_v5.py` (instructions) and `tests/test_052_schemas_and_set_check.py` (suggestions).

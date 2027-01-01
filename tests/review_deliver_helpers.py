@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.4.1
 """review_deliver_helpers.py — the shared fixtures, constants and helpers of the review-instructions delivery tests.
 
 Moved out of test_review_deliver.py (#260) so test_review_deliver.py, test_review_deliver_report.py,
@@ -162,8 +162,20 @@ def run(ins, monkeypatch, capsys, argv, fake):
     return code, (json.loads(out) if out else None), err
 
 
+def delivered_before(root: Path, *paths_and_texts) -> None:
+    """The block log of an instance that delivered every block and "Tomo Review" of these notes (spec 052)."""
+    from lib import review_block_edits as rbe
+    from lib import review_block_log as rbl
+    for path, text in paths_and_texts:
+        for start_marker, lines in rbe.blocks_in(text):
+            rbl.remember(root / "state" / "review-blocks.json", path, start_marker, lines)
+
+
 def ready(doc_mod, ins, instance, monkeypatch, capsys, fake, props=PROPS, **kw):
-    """``(cli, fake)``: ``cli(*argv)`` runs the script against the prepared fake."""
+    """``(cli, fake)``: ``cli(*argv)`` runs the script against the prepared fake; Tomo delivered what the target
+    note holds."""
+    if TARGET in fake.files:
+        delivered_before(instance, (TARGET, fake.text(TARGET)))
     prepared(doc_mod, instance, monkeypatch, capsys, fake, props, **kw)
     return (lambda *argv: run(ins, monkeypatch, capsys, list(argv), fake)), fake
 

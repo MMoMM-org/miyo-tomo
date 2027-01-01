@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-# version: 0.2.6
+# version: 0.6.1
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
-skill itself only writes draft.md. Run from the instance root (paths are
-relative to the working directory). Every subcommand first removes
-tomo-tmp/amend/view.md and tomo-tmp/note/view.md, so a view left by an
-interrupted /note never stands beside this draft.
+skill itself only writes draft.md. Run from the instance root. Every subcommand
+first removes tomo-tmp/amend/view.md and tomo-tmp/note/view.md, so a view left
+by an interrupted /note never stands beside this draft.
 
 Subcommands:
   drafts
@@ -16,12 +15,11 @@ Subcommands:
         Exit: 0
   new   --target <vault path .md> --anchor <heading> --kind insert|replace
         [--placement inside|before]
-        Checks the target (lib/amend_target.check_new: inbox, templater and
-        replace availability without Kado; one full Kado read; the heading as
-        Hashi resolves it; /review markers). On ok draws the stem, writes
-        meta.json and section.md (the section plus its neighbours). On a
-        refusal writes nothing. --placement defaults to inside for an insert;
-        a replace takes none.
+        Checks the target (lib/amend_target.check_new: inbox, templater, replace
+        availability without Kado; one full Kado read; the heading as Hashi
+        resolves it; /review markers). On ok draws the stem, writes meta.json and
+        section.md (the section plus its neighbours); on a refusal nothing.
+        --placement: inside by default for an insert, none for a replace.
         Output: {status: ok, stem, target, anchor, level, kind, placement,
                  section_file}
              or {status: refused, problems: [in-inbox | unreadable |
@@ -34,9 +32,8 @@ Subcommands:
   stage --stem S [--placement inside|before]
         Checks draft.md (lib/hashi_anchor.draft_findings) against section.md;
         no Kado call. A missing draft.md is a blank draft. Records the
-        draft's SHA-256 in meta.json. On a pass writes
-        tomo-tmp/amend/view.md (lib/amend_set.render_view). --placement
-        changes an insert's placement.
+        draft's SHA-256 in meta.json. On a pass writes the view
+        (lib/amend_set.render_view). --placement changes an insert's placement.
         Output: {status: ok|refused, check: {ok, findings: [{check, status,
                  detail, fix}]}, target, anchor, kind, placement}
         Exit: 0; 2 unknown stem, a placement on a replace, a frozen draft,
@@ -55,6 +52,8 @@ Subcommands:
         refused or changed; the stage is kept.
         Output: {status: delivered, instructions_json, instructions_md,
                  target, anchor}
+             or {status: delivered, already_applied: true, target, anchor}:
+                the action of the set in the inbox is applied or dropped
              or {status: changed, frozen, stem}
              or {status: refused, problems: [unreadable], frozen, stem}
              or {status: refused, check, target, anchor, kind, placement,
@@ -63,13 +62,14 @@ Subcommands:
                  instructions_md, stem}
              or {status: exists, step, exists_path, frozen, stem}
         stem: the draft's stem as the run ended (the new one after
-        --restem); later deliver and drop calls take it. frozen: whether a
-        step landed or may have (then only drop remains after changed).
-        Both steps landed but the stage cannot be removed: still delivered;
-        drafts lists the stage and a re-deliver counts both files as done.
-        A removal that fails partway, with meta.json gone, leaves a stale
-        stage that only drop cleans. Once Hashi applied the set, a
-        re-deliver answers changed with frozen true: only drop is left.
+        --restem), for later deliver and drop calls. frozen: a step landed or
+        may have (then only drop remains after changed). Both steps landed but
+        the stage cannot be removed: still delivered; drafts lists the stage
+        and a re-deliver counts both files as done.
+        A removal that fails partway, with meta.json gone, leaves a stale stage
+        that only drop cleans. A set gone from the inbox is written again when
+        the note is unchanged, else the answer is changed with frozen true.
+        A set Hashi would refuse (lib/staged_delivery): failed at instructions_json.
         Exit: 0 delivered, changed or refused; 1 failed or any Kado failure
               at the read (no JSON); 2 unknown stem, --restem or no usable
               payloads.json on a frozen draft, unusable stage; 3 exists
@@ -101,6 +101,7 @@ from lib.amend_meta import (  # noqa: E402
     stage_dir, step_targets, utc_now, write_meta, write_payloads,
 )
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
+from lib.landed_set import worked_on, worked_through  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
 from lib.note_meta import KADO_CONFIG, mark_step_failed, staged_matches, staged_sha256  # noqa: E402
 from lib.note_paths import vault_note  # noqa: E402
@@ -264,8 +265,15 @@ def _kado_or_stop(stage: Path, meta: AmendMeta):
         raise DeliveryStop("failed", KADO_CONFIG, 1) from exc
 
 
-def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
-    """Re-read, check, restem, then deliver json and md; None when delivered, else the answer."""
+def _applied_already(client, meta: AmendMeta, stored: dict | None) -> bool:
+    """Whether the set in the inbox shows that Hashi worked on it; a set that is gone shows nothing."""
+    path = step_targets(meta)["instructions_json"]
+    return (stored is not None and client.path_exists(path)
+            and worked_on(client.read_file_bytes(path).decode("utf-8", errors="replace"), stored["instructions_json"]))
+
+
+def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict:
+    """Re-read, check, restem, then deliver json and md; return the answer."""
     stored = read_payloads(stage) if meta.frozen() else None
     if stored is None and not staged_matches(meta, read_draft(stage)):
         return _check_output(meta, {"ok": False, "findings": [dict(DRAFT_CHANGED)]})
@@ -273,7 +281,8 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
     read = amend_target.read_target(client, meta.target)
     if read is None:
         return {"status": "refused", "problems": ["unreadable"]}
-    if hashlib.sha256(read.content.encode("utf-8")).hexdigest() != meta.note_sha256:
+    unchanged = hashlib.sha256(read.content.encode("utf-8")).hexdigest() == meta.note_sha256
+    if not unchanged and not _applied_already(client, meta, stored):
         return {"status": "changed"}
     if stored is None:
         draft = read_draft(stage)
@@ -285,9 +294,11 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict | None:
         stored = _built_payloads(stage, meta, draft, read.content)
     delivery = StagedDelivery(client, AMEND_STEPS, step_targets(meta), meta,
                               lambda: write_meta(stage, meta), script=SCRIPT)
-    for step in AMEND_STEPS:
-        delivery.deliver_step(step, stored[step])
-    return None
+    # unchanged: a set that is gone was not applied
+    landed = delivery.deliver_step("instructions_json", stored["instructions_json"], rewrite=unchanged)
+    delivery.deliver_step("instructions_md", stored["instructions_md"], rewrite=unchanged)
+    files = {"already_applied": True} if worked_through(landed, stored["instructions_json"]) else step_targets(meta)
+    return {"status": "delivered", **files, "target": meta.target, "anchor": meta.anchor}
 
 
 def cmd_deliver(args: argparse.Namespace) -> int:
@@ -304,17 +315,14 @@ def cmd_deliver(args: argparse.Namespace) -> int:
         out["stem"] = meta.stem
         _emit(out)
         return stop.code
-    if answer is not None:
+    if answer["status"] != "delivered":
         _emit({**answer, "frozen": meta.frozen(), "stem": meta.stem})
         return 0
     try:
         remove_stage(Path.cwd(), meta.stem)
     except OSError as exc:
         print(f"{SCRIPT}: delivered; stage not removed ({type(exc).__name__})", file=sys.stderr)
-    targets = step_targets(meta)
-    _emit({"status": "delivered", "instructions_json": targets["instructions_json"],
-           "instructions_md": targets["instructions_md"], "target": meta.target,
-           "anchor": meta.anchor})
+    _emit(answer)
     return 0
 
 

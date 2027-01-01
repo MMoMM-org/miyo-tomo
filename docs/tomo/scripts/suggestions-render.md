@@ -51,7 +51,7 @@ self-consistent — every `member_id` references one of its own `suggestions[].i
 The fan-resolve doc never drifted (its sources are all atomics, so
 section-space == flat-space), which is why only the primary wire showed the bug.
 Scope: this fixes the ADR-026 JSON wire (Hashi's active flow); the markdown Pass-2
-path resolves proposed-MOC members by note title, not by these raw ids.
+path maps the same keys in `section_ids.by_cluster_key` (spec 052).
 
 ## Attachment filing — wire projection + the preamble splat (spec 031)
 
@@ -158,3 +158,23 @@ dual-version window: the 2026-09-09 "one strict wire, no compatibility window"
 decision. A run published as v3 before the update is therefore re-read from
 its markdown; an edit made only on that v3 wire (in the consumer's editor) is
 not read — the CON-2 risk, accepted as in spec 038.
+
+## `current_value` on the Wire (spec 052 T3.3, v0.27.0)
+
+WHY it needs no code here: `daily_updates` is what the parser reads from our own Markdown, and the parser reads a
+tracker's current value. Until Hashi 0.36.0 was released the field was taken out, because Hashi's schema refuses a
+field it does not name. The emit digest covers it like every other field, so an untouched wire still counts as
+unchanged.
+
+## Two Tag-Handler Groups With One Id (spec 052 T5.5, v0.27.1)
+
+WHY each block takes the next group of its id: the text and the note of a group are joined to its block by `group_id`, and
+two notes whose paths differ only in punctuation give one id. A plain dictionary kept the last group, so the wire
+described that one twice and Hashi never showed the first. The reducer writes one block per group, in their order, also
+for a group without an Approve box.
+
+Hashi still has one switch for both, because it looks for the id. A wire written before this version inserts what it
+showed, once. The notes of the other group stay in the inbox, and the next Pass 1 offers them again.
+
+WHY `linked_notes` goes to the reader of the day (v0.27.2): every entry it wrote has to be read again, or the join by
+position gives an entry the source of another. See `docs/tomo/scripts/lib/daily_updates_doc.md`.

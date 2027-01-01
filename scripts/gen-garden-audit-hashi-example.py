@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.1
+# version: 0.5.2
 """gen-garden-audit-hashi-example.py — generate + validate the real garden-audit
 instruction-set example (resolve_dead_link + remove_up_link + add_relationship +
 link_to_moc) for the Hashi handoffs (spec 030).
@@ -35,6 +35,7 @@ SCRIPTS = REPO / "tomo" / "scripts"
 SCHEMA = REPO / "tomo" / "schemas" / "hashi-instructions.schema.json"
 sys.path.insert(0, str(SCRIPTS))
 
+from lib.kado_client import KadoNotFoundError  # noqa: E402
 from lib.wire_version import wire_schema_version  # noqa: E402
 
 
@@ -84,7 +85,7 @@ def _representative_doc() -> dict:
             # withhold reason), not this example's concern.
             _finding("F01", "broken_up", "integrity", "021 Fleeting MOC.md",
                      "021 Fleeting MOC",
-                     {"up_target": "['020 Active MOC']", "up_source": "inline", "up_value": None,
+                     {"up_target": "['019 Retired MOC']", "up_source": "inline", "up_value": None,
                       "up_broken_reason": "unresolved"},
                      "edit_note_text"),
             # broken_up — user leaves Repoint empty (→ remove_up_link, link-only).
@@ -98,6 +99,20 @@ def _representative_doc() -> dict:
                      "005 Important Links", {"candidate_mocs": []}, "link_to_moc"),
         ],
     }
+
+
+class _ExampleNotes:
+    """The notes whose parent line the example changes, as Kado would return them."""
+
+    _TEXTS = {
+        "021 Fleeting MOC.md": "# 021 Fleeting MOC\n\n> [!connect] Links\n> up:: [[000 Home MOC]], [[019 Retired MOC]]\n",
+        "005 Important Links.md": "# 005 Important Links\n\n> [!connect] Links\n> up::\n",
+    }
+
+    def read_note(self, path: str) -> dict:
+        if path not in self._TEXTS:
+            raise KadoNotFoundError(f"Path not found: {path}")
+        return {"content": self._TEXTS[path]}
 
 
 # The decisions the user makes in the markdown (F-id -> substitutions).
@@ -149,7 +164,7 @@ def main() -> int:
     # Run the ACTUAL Pass-2: report decisions + wire structure -> confirmed_items.
     confirmed = gap.build_from_report(report, wire)["confirmed_items"]
     # -> Hashi actions (the same builder instruction-render uses for garden-audit).
-    actions = build_garden_audit_actions(confirmed)
+    actions = build_garden_audit_actions(confirmed, kado_client=_ExampleNotes())
 
     # Wrap the envelope exactly as instruction-render.py does: schema_version
     # is read from instructions.schema.json (ADR-5), never hardcoded.

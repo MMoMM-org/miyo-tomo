@@ -186,6 +186,14 @@
       "editable": true,
       "parser_label": ["- Folder:"],
       "note": "The Folder line is not a checkbox, so its label is the line prefix rather than a checkbox word; a folder typed inside the rename backticks is still read as part of the name, not as this field."
+    },
+    {
+      "id": "D27",
+      "markdown_control": "Delete checkbox with a link, below the daily entries, for a note that only feeds the daily note: checked deletes the note although none of its entries is accepted.",
+      "wire_field": null,
+      "editable": true,
+      "parser_label": ["delete [["],
+      "note": "The wire has no field for it, so a document saved in the structured editor cannot carry this decision."
     }
   ]
 }

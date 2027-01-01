@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """test_note_actions.py — Behavioural tests for lib.note_actions (spec 044 T2.5).
 
 Covers the instruction set a /note draft delivers (SDD NoteInstructionSet):
@@ -25,6 +25,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 from lib import note_actions, note_meta  # noqa: E402
 
 STEM = "2026-11-04_173005"
+BODY_SHA = "a" * 64
 MOVE_KEYS = {"id", "action", "source", "destination", "title", "rendered_file",
              "source_inbox_item"}
 
@@ -36,7 +37,7 @@ def _meta(**overrides):
         template="Templates/t_meeting.md", template_stem="t_meeting",
         source_path="100 Inbox/Meeting raw.md", inbox="100 Inbox/",
         title="Design review", destination="Atlas/Meetings",
-        default_destination="Atlas/202 Notes/", profile="miyo",
+        default_destination="Atlas/202 Notes/", profile="miyo", source_body_sha256=BODY_SHA,
     )
     keep = overrides.pop("keep_source", False)
     fields.update(overrides)
@@ -74,6 +75,7 @@ def test_delete_source_depends_on_i01_when_source_is_not_kept():
         "id": "I02", "action": "delete_source",
         "source_path": "100 Inbox/Meeting raw.md",
         "reason": "Replaced by a /note note", "depends_on": ["I01"],
+        "expected_body_sha256": BODY_SHA,
     }
     assert len(actions) == 2
 
@@ -81,6 +83,11 @@ def test_delete_source_depends_on_i01_when_source_is_not_kept():
 def test_no_delete_source_when_source_is_kept():
     actions = note_actions.build_note_actions(_meta(keep_source=True))
     assert [a["action"] for a in actions] == ["move_note"]
+
+
+def test_no_delete_source_without_the_hash_of_its_body():
+    meta = _meta(source_body_sha256="")
+    assert [a["action"] for a in note_actions.build_note_actions(meta)] == ["move_note"]
 
 
 def test_no_delete_source_and_null_inbox_item_for_text_in_call():

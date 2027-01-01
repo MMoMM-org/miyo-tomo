@@ -48,7 +48,7 @@ Conventions evolve. Refresh just one part of the setup without re-running the fu
 /tomo-setup daily-log  # tomo-daily-log-wizard skill
 ```
 
-Wizards write to `tomo-instance/config/` (sections of `vault-config.yaml` they own, or files under `user-rules/`). They never touch the vault.
+Wizards write to `tomo-instance/config/` (sections of `vault-config.yaml` they own, or files under `user-rules/`). In your vault they write nothing but starter templates, into the inbox and only if you ask for them.
 
 To stop Tomo proposing a tracker, run `/tomo-setup trackers` and choose **Deactivate** on that field. Tomo keeps the definition and adds `active: false`. **Reactivate** in the same wizard turns it back on.
 
@@ -71,23 +71,30 @@ Tomo's contract is **proposal-first and write-bounded**: Tomo only writes to the
 ### What Tomo writes itself
 
 - **Inside the instance** (`tomo-instance/`):
-  - `config/vault-config.yaml`, `config/discovery-cache.yaml` — written by `/explore-vault` and `/tomo-setup` after you confirm each detection section.
+  - `config/vault-config.yaml` — written by `/explore-vault`, `/tomo-setup` and the setups of `/note` and `/review`, each time after you confirm.
+  - `config/discovery-cache.yaml`, `config/moc-structure-cache.yaml`, `config/vault-config.md` — what Tomo learned about your vault, written by every `/explore-vault`. `/moc-propose` renews the second one when it is out of date.
   - `config/user-rules/*.md` — written by `/tomo-setup rules` (your `README.md` is preserved).
-  - `tomo-tmp/` — scratch state used between Pass 1 and Pass 2 (per-item analysis JSON, fan-out reductions, render outputs).
+  - `config/tag-handlers/`, `config/note-processes/`, `config/garden-audit-*.yaml` — tag handlers, process files of `/note` and what `/garden-audit` leaves out.
+  - `state/` — what has to outlast a run, such as a fingerprint of each inbox note Tomo analysed.
+  - `cache/` — lists of your notes for the `@` picker.
+  - `tomo-tmp/` — scratch state used between Pass 1 and Pass 2 (per-item analysis JSON, fan-out reductions, render outputs), and open drafts of `/note`, `/amend` and `/review`.
   - `voice/config.json` — refreshed by the installer / `update-tomo.sh`.
 - **Inside your vault, but only in the inbox folder**:
-  - `<inbox>/<YYYY-MM-DD_HHMM>_suggestions.md` — Pass 1 output.
-  - `<inbox>/<YYYY-MM-DD_HHMM>_instructions.md` — Pass 2 output.
+  - `<inbox>/<YYYY-MM-DD_HHMM>_suggestions.md` — Pass 1 output, with a `.json` beside it.
+  - `<inbox>/<YYYY-MM-DD_HHMM>_instructions.md` — Pass 2 output, with a `.json` beside it.
+  - New notes, MOC proposals, audit reports, review documents, transcripts of voice memos, hook drafts and whatever else you ask Tomo to write.
   - The `tomo.state` frontmatter field on **inbox source items**, set to `captured` when Pass 1 dispatches them. `captured` is the final state for a source item — it never changes again, and applying the actions does not change it.
+
+[PRIVACY.md](../PRIVACY.md#where-read-content-rests) says what these files hold from your notes and how long they stay.
 
 ### What Tomo never writes
 
 - Atomic notes (`Atlas/202 Notes/` or wherever your `concepts.atomic_note` points).
 - MOC notes, daily notes, project notes, source notes.
 - Frontmatter or body of any existing note outside the inbox.
-- Any vault file other than the suggestions and instructions documents Tomo itself produced inside the inbox.
+- Any other file outside the inbox folder.
 
-When you approve a suggestions doc and Tomo runs Pass 2, the result is an **instruction set** — a markdown document with concrete `write_file`, `link`, `tag`, `archive` actions. You apply those actions one of two ways: by hand in Obsidian (write the new note, add the link, set the tag, tick `[x] Applied`) or via [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi)'s instruction-set executor with your chosen preview mode. Either way, the applied set and its suggestions doc **stay where they are**. Tomo does not delete or archive them, and neither does Hashi today — removing them is yours to do, whenever you want to.
+When you approve a suggestions doc and Tomo runs Pass 2, the result is an **instruction set** — a markdown document with concrete actions, such as moving a new note into its folder, adding a link to a MOC or setting a tracker. You apply those actions one of two ways: by hand in Obsidian (make the change, tick `[x] Applied`) or via [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi)'s instruction-set executor, in the **Execution mode** you set there. Either way, the applied set and its suggestions doc **stay where they are**. Tomo does not delete or archive them. Hashi removes them only if you turn on its setting **Clean up after full apply**, which is off by default. Otherwise removing them is yours to do, whenever you want to.
 
 ### Success markers per workflow
 
@@ -98,7 +105,7 @@ When you approve a suggestions doc and Tomo runs Pass 2, the result is an **inst
 | `/inbox` Pass 1 | A `_suggestions.md` file appears in your inbox folder. Per-item analyst counts and any failures are reported. |
 | `/inbox` Pass 2 | A `_instructions.md` file appears in your inbox folder. The orchestrator reports an action count and a coverage audit. |
 | You apply the instruction set | Each action is applied — manually in Obsidian (tick `[x] Applied` per action) or via Tomo Hashi's instruction-set executor. |
-| The run after you applied | `/inbox` reports **`idle`**, naming *"All approved items already covered by existing instructions"*. That is the success marker: the work is recorded as done and will not be redone. Nothing is deleted or archived — the applied set and its suggestions doc stay in the inbox until you remove them. |
+| The run after you applied | `/inbox` reports **`idle`**, naming *"All approved items already covered by existing instructions"*. That is the success marker: the work is recorded as done and will not be redone. The applied set and its suggestions doc stay in the inbox until you remove them, or Hashi does with **Clean up after full apply** turned on. |
 | `/tomo-setup <section>` | The relevant `config/` files are updated. The wizard prints a per-phase summary so you can see what was written. |
 
 ### Lifecycle state
@@ -109,17 +116,17 @@ Tomo tracks every inbox source item's state in a hidden `tomo.state` frontmatter
 |---|---|
 | `captured` | Pass 1 has picked the item up. This is the only state a source item ever has — it is set once and never changes, including after you apply the actions. |
 
-Applying the actions does not advance it, because the item's own fate is already recorded in the instruction set: either an action moved it, or a `delete_source` removed it, or it was skipped and stays. The state field answers "has Pass 1 seen this", nothing more. Because the field is frontmatter rather than a tag, it stays out of your tag pane. The signals you *do* see are filename conventions, body checkboxes (`[ ] Approved` on suggestions, `[ ] Applied` per action on instruction sets), and the per-run `/inbox` summary. Workflow documents (suggestions, instructions) don't carry a `tomo.state` — their progress is read from those checkboxes.
+Applying the actions does not advance it, because the item's own fate is already recorded in the instruction set: either an action moved it, or a `delete_source` removed it, or it was skipped and stays. The state field answers "has Pass 1 seen this", nothing more. Because the field is frontmatter rather than a tag, it stays out of your tag pane. The signals you *do* see are filename conventions, body checkboxes (`[ ] Approved` on suggestions, `[ ] Applied` per action on instruction sets), and the per-run `/inbox` summary. Suggestions documents and instruction sets carry a `tomo.state` of their own, which Tomo writes. Tomo acts on the boxes of the suggestions document. The `Applied` boxes only show you what is done: neither Tomo nor Hashi reads them.
 
 ## Launcher flags and slash commands
 
 ### `begin-tomo.sh` — host-side launcher
 
-Run from your host shell. Default behaviour (no flag) is a standard interactive Claude Code session inside the container; every vault-touching action prompts for permission.
+Run from your host shell. Default behaviour (no flag) is an interactive Claude Code session inside the container. Reading and writing through Kado does not ask for permission: your Kado key decides what Tomo can reach.
 
 | Flag | Effect |
 |---|---|
-| *(none)* | Standard interactive session — Claude Code prompts for every permission. |
+| *(none)* | Interactive session. Tomo sets no permission mode here, so Claude Code starts in its own: auto mode in current versions, where it is available. |
 | `--rebuild-image` | Force a rebuild of the Tomo Docker image before launch. Use after editing `docker/` or pulling source updates. |
 | `--auto` | Auto mode — Claude Code's AI classifier approves "safe" actions automatically (`--permission-mode auto`); the user is still prompted for risky ones. |
 | `--yolo` | Skip all permission prompts (`--dangerously-skip-permissions`). Trusted use only. |

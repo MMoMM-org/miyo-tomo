@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.2.0
 """test_instruction_render_section_actions.py — copy-ready render for section actions.
 
 Spec 045 T1.5 (PRD F5-AC9): `insert_under_marker` and `replace_section` in
@@ -20,6 +20,8 @@ Mechanisms each test falsifies:
 - the peer-checkbox format: `test_every_section_action_keeps_the_peer_checkbox_format`
 - the "\n"-only split of the fence body (not `str.splitlines()`):
   `test_fenced_content_keeps_a_line_separator_inside_a_line`
+- the empty last line of the content, which Hashi writes too (spec 052 T4.5):
+  `test_fenced_content_shows_the_lines_hashi_writes`
 - the empty / space-edged code span: `test_code_span_of_an_empty_text_is_a_code_span`,
   `test_code_span_pads_when_both_edges_are_spaces`
 """
@@ -36,7 +38,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from lib import render_helpers  # noqa: E402
 from lib.render_md import (  # noqa: E402
-    _fenced_content,
+    _fenced_lines,
     _md_section_for,
     _render_action_md,
     render_instructions_md,
@@ -102,14 +104,14 @@ def _fenced_body(md: str) -> tuple[str, str]:
 def test_insert_content_is_fenced_not_quoted():
     md = _render_action_md(_insert(), {})
     fence, body = _fenced_body(md)
-    assert body == CONTENT.rstrip("\n")
+    assert body == CONTENT
     assert "  > " not in md, "the old blockquote rendering leaked through"
 
 
 def test_replace_content_is_fenced_not_quoted():
     md = _render_action_md(_replace(), {})
     fence, body = _fenced_body(md)
-    assert body == CONTENT.rstrip("\n")
+    assert body == CONTENT
     assert "  > " not in md
 
 
@@ -118,14 +120,14 @@ def test_fence_outgrows_the_longest_backtick_run():
     md = _render_action_md(_insert(content=content), {})
     fence, body = _fenced_body(md)
     assert fence == "`````", f"fence must beat the content's longest run, got {fence!r}"
-    assert body == content.rstrip("\n")
+    assert body == content
 
 
 def test_empty_content_still_renders_a_closed_fence():
     md = _render_action_md(_replace(content=""), {})
     fence, body = _fenced_body(md)
     assert body == ""
-    assert _fenced_content("") == ["````markdown", "````"]
+    assert _fenced_lines("") == ["````markdown", "", "````"], "Hashi writes one empty line"
 
 
 # ── byte-faithful lines (spec 045 Phase 1 review) ───────────────────────────
@@ -137,20 +139,18 @@ def test_empty_content_still_renders_a_closed_fence():
 
 def test_fenced_content_keeps_a_line_separator_inside_a_line():
     content = "one still one\nform\x0cfeed\nnel\x85end\n"
-    assert _fenced_content(content) == [
-        "````markdown", "one still one", "form\x0cfeed", "nel\x85end", "````",
+    assert _fenced_lines(content) == [
+        "````markdown", "one still one", "form\x0cfeed", "nel\x85end", "", "````",
     ]
     md = _render_action_md(_insert(content=content), {})
-    assert "\n".join(_fenced_content(content)) in md
+    assert "\n".join(_fenced_lines(content)) in md
 
 
-def test_fenced_content_without_a_trailing_newline_adds_none_twice():
-    assert _fenced_content("a\nb") == ["````markdown", "a", "b", "````"]
-
-
-def test_fenced_content_keeps_a_trailing_blank_line():
-    assert _fenced_content("a\n\n") == ["````markdown", "a", "", "````"]
-    assert _fenced_content("\n") == ["````markdown", "", "````"]
+@pytest.mark.parametrize("content,lines", [("a\nb", ["a", "b"]), ("a\n", ["a", ""]), ("a\n\n", ["a", "", ""]), ("\n", ["", ""])])
+def test_fenced_content_shows_the_lines_hashi_writes(content, lines):
+    """Hashi splits the content on every newline. Without the empty line at its end the next heading would follow
+    right below the block, and a later run would add the block once more, because it looks for all of its lines."""
+    assert _fenced_lines(content) == ["````markdown", *lines, "````"]
 
 
 # ── the placement wording ───────────────────────────────────────────────────
@@ -184,8 +184,7 @@ def test_insert_after_names_the_anchor_heading():
 
 def test_insert_keeps_target_and_anchor_lines():
     md = _render_action_md(_insert(), {})
-    assert "- **Target:** [[2026-W13]]" in md
-    assert f"- **Anchor:** `{ANCHOR}` (heading, placement: before)" in md
+    assert f"- **Target:** [[2026-W13]]\n- **Path:** `{TARGET}`\n- **Anchor:** `{ANCHOR}` (heading, placement: before)\n" in md
 
 
 # ── replace_section ─────────────────────────────────────────────────────────

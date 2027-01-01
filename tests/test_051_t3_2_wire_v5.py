@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.2.0
 """test_051_t3_2_wire_v5.py — the instruction wire moves to v5: `replace_section` carries the section fingerprint
 (spec 051 T3.2, ADR-3, ADR-4, CON-6).
 
+The vendored copy is Hashi's 0.36.0 file since spec 052 T3.1, which added the other expectations to the same
+version; tests/test_052_schemas_and_set_check.py covers those.
+
 Pinned hash derivation, recompute with:
-  git -C ../Hashi show 0.35.0:src/schema/instructions.schema.json | shasum -a 256
+  git -C ../Hashi show 0.36.0:src/schema/instructions.schema.json | shasum -a 256
 
 Mechanisms each test falsifies:
-- the vendored copy not being Hashi's 0.35.0 file byte for byte (an edit, a working-tree copy, the old v4 copy):
-  ``test_vendored_copy_is_hashi_0_35_0``, ``test_vendored_copy_matches_the_hashi_tag``
+- the vendored copy not being Hashi's 0.36.0 file byte for byte (an edit, a working-tree copy, the old v4 copy):
+  ``test_vendored_copy_is_hashi_0_36_0``, ``test_vendored_copy_matches_the_hashi_tag``
 - the producer still declaring "4": ``test_producer_declares_version_5``, ``test_wire_schema_version_reads_5``,
   ``test_every_producer_set_validates_against_both_schemas``
 - the producer's conditional missing or differing from Hashi's: ``test_producer_conditional_is_the_contracts``,
@@ -40,8 +43,8 @@ PRODUCER = SCHEMAS / "instructions.schema.json"
 VENDORED = SCHEMAS / "hashi-instructions.schema.json"
 MANIFEST = SCHEMAS / "shapes" / "instructions.shape.json"
 HASHI_REPO = REPO.parent / "Hashi"
-HASHI_TAG = "0.35.0"
-VENDORED_SHA256 = "9e834fddf8c8119149c90311fbf42c88d84aa78409cdac001fee8a268d4e9570"
+HASHI_TAG = "0.36.0"
+VENDORED_SHA256 = "5ca2156d55ea192f69ee0bf4d6aae50e32f30776e684cddbd1cad9ee3198785a"
 SCHEMA_PATHS = [PRODUCER, VENDORED]
 
 sys.path.insert(0, str(REPO / "tomo" / "scripts"))
@@ -77,7 +80,7 @@ def _set(version: str, *actions: dict) -> dict:
 
 # ---------------------------------------------------------------- the vendored contract
 
-def test_vendored_copy_is_hashi_0_35_0():
+def test_vendored_copy_is_hashi_0_36_0():
     assert hashlib.sha256(VENDORED.read_bytes()).hexdigest() == VENDORED_SHA256
 
 

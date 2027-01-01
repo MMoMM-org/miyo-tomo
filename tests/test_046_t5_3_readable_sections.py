@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_046_t5_3_readable_sections.py — the readable instructions of a /review section delivery.
 
 Spec 046 T5.3 (PRD F4-AC7): a user without Hashi applies each section by hand. The first delivery is spec 045's
@@ -64,11 +64,12 @@ def _fence_body(md: str) -> list[str]:
 
 def test_replace_names_both_markers_and_the_scope():
     md = _render_action_md(_replace(), {})
-    head = md.split("\n")[:8]
+    head = md.split("\n")[:9]
     assert head == [
         f"### I02 — Replace Tomo's block under `{HEADING}` in [[2026-W13]]",
         "- [ ] Applied",
         "- **Target:** [[2026-W13]]",
+        f"- **Path:** `{TARGET}`",
         f"- **Scope:** the section under the level-4 heading `{HEADING}`, down to the next heading of "
         "level 4 or above (4 or fewer `#`)",
         f"- **Start marker line:** `{START}`",

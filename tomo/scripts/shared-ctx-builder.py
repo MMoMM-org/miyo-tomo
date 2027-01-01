@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # shared-ctx-builder.py — Phase A: build distilled shared context for fan-out.
-# version: 1.17.0
+# version: 1.18.1
 """
 Build the per-run shared-context JSON consumed by Phase-B subagents during
 /inbox fan-out. The output distills the discovery cache, profile, and user
@@ -27,6 +27,9 @@ Outputs:
   run, also on an error exit; empty when the run printed no WARN line, so a
   warning from an earlier run is never carried over. Printing it (e.g. with
   `cat`) yields exactly the lines to relay to the user and nothing else.
+  state/source-baselines.json in the instance: the hash of every inbox note the
+  run analyses, picked from routing-plan.json beside --output (spec 052). Not
+  with --skip-reconcile, and not outside an instance.
 
 Exit: 0 on success, 1 on error.
 """
@@ -51,10 +54,11 @@ REPO_ROOT = SCRIPT_DIR.parent
 # shared-ctx-builder usable in offline tests without a live Kado).
 try:
     sys.path.insert(0, str(SCRIPT_DIR / "lib"))
-    from kado_client import KadoClient, KadoError  # type: ignore
+    from kado_client import KadoClient, KadoError, error_text  # type: ignore
 except ImportError:
     KadoClient = None  # type: ignore
     KadoError = Exception  # type: ignore
+    error_text = str  # type: ignore
 
 # spec 028 T2.4: placeholder-MOC detection derives its regex from the active
 # profile's MOC suffix. sys.path already carries SCRIPT_DIR/lib (inserted above).
@@ -66,6 +70,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 from lib.render_actions import DEFAULT_ASSET_FOLDER  # noqa: E402
 from lib.moc_folders import in_moc_folders, moc_folder_prefixes  # noqa: E402
 from lib.moc_tags import is_excluded_moc  # noqa: E402
+from lib.pass1_baselines import record_for_plan  # noqa: E402
 from lib.vault_paths import path_key  # noqa: E402
 
 
@@ -205,7 +210,7 @@ def reconcile_map_notes_against_vault(
             items = client.list_dir(parent, depth=1)
         except KadoError as exc:
             print(
-                f"[shared-ctx] reconcile: listDir({parent!r}) failed: {exc} — "
+                f"[shared-ctx] reconcile: listDir({parent!r}) failed: {error_text(exc)} — "
                 f"keeping {len(group)} entr{'y' if len(group) == 1 else 'ies'} from this folder",
                 file=sys.stderr,
             )
@@ -823,7 +828,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--skip-reconcile",
         action="store_true",
-        help="Skip the listDir-vs-cache MOC reconcile step (offline / test mode)",
+        help="Offline / test mode: skip the listDir-vs-cache MOC reconcile step and the recording of the sources",
     )
     p.add_argument(
         "--warnings-out",
@@ -928,7 +933,7 @@ def build(args: argparse.Namespace) -> int:
             # Don't fail the build if reconcile blows up — log loudly and
             # continue with the full (potentially stale) cache.
             print(
-                f"[shared-ctx] reconcile FAILED: {exc} — proceeding with unfiltered cache "
+                f"[shared-ctx] reconcile FAILED: {error_text(exc)} — proceeding with unfiltered cache "
                 f"(may include ghost MOCs)",
                 file=sys.stderr,
             )
@@ -966,6 +971,9 @@ def build(args: argparse.Namespace) -> int:
 
     ensure_parent(out_path)
     out_path.write_bytes(data)
+
+    if not args.skip_reconcile:
+        record_for_plan(run_id, out_path.parent / "routing-plan.json")
 
     print(
         f"mocs_total={map_notes_total_before} "

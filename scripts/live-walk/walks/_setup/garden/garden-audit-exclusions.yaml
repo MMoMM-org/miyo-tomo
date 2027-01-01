@@ -1,0 +1,8 @@
+# The audit asks Kado for orphans and dead links of the whole vault copy; an empty path matches every note, so only broken parents are reported.
+version: 1
+configured: true
+exclusions:
+  - target: {type: path, value: ""}
+    checks: [orphan, dead_link, unparented, duplicate_stem, stale_moc, parent_not_moc]
+    mode: permanent
+    reason: "the walk is about broken parents only"

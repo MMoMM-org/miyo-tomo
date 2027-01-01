@@ -66,7 +66,8 @@ delete and Hashi leaves the applied set where it is. Refusing `set-exists`
 there sent the user to delete two files by hand before the rerun could land
 — the e2e walk of T6.1 had to script that deletion, which is how the gap
 was found. Once *every* action in the set carries `applied: true`
-(`review_state.all_applied`; Hashi writes the flag atomically and
+or `dropped: true`
+(`review_state.all_finished`; Hashi writes the flag atomically and
 monotonically, ADR-6) the set is history: the vault holds its effect and
 nothing of it waits. So `deliver` writes the new set JSON and MD over it.
 The set JSON write is guarded by the `modified` the probe read
@@ -88,17 +89,16 @@ path is `name-taken`" is right for a user's note and wrong here.
 `meta.json` keeps `set_replaced: true` from the first write on, because a
 resume must also overwrite the old MD after the new set JSON landed
 (`set_json` done, `set_md` not) — the probe then reads the new, unapplied
-set and could not tell a rerun from a fresh delivery. On that resume the
-set JSON step compares the set at the path, its `applied` flags stripped,
-with the rebuilt payload: Tomo's own landed set is recorded done, never
-rewritten (a rewrite would clear a flag Hashi may have set meanwhile).
+set and could not tell a rerun from a fresh delivery. On a resume the set
+JSON step first looks whether the set at the path is Tomo's own; see "WHY a
+Landed Set Is Recognised Before Any Write" below.
 
-A set with no action applied stays `set-exists`: the listing shows the
+A set with no action applied and one still waiting stays `set-exists`: the listing shows the
 stem as `delivered`, the skill says the set waits for Hashi. A set with
 *some* actions applied — a multi-action set of spec 046 where Hashi failed
 one section — is written over too since spec 046 T5.5; see "WHY a Partly
 Applied Set Is Written Over (spec 046 ADR-12)" below. A withdrawn set (`meta.withdrawn`) stays `set-exists` as before; it
-is never fully applied (its `actions` list is empty, and `all_applied`
+is never finished (its `actions` list is empty, and `all_finished`
 needs at least one action). After the rerun's delivery the new set waits
 unapplied, so the stem reads `delivered`, then `applied` once Hashi applied
 it; between `replace --confirm` and the delivery a fresh record over the
@@ -398,7 +398,7 @@ named in the privacy allowlist (tests/test_review_privacy.py
 ADR-12: "every stop asks before writing". `lib/review_section_set.compose`
 (T5.4) composes only the sections that plan an `insert` or `replace`; a
 stopped section (`section-missing`, `section-ambiguous`, `section-broken`,
-`section-moved`, `block-in-review-section`, `landing-off-limits`) stays in
+`section-moved`, `block-in-review-section`, `block-edited`, `landing-off-limits`) stays in
 `ReviewPlan.sections` with its mode and gets no action. Delivered as it is,
 the set would quietly leave that section out — the user ticked it and would
 find nothing in the note. So `lib/review_delivery.classify` adds the stop
@@ -411,7 +411,7 @@ items were all unticked) refuses nothing: nothing of it would land, so
 there is nothing to ask about; its mode is still recorded (below).
 
 The answer comes back as flags on `preview` and `deliver` (ADR-12):
-`--section-choice <key>=skip|review` and `--confirm-moved <key>`, both
+`--section-choice <key>=skip|review|keep|replace` and `--confirm-moved <key>`, both
 collected into one `{key: choice}` by the flag parser. The planner
 (`review_section_plan.plan_section`) applies a choice only at the stop that
 offers it; at the CLI level a choice the plan did not take — a key no
@@ -501,16 +501,34 @@ set holds some actions `applied: true` and some not, and
 `review_state` reads the stem `open` (step 6a). Under the spec 045 rule
 that set would be `set-exists` for every later delivery and `drop` would
 refuse it `already-applied` — the review stuck. So the set at the path is
-written over once *any* action in it is applied (`review_state.any_applied`
-instead of `all_applied` in `load_run`), through the same `_overwrite_step`
+written over once *any* action in it is applied (`review_state.may_be_overwritten`
+in `build_run`), through the same `_overwrite_step`
 and the same `modified` guard as a fully applied set: the vault holds the
 applied sections' effect, and a re-run plans from the note as it is now
-(their blocks become `replace`). A set with no action applied still waits
-for Hashi (`set-exists`). `drop` keeps refusing a set with any applied
+(their blocks become `replace`). A set with no action applied and one
+still waiting stays with Hashi (`set-exists`). `drop` keeps refusing a set with any applied
 action (`already-applied`): withdrawing it would leave the applied sections
 in the note while the set claims nothing was done, and a partly applied set
 is not stuck without `drop` — a new delivery replaces it. Preview's
-`set_applied` keeps meaning "every action applied".
+`set_finished` (first named `set_applied`) means "every action applied or dropped".
+
+### WHY a Landed Set Is Recognised Before Any Write (spec 052 T3.4)
+
+A delivery killed after the set JSON landed and before the step was recorded
+leaves a set Hashi can work on. It may then hold `applied`, `dropped` and
+replaced expectations when the resume meets it. Writing over it would lose
+the flags and the user's decisions. `write_steps` therefore asks
+`_landed_already` before it chooses a way to write: the set at the path
+equals the payload apart from what Hashi writes
+(`landed_set.without_hashi_marks`) → the step is recorded done.
+
+The question stood in `_overwrite_step` before, which runs only when an
+action is applied or a rerun replaces a set. With no action applied the step
+went to `StagedDelivery.deliver_step`, whose plain text comparison took the
+marked set for a foreign file and refused `name-taken`: nothing was lost,
+but the review could not be finished. Since then `deliver_step` makes the
+same comparison for `/note` and `/amend` (`docs/tomo/scripts/lib/staged_delivery.md`).
+The question stays in `write_steps`, because `_overwrite_step` does not go through it.
 
 ### WHY a Resume Over an Earlier Set at the Path Is `name-taken`
 
@@ -536,6 +554,14 @@ window closes in both orders: a set read before the apply is not applied
 after a set read as applied already holds what that set landed, so the
 re-plan replaces the block. The document is read before both: Hashi never
 changes it. A test reads the order off the fake's call log.
+
+### WHY `block-edited` Is One More Section Stop (spec 052 ADR-9)
+
+A re-run used to replace whatever the user had written into Tomo's block. It now asks first, through the stops and
+flags that exist. The rules are in `lib/review_section_plan.md`, "WHY an Edited Block Stops as `block-edited`"; "Tomo
+Review" takes part under the key `tomo-review` (`lib/review_actions.md`). `items-without-place` follows from it: a section
+sent to a "Tomo Review" the user keeps (same page). The answer survives a stopped delivery in the
+stored payloads. After the update every block delivered before it is unknown and asked about once.
 
 ## WHY `generated` and `run_id` Come From `meta.json`
 
@@ -683,6 +709,13 @@ cost the design already accepts for a `set_json` in flight; `meta.json`
 cannot tell a failed first write from a kill after it landed, and probing
 the note would read a denied path as absent (memory rule: an empty Kado
 answer hides a denial).
+
+### WHY a Review Can Be Delivered Again (spec 052 T5.0)
+
+WHY: `doc_mark` closed a delivery for good, so the review's own partly applied set, listed `open`, was refused as
+`set-exists`, and a set the user deleted because Hashi refused it could not be built again. `deliver` now asks
+`review_state.delivers_again`. The new set holds only what is not finished (`lib/review_landed`), a set that still waits is
+never written over, and the user has seen the preview before `deliver` runs.
 
 ### WHY `drop` Reads the Set First and Refuses on Any `applied` Action
 
@@ -874,8 +907,8 @@ first in-flight mark so a resume uploads exactly what the first attempt built
 (see "WHY a Resume Uploads the Stored Payloads"); a stage without it writes
 the rebuilt payloads and refuses `replan-differs` or `anchor-needed` where the
 record and the rebuilt plan differ; a set at the stem's path that this
-delivery did not write is `set-exists` while no action in it is applied, and
-is written over once any is (`set_replaced`); `drop` withdraws a begun
+delivery did not write is `set-exists` while no action in it is applied and one still waits, and
+is written over once any is applied or none waits (`set_replaced`); `drop` withdraws a begun
 delivery with an empty-`actions` set and an MD naming the files the delivery
 left, refuses when Hashi marked any action applied, and marks `meta.json`
 withdrawn last; `status` goes through `lib/review_state.stem_state`. The
@@ -886,3 +919,7 @@ target reads are `lib/review_target_read`'s, the flags
 One test follows the code to its new place: `test_review_skill_pass2`
 collects the `Refused` tokens of the setup lookups from
 `lib/review_instructions_run.py`. Nothing the script prints changed.
+
+## WHY `SetRefused` Ends With Exit 1 (spec 052 T3.6)
+
+See `lib/review_instructions_deliver.md` and `lib/set_check.md`.

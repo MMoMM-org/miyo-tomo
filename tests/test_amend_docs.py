@@ -580,11 +580,11 @@ def test_guide_says_how_to_discard_a_delivered_set(sentence):
 
 def test_guide_and_release_note_say_update_hashi_first():
     """F5-AC5, ADR-3: the guide, and the release note in setup.md's update section."""
-    _pinned(GUIDE, "Before you start", "Update Tomo Hashi to 0.35.0 first: older Hashi releases refuse every "
-                                       "instruction set this version of Tomo writes, and nothing is applied.")
-    _pinned(SETUP, "Updating an Instance", "Update Tomo Hashi to 0.35.0 first, then Tomo: older Tomo Hashi releases "
-                                           "refuse every instruction set this version of Tomo writes, with a "
-                                           "version message, and nothing is applied.")
+    _pinned(GUIDE, "Before you start", "Update Tomo Hashi to 0.36.0 first: when your section changed in the meantime, "
+                                       "that version lets you decide in Hashi, while an older one can only refuse "
+                                       "the change.")
+    _pinned(SETUP, "Updating an Instance", "Apply the instruction sets that are waiting, then update Tomo Hashi to "
+                                           "0.36.0, then Tomo; the [release notes](release-notes.md) say why.")
     for executor_word in ("wire v5", "v5 set"):
         assert executor_word not in _flat(_text(SETUP)), f"setup.md names {executor_word!r}"
 
@@ -646,11 +646,10 @@ def test_privacy_no_longer_keeps_an_answered_stop_until_the_next_amend():
 
 
 EXISTING_HASHI_LINES = [
-    (README, "Part of MiYo", "Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.35.0 or later; "
-                             "older releases refuse them with a version message, so update Tomo Hashi first."),
-    (CONTRACT, "Schema and version evolution", "Hashi 0.35.0 and later execute v3, v4 and v5 sets; older Hashi "
-                                               "releases refuse v5 sets with a version message."),
-    (CONTRACT, "Schema and version evolution", "Update Tomo Hashi to 0.35.0 first, then Tomo."),
+    (README, "Part of MiYo", "Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.36.0 or later; "
+                             "an older Hashi refuses sets that carry the new checks, so update Tomo Hashi first."),
+    (CONTRACT, "Schema and version evolution", "Hashi 0.36.0 and later execute v3, v4 and v5 sets."),
+    (CONTRACT, "Schema and version evolution", "Update Tomo Hashi to 0.36.0 first, then Tomo."),
 ]
 
 

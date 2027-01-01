@@ -1,18 +1,19 @@
-# version: 0.5.2
+# version: 0.5.3
 """test_instruction_render_wire_hygiene.py — apply-blocker fixes (#68/#69/#70/#64).
 
 Covers the producer-side hygiene that makes a Tomo instruction set appliable by
 Hashi without hand-patching:
 
-  #68 — new_section is stripped from link_to_moc before the wire (Hashi's
-        link_to_moc schema is additionalProperties:false and rejects it).
-  #64 — fit_confidence is lifted to a top-level action field (for telemetry) and
-        likewise stripped before the wire.
+  #68/#64 — fit_confidence is lifted to a top-level action field (for telemetry)
+        and stripped from link_to_moc before the wire (Hashi's link_to_moc schema
+        is additionalProperties:false and rejects it). new_section is a wire
+        field since spec 052 and stays.
   #69 — forbidden filename chars (\\ / : * ? " < > |) in a suggested title are
         sanitised in the destination basename AND in every wikilink that targets
         the renamed note (alias preserves the original title for display).
-  #70 — two notes assigned the same (target_moc, new_section) merge into ONE
-        heading with multiple bullets instead of duplicate `## <section>` blocks.
+
+#70 (two notes in one new section get one heading) is Hashi's since spec 052
+ADR-4: `tests/test_052_one_entry_per_note.py` pins what Tomo sends for it.
 
 Plus a cross-repo parity guard: Tomo's link_to_moc/move_note allowed-properties
 must match Hashi's schema (MiYo Constitution L2 — coordinated public interface).
@@ -54,6 +55,7 @@ assert _ir_spec.loader is not None
 sys.modules["instruction_render"] = _ir
 _ir_spec.loader.exec_module(_ir)
 
+from baselines_kit import every_source_has_a_baseline  # noqa: E402
 from lib.render_actions import assert_no_dangling_dependencies  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -75,7 +77,6 @@ def _link_action(**over) -> dict:
         "placement": "after",
         "line_to_add": "- [[Note]]",
         "source_note_title": "Note",
-        "new_section": None,
         "fit_confidence": None,
         "applied": False,
     }
@@ -83,15 +84,15 @@ def _link_action(**over) -> dict:
     return base
 
 
-# ── #68 — new_section / fit_confidence no-leak ──────────────────────────────
+# ── #68/#64 — fit_confidence no-leak ──────────────────────────────
 
 
 class TestInternalFieldStrip:
-    def test_strip_removes_new_section_and_fit_confidence(self):
+    def test_strip_removes_fit_confidence_and_keeps_new_section(self):
         actions = [_link_action(new_section="Hokkaido", fit_confidence=0.82)]
         removed = _ir._strip_internal_link_fields(actions)
-        assert removed == 2
-        assert "new_section" not in actions[0]
+        assert removed == 1
+        assert actions[0]["new_section"] == "Hokkaido"
         assert "fit_confidence" not in actions[0]
 
     def test_strip_is_idempotent(self):
@@ -100,21 +101,13 @@ class TestInternalFieldStrip:
         assert _ir._strip_internal_link_fields(actions) == 0
 
     def test_strip_ignores_non_link_actions(self):
-        actions = [{"action": "move_note", "new_section": "leftover"}]
+        actions = [{"action": "move_note", "fit_confidence": 0.5}]
         assert _ir._strip_internal_link_fields(actions) == 0
-        assert actions[0]["new_section"] == "leftover"
-
-    def test_serialize_then_strip_bakes_heading_and_drops_field(self):
-        actions = [_link_action(new_section="Hokkaido", line_to_add="- [[Furano]]")]
-        _ir._serialize_new_sections(actions)
-        _ir._strip_internal_link_fields(actions)
-        assert actions[0]["line_to_add"] == "## Hokkaido\n\n- [[Furano]]\n"
-        assert "new_section" not in actions[0]
+        assert actions[0]["fit_confidence"] == 0.5
 
     def test_stripped_link_validates_against_tomo_schema(self, instructions_schema):
         action = _link_action(new_section="Hokkaido", fit_confidence=0.9,
                               line_to_add="- [[Furano]]")
-        _ir._serialize_new_sections([action])
         _ir._strip_internal_link_fields([action])
         doc = {
             "schema_version": "5",
@@ -125,16 +118,16 @@ class TestInternalFieldStrip:
         }
         validate(instance=doc, schema=instructions_schema)  # must not raise
 
-    def test_unstripped_new_section_would_fail_tomo_schema(self, instructions_schema):
-        """Regression guard: new_section on the wire is now schema-invalid
-        (mirrors Hashi's additionalProperties:false rejection)."""
+    def test_unstripped_fit_confidence_would_fail_tomo_schema(self, instructions_schema):
+        """Regression guard: an internal field on the wire is schema-invalid
+        (mirrors Hashi's additionalProperties:false rejection). new_section
+        is a wire field since spec 052."""
         from jsonschema import ValidationError
-        action = _link_action(new_section="Hokkaido")
-        del action["fit_confidence"]
+        action = _link_action(fit_confidence=0.9)
         # type MUST be the valid const "tomo-instructions" AND the correct
         # schema_version so the ValidationError fires on the unstripped
-        # new_section (additionalProperties:false), NOT on a top-level mismatch —
-        # otherwise the test would pass even if the new_section rejection regressed
+        # fit_confidence (additionalProperties:false), NOT on a top-level mismatch —
+        # otherwise the test would pass even if that rejection regressed
         # (review H9).
         doc = {
             "schema_version": "5", "type": "tomo-instructions",
@@ -143,6 +136,8 @@ class TestInternalFieldStrip:
         }
         with pytest.raises(ValidationError):
             validate(instance=doc, schema=instructions_schema)
+        del action["fit_confidence"]
+        validate(instance=doc, schema=instructions_schema)
 
 
 # ── #74 — optional top-level tomo block in instructions.json ────────────────
@@ -184,20 +179,6 @@ class TestInstructionsJsonTomoBlock:
             "upstream_body_path": None, "run_id": None,
         })
         assert block is None
-
-    def test_strip_before_serialize_drops_heading(self):
-        """Order regression (review M15): _serialize_new_sections MUST run before
-        _strip_internal_link_fields. If strip runs first it consumes new_section
-        and serialize has nothing to bake → the `## <section>` heading is silently
-        omitted from line_to_add."""
-        action = _link_action(new_section="Hokkaido", line_to_add="- [[Furano]]")
-        # Wrong order: strip first, then serialize.
-        _ir._strip_internal_link_fields([action])
-        _ir._serialize_new_sections([action])
-        assert not action["line_to_add"].startswith("## "), (
-            "strip-before-serialize must NOT produce a heading (proves the "
-            "ordering dependency)"
-        )
 
 
 # ── FOOTER_CALLOUTS cross-file sync (review M8) ─────────────────────────────
@@ -268,71 +249,6 @@ class TestFilenameSanitisation:
         assert is_obsidian_safe(link["source_note_stem"])
 
 
-# ── #70 — same-section merge ────────────────────────────────────────────────
-
-
-class TestNewSectionMerge:
-    def test_two_notes_same_section_merge_into_one(self):
-        actions = [
-            _link_action(id="I01", new_section="Hokkaido", line_to_add="- [[Furano]]"),
-            _link_action(id="I02", new_section="Hokkaido", line_to_add="- [[Hakodate]]"),
-        ]
-        removed = _ir._merge_new_section_links(actions)
-        assert removed == 1
-        links = [a for a in actions if a["action"] == "link_to_moc"]
-        assert len(links) == 1
-        assert links[0]["line_to_add"] == "- [[Furano]]\n- [[Hakodate]]"
-
-    def test_distinct_sections_not_merged(self):
-        actions = [
-            _link_action(id="I01", new_section="Hokkaido", line_to_add="- [[Furano]]"),
-            _link_action(id="I02", new_section="Kansai", line_to_add="- [[Osaka]]"),
-        ]
-        assert _ir._merge_new_section_links(actions) == 0
-        assert len([a for a in actions if a["action"] == "link_to_moc"]) == 2
-
-    def test_same_moc_different_reference_form_merges(self):
-        """Review M9: two actions targeting the SAME MOC by different reference
-        forms (bare stem vs full path) and the same new_section must merge — the
-        merge key normalises target_moc through _moc_stem()."""
-        actions = [
-            _link_action(id="I01", target_moc="Japan (MOC)", new_section="Hokkaido",
-                         line_to_add="- [[Furano]]"),
-            _link_action(id="I02", target_moc="Atlas/200 Maps/Japan (MOC).md",
-                         new_section="Hokkaido", line_to_add="- [[Hakodate]]"),
-        ]
-        assert _ir._merge_new_section_links(actions) == 1
-        links = [a for a in actions if a["action"] == "link_to_moc"]
-        assert len(links) == 1
-        assert links[0]["line_to_add"] == "- [[Furano]]\n- [[Hakodate]]"
-
-    def test_same_section_different_moc_not_merged(self):
-        actions = [
-            _link_action(id="I01", target_moc="Japan (MOC)", new_section="Maps",
-                         line_to_add="- [[A]]"),
-            _link_action(id="I02", target_moc="Europe (MOC)", new_section="Maps",
-                         line_to_add="- [[B]]"),
-        ]
-        assert _ir._merge_new_section_links(actions) == 0
-
-    def test_links_without_new_section_untouched(self):
-        actions = [
-            _link_action(id="I01", line_to_add="- [[A]]"),
-            _link_action(id="I02", line_to_add="- [[B]]"),
-        ]
-        assert _ir._merge_new_section_links(actions) == 0
-
-    def test_merged_then_serialized_is_one_section(self):
-        actions = [
-            _link_action(id="I01", new_section="Hokkaido", line_to_add="- [[Furano]]"),
-            _link_action(id="I02", new_section="Hokkaido", line_to_add="- [[Hakodate]]"),
-        ]
-        _ir._merge_new_section_links(actions)
-        _ir._serialize_new_sections(actions)
-        links = [a for a in actions if a["action"] == "link_to_moc"]
-        assert links[0]["line_to_add"] == "## Hokkaido\n\n- [[Furano]]\n- [[Hakodate]]\n"
-
-
 # ── #64 — individual fit_confidence telemetry ───────────────────────────────
 
 
@@ -392,8 +308,8 @@ class TestFitConfidenceTelemetry:
 # ── T4.2 — the dangling-id audit (spec 036 Phase 4, PRD F5-AC4) ─────────────
 #
 # Producer-side tripwire matching `_validate_action_paths`' abort shape: every
-# id a `delete_source` names in `depends_on` must exist in the same action
-# set. Scoped to `delete_source` only (settled ruling 1). Both failure modes
+# id an action names in `depends_on` must exist in the same action set; only a
+# `delete_source` must have the field. Both failure modes
 # this audits are UNREACHABLE through the real pipeline — `withdraw_unjustified_
 # deletes` already withdraws a delete whose justification did not survive —
 # so a violation here means an unknown-shaped bug (ADR-6), and the test
@@ -459,13 +375,14 @@ class TestAssertNoDanglingDependencies:
         assert "D04" in joined and "GHOST04" in joined
         assert "D05" in joined and "GHOST05" in joined
 
-    def test_non_delete_action_with_dangling_depends_on_is_out_of_scope(self):
-        """The audit is delete_source-scoped (settled ruling 1) — an
-        add_relationship's own (irrelevant) depends_on is never checked."""
-        actions = [{
-            "id": "R01", "action": "add_relationship", "depends_on": ["GHOST06"],
-        }]
-        assert assert_no_dangling_dependencies(actions) == []
+    def test_every_kind_with_a_dangling_depends_on_is_a_violation(self):
+        """Every kind can declare depends_on since spec 052 ADR-4, but only a delete must."""
+        violations = assert_no_dangling_dependencies([
+            {"id": "R01", "action": "add_relationship", "depends_on": ["GHOST06"]},
+            {"id": "R02", "action": "add_relationship"},
+        ])
+        assert len(violations) == 1
+        assert "R01 (add_relationship)" in violations[0] and "GHOST06" in violations[0]
 
     def test_delete_naming_its_own_id_is_not_a_violation(self):
         """Existence only, not well-formedness — a self-referencing depends_on
@@ -500,6 +417,7 @@ def _stub_dangling_audit_pipeline(monkeypatch, base_dir: Path, fixture_actions: 
     (move_note/create_moc destinations, link_to_moc, daily-note, add_relationship)
     and passes delete_source/move_note actions through untouched.
     """
+    every_source_has_a_baseline(monkeypatch)
     base_dir.mkdir(parents=True, exist_ok=True)
     suggestions_file = base_dir / "suggestions.json"
     suggestions_file.write_text(json.dumps(_dangling_audit_suggestions()), encoding="utf-8")
@@ -514,7 +432,7 @@ def _stub_dangling_audit_pipeline(monkeypatch, base_dir: Path, fixture_actions: 
             "callouts.editable": ["NOTE", "IDEAS"],
         },
     )
-    monkeypatch.setattr(_ir, "KadoClient", lambda: MagicMock())
+    monkeypatch.setattr(_ir, "KadoClient", lambda: MagicMock(**{"read_note.return_value": {"content": "Text\n"}}))
     monkeypatch.setattr(_ir, "build_actions", lambda *_a, **_kw: (fixture_actions, []))
     monkeypatch.setattr(_ir, "resolve_target_moc_paths", lambda _actions, _client: 0)
     monkeypatch.setattr(_ir, "resolve_section_names", lambda *_a, **_kw: 0)
@@ -538,9 +456,9 @@ def _stub_dangling_audit_pipeline(monkeypatch, base_dir: Path, fixture_actions: 
 class TestAssertNoDanglingDependenciesIntegration:
     """At the `_ir` module seam (`main()`).
 
-    `_ir.withdraw_unjustified_deletes` is the live binding — instruction-
-    render.py does `from lib.render_actions import (..., withdraw_unjustified_
-    deletes)`, so the caller re-resolves the name in ITS OWN module namespace,
+    `_ir.withdraw_dependents` is the live binding — instruction-
+    render.py does `from lib.render_actions import (..., withdraw_
+    dependents)`, so the caller re-resolves the name in ITS OWN module namespace,
     never `lib.render_actions`'s (settled ruling 4). Patching the latter would
     silently no-op.
     """
@@ -548,7 +466,7 @@ class TestAssertNoDanglingDependenciesIntegration:
     def test_dangling_id_aborts_exit_2_no_file_with_unpatched_control(self, monkeypatch, tmp_path):
         actions = [_delete_action(id="D_INT01", depends_on=["GHOST_INT01"])]
 
-        # Control FIRST, completely unpatched: withdraw_unjustified_deletes
+        # Control FIRST, completely unpatched: withdraw_dependents
         # withdraws the dangling delete_source before the audit ever sees it
         # (this failure mode is unreachable through the real pipeline —
         # settled ruling 3), so this run must succeed. If it didn't, the
@@ -558,10 +476,10 @@ class TestAssertNoDanglingDependenciesIntegration:
         assert _ir.main() == 0
         assert (control_out / "instructions.json").exists()
 
-        # Patched: withdraw_unjustified_deletes replaced with a pass-through,
+        # Patched: withdraw_dependents replaced with a pass-through,
         # so the dangling delete_source survives to reach the new audit.
         patched_out = _stub_dangling_audit_pipeline(monkeypatch, tmp_path / "patched", actions)
-        monkeypatch.setattr(_ir, "withdraw_unjustified_deletes", lambda a: (a, []))
+        monkeypatch.setattr(_ir, "withdraw_dependents", lambda a, _ids, _left, **_kw: (a, [], {}))
         assert _ir.main() == 2
         assert not (patched_out / "instructions.json").exists()
 
@@ -574,16 +492,16 @@ class TestAssertNoDanglingDependenciesIntegration:
         assert (control_out / "instructions.json").exists()
 
         patched_out = _stub_dangling_audit_pipeline(monkeypatch, tmp_path / "patched", [action])
-        monkeypatch.setattr(_ir, "withdraw_unjustified_deletes", lambda a: (a, []))
+        monkeypatch.setattr(_ir, "withdraw_dependents", lambda a, _ids, _left, **_kw: (a, [], {}))
         assert _ir.main() == 2
         assert not (patched_out / "instructions.json").exists()
 
     def test_healthy_run_through_real_unpatched_pipeline_exits_0_and_writes_file(self, monkeypatch, tmp_path):
         actions = [
-            _delete_action(id="D_INT03", depends_on=["M_INT03"]),
+            _delete_action(id="I92", depends_on=["I91"]),
             {
-                "id": "M_INT03", "action": "move_note", "destination": "200 Notes/x.md",
-                "source_path": "100 Inbox/x.md", "applied": False,
+                "id": "I91", "action": "move_note", "destination": "200 Notes/x.md",
+                "source": "100 Inbox/x.md", "title": "x", "applied": False,
             },
         ]
         out_dir = _stub_dangling_audit_pipeline(monkeypatch, tmp_path, actions)

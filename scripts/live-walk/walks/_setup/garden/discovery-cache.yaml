@@ -1,0 +1,12 @@
+# What /explore-vault would find in the walk's folder: its one MOC, whose only heading fits none of the walk's notes.
+map_notes:
+  - path: "Atlas/202 Notes/Walk/Maps/Walk Bread (MOC).md"
+    title: "Walk Bread (MOC)"
+    topics: ["bread", "baking", "dough", "sourdough"]
+    tags: ["type/others/moc"]
+    headings:
+      - text: "Ovens"
+        level: 2
+    editable_callouts: []
+    has_footer: true
+placeholder_links: []

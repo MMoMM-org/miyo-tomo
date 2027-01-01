@@ -1,0 +1,4243 @@
+{
+ "about": "Whole instruction sets as Tomo's producers build them, the notes they meet, and what Hashi's InstructionExecutor (bd029b2) leaves: `after` holds every note, `applied` the actions that were applied or already done. The time of the run reads NOW.",
+ "cases": [
+  {
+   "name": "a dead link is unlinked, then the note gets a parent",
+   "files": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]], [[Lost]]\n\nsee [[Lost]] here\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "resolve_dead_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "target": "Lost",
+     "replace": "",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Gone]], Lost, [[Nights]]",
+     "expected_line": "up:: [[Gone]], [[Lost]]",
+     "source_note_title": null,
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]], Lost, [[Nights]]\n\nsee Lost here\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "the note gets a parent, then a dead link is unlinked",
+   "files": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]], [[Lost]]\n\nsee [[Lost]] here\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Gone]], Lost, [[Nights]]",
+     "expected_line": "up:: [[Gone]], [[Lost]]",
+     "source_note_title": null,
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "resolve_dead_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "target": "Lost",
+     "replace": "",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]], Lost, [[Nights]]\n\nsee Lost here\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "a dead link is replaced, then the parent is repointed",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]], [[Lost]]\n\nsee [[Lost]] here\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "resolve_dead_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "target": "Lost",
+     "replace": "[[Found|Nice]]",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Found]], [[Harbour]]",
+     "expected_line": "up:: [[Gone]], [[Lost]]",
+     "source_note_title": null,
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "up:: [[Found]], [[Harbour]]\n\nsee [[Found]] here\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "the user has changed the line since",
+   "files": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]], [[Mine]], [[Lost]]\n\nsee [[Lost]] here\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "resolve_dead_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "target": "Lost",
+     "replace": "",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Gone]], Lost, [[Nights]]",
+     "expected_line": "up:: [[Gone]], [[Lost]]",
+     "source_note_title": null,
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]], [[Mine]], Lost\n\nsee Lost here\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "the broken parent is a dead link too",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]], [[Old]]\n\nsee [[Gone]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "resolve_dead_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "target": "Gone",
+     "replace": "",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "remove_up_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "link": "Gone",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "up:: [[Old]]\n\nsee Gone\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "the MOC ends in a dead link",
+   "files": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n- [[Lost]]\n",
+    "Atlas/202 Notes/Walk.md": "up::\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "resolve_dead_link",
+     "path": "Atlas/200 Maps/Nights.md",
+     "target": "Lost",
+     "replace": "",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Lost]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Nights]]",
+     "expected_line": "up::",
+     "source_note_title": null,
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n- Lost\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Nights]]\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "the note has the parent by now",
+   "files": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Nights]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Nights]]",
+     "expected_line": "up::",
+     "source_note_title": null,
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Nights]]\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "the first of two",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]], [[Old]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "remove_up_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "link": "Gone",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "up:: [[Old]]\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "the last of two, in a list in a callout",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "> - up:: [[Old]], [[Gone|that one]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "remove_up_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "link": "Gone",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "> - up:: [[Old]]\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "the only one",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "up:: [[Gone]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "remove_up_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "link": "Gone",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "up:: \n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "none is there",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "up:: [[Old]]\n\n[[Gone]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "remove_up_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "link": "Gone",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "up:: [[Old]]\n\n[[Gone]]\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "every form of a dead link",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "---\nsee: \"[[Lost]]\"\n---\n[[Lost]], [[Lost|that]], ![[Lost]], ![[Lost|300]], [[Lost#Part]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "resolve_dead_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "target": "Lost",
+     "replace": "",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "---\nsee: \"[[Lost]]\"\n---\nLost, that, Lost, 300, [[Lost#Part]]\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "every form of a replaced link",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "---\nsee: \"[[Lost]]\"\n---\n[[Lost]], [[Lost|that]], [[Lost#Part]], [[Lost and more]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "resolve_dead_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "target": "Lost",
+     "replace": "[[Found|Nice]]",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "---\nsee: \"[[Lost]]\"\n---\n[[Found]], [[Found|that]], [[Lost#Part]], [[Lost and more]]\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "two broken parents in the properties",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "---\nup:\n  - \"[[Gone]]\"\n  - \"[[Lost]]\"\n  - \"[[\u00dcbersicht]]\"\n---\n# Walk\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "edit_frontmatter",
+     "path": "Atlas/202 Notes/Walk.md",
+     "property": "up",
+     "operation": "set",
+     "expected": [
+      "[[Gone]]",
+      "[[Lost]]",
+      "[[\u00dcbersicht]]"
+     ],
+     "value": [
+      "[[Lost]]",
+      "[[\u00dcbersicht]]"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "edit_frontmatter",
+     "path": "Atlas/202 Notes/Walk.md",
+     "property": "up",
+     "operation": "set",
+     "expected": [
+      "[[Gone]]",
+      "[[Lost]]",
+      "[[\u00dcbersicht]]"
+     ],
+     "value": [
+      "[[Gone]]",
+      "[[\u00dcbersicht]]"
+     ],
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "---\nup:\n  - '[[Lost]]'\n  - '[[\u00dcbersicht]]'\n---\n# Walk\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "the only parent in the properties is broken",
+   "files": {
+    "Atlas/202 Notes/Walk.md": "---\ntags: [a]\nup: \"[[Gone]]\"\n---\n# Walk\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "edit_frontmatter",
+     "path": "Atlas/202 Notes/Walk.md",
+     "property": "up",
+     "operation": "remove",
+     "expected": "[[Gone]]",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Walk.md": "---\ntags:\n  - a\n---\n# Walk\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "a new parent becomes a property",
+   "files": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "# Walk\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "edit_frontmatter",
+     "path": "Atlas/202 Notes/Walk.md",
+     "property": "up",
+     "operation": "set",
+     "value": [
+      "[[Nights]]"
+     ],
+     "expected_absent": true,
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "---\nup:\n  - '[[Nights]]'\n---\n# Walk\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "there is such a property by now",
+   "files": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "---\nup: \"[[Mine]]\"\n---\n# Walk\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "edit_frontmatter",
+     "path": "Atlas/202 Notes/Walk.md",
+     "property": "up",
+     "operation": "set",
+     "value": [
+      "[[Nights]]"
+     ],
+     "expected_absent": true,
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "---\nup: \"[[Mine]]\"\n---\n# Walk\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "a missing line below the peers",
+   "files": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "# Walk\n\n> [!connect] Way\n> related:: [[Lost]]\n\ntext\n\n## More\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "resolve_dead_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "target": "Lost",
+     "replace": "",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "insert_under_marker",
+     "target_path": "Atlas/202 Notes/Walk.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!connect] Way"
+     },
+     "placement": "inside",
+     "content": "up:: [[Nights]]",
+     "expected_absent_marker": "up::",
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "# Walk\n\n> [!connect] Way\n> related:: Lost\n> up:: [[Nights]]\n\ntext\n\n## More\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "the old parent moves to a missing line",
+   "files": {
+    "100 Inbox/NOW_rest.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "# Walk\nup:: [[Old]]\n\n> [!connect] Way\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "create_moc",
+     "source": "100 Inbox/NOW_rest.md",
+     "destination": "Atlas/200 Maps/Rest.md",
+     "title": "Rest",
+     "rendered_file": "NOW_rest.md",
+     "parent_moc": "Nights",
+     "template": "T/note.md",
+     "tags": [],
+     "supporting_items": [
+      "Walk"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "insert_under_marker",
+     "target_path": "Atlas/202 Notes/Walk.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!connect] Way"
+     },
+     "placement": "inside",
+     "content": "related:: [[Old]]",
+     "expected_absent_marker": "related::",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Rest]]",
+     "expected_line": "up:: [[Old]]",
+     "source_note_title": null,
+     "depends_on": [
+      "I02",
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Rest]]",
+     "source_note_title": "Rest",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Rest]]\n",
+    "Atlas/202 Notes/Walk.md": "# Walk\nup:: [[Rest]]\n\n> [!connect] Way\n> related:: [[Old]]\n",
+    "Atlas/200 Maps/Rest.md": "---\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04"
+   ]
+  },
+  {
+   "name": "there is a peer line by now",
+   "files": {
+    "100 Inbox/NOW_rest.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "# Walk\nup:: [[Old]]\n\n> [!connect] Way\n\nrelated:: [[Mine]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "create_moc",
+     "source": "100 Inbox/NOW_rest.md",
+     "destination": "Atlas/200 Maps/Rest.md",
+     "title": "Rest",
+     "rendered_file": "NOW_rest.md",
+     "parent_moc": "Nights",
+     "template": "T/note.md",
+     "tags": [],
+     "supporting_items": [
+      "Walk"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "insert_under_marker",
+     "target_path": "Atlas/202 Notes/Walk.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!connect] Way"
+     },
+     "placement": "inside",
+     "content": "related:: [[Old]]",
+     "expected_absent_marker": "related::",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Rest]]",
+     "expected_line": "up:: [[Old]]",
+     "source_note_title": null,
+     "depends_on": [
+      "I02",
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Rest]]",
+     "source_note_title": "Rest",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Rest]]\n",
+    "Atlas/202 Notes/Walk.md": "# Walk\nup:: [[Old]]\n\n> [!connect] Way\n\nrelated:: [[Mine]]\n",
+    "Atlas/200 Maps/Rest.md": "---\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n"
+   },
+   "applied": [
+    "I01",
+    "I04"
+   ]
+  },
+  {
+   "name": "both lines are missing",
+   "files": {
+    "100 Inbox/NOW_rest.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "# Walk\n\n> [!connect] Way\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "create_moc",
+     "source": "100 Inbox/NOW_rest.md",
+     "destination": "Atlas/200 Maps/Rest.md",
+     "title": "Rest",
+     "rendered_file": "NOW_rest.md",
+     "parent_moc": "Nights",
+     "template": "T/note.md",
+     "tags": [],
+     "supporting_items": [
+      "Walk"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "insert_under_marker",
+     "target_path": "Atlas/202 Notes/Walk.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!connect] Way"
+     },
+     "placement": "inside",
+     "content": "up:: [[Rest]]",
+     "expected_absent_marker": "up::",
+     "applied": false,
+     "depends_on": [
+      "I01"
+     ]
+    },
+    {
+     "id": "I03",
+     "action": "insert_under_marker",
+     "target_path": "Atlas/202 Notes/Walk.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!connect] Way"
+     },
+     "placement": "inside",
+     "content": "related:: [[Nights]]",
+     "expected_absent_marker": "related::",
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Rest]]",
+     "source_note_title": "Rest",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Rest]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "# Walk\n\n> [!connect] Way\n> up:: [[Rest]]\n> related:: [[Nights]]\n",
+    "Atlas/200 Maps/Rest.md": "---\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05"
+   ]
+  },
+  {
+   "name": "the old parent moves to a property",
+   "files": {
+    "100 Inbox/NOW_rest.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Old]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "create_moc",
+     "source": "100 Inbox/NOW_rest.md",
+     "destination": "Atlas/200 Maps/Rest.md",
+     "title": "Rest",
+     "rendered_file": "NOW_rest.md",
+     "parent_moc": "Nights",
+     "template": "T/note.md",
+     "tags": [],
+     "supporting_items": [
+      "Walk"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "edit_frontmatter",
+     "path": "Atlas/202 Notes/Walk.md",
+     "property": "related",
+     "operation": "set",
+     "value": [
+      "[[Old]]"
+     ],
+     "expected_absent": true,
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Rest]]",
+     "expected_line": "up:: [[Old]]",
+     "source_note_title": null,
+     "depends_on": [
+      "I02",
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Rest]]",
+     "source_note_title": "Rest",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Rest]]\n",
+    "Atlas/202 Notes/Walk.md": "---\nrelated:\n  - '[[Old]]'\n---\nup:: [[Rest]]\n",
+    "Atlas/200 Maps/Rest.md": "---\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04"
+   ]
+  },
+  {
+   "name": "a MOC that ends in its parent line",
+   "files": {
+    "100 Inbox/NOW_rest.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\nrelated::\nup:: [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Old]]\nrelated::\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "create_moc",
+     "source": "100 Inbox/NOW_rest.md",
+     "destination": "Atlas/200 Maps/Rest.md",
+     "title": "Rest",
+     "rendered_file": "NOW_rest.md",
+     "parent_moc": "Nights",
+     "template": "T/note.md",
+     "tags": [],
+     "supporting_items": [
+      "Walk",
+      "Nights"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "related::",
+     "line": "related:: [[Old]]",
+     "expected_line": "related::",
+     "source_note_title": null,
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Rest]], [[Nights]]",
+     "expected_line": "up:: [[Old]]",
+     "source_note_title": null,
+     "depends_on": [
+      "I02",
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "marker": "related::",
+     "line": "related:: [[Old]]",
+     "expected_line": "related::",
+     "source_note_title": null,
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "marker": "up::",
+     "line": "up:: [[Rest]]",
+     "expected_line": "up:: [[Old]]",
+     "source_note_title": null,
+     "depends_on": [
+      "I04",
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I08",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "up:: [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I09",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "up:: [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Rest]]",
+     "source_note_title": "Rest",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\nrelated:: [[Old]]\nup:: [[Rest]]\n- [[Rest]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Rest]], [[Nights]]\nrelated:: [[Old]]\n",
+    "Atlas/200 Maps/Rest.md": "---\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I08",
+    "I09"
+   ]
+  },
+  {
+   "name": "the place of the new MOC is taken by now",
+   "files": {
+    "100 Inbox/NOW_rest.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Old]]\nrelated::\n",
+    "Atlas/200 Maps/Rest.md": "# Mine\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "create_moc",
+     "source": "100 Inbox/NOW_rest.md",
+     "destination": "Atlas/200 Maps/Rest.md",
+     "title": "Rest",
+     "rendered_file": "NOW_rest.md",
+     "parent_moc": "Nights",
+     "template": "T/note.md",
+     "tags": [],
+     "supporting_items": [
+      "Walk"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "related::",
+     "line": "related:: [[Old]]",
+     "expected_line": "related::",
+     "source_note_title": null,
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Rest]], [[Nights]]",
+     "expected_line": "up:: [[Old]]",
+     "source_note_title": null,
+     "depends_on": [
+      "I02",
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I06",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I07",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Rest]]",
+     "source_note_title": "Rest",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    }
+   ],
+   "after": {
+    "100 Inbox/NOW_rest.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Walk]]\n",
+    "Atlas/202 Notes/Walk.md": "up:: [[Old]]\nrelated:: [[Old]]\n",
+    "Atlas/200 Maps/Rest.md": "# Mine\n"
+   },
+   "applied": [
+    "I02",
+    "I06"
+   ]
+  },
+  {
+   "name": "a new MOC with its notes",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/NOW_rest.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n\n\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "create_moc",
+     "source": "100 Inbox/NOW_rest.md",
+     "destination": "Atlas/200 Maps/Rest.md",
+     "title": "Rest",
+     "rendered_file": "NOW_rest.md",
+     "parent_moc": "Nights",
+     "template": "T/note.md",
+     "tags": [],
+     "supporting_items": "S01, S02",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Rest",
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_nap.md",
+     "destination": "Atlas/202 Notes/Nap.md",
+     "title": "Nap",
+     "rendered_file": "NOW_nap.md",
+     "source_inbox_item": "100 Inbox/Nap.md",
+     "parent_mocs": [
+      "Rest",
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "new_section": "Short sleep",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I03"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "link_to_moc",
+     "target_moc": "Rest",
+     "target_moc_path": "Atlas/200 Maps/Rest.md",
+     "anchor": {
+      "type": "line",
+      "value": "up:: [[Nights]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I02",
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I06",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I07",
+     "action": "link_to_moc",
+     "target_moc": "Rest",
+     "target_moc_path": "Atlas/200 Maps/Rest.md",
+     "anchor": {
+      "type": "line",
+      "value": "up:: [[Nights]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I03",
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I08",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Rest]]",
+     "source_note_title": "Rest",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I09",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I10",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I03"
+     ],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n- [[Rest]]\n- [[Dreams]]\n## Short sleep\n\n- [[Nap]]\n\n",
+    "Atlas/200 Maps/Rest.md": "---\ntags: []\n---\n# Rest\n\nup:: [[Nights]]\n- [[Nap]]\n- [[Dreams]]\n\n\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "Atlas/202 Notes/Nap.md": "---\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I06",
+    "I07",
+    "I08",
+    "I09",
+    "I10"
+   ]
+  },
+  {
+   "name": "an entry inside a callout",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n\ntext\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "inside",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n> - [[Dreams]]\n\ntext\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "an entry inside a callout that holds nothing",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "> [!blocks] Key\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "inside",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "> [!blocks] Key\n> - [[Dreams]]\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "an entry below a heading",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n## Notes\n\n- [[Old]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Notes"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n## Notes\n- [[Dreams]]\n\n- [[Old]]\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "an entry before the footer",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n\n> [!compass] Way\n> [[Home]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_nap.md",
+     "destination": "Atlas/202 Notes/Nap.md",
+     "title": "Nap",
+     "rendered_file": "NOW_nap.md",
+     "source_inbox_item": "100 Inbox/Nap.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "> [[Home]]"
+     },
+     "placement": "after",
+     "new_section": "Short sleep",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!compass] Way"
+     },
+     "placement": "before",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n\n- [[Dreams]]\n> [!compass] Way\n> [[Home]]\n## Short sleep\n\n- [[Nap]]\n\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "Atlas/202 Notes/Nap.md": "---\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I06"
+   ]
+  },
+  {
+   "name": "a new section before the footer",
+   "files": {
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n## Next\n\n- [[Old]]\n\n> [!compass] Way\n> up:: [[Old]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_nap.md",
+     "destination": "Atlas/202 Notes/Nap.md",
+     "title": "Nap",
+     "rendered_file": "NOW_nap.md",
+     "source_inbox_item": "100 Inbox/Nap.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!compass] Way"
+     },
+     "placement": "before",
+     "new_section": "Short sleep",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n## Next\n\n- [[Old]]\n\n## Short sleep\n\n- [[Nap]]\n\n> [!compass] Way\n> up:: [[Old]]\n",
+    "Atlas/202 Notes/Nap.md": "---\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "a new section before a heading",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n## A\n\n- [[Old]]\n\n## B\n\n- [[Old]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_nap.md",
+     "destination": "Atlas/202 Notes/Nap.md",
+     "title": "Nap",
+     "rendered_file": "NOW_nap.md",
+     "source_inbox_item": "100 Inbox/Nap.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "B"
+     },
+     "placement": "before",
+     "new_section": "Short sleep",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "A"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n## A\n- [[Dreams]]\n\n- [[Old]]\n\n## Short sleep\n\n- [[Nap]]\n\n## B\n\n- [[Old]]\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "Atlas/202 Notes/Nap.md": "---\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I06"
+   ]
+  },
+  {
+   "name": "a MOC that is a heading only",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_nap.md",
+     "destination": "Atlas/202 Notes/Nap.md",
+     "title": "Nap",
+     "rendered_file": "NOW_nap.md",
+     "source_inbox_item": "100 Inbox/Nap.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "# Nights"
+     },
+     "placement": "after",
+     "new_section": "Short sleep",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "# Nights"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n- [[Dreams]]\n## Short sleep\n\n- [[Nap]]\n\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "Atlas/202 Notes/Nap.md": "---\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I06"
+   ]
+  },
+  {
+   "name": "a MOC that ends in a query",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n```dataview\nLIST\nSORT file.name\n```\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_nap.md",
+     "destination": "Atlas/202 Notes/Nap.md",
+     "title": "Nap",
+     "rendered_file": "NOW_nap.md",
+     "source_inbox_item": "100 Inbox/Nap.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "SORT file.name\n```"
+     },
+     "placement": "after",
+     "new_section": "Short sleep",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "block",
+      "value": "SORT file.name\n```"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n```dataview\nLIST\nSORT file.name\n```\n- [[Dreams]]\n## Short sleep\n\n- [[Nap]]\n\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "Atlas/202 Notes/Nap.md": "---\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I06"
+   ]
+  },
+  {
+   "name": "the MOC has the entry already",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n## Short sleep\n\n- [[Nap]]\n\n- [[Dreams]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_nap.md",
+     "destination": "Atlas/202 Notes/Nap.md",
+     "title": "Nap",
+     "rendered_file": "NOW_nap.md",
+     "source_inbox_item": "100 Inbox/Nap.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Dreams]]"
+     },
+     "placement": "after",
+     "new_section": "Short sleep",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Short sleep"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n## Short sleep\n\n- [[Nap]]\n\n- [[Dreams]]\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "Atlas/202 Notes/Nap.md": "---\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I06"
+   ]
+  },
+  {
+   "name": "the places of the notes are taken by now",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n",
+    "Atlas/202 Notes/Dreams.md": "# Mine\n",
+    "Atlas/202 Notes/Nap.md": "# Mine\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_nap.md",
+     "destination": "Atlas/202 Notes/Nap.md",
+     "title": "Nap",
+     "rendered_file": "NOW_nap.md",
+     "source_inbox_item": "100 Inbox/Nap.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "new_section": "Short sleep",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    }
+   ],
+   "after": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n",
+    "Atlas/202 Notes/Dreams.md": "# Mine\n",
+    "Atlas/202 Notes/Nap.md": "# Mine\n"
+   },
+   "applied": []
+  },
+  {
+   "name": "a full day",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: \n\nSlept well.\n",
+    "100 Inbox/Sleep.m4a": "",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "100 Inbox/bed.png": "",
+    "Calendar/301 Daily/2026-12-27.md": "# Day\nSleep:: 7\n\n> [!note] Evening\n> Calm::\n\n- [ ] Walk\n\n## Daily Log\n\n- 05:00: up\n- 06:00: tea\n- 08:00: work\n\n### Later\n\ntext\n\n## End\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "move_asset",
+     "source": "100 Inbox/bed.png",
+     "destination": "Atlas/290 Assets/bed.png",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Sleep",
+     "value": "6",
+     "syntax": "inline_field",
+     "section": null,
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "7",
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Calm",
+     "value": "8",
+     "syntax": "callout_body",
+     "section": "Evening",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "",
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Walk",
+     "value": true,
+     "syntax": "checkbox",
+     "section": "Habit",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I06",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "06:00",
+     "content": "Slept",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I07",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "content": "Woke `early`",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I08",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "before_first_line",
+     "time": null,
+     "content": "Dreamt",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I09",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "09:30",
+     "target_stem": "Dreams",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I10",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "target_stem": "Nap",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I11",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic + daily.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I05",
+      "I06",
+      "I07",
+      "I08",
+      "I09",
+      "I10"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I12",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.m4a",
+     "reason": "Audio peer of consumed origin.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I05",
+      "I06",
+      "I07",
+      "I08",
+      "I09",
+      "I10",
+      "I11"
+     ],
+     "applied": false
+    }
+   ],
+   "after": {
+    "Calendar/301 Daily/2026-12-27.md": "# Day\nSleep:: 6\n\n> [!note] Evening\n> Calm:: 8\n\n- [x] Walk\n\n## Daily Log\n- Dreamt\n\n- 05:00: up\n- 06:00: tea\n- 06:00: Slept\n- 08:00: work\n- 09:30: [[Dreams]]\n\n### Later\n\ntext\n- Woke `early`\n- [[Nap]]\n## End\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: \n\nSlept well.\n",
+    "Atlas/290 Assets/bed.png": ""
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I06",
+    "I07",
+    "I08",
+    "I09",
+    "I10",
+    "I11",
+    "I12"
+   ]
+  },
+  {
+   "name": "a log without times",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "## Daily Log\n- start\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "06:00",
+     "content": "Slept",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "content": "Woke `early`",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "before_first_line",
+     "time": null,
+     "content": "Dreamt",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "09:30",
+     "target_stem": "Dreams",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "target_stem": "Nap",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Content fully captured in daily note.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I05"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Calendar/301 Daily/2026-12-27.md": "## Daily Log\n- Dreamt\n- start\n- 06:00: Slept\n- 09:30: [[Dreams]]\n- Woke `early`\n- [[Nap]]\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I06"
+   ]
+  },
+  {
+   "name": "a log that is empty",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "# Day\n\n## Daily Log\n\n## End\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "06:00",
+     "content": "Slept",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "content": "Woke `early`",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "before_first_line",
+     "time": null,
+     "content": "Dreamt",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "09:30",
+     "target_stem": "Dreams",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "target_stem": "Nap",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Content fully captured in daily note.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I05"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Calendar/301 Daily/2026-12-27.md": "# Day\n\n## Daily Log\n- Dreamt\n\n- 06:00: Slept\n- 09:30: [[Dreams]]\n- Woke `early`\n- [[Nap]]\n## End\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04",
+    "I05",
+    "I06"
+   ]
+  },
+  {
+   "name": "a log with later times only",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "## Daily Log\n\n- 08:00: work\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "06:00",
+     "content": "Slept",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Content fully captured in daily note.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Calendar/301 Daily/2026-12-27.md": "## Daily Log\n- 06:00: Slept\n\n- 08:00: work\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "no log",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "# Day\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "06:00",
+     "content": "Slept",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "content": "Woke `early`",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "before_first_line",
+     "time": null,
+     "content": "Dreamt",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "09:30",
+     "target_stem": "Dreams",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "target_stem": "Nap",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Content fully captured in daily note.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I05"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "# Day\n"
+   },
+   "applied": []
+  },
+  {
+   "name": "a tracker line is missing",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: \n\nSlept well.\n",
+    "100 Inbox/Sleep.m4a": "",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "Sleep:: 7\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Sleep",
+     "value": "6",
+     "syntax": "inline_field",
+     "section": null,
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "7",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Calm",
+     "value": "8",
+     "syntax": "callout_body",
+     "section": "Evening",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "",
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Walk",
+     "value": true,
+     "syntax": "checkbox",
+     "section": "Habit",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic + daily.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03",
+      "I04"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.m4a",
+     "reason": "Audio peer of consumed origin.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I05"
+     ],
+     "applied": false
+    }
+   ],
+   "after": {
+    "100 Inbox/Sleep.m4a": "",
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "Sleep:: 6\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: \n\nSlept well.\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "a box is unticked",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "- [x] Walk\n- [x] Walk\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Walk",
+     "value": false,
+     "syntax": "checkbox",
+     "section": "Habit",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Content fully captured in daily note.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Calendar/301 Daily/2026-12-27.md": "- [ ] Walk\n- [ ] Walk\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "the user has set a tracker since",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "# Day\nSleep:: 8\n\n> [!note] Evening\n> Calm::\n\n- [ ] Walk\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Sleep",
+     "value": "6",
+     "syntax": "inline_field",
+     "section": null,
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "7",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Calm",
+     "value": "8",
+     "syntax": "callout_body",
+     "section": "Evening",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Walk",
+     "value": true,
+     "syntax": "checkbox",
+     "section": "Habit",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Content fully captured in daily note.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "# Day\nSleep:: 8\n\n> [!note] Evening\n> Calm:: 8\n\n- [x] Walk\n"
+   },
+   "applied": [
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "the user has made the changes since",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Calendar/301 Daily/2026-12-27.md": "# Day\nSleep:: 6\n\n> [!note] Evening\n> Calm::\n\n- [x] Walk\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Sleep",
+     "value": "6",
+     "syntax": "inline_field",
+     "section": null,
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "7",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Calm",
+     "value": "8",
+     "syntax": "callout_body",
+     "section": "Evening",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Walk",
+     "value": true,
+     "syntax": "checkbox",
+     "section": "Habit",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Content fully captured in daily note.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Calendar/301 Daily/2026-12-27.md": "# Day\nSleep:: 6\n\n> [!note] Evening\n> Calm:: 8\n\n- [x] Walk\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04"
+   ]
+  },
+  {
+   "name": "the user has edited the source since",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\nAnd long.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "User marked source for deletion (no atomic note created).",
+     "depends_on": [],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    },
+    {
+     "id": "I04",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "100 Inbox/Sleep.md": "Slept well.\nAnd long.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n- [[Dreams]]\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "a group inside",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Efforts/Log.md": "# Log\n\n## Captures\n\n- old\n\n### Part\n\nmore\n\n## End\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Efforts/Log.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Captures"
+     },
+     "placement": "inside",
+     "content": "- x\n  y\n- z",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Source consolidated into Efforts/Log.md by log handler.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Efforts/Log.md": "# Log\n\n## Captures\n\n- old\n\n### Part\n\nmore\n\n- x\n  y\n- z\n## End\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "a group after",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Efforts/Log.md": "# Log\n\n## Captures\n\n- old\n\n### Part\n\nmore\n\n## End\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Efforts/Log.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Captures"
+     },
+     "placement": "after",
+     "content": "\n- x\n  y\n- z",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Source consolidated into Efforts/Log.md by log handler.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Efforts/Log.md": "# Log\n\n## Captures\n\n- x\n  y\n- z\n\n- old\n\n### Part\n\nmore\n\n## End\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "a group before",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Efforts/Log.md": "# Log\n\n## Captures\n\n- old\n\n### Part\n\nmore\n\n## End\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Efforts/Log.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Captures"
+     },
+     "placement": "before",
+     "content": "- x\n  y\n- z",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Source consolidated into Efforts/Log.md by log handler.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Efforts/Log.md": "# Log\n\n- x\n  y\n- z\n## Captures\n\n- old\n\n### Part\n\nmore\n\n## End\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "a group at the end of the note",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Efforts/Log.md": "# Log\n\n## Captures\n\n- old\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Efforts/Log.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Captures"
+     },
+     "placement": "inside",
+     "content": "- x\n  y\n- z",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Source consolidated into Efforts/Log.md by log handler.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Efforts/Log.md": "# Log\n\n## Captures\n\n- old\n- x\n  y\n- z\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "a row of a table",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Efforts/Log.md": "# Log\n\n| Day | What |\n|---|---|\n\n| Day | What |\n| --- | --- |\n| 1 | a |\n\ntext\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Efforts/Log.md",
+     "anchor": {
+      "type": "block",
+      "value": "| Day | What |\n| --- | --- |"
+     },
+     "placement": "after",
+     "content": "| 2 | b |",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Source consolidated into Efforts/Log.md by log handler.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Efforts/Log.md": "# Log\n\n| Day | What |\n|---|---|\n\n| Day | What |\n| --- | --- |\n| 2 | b |\n| 1 | a |\n\ntext\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "the place of a group is gone by now",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Efforts/Log.md": "# Log\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Efforts/Log.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Captures"
+     },
+     "placement": "inside",
+     "content": "- x\n  y\n- z",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Source consolidated into Efforts/Log.md by log handler.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Efforts/Log.md": "# Log\n"
+   },
+   "applied": []
+  },
+  {
+   "name": "a note is gone by now",
+   "files": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "resolve_dead_link",
+     "path": "Atlas/202 Notes/Walk.md",
+     "target": "Lost",
+     "replace": "",
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "callout",
+      "value": "[!blocks] Key"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Walk]]",
+     "source_note_title": "Walk",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "add_relationship",
+     "target_moc_path": "Atlas/202 Notes/Walk.md",
+     "marker": "up::",
+     "line": "up:: [[Gone]], Lost, [[Nights]]",
+     "expected_line": "up:: [[Gone]], [[Lost]]",
+     "source_note_title": null,
+     "applied": false
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n> [!blocks] Key\n> - [[Old]]\n- [[Walk]]\n"
+   },
+   "applied": [
+    "I02"
+   ]
+  },
+  {
+   "name": "the MOC is gone by now",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "100 Inbox/NOW_nap.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n",
+    "100 Inbox/Nap.md": "Short.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_nap.md",
+     "destination": "Atlas/202 Notes/Nap.md",
+     "title": "Nap",
+     "rendered_file": "NOW_nap.md",
+     "source_inbox_item": "100 Inbox/Nap.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "new_section": "Short sleep",
+     "line_to_add": "- [[Nap]]",
+     "source_note_title": "Nap",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    },
+    {
+     "id": "I06",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Nap.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I02"
+     ],
+     "applied": false,
+     "expected_body_sha256": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+    }
+   ],
+   "after": {
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "Atlas/202 Notes/Nap.md": "---\ntags: [sleep]\n---\n# Nap\n\nup:: [[Nights]]\n\nShort.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I05",
+    "I06"
+   ]
+  },
+  {
+   "name": "the daily note is gone by now",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: \n\nSlept well.\n",
+    "100 Inbox/Sleep.md": "Slept well.\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Sleep",
+     "value": "6",
+     "syntax": "inline_field",
+     "section": null,
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "7",
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Calm",
+     "value": "8",
+     "syntax": "callout_body",
+     "section": "Evening",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "expected_value": "",
+     "applied": false
+    },
+    {
+     "id": "I04",
+     "action": "update_tracker",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "field": "Walk",
+     "value": true,
+     "syntax": "checkbox",
+     "section": "Habit",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I05",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "06:00",
+     "content": "Slept",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I06",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "content": "Woke `early`",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I07",
+     "action": "update_log_entry",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "before_first_line",
+     "time": null,
+     "content": "Dreamt",
+     "source_stem": "Sleep",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I08",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "at_time",
+     "time": "09:30",
+     "target_stem": "Dreams",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I09",
+     "action": "update_log_link",
+     "daily_note_path": "Calendar/301 Daily/2026-12-27.md",
+     "date": "2026-12-27",
+     "section": "Daily Log",
+     "heading_level": 2,
+     "position": "after_last_line",
+     "time": null,
+     "target_stem": "Nap",
+     "reason": "said so",
+     "applied": false
+    },
+    {
+     "id": "I10",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic + daily.",
+     "depends_on": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I05",
+      "I06",
+      "I07",
+      "I08",
+      "I09"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: \n\nSlept well.\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "the source is deleted by now",
+   "files": {
+    "100 Inbox/NOW_dreams.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: 2026-12-28-090000-ef56\n  updated_at: 'NOW'\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n- [[Dreams]]\n",
+    "Atlas/202 Notes/Dreams.md": "---\ntags: [sleep]\n---\n# Dreams\n\nup:: [[Nights]]\n\nSlept well.\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "the new note is moved by now",
+   "files": {
+    "100 Inbox/Sleep.md": "Slept well.\n",
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n",
+    "Atlas/202 Notes/Dreams.md": "# Dreams\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_dreams.md",
+     "destination": "Atlas/202 Notes/Dreams.md",
+     "title": "Dreams",
+     "rendered_file": "NOW_dreams.md",
+     "source_inbox_item": "100 Inbox/Sleep.md",
+     "parent_mocs": [
+      "Nights"
+     ],
+     "tags": [
+      "sleep"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I02",
+     "action": "link_to_moc",
+     "target_moc": "Nights",
+     "target_moc_path": "Atlas/200 Maps/Nights.md",
+     "anchor": {
+      "type": "line",
+      "value": "- [[Old]]"
+     },
+     "placement": "after",
+     "line_to_add": "- [[Dreams]]",
+     "source_note_title": "Dreams",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false
+    },
+    {
+     "id": "I03",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Sleep.md",
+     "reason": "Origin consumed by 1 atomic.",
+     "depends_on": [
+      "I01"
+     ],
+     "applied": false,
+     "expected_body_sha256": "e07aad55e926dbcb50c5a9ff083ad9e47146ed72454861f892dda725ccdb7ec4"
+    }
+   ],
+   "after": {
+    "Atlas/200 Maps/Nights.md": "# Nights\n\n- [[Old]]\n- [[Dreams]]\n",
+    "Atlas/202 Notes/Dreams.md": "# Dreams\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "/review, first",
+   "files": {
+    "Calendar/302 Weekly/2026-W13.md": "---\njournal-start-date: 2026-03-23\n---\n# 2026-W13\n\n## Wins\nmy own wins text\n\n## Lessons\nmy own lessons text\n\n## Notes\nmy own notes text\n\n## Next\nmy own next text\n\n## In my own words\nmy own in my own words text\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "insert_under_marker",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Wins"
+     },
+     "placement": "inside",
+     "content": "%% tomo:s1 2026-W13 %%\n- Wins item v1 ([[2026-03-23]])\n%% /tomo:s1 2026-W13 %%\n"
+    },
+    {
+     "id": "I02",
+     "action": "insert_under_marker",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Lessons"
+     },
+     "placement": "after",
+     "content": "%% tomo:s2 2026-W13 %%\n- Lessons item v1 ([[2026-03-24]])\n%% /tomo:s2 2026-W13 %%\n"
+    },
+    {
+     "id": "I03",
+     "action": "insert_under_marker",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Next"
+     },
+     "placement": "before",
+     "content": "%% tomo:s3 2026-W13 %%\n- Next item v1 ([[2026-03-26]])\n%% /tomo:s3 2026-W13 %%\n"
+    },
+    {
+     "id": "I04",
+     "action": "insert_under_marker",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "anchor": {
+      "type": "heading",
+      "value": "In my own words"
+     },
+     "placement": "before",
+     "content": "## Tomo Review\n%% tomo-review 2026-W13 %%\n### Done\n- Group item v1 ([[2026-03-23]])\n### Habits\n- Sport: 5 of 5 days (7 days in the period; missing: 2026-03-28; unreadable: 2026-03-25)\n- Sleep: average 7.0 over 4 days (7 days in the period; missing: 2026-03-27, 2026-03-28; unreadable: 2026-03-24)\n- Energy: average 434343.0 over 1 days (7 days in the period; missing: 2026-03-23, 2026-03-24, 2026-03-25, 2026-03-27, 2026-03-28, 2026-03-29)\n"
+    }
+   ],
+   "after": {
+    "Calendar/302 Weekly/2026-W13.md": "---\njournal-start-date: 2026-03-23\n---\n# 2026-W13\n\n## Wins\nmy own wins text\n\n%% tomo:s1 2026-W13 %%\n- Wins item v1 ([[2026-03-23]])\n%% /tomo:s1 2026-W13 %%\n\n## Lessons\n%% tomo:s2 2026-W13 %%\n- Lessons item v1 ([[2026-03-24]])\n%% /tomo:s2 2026-W13 %%\n\nmy own lessons text\n\n## Notes\nmy own notes text\n\n%% tomo:s3 2026-W13 %%\n- Next item v1 ([[2026-03-26]])\n%% /tomo:s3 2026-W13 %%\n\n## Next\nmy own next text\n\n## Tomo Review\n%% tomo-review 2026-W13 %%\n### Done\n- Group item v1 ([[2026-03-23]])\n### Habits\n- Sport: 5 of 5 days (7 days in the period; missing: 2026-03-28; unreadable: 2026-03-25)\n- Sleep: average 7.0 over 4 days (7 days in the period; missing: 2026-03-27, 2026-03-28; unreadable: 2026-03-24)\n- Energy: average 434343.0 over 1 days (7 days in the period; missing: 2026-03-23, 2026-03-24, 2026-03-25, 2026-03-27, 2026-03-28, 2026-03-29)\n\n## In my own words\nmy own in my own words text\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04"
+   ]
+  },
+  {
+   "name": "/review, again",
+   "files": {
+    "Calendar/302 Weekly/2026-W13.md": "---\njournal-start-date: 2026-03-23\n---\n# 2026-W13\n\n## Wins\nmy own wins text\n\n%% tomo:s1 2026-W13 %%\n- Wins item v1 ([[2026-03-23]])\n%% /tomo:s1 2026-W13 %%\n\n## Lessons\n%% tomo:s2 2026-W13 %%\n- Lessons item v1 ([[2026-03-24]])\n%% /tomo:s2 2026-W13 %%\n\nmy own lessons text\n\n## Notes\nmy own notes text\n\n%% tomo:s3 2026-W13 %%\n- Next item v1 ([[2026-03-26]])\n%% /tomo:s3 2026-W13 %%\n\n## Next\nmy own next text\n\n## Tomo Review\n%% tomo-review 2026-W13 %%\n### Done\n- Group item v1 ([[2026-03-23]])\n### Habits\n- Sport: 5 of 5 days (7 days in the period; missing: 2026-03-28; unreadable: 2026-03-25)\n- Sleep: average 7.0 over 4 days (7 days in the period; missing: 2026-03-27, 2026-03-28; unreadable: 2026-03-24)\n- Energy: average 434343.0 over 1 days (7 days in the period; missing: 2026-03-23, 2026-03-24, 2026-03-25, 2026-03-27, 2026-03-28, 2026-03-29)\n\n## In my own words\nmy own in my own words text\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "replace_between_markers",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "start_marker": "%% tomo:s1 2026-W13 %%",
+     "end_marker": "%% /tomo:s1 2026-W13 %%",
+     "scope": {
+      "heading": "Wins",
+      "level": 2
+     },
+     "content": "- Wins item v2 ([[2026-03-23]])",
+     "expected_block_sha256": "5f5411b3473c766bafeee91d1175b1df058e74eb2783968d24257b658b60f374"
+    },
+    {
+     "id": "I02",
+     "action": "replace_between_markers",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "start_marker": "%% tomo:s2 2026-W13 %%",
+     "end_marker": "%% /tomo:s2 2026-W13 %%",
+     "scope": {
+      "heading": "Lessons",
+      "level": 2
+     },
+     "content": "- Lessons item v2 ([[2026-03-24]])",
+     "expected_block_sha256": "7261fc70aaf7673a4138cd92b7c6676fe1a9274ee113804371e36ca6f28e6518"
+    },
+    {
+     "id": "I03",
+     "action": "replace_between_markers",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "start_marker": "%% tomo:s3 2026-W13 %%",
+     "end_marker": "%% /tomo:s3 2026-W13 %%",
+     "content": "- Next item v2 ([[2026-03-26]])",
+     "expected_block_sha256": "7569600f9385ae37593578bda70b2493b4a82615777890f9433ce2b009cc3e78"
+    },
+    {
+     "id": "I04",
+     "action": "replace_section",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Tomo Review"
+     },
+     "content": "%% tomo-review 2026-W13 %%\n### Done\n- Group item v2 ([[2026-03-23]])\n### Habits\n- Sport: 5 of 5 days (7 days in the period; missing: 2026-03-28; unreadable: 2026-03-25)\n- Sleep: average 7.0 over 4 days (7 days in the period; missing: 2026-03-27, 2026-03-28; unreadable: 2026-03-24)\n- Energy: average 434343.0 over 1 days (7 days in the period; missing: 2026-03-23, 2026-03-24, 2026-03-25, 2026-03-27, 2026-03-28, 2026-03-29)\n",
+     "expected_section_sha256": "292a4875f95935fb8580cc1f13efdf2d5e07f7b4a8c272cd087db0f59328d7e4"
+    }
+   ],
+   "after": {
+    "Calendar/302 Weekly/2026-W13.md": "---\njournal-start-date: 2026-03-23\n---\n# 2026-W13\n\n## Wins\nmy own wins text\n\n%% tomo:s1 2026-W13 %%\n- Wins item v2 ([[2026-03-23]])\n%% /tomo:s1 2026-W13 %%\n\n## Lessons\n%% tomo:s2 2026-W13 %%\n- Lessons item v2 ([[2026-03-24]])\n%% /tomo:s2 2026-W13 %%\n\nmy own lessons text\n\n## Notes\nmy own notes text\n\n%% tomo:s3 2026-W13 %%\n- Next item v2 ([[2026-03-26]])\n%% /tomo:s3 2026-W13 %%\n\n## Next\nmy own next text\n\n## Tomo Review\n%% tomo-review 2026-W13 %%\n### Done\n- Group item v2 ([[2026-03-23]])\n### Habits\n- Sport: 5 of 5 days (7 days in the period; missing: 2026-03-28; unreadable: 2026-03-25)\n- Sleep: average 7.0 over 4 days (7 days in the period; missing: 2026-03-27, 2026-03-28; unreadable: 2026-03-24)\n- Energy: average 434343.0 over 1 days (7 days in the period; missing: 2026-03-23, 2026-03-24, 2026-03-25, 2026-03-27, 2026-03-28, 2026-03-29)\n\n## In my own words\nmy own in my own words text\n"
+   },
+   "applied": [
+    "I01",
+    "I02",
+    "I03",
+    "I04"
+   ]
+  },
+  {
+   "name": "/review, again, a block and the section edited since",
+   "files": {
+    "Calendar/302 Weekly/2026-W13.md": "---\njournal-start-date: 2026-03-23\n---\n# 2026-W13\n\n## Wins\nmy own wins text\n\n%% tomo:s1 2026-W13 %%\n- mine\n- Wins item v1 ([[2026-03-23]])\n%% /tomo:s1 2026-W13 %%\n\n## Lessons\n%% tomo:s2 2026-W13 %%\n- Lessons item v1 ([[2026-03-24]])\n%% /tomo:s2 2026-W13 %%\n\nmy own lessons text\n\n## Notes\nmy own notes text\n\n%% tomo:s3 2026-W13 %%\n- Next item v1 ([[2026-03-26]])\n%% /tomo:s3 2026-W13 %%\n\n## Next\nmy own next text\n\n## Tomo Review\n%% tomo-review 2026-W13 %%\n### Done\n- mine\n- Group item v1 ([[2026-03-23]])\n### Habits\n- Sport: 5 of 5 days (7 days in the period; missing: 2026-03-28; unreadable: 2026-03-25)\n- Sleep: average 7.0 over 4 days (7 days in the period; missing: 2026-03-27, 2026-03-28; unreadable: 2026-03-24)\n- Energy: average 434343.0 over 1 days (7 days in the period; missing: 2026-03-23, 2026-03-24, 2026-03-25, 2026-03-27, 2026-03-28, 2026-03-29)\n\n## In my own words\nmy own in my own words text\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "replace_between_markers",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "start_marker": "%% tomo:s1 2026-W13 %%",
+     "end_marker": "%% /tomo:s1 2026-W13 %%",
+     "scope": {
+      "heading": "Wins",
+      "level": 2
+     },
+     "content": "- Wins item v2 ([[2026-03-23]])",
+     "expected_block_sha256": "5f5411b3473c766bafeee91d1175b1df058e74eb2783968d24257b658b60f374"
+    },
+    {
+     "id": "I02",
+     "action": "replace_between_markers",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "start_marker": "%% tomo:s2 2026-W13 %%",
+     "end_marker": "%% /tomo:s2 2026-W13 %%",
+     "scope": {
+      "heading": "Lessons",
+      "level": 2
+     },
+     "content": "- Lessons item v2 ([[2026-03-24]])",
+     "expected_block_sha256": "7261fc70aaf7673a4138cd92b7c6676fe1a9274ee113804371e36ca6f28e6518"
+    },
+    {
+     "id": "I03",
+     "action": "replace_between_markers",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "start_marker": "%% tomo:s3 2026-W13 %%",
+     "end_marker": "%% /tomo:s3 2026-W13 %%",
+     "content": "- Next item v2 ([[2026-03-26]])",
+     "expected_block_sha256": "7569600f9385ae37593578bda70b2493b4a82615777890f9433ce2b009cc3e78"
+    },
+    {
+     "id": "I04",
+     "action": "replace_section",
+     "target_path": "Calendar/302 Weekly/2026-W13.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Tomo Review"
+     },
+     "content": "%% tomo-review 2026-W13 %%\n### Done\n- Group item v2 ([[2026-03-23]])\n### Habits\n- Sport: 5 of 5 days (7 days in the period; missing: 2026-03-28; unreadable: 2026-03-25)\n- Sleep: average 7.0 over 4 days (7 days in the period; missing: 2026-03-27, 2026-03-28; unreadable: 2026-03-24)\n- Energy: average 434343.0 over 1 days (7 days in the period; missing: 2026-03-23, 2026-03-24, 2026-03-25, 2026-03-27, 2026-03-28, 2026-03-29)\n",
+     "expected_section_sha256": "292a4875f95935fb8580cc1f13efdf2d5e07f7b4a8c272cd087db0f59328d7e4"
+    }
+   ],
+   "after": {
+    "Calendar/302 Weekly/2026-W13.md": "---\njournal-start-date: 2026-03-23\n---\n# 2026-W13\n\n## Wins\nmy own wins text\n\n%% tomo:s1 2026-W13 %%\n- mine\n- Wins item v1 ([[2026-03-23]])\n%% /tomo:s1 2026-W13 %%\n\n## Lessons\n%% tomo:s2 2026-W13 %%\n- Lessons item v2 ([[2026-03-24]])\n%% /tomo:s2 2026-W13 %%\n\nmy own lessons text\n\n## Notes\nmy own notes text\n\n%% tomo:s3 2026-W13 %%\n- Next item v2 ([[2026-03-26]])\n%% /tomo:s3 2026-W13 %%\n\n## Next\nmy own next text\n\n## Tomo Review\n%% tomo-review 2026-W13 %%\n### Done\n- mine\n- Group item v1 ([[2026-03-23]])\n### Habits\n- Sport: 5 of 5 days (7 days in the period; missing: 2026-03-28; unreadable: 2026-03-25)\n- Sleep: average 7.0 over 4 days (7 days in the period; missing: 2026-03-27, 2026-03-28; unreadable: 2026-03-24)\n- Energy: average 434343.0 over 1 days (7 days in the period; missing: 2026-03-23, 2026-03-24, 2026-03-25, 2026-03-27, 2026-03-28, 2026-03-29)\n\n## In my own words\nmy own in my own words text\n"
+   },
+   "applied": [
+    "I02",
+    "I03"
+   ]
+  },
+  {
+   "name": "/note",
+   "files": {
+    "100 Inbox/Meeting raw.md": "---\ntomo:\n  doc_type: source\n  state: captured\n  run_id: NOW\n  updated_at: 'NOW'\n---\nSlept well.\n\nWoke at six.\n",
+    "100 Inbox/NOW_Design review.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: NOW\n  updated_at: 'NOW'\ntitle: Design review\n---\n# Notes\nAll fine ZZ-PRIVATE-MARKER-7f3a\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_Design review.md",
+     "destination": "Atlas/Meetings/Design review.md",
+     "title": "Design review",
+     "rendered_file": "NOW_Design review.md",
+     "source_inbox_item": "100 Inbox/Meeting raw.md"
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Meeting raw.md",
+     "reason": "Replaced by a /note note",
+     "depends_on": [
+      "I01"
+     ],
+     "expected_body_sha256": "40edf75ec6c3d0c8f447076f18d6e3abb50786ea78d746a51f297ded845bc443"
+    }
+   ],
+   "after": {
+    "Atlas/Meetings/Design review.md": "---\ntitle: Design review\n---\n# Notes\nAll fine ZZ-PRIVATE-MARKER-7f3a\n"
+   },
+   "applied": [
+    "I01",
+    "I02"
+   ]
+  },
+  {
+   "name": "/note, the source edited since",
+   "files": {
+    "100 Inbox/Meeting raw.md": "---\ntomo:\n  doc_type: source\n  state: captured\n  run_id: NOW\n  updated_at: 'NOW'\n---\nSlept well.\n\nWoke at six.\nMore.\n",
+    "100 Inbox/NOW_Design review.md": "---\ntomo:\n  doc_type: rendered-note\n  state: pending-move\n  run_id: NOW\n  updated_at: 'NOW'\ntitle: Design review\n---\n# Notes\nAll fine ZZ-PRIVATE-MARKER-7f3a\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "action": "move_note",
+     "source": "100 Inbox/NOW_Design review.md",
+     "destination": "Atlas/Meetings/Design review.md",
+     "title": "Design review",
+     "rendered_file": "NOW_Design review.md",
+     "source_inbox_item": "100 Inbox/Meeting raw.md"
+    },
+    {
+     "id": "I02",
+     "action": "delete_source",
+     "source_path": "100 Inbox/Meeting raw.md",
+     "reason": "Replaced by a /note note",
+     "depends_on": [
+      "I01"
+     ],
+     "expected_body_sha256": "40edf75ec6c3d0c8f447076f18d6e3abb50786ea78d746a51f297ded845bc443"
+    }
+   ],
+   "after": {
+    "100 Inbox/Meeting raw.md": "---\ntomo:\n  doc_type: source\n  state: captured\n  run_id: NOW\n  updated_at: 'NOW'\n---\nSlept well.\n\nWoke at six.\nMore.\n",
+    "Atlas/Meetings/Design review.md": "---\ntitle: Design review\n---\n# Notes\nAll fine ZZ-PRIVATE-MARKER-7f3a\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "/amend inside",
+   "files": {
+    "Atlas/Books/Ikigai.md": "---\ntitle: Ikigai\n# not a heading\n---\n# Ikigai\n\nIntro text AMEND-PRIVATE-MARKER-9c1e.\n\n## Zusammenfassung\nSummary body.\n\n## Hintergrund: Ikigai\nBackground body.\n\n### Diagramm\nDiagram body.\n\n## Kritik\nCritique body.\n\n## Quellen\nSources body.\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "target_path": "Atlas/Books/Ikigai.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Hintergrund: Ikigai"
+     },
+     "action": "insert_under_marker",
+     "placement": "inside",
+     "content": "A line of its own.\n"
+    }
+   ],
+   "after": {
+    "Atlas/Books/Ikigai.md": "---\ntitle: Ikigai\n# not a heading\n---\n# Ikigai\n\nIntro text AMEND-PRIVATE-MARKER-9c1e.\n\n## Zusammenfassung\nSummary body.\n\n## Hintergrund: Ikigai\nBackground body.\n\n### Diagramm\nDiagram body.\n\nA line of its own.\n\n## Kritik\nCritique body.\n\n## Quellen\nSources body.\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "/amend before",
+   "files": {
+    "Atlas/Books/Ikigai.md": "---\ntitle: Ikigai\n# not a heading\n---\n# Ikigai\n\nIntro text AMEND-PRIVATE-MARKER-9c1e.\n\n## Zusammenfassung\nSummary body.\n\n## Hintergrund: Ikigai\nBackground body.\n\n### Diagramm\nDiagram body.\n\n## Kritik\nCritique body.\n\n## Quellen\nSources body.\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "target_path": "Atlas/Books/Ikigai.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Hintergrund: Ikigai"
+     },
+     "action": "insert_under_marker",
+     "placement": "before",
+     "content": "A line of its own.\n"
+    }
+   ],
+   "after": {
+    "Atlas/Books/Ikigai.md": "---\ntitle: Ikigai\n# not a heading\n---\n# Ikigai\n\nIntro text AMEND-PRIVATE-MARKER-9c1e.\n\n## Zusammenfassung\nSummary body.\n\nA line of its own.\n\n## Hintergrund: Ikigai\nBackground body.\n\n### Diagramm\nDiagram body.\n\n## Kritik\nCritique body.\n\n## Quellen\nSources body.\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "/amend replace",
+   "files": {
+    "Atlas/Books/Ikigai.md": "---\ntitle: Ikigai\n# not a heading\n---\n# Ikigai\n\nIntro text AMEND-PRIVATE-MARKER-9c1e.\n\n## Zusammenfassung\nSummary body.\n\n## Hintergrund: Ikigai\nBackground body.\n\n### Diagramm\nDiagram body.\n\n## Kritik\nCritique body.\n\n## Quellen\nSources body.\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "target_path": "Atlas/Books/Ikigai.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Hintergrund: Ikigai"
+     },
+     "action": "replace_section",
+     "content": "A line of its own.\n",
+     "expected_section_sha256": "66607f5ec54c5c731886bc7e2fcb7d34ce0758cab7254ba9f2edbc2c993f7e32"
+    }
+   ],
+   "after": {
+    "Atlas/Books/Ikigai.md": "---\ntitle: Ikigai\n# not a heading\n---\n# Ikigai\n\nIntro text AMEND-PRIVATE-MARKER-9c1e.\n\n## Zusammenfassung\nSummary body.\n\n## Hintergrund: Ikigai\nA line of its own.\n\n## Kritik\nCritique body.\n\n## Quellen\nSources body.\n"
+   },
+   "applied": [
+    "I01"
+   ]
+  },
+  {
+   "name": "/amend replace, edited since",
+   "files": {
+    "Atlas/Books/Ikigai.md": "---\ntitle: Ikigai\n# not a heading\n---\n# Ikigai\n\nIntro text AMEND-PRIVATE-MARKER-9c1e.\n\n## Zusammenfassung\nSummary body.\n\n## Hintergrund: Ikigai\nBackground body.\n\n### Diagramm\nMine.\n\n## Kritik\nCritique body.\n\n## Quellen\nSources body.\n"
+   },
+   "actions": [
+    {
+     "id": "I01",
+     "target_path": "Atlas/Books/Ikigai.md",
+     "anchor": {
+      "type": "heading",
+      "value": "Hintergrund: Ikigai"
+     },
+     "action": "replace_section",
+     "content": "A line of its own.\n",
+     "expected_section_sha256": "66607f5ec54c5c731886bc7e2fcb7d34ce0758cab7254ba9f2edbc2c993f7e32"
+    }
+   ],
+   "after": {
+    "Atlas/Books/Ikigai.md": "---\ntitle: Ikigai\n# not a heading\n---\n# Ikigai\n\nIntro text AMEND-PRIVATE-MARKER-9c1e.\n\n## Zusammenfassung\nSummary body.\n\n## Hintergrund: Ikigai\nBackground body.\n\n### Diagramm\nMine.\n\n## Kritik\nCritique body.\n\n## Quellen\nSources body.\n"
+   },
+   "applied": []
+  }
+ ]
+}

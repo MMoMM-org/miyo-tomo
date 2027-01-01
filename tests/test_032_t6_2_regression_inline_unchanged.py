@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 1.0.1
+# version: 1.0.3
 """test_032_t6_2_regression_inline_unchanged.py — Phase 6 T6.2 (spec 032).
 
 CON-7: "This is a routing addition, not a rewrite." For an all-inline fixture
@@ -69,6 +69,8 @@ import subprocess
 import sys
 import tempfile
 
+import pytest
+
 _HERE = pathlib.Path(__file__).resolve().parent
 _ROOT = _HERE.parent
 _SCRIPTS_DIR = _ROOT / "tomo" / "scripts"
@@ -77,6 +79,7 @@ _RENDER_PATH = _SCRIPTS_DIR / "garden-audit-render.py"
 
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from lib import doc_frontmatter  # noqa: E402
 from tomo_doc_class_helpers import without_tomo_doc_class  # noqa: E402
 
 _PRE_032_SHA = "781aaf2"  # last commit before this branch's first code change (995e35a)
@@ -146,7 +149,7 @@ def _load_render_actions_from_git(name: str, sha: str):
 # ---------------------------------------------------------------------------
 new_gap = _load("garden_audit_parser_t62_new", _PARSER_PATH)
 new_gar = _load("garden_audit_render_t62_new", _RENDER_PATH)
-from lib.render_actions import build_garden_audit_actions as new_build_actions  # noqa: E402
+from relationship_kit import garden_actions as new_build_actions  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # OLD (pre-032, 781aaf2) modules — DISTINCT names, loaded from git history,
@@ -278,6 +281,8 @@ class TestInstructionSetByteIdenticalCon7:
         # Prove it is empty (every all-inline finding routed cleanly, none
         # withheld) rather than silently dropping it from the comparison.
         assert new_envelope["unroutable"] == []
+        # spec 052 T3.2: a repoint also names the broken link it replaces.
+        assert new_items[2].pop("link") == "Old MOC"
         assert old_items == new_items
 
         old_actions = old_build_actions(old_items, [0])
@@ -287,6 +292,12 @@ class TestInstructionSetByteIdenticalCon7:
         # all-inline fixture (see module docstring), so the action-kind
         # sequence — and therefore every action id — is identical to the
         # pre-032 sequence. Full list equality, not a narrowed property.
+        # spec 052 T3.2 is the one declared difference: a relationship line
+        # names the line it was built from, and no longer a MOC to show.
+        for action in old_actions:
+            if action["action"] == "add_relationship":
+                del action["target_moc"]
+                action["expected_line"] = "up::"
         assert new_actions == old_actions
         assert {a["action"] for a in new_actions} == {
             "resolve_dead_link", "remove_up_link", "add_relationship", "link_to_moc",
@@ -323,6 +334,12 @@ class TestInstructionSetByteIdenticalCon7:
 # ---------------------------------------------------------------------------
 
 class TestReportByteIdenticalCon7:
+    @pytest.fixture(autouse=True)
+    def _same_clock_for_both_renders(self, monkeypatch):
+        # Old and new renderer each stamp `tomo.updated_at` from the builder's
+        # clock: frozen, or the two reports differ across a second boundary.
+        monkeypatch.setattr(doc_frontmatter, "_utc_now", lambda: "2026-09-02T12:00:00Z")
+
     def test_full_report_byte_identical_old_vs_new_except_the_declared_exceptions(self):
         # NOT a full byte-identity assertion — and that is itself a finding,
         # not an oversight. Originally ONE declared exception (spec 032 T5.3):

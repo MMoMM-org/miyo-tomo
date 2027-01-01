@@ -27,6 +27,22 @@ that no longer matches its record, the plan's own problems), so the function
 that builds and writes the payloads stays a straight line. The order is the
 original's: stored-payload resume first, then the refusals, then the write.
 
+## WHY `_landed_already` Is Asked in `write_steps`
+
+Two ways lead to a set write (`_overwrite_step`, `StagedDelivery.deliver_step`),
+and the delivery's own landed set must survive both. One question before the
+choice covers them. The rule is in `docs/tomo/scripts/review-instructions.md`,
+"WHY a Landed Set Is Recognised Before Any Write".
+
+## WHY a Stored Set Without a Block Hash Is Built Again (spec 052 T3.4)
+
+A resume uploads the texts of the first attempt, so the block hash in them is the one of the lines that attempt read,
+and an edit made since is refused by Hashi. Texts stored by an older Tomo have no hash. Uploading them would give a
+set Hashi refuses as a whole; adding a hash now would approve whatever stands in the block today. So the stored texts
+are treated as missing: the plan is built from the note as it is, an edited block stops as `block-edited`, and the
+new texts are stored for the next resume. When the set JSON has already landed, only the readable file and the mark
+are left, and the stored texts are used as before.
+
 ## WHY `_overwrite_step` Reads the MD's `modified`
 
 Kado refuses an overwrite of an existing file without `expectedModified`
@@ -48,3 +64,27 @@ the problem (`doc-changed` for the mark, `kado-write-failed` for the
 others) and prints the name as `conflict`. The full rationale is in
 `docs/tomo/scripts/review-instructions.md`, "WHY Every Conflict Stop
 Carries a `conflict`".
+
+## WHY the Blocks Are Remembered Last (spec 052 T2.5)
+
+`rbe.remember` runs once every step has landed, the document mark included. A refused or stopped delivery
+remembers nothing; its resume runs through the same place and remembers once. Should the process die between the
+mark and the log, the next run finds an unknown block and asks one unneeded question. Remembering earlier could
+record a set that never reached the inbox. A log that cannot be written costs the same question and never fails a
+delivery that has already happened.
+
+## WHY a Refused Set Is an Exception (spec 052 T3.6)
+
+It is a fault of Tomo, not a state the user can answer, so it ends like any other internal failure: exit 1. The
+question comes before `payloads.json` is stored; a later run builds the plan again instead of resuming the bad set.
+A stored set that has not landed is asked about too, because an older Tomo may have stored it. See `set_check.md`.
+
+## WHY the Staged New Note May Be Written Over (spec 052 T5.0)
+
+A review delivered again for a periodic note that does not exist yet meets the note of its first delivery in the
+inbox. `deliver_step` takes any other text at the path for a foreign note and stops with `name-taken`.
+`_replace_own_note` runs before it for such a review: it replaces the note only when it is one this review staged,
+unchanged, under the `modified` it just read. Everything else goes the usual way.
+
+The readable file is written over too, although only the set JSON was deleted: it belongs to the same closed
+delivery, and a stop there would leave a set without its readable half.

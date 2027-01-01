@@ -275,7 +275,8 @@ def test_conflict_free_run_output_is_byte_identical_to_pre_change_literal(tmp_pa
     exactly `[]` when the fixture has nothing to join."""
     missing_doc_path = tmp_path / "does-not-exist.json"
     output = _run_parser(_CONFLICT_FREE_MD, missing_doc_path)
-    expected = {**_PRE_T3_0_OUTPUT, "attachment_conflict_remedies": []}
+    # `source_run_ids` came with spec 052 T2.2; the fixture has no run id.
+    expected = {**_PRE_T3_0_OUTPUT, "attachment_conflict_remedies": [], "source_run_ids": []}
     assert output == expected
 
 

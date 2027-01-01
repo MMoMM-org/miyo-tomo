@@ -1,4 +1,4 @@
-// version: 0.2.8
+// version: 0.3.0
 // walk.mjs — the owner's command for automated live walks (spec 049 T3.6):
 //   node scripts/live-walk/walk.mjs run <walk> [--keep] [--hold] [--runs N]
 //   node scripts/live-walk/walk.mjs snapshot [--source <test vault>]
@@ -22,7 +22,7 @@ import { defaultLayout, errorText, EXIT_FAIL, EXIT_HOST, EXIT_PASS, HostError, p
 import { commandList, commandSnapshot } from "./lib/commands.mjs";
 import { createContainer } from "./lib/container.mjs";
 import { realDeps } from "./lib/deps.mjs";
-import { classifyTurn, playWalk } from "./lib/dialogue.mjs";
+import { backgroundAgents, classifyTurn, playWalk } from "./lib/dialogue.mjs";
 import { withRunEnvironment } from "./lib/environment.mjs";
 import { waitForOwner } from "./lib/hold.mjs";
 import { LoginAbort, unlockLogin } from "./lib/login.mjs";
@@ -90,13 +90,13 @@ async function runOnce(walk, { keep, hold, login, golden, layout, tomoVersion, o
 				const answer = await env.container.turn(text, options);
 				turnNumber += 1;
 				await writeTurnFile(resultsDir, turnNumber, answer, deps);
-				const turnFacts = classifyTurn(turnNumber, Array.isArray(answer?.events) ? answer.events : [], Boolean(answer?.timedOut), walk.limits, answer ?? {});
+				const turnFacts = classifyTurn(turnNumber, Array.isArray(answer?.events) ? answer.events : [], Boolean(answer?.timedOut), walk.limits, answer ?? {}, backgroundAgents(walk));
 				deps.stdout(turnLine({ n: turnNumber, sent: text, duration_s: turnFacts.durationS ?? null, cost_usd: turnFacts.cost ?? 0 }));
 				return answer;
 			},
 		};
 		const python = (subcommand, args) => callHelper(subcommand, args, { deps });
-		const run = await seams.playWalk(walk, { container, python, limits: walk.limits, kado: env.kado, newSessionId: seams.newSessionId });
+		const run = await seams.playWalk(walk, { container, python, limits: walk.limits, kado: env.kado, vault: env.paths.vault, newSessionId: seams.newSessionId });
 		// The changed list goes into the results before the grading, which reads it (vault_changed, an amend set).
 		const changedFiles = withChangedSeeds(changedPaths(vaultBefore, await snapshotVault(env.paths.vault)), seedsBefore, await hashSeededNotes(walk, env.paths.vault, deps));
 		await deps.fs.writeFile(path.join(resultsDir, CHANGED_FILES), changedFiles.map((file) => `${file}\n`).join(""), { mode: 0o600 });

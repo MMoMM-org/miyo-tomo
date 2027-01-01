@@ -1,0 +1,94 @@
+{
+  "name": "review-edited-block",
+  "period": "2026-W41",
+  "setup": "review",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Weekly/2026-W41.md",
+      "fixture": "walk-week.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Templates/walk_week_template.md",
+      "fixture": "walk_week_template.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Daily/2026-10-05.md",
+      "fixture": "walk-daily-05.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Daily/2026-10-06.md",
+      "fixture": "walk-daily-06.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Daily/2026-10-08.md",
+      "fixture": "walk-daily-08.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/review 2026-W41"
+    },
+    {
+      "expect_end_of_pass": "`- \\[x\\] Approved`.*/review"
+    },
+    {
+      "vault": {
+        "tick": {
+          "path_from": "doc_path",
+          "approve": true,
+          "sections": [
+            "Highlights"
+          ],
+          "items": 1
+        }
+      }
+    },
+    {
+      "send": "/review 2026-W41"
+    },
+    {
+      "expect": "Continue\\s*·\\s*\\d+\\s*Start over",
+      "answer": {
+        "option": "^Continue$"
+      }
+    },
+    {
+      "expect": "[Kk]eep[\\s\\S]*[Rr]eplace|[Rr]eplace[\\s\\S]*[Kk]eep",
+      "answer": {
+        "free": "replace"
+      }
+    },
+    {
+      "expect": "Deliver\\s*·\\s*\\d+\\s*Abort",
+      "answer": {
+        "option": "^Deliver$"
+      }
+    },
+    {
+      "expect_in_reply": "_review_instructions\\.json"
+    },
+    {
+      "vault": {
+        "edit_seed": {
+          "path": "Atlas/202 Notes/Walk/Weekly/2026-W41.md",
+          "find": "- A line I added to the block myself",
+          "with": "- A line I added to the block myself, and changed again after the set was there"
+        }
+      }
+    }
+  ],
+  "end": "_review_instructions\\.json",
+  "limits": {
+    "max_turns": 8,
+    "max_cost_usd": 6,
+    "turn_timeout_s": 1500
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ]
+}

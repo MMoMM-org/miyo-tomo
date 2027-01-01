@@ -11,14 +11,36 @@
     "properties": {
       "actions": {
         "items": {
-          "if": {"properties": {"action": {"const": "replace_section"}}, "required": ["action"]},
-          "then": {"required": ["expected_section_sha256"]}
+          "allOf": [
+            {
+              "if": {"properties": {"action": {"const": "replace_section"}}, "required": ["action"]},
+              "then": {"required": ["expected_section_sha256"]}
+            },
+            {
+              "if": {"properties": {"action": {"const": "add_relationship"}}, "required": ["action"]},
+              "then": {"required": ["expected_line"]}
+            },
+            {
+              "$comment": "A checkbox tracker has no value to compare, so it carries no expectation.",
+              "if": {"properties": {"action": {"const": "update_tracker"}, "syntax": {"not": {"const": "checkbox"}}}, "required": ["action"]},
+              "then": {"required": ["expected_value"]}
+            },
+            {
+              "if": {"properties": {"action": {"const": "replace_between_markers"}}, "required": ["action"]},
+              "then": {"required": ["expected_block_sha256"]}
+            },
+            {
+              "$comment": "Only a note has a body to fingerprint. The extension is matched case-insensitively, like Hashi's isMarkdown: 'a.md' and 'a.MD' need the fingerprint, 'memo.m4a' needs none.",
+              "if": {"properties": {"action": {"const": "delete_source"}, "source_path": {"pattern": "\\.[mM][dD]$"}}, "required": ["action", "source_path"]},
+              "then": {"required": ["expected_body_sha256"]}
+            }
+          ]
         }
       }
     }
   },
   "properties": {
-    "schema_version": {"enum": ["3", "4", "5"], "description": "v4 adds replace_between_markers and is purely additive, so a v3 set is also a valid v4 set: Hashi accepts both (#179). v5 makes replace_section.expected_section_sha256 required (Tomo spec 051); v3 and v4 sets carry no fingerprint and behave as before."},
+    "schema_version": {"enum": ["3", "4", "5"], "description": "v4 adds replace_between_markers and is purely additive, so a v3 set is also a valid v4 set: Hashi accepts both (#179). v5 makes the stale-write expectations required: replace_section.expected_section_sha256 (Tomo spec 051) and, from Tomo spec 052, add_relationship.expected_line, update_tracker.expected_value (every syntax but checkbox), replace_between_markers.expected_block_sha256 and delete_source.expected_body_sha256 (source_path ending in '.md'). v3 and v4 sets need none of them and behave as before."},
     "type": {"const": "tomo-instructions"},
     "source_suggestions": {
       "type": ["string", "null"],
@@ -64,6 +86,8 @@
     "actions": {
       "type": "array",
       "items": {
+        "$comment": "dropped: true and applied: true never appear together, on any kind, in any schema_version.",
+        "not": {"properties": {"dropped": {"const": true}, "applied": {"const": true}}, "required": ["dropped", "applied"]},
         "oneOf": [
           {"$ref": "#/$defs/move_note"},
           {"$ref": "#/$defs/move_asset"},
@@ -97,6 +121,15 @@
       "default": false,
       "description": "True when Tomo Hashi has successfully executed this action. Defaults to false on emission. Monotonic — Hashi only writes false → true; Tomo never re-emits true. Optional for v0.5.x backwards-compat (missing = treated as false)."
     },
+    "dropped_field": {
+      "const": true,
+      "description": "Written by Tomo Hashi only, when the user drops a change Hashi refused: the action is never attempted again and every action that depends on it is withheld. Tomo never emits it. Only `true` is accepted; an action that is not dropped omits the field. Never together with applied: true."
+    },
+    "depends_on_field": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Optional. Action ids this action must not outlive: Hashi withholds it unless every id here is applied or already in place (AND semantics, as on delete_source). Each id must name an action Hashi runs earlier."
+    },
     "move_note": {
       "type": "object",
       "required": ["id", "action", "source", "destination", "title"],
@@ -111,7 +144,8 @@
         "source_inbox_item": {"type": ["string", "null"], "description": "Optional vault-relative path of the original inbox item this note was derived from. The delete_source action is the operational signal for cleanup; by default the renderer emits a paired delete_source for this source unless the user opts out via the suggestions doc's 'Keep source files' checkbox."},
         "parent_mocs": {"type": "array", "items": {"type": "string"}},
         "tags": {"type": "array", "items": {"type": "string"}},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "move_asset": {
@@ -123,7 +157,8 @@
         "action": {"const": "move_asset"},
         "source": {"type": "string", "description": "Vault-relative path of the attachment to move, e.g. '100 Inbox/foto.png'. MUST NOT be a note file ('.md', '.canvas', '.base') \u2014 those belong to move_note."},
         "destination": {"type": "string", "description": "Vault-relative target path including the final filename, e.g. 'Atlas/900 Assets/foto.png'. Parent folder is created if missing. MUST NOT be a note file."},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "link_to_moc": {
@@ -139,7 +174,10 @@
         "placement": {"type": "string", "enum": ["inside", "before", "after"], "description": "Where to write relative to the matched anchor. inside (callout only) appends as last line(s) of callout body with > prefix on each line. before inserts immediately before the anchor's first line, verbatim. after inserts immediately after the matched anchor's terminal line, verbatim."},
         "line_to_add": {"type": "string", "description": "Pre-formatted content to insert (bullet style, link form, etc. all decided Tomo-side). MAY contain embedded \\n — every line is written as a block (blank lines preserved). Hashi writes lines verbatim for before/after, prepending '> ' to each line only when placement=inside on a callout anchor."},
         "source_note_title": {"type": ["string", "null"]},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "new_section": {"type": "string", "description": "Optional. Text of a heading (without leading #) the entry belongs under. If the MOC has a heading with this text, at any level, compared trimmed and lower-cased, first match wins, Hashi inserts the entry into that section. Otherwise Hashi writes `## <new_section>`, a blank line, the entry and a blank line at `anchor`/`placement`. Entries that share a new_section share one heading."},
+        "depends_on": {"$ref": "#/$defs/depends_on_field"},
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "anchor": {
@@ -160,10 +198,13 @@
         "action": {"const": "add_relationship"},
         "target_moc": {"type": ["string", "null"], "description": "MOC stem for human-readable display (no path, no .md)."},
         "target_moc_path": {"type": "string", "description": "Resolved vault-relative path of the target MOC."},
-        "marker": {"type": "string", "description": "Dataview inline-field marker that locates the line to replace, e.g. 'up::' or 'related::'. Hashi locates the first line whose stripped content (after optional '> ' callout prefix) starts with this marker."},
+        "marker": {"type": "string", "minLength": 1, "description": "Dataview inline-field marker that locates the line to replace, e.g. 'up::' or 'related::'. Hashi locates the first line whose stripped content (after optional '> ' callout prefix) starts with this marker. Must not be empty."},
         "line": {"type": "string", "description": "Pre-formatted full line content to write, e.g. 'up:: [[Hobbies (MOC)]]' or 'related:: [[A]], [[B]]'. Hashi replaces the located marker line with this verbatim, preserving the line's leading '> ' prefix if the marker was inside a callout. Multi-link aggregation for related:: is done Tomo-side."},
         "source_note_title": {"type": ["string", "null"]},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "expected_line": {"type": "string", "description": "The marker line as Tomo read it: the line `marker` locates, without its callout prefix and bullet, right-trimmed (trimEnd), the marker included, e.g. 'up:: [[Old MOC]]'. Required in schema_version 5. Hashi compares it inside vault.process before any write; on a difference the action is refused and nothing is written. Hashi may replace the value in place when the user decides to apply the change anyway."},
+        "depends_on": {"$ref": "#/$defs/depends_on_field"},
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "update_tracker": {
@@ -181,7 +222,9 @@
         "section": {"type": ["string", "null"]},
         "source_stem": {"type": ["string", "null"]},
         "reason": {"type": ["string", "null"]},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "expected_value": {"type": "string", "description": "The tracker's current value as Tomo read it, trimmed; \"\" = no value. Required in schema_version 5 unless syntax is checkbox. Hashi compares it inside vault.process before any write; on a difference the action is refused and nothing is written. Hashi may replace the value in place when the user decides to apply the change anyway."},
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "update_log_entry": {
@@ -200,7 +243,8 @@
         "content": {"type": "string"},
         "source_stem": {"type": ["string", "null"]},
         "reason": {"type": ["string", "null"]},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "update_log_link": {
@@ -218,7 +262,8 @@
         "time": {"type": ["string", "null"], "pattern": "^[0-9]{2}:[0-9]{2}$"},
         "target_stem": {"type": "string"},
         "reason": {"type": ["string", "null"]},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "create_moc": {
@@ -236,7 +281,8 @@
         "template": {"type": ["string", "null"]},
         "tags": {"type": "array", "items": {"type": "string"}},
         "supporting_items": {"oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "null"}], "description": "Supporting items for this MOC. Suggestion-parser emits comma-separated SNN IDs (string), MOC-proposal-parser emits note titles (array). Both formats coexist."},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "delete_source": {
@@ -253,7 +299,9 @@
           "items": {"type": "string"},
           "description": "Action ids this delete must not outlive — Hashi withholds the delete unless every id here is applied or already in place (AND semantics). The ids name whichever actions captured this source's content: move_note for a filed atomic and move_asset for each attachment that atomic embeds, update_tracker/update_log_entry/update_log_link for a daily-only origin, insert_under_marker for a tag-handler consolidation. Empty array for a user-requested deletion with no partner action (spec 036 F5-AC2); absent is not the same as empty and must be rejected."
         },
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "expected_body_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Fingerprint of the note body Tomo read: SHA-256, lowercase hex, of the canonical body (Tomo spec 052, \"Canonical texts\"). Required in schema_version 5 when source_path ends in '.md' in any case ('.MD'); other sources carry none. Hashi checks it before deleting; on a mismatch the action is refused and the file stays. Hashi may replace the value in place when the user decides to apply the change anyway."},
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "skip": {
@@ -265,7 +313,8 @@
         "action": {"const": "skip"},
         "source_path": {"type": ["string", "null"]},
         "reason": {"type": ["string", "null"]},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "insert_under_marker": {
@@ -294,7 +343,10 @@
           "type": "string",
           "description": "Multi-line markdown block to insert verbatim. May contain embedded newlines. Hashi inserts as-is without transformation."
         },
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "expected_absent_marker": {"type": "string", "minLength": 1, "description": "Optional. A marker line that must not exist anywhere in the target note. If Hashi finds one, the action is refused and nothing is written. Must not be empty."},
+        "depends_on": {"$ref": "#/$defs/depends_on_field"},
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "replace_section": {
@@ -308,7 +360,8 @@
         "anchor": {"$ref": "#/$defs/anchor", "description": "Marker locating the section to overwrite. Heading-scoped for v1: anchor.type must be heading; the section body (line after the heading down to the next heading of same-or-higher level, or EOF) is replaced and the heading line preserved. A non-heading anchor type fails gracefully."},
         "content": {"type": "string", "description": "Multi-line markdown block that REPLACES the heading section body. MAY contain embedded \\n (blank lines preserved). Unlike insert_under_marker, replace_section overwrites — the prior section body is discarded. Anchor-not-found / missing target → graceful no-op, never a blind write."},
         "expected_section_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Fingerprint of the section body Tomo read: the lines from the one after the heading to the one before the next heading of the same or higher level (or the last line), one trailing \\r removed per line, joined with \\n, UTF-8, SHA-256, lowercase hex; an empty section hashes \"\". Required in schema_version 5. Hashi checks it inside vault.process before any write; on a mismatch the action fails and nothing is replaced."},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "replace_between_markers": {
@@ -328,7 +381,9 @@
                          "level": {"type": "integer", "minimum": 1, "maximum": 6}}
         },
         "content": {"type": "string", "description": "Lines between the markers joined by \\n, no trailing newline; \"\" = zero lines."},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "expected_block_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Fingerprint of the block Tomo read between the markers: SHA-256, lowercase hex, of the canonical block (Tomo spec 052, \"Canonical texts\"). Required in schema_version 5. Hashi checks it inside vault.process before any write; on a mismatch the action is refused and nothing is replaced. Hashi may replace the value in place when the user decides to apply the change anyway."},
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "edit_note_text": {
@@ -348,7 +403,8 @@
           "default": "first",
           "description": "Which occurrence(s) to replace. 'first' (default) replaces only the first match; 'all' replaces every occurrence."
         },
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "edit_frontmatter": {
@@ -364,7 +420,9 @@
         "value": {"description": "The whole new value for `property`. Any JSON value \u2014 maps to YAML scalars, lists and maps. Required for operation='set'; ignored for 'remove'. Tomo reads the current value and emits the complete replacement; there are no list-item operations."},
         "expected": {"description": "The value that must currently be at `property`, compared deep-equal \u2014 including a literal `null`, which now means the property holds a YAML null rather than being absent. Required UNLESS `expected_absent` is true. If the note does not match, the action FAILS and writes nothing, so a vault that changed between report and apply is never silently clobbered."},
         "expected_absent": {"const": true, "description": "Expect the property NOT to exist \u2014 this is how an add is expressed. Mutually exclusive with `expected`: supplying both is a schema error, because the two would be stating different expectations about the same key. Only `true` is accepted; to expect a value, use `expected` instead of `expected_absent: false`."},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "depends_on": {"$ref": "#/$defs/depends_on_field"},
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       },
       "allOf": [
         {
@@ -390,7 +448,8 @@
         "action": {"const": "remove_up_link"},
         "path": {"type": "string", "description": "Vault-relative path of the note whose up:: line is edited (.md)."},
         "link": {"type": "string", "description": "Bare stem of the link to remove from the up:: line, e.g. 'Deleted MOC' (no [[ ]])."},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     },
     "resolve_dead_link": {
@@ -404,7 +463,8 @@
         "path": {"type": "string", "description": "Vault-relative path of the note whose body is edited (.md)."},
         "target": {"type": "string", "description": "Bare dead-link target to find, e.g. '023 Sparks MOC' or a full path (no [[ ]], no alias)."},
         "replace": {"type": "string", "description": "Empty string = unlink (keep display text). A '[[New]]' wikilink = repoint to New (display preserved)."},
-        "applied": {"$ref": "#/$defs/applied_field"}
+        "applied": {"$ref": "#/$defs/applied_field"},
+        "dropped": {"$ref": "#/$defs/dropped_field"}
       }
     }
   }

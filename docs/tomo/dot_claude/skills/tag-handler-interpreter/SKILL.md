@@ -19,6 +19,8 @@ WHY: FR-8 from spec 024 requirements requires that a group of N captures for the
 
 WHY: The interpreter writes one `tomo-tmp/tag-handler-groups/<i>.json` per group, conforming to `tomo/schemas/tag-handler-group.schema.json`. This is the skill→reducer interface. The exchange directory (`tomo-tmp/tag-handler-groups/`) is a scratch location under `tomo-tmp/` (all interpreter scratch lives there per the conductor's Constraints). The schema carries `compose_mode` (`llm_directive` vs `field_template`) so the reducer can reflect the compose path in the suggestion item without re-inspecting the original handler config. Null `target_path` groups are written and surfaced — the reducer guards against missing targets (FR-11) rather than silently dropping them here.
 
+WHY the skill writes no run id: the reducer has it and keeps the groups of each document under it, so Pass 2 no longer reads these files (`docs/tomo/scripts/lib/approved_groups.md`, spec 052).
+
 ## LLM Directive vs Field Template: Two Compose Modes
 
 WHY: A handler's `compose` field is either a free-text LLM directive (string) or a

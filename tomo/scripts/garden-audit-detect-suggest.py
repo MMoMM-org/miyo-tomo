@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """garden-audit-detect-suggest.py — decide whether a bare /garden-audit is a suggest run.
 
 The garden-auditor agent calls this at Step 1 (mode resolution) when the user typed a
@@ -35,7 +35,7 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from lib.kado_client import KadoClient, KadoError  # noqa: E402
+from lib.kado_client import KadoClient, KadoError, error_text  # noqa: E402
 
 # A ticked Suggest box in the markdown (the .md-only channel).
 _RE_SUGGEST_TICKED = re.compile(
@@ -76,7 +76,7 @@ def detect(client: KadoClient) -> str | None:
         if isinstance(wire, dict) and wire.get("suggest_pending") is True:
             return report_path
     except (KadoError, json.JSONDecodeError, OSError) as exc:
-        print(f"detect-suggest: wire unreadable ({exc})", file=sys.stderr)
+        print(f"detect-suggest: wire unreadable ({error_text(exc)})", file=sys.stderr)
 
     # Markdown channel (.md-only fallback).
     try:
@@ -84,7 +84,7 @@ def detect(client: KadoClient) -> str | None:
         if _markdown_suggest_pending(body):
             return report_path
     except (KadoError, OSError) as exc:
-        print(f"detect-suggest: report unreadable ({exc})", file=sys.stderr)
+        print(f"detect-suggest: report unreadable ({error_text(exc)})", file=sys.stderr)
 
     return None
 
@@ -94,7 +94,7 @@ def main() -> int:
         client = KadoClient()
         report = detect(client)
     except (KadoError, Exception) as exc:  # noqa: BLE001 — fail-open by contract
-        print(f"detect-suggest: no detection ({exc})", file=sys.stderr)
+        print(f"detect-suggest: no detection ({error_text(exc)})", file=sys.stderr)
         return 0
     if report:
         print(report)

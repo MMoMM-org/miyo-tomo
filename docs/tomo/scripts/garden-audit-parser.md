@@ -189,6 +189,9 @@ bare broken stem from the WIRE's `up_target` — see 0.9.0/0.10.0 below; the ear
 `edit_note_text` removal is superseded). This keeps the two legitimate resolutions (repoint vs
 remove) behind one clean discriminator the user controls by typing or not typing.
 
+WHY a repoint carries `link` too (spec 052 T3.2, v0.15.0): the new parent takes the place of the broken one only. Without
+its name the renderer could only replace the whole line, and every other parent on it was lost.
+
 ## Dead-Link Resolution (SUPERSEDED → resolve_dead_link, see 0.11.0)
 
 WHY this section is historical: the parser USED to wrap the wire's bare `dead_target` in `[[ ]]`

@@ -4,7 +4,7 @@ description: Use PROACTIVELY when producing or parsing suggestions, suggestions-
 user-invocable: false
 ---
 # Suggestions Doc Format
-# version: 0.5.0
+# version: 0.6.1
 
 ## Approval Checkboxes
 
@@ -18,7 +18,7 @@ MOC-proposal docs use:
 - [x] Accept
 ```
 
-Both are case-sensitive, line-start anchored.
+Match both in any case, also indented. In a suggestions doc the first `Approved` box decides.
 
 ## Force Atomic Note
 
@@ -29,6 +29,22 @@ Per-item checkbox within a suggestions doc:
 
 When ticked, the item gets a fan companion analysis before synthesis.
 
+## Delete Box of a Daily-Only Note
+
+Below the entries in `## Daily Notes Updates`, one box per note that only feeds the daily note:
+```
+- [ ] Delete [[<stem>]]
+```
+
+Tick it only to delete the note without accepting any of its entries. Keep the link as it is and
+write no words behind it. For a note with an accepted entry leave the box alone.
+
+## Entries for the Day and Their Inbox Note
+
+An accepted entry in `## Daily Notes Updates` deletes its inbox note, also when the suggestion of
+that note is declined. A ticked `- [x] Keep source files` at the suggestion keeps the note. A
+low-worthiness item has this box only when the note also has entries for the day.
+
 ## Suggestion Item Structure
 
 ```
@@ -38,7 +54,7 @@ When ticked, the item gets a fan companion analysis before synthesis.
 
 <analysis content>
 
-- [ ] Approved
+- [ ] Approve
 - [ ] Force Atomic Note
 ```
 

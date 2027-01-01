@@ -1,4 +1,4 @@
-// version: 0.6.0
+// version: 0.7.0
 // run-steps.mjs — the steps of one walk run that talk to the host or to
 // live_walk.py (spec 049 T3.6, SDD Runtime View steps 1, 2, 7, 8, 10): the
 // preconditions before anything starts, the owner-state hash, the grading and
@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { loadWalk, sharedGraderDir, WalkError } from "./definition.mjs";
+import { INBOX_KINDS, loadWalk, sharedGraderDir, WalkError } from "./definition.mjs";
 import { TOKEN_ENV } from "./login.mjs";
 import { callHelper, HelperRefusal } from "./python.mjs";
 import { claudeVersion, pluginVersion, versionHeader } from "./report.mjs";
@@ -68,7 +68,7 @@ export function loadWalkByName(layout, name) {
  */
 export async function hashSeededNotes(walk, vault, deps) {
 	const hashes = {};
-	for (const seed of walk.seed.filter((entry) => entry.kind === "note")) {
+	for (const seed of walk.seed.filter((entry) => entry.kind !== "dailies")) {
 		try {
 			hashes[seed.path] = createHash("sha256").update(await deps.fs.readFile(path.join(vault, seed.path))).digest("hex");
 		} catch {
@@ -96,7 +96,7 @@ export async function hashOwnerState(paths, deps) {
  * The checks inside the environment, while the vault copy and home exist:
  * grade (transcript and vault graders), the canary (not for an amend walk),
  * validate-set as the walk's set_check says (a review walk by its period, an
- * amend walk from the changed files; none for "none", and no check when an
+ * amend, inbox or garden-audit walk from the changed files; none for "none", and no check when an
  * "if-delivered" walk delivered nothing). Only a run that finished is graded. A refused or failed check is a
  * failed check.
  */
@@ -116,9 +116,10 @@ export async function gradeRun(walk, run, { resultsDir, layout, vault, deps }) {
 	// set_check (definition.mjs): a walk that delivers nothing on a correct run asks for no set check.
 	if (walk.set_check === "none") return checks;
 	try {
-		const setArgs = walk.kind === "amend"
-			? ["--kind", "amend", "--changed-files", path.join(resultsDir, CHANGED_FILES), ...(walk.set_check === "if-delivered" ? ["--optional"] : [])]
-			: ["--period", walk.period];
+		const fromChanged = ["--changed-files", path.join(resultsDir, CHANGED_FILES), ...(walk.set_check === "if-delivered" ? ["--optional"] : [])];
+		const setArgs = INBOX_KINDS.includes(walk.kind)
+			? ["--kind", "inbox", "--sets", String(walk.sets), ...fromChanged]
+			: walk.kind === "amend" ? ["--kind", "amend", ...fromChanged] : ["--period", walk.period];
 		const set = await callHelper("validate-set", ["--vault", vault, ...setArgs], { deps });
 		if (set.delivered === false && walk.set_check === "if-delivered") return checks;
 		checks.push({ name: "set-valid", turn: null, passed: set.ok === true, detail: set.ok === true ? null : (set.errors ?? []).join("; ") || "not ok" });

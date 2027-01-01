@@ -1,0 +1,94 @@
+{
+  "name": "garden-up-line",
+  "kind": "garden-audit",
+  "setup": "garden",
+  "set_check": "required",
+  "seed": [
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Maps/Walk Bread (MOC).md",
+      "fixture": "walk-bread-moc.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Notes/Walk Rye.md",
+      "fixture": "walk-rye.md"
+    },
+    {
+      "kind": "note",
+      "path": "Atlas/202 Notes/Walk/Notes/Walk Spelt.md",
+      "fixture": "walk-spelt.md"
+    }
+  ],
+  "steps": [
+    {
+      "send": "/garden-audit audit"
+    },
+    {
+      "expect_in_reply": "^\\W*Report:\\W.*_garden-audit\\.md"
+    },
+    {
+      "vault": {
+        "replace_lines": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_garden-audit\\.md",
+          "find": "- \\*\\*Repoint to:\\*\\* \\[\\[\\]\\].*",
+          "with": "- **Repoint to:** [[Walk Bread (MOC)]]",
+          "count": 2
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_garden-audit\\.md",
+          "below": "[[Walk Rye]]",
+          "label": "Apply"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_garden-audit\\.md",
+          "below": "[[Walk Spelt]]",
+          "label": "Apply"
+        }
+      }
+    },
+    {
+      "vault": {
+        "tick_box": {
+          "file": "\\d{4}-\\d{2}-\\d{2}_\\d{4}_garden-audit\\.md",
+          "label": "Approved"
+        }
+      }
+    },
+    {
+      "send": "/inbox"
+    },
+    {
+      "expect_in_reply": "Pass 2 complete"
+    },
+    {
+      "vault": {
+        "edit_seed": {
+          "path": "Atlas/202 Notes/Walk/Notes/Walk Rye.md",
+          "find": "up:: [[Walk Grains (MOC)]]",
+          "with": "up:: [[Walk Grains (MOC)]], [[Walk Baking]]"
+        }
+      }
+    }
+  ],
+  "end": "Pass 2 complete",
+  "limits": {
+    "max_turns": 3,
+    "max_cost_usd": 5,
+    "turn_timeout_s": 1200
+  },
+  "disallowed_tools": [
+    "AskUserQuestion"
+  ],
+  "shared_graders": [
+    "inbox-common"
+  ]
+}

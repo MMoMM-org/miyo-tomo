@@ -343,7 +343,7 @@ class TestRenderHonorsAnchor:
         assert link["placement"] == "before"
         assert link["new_section"] == "Japanische Geographie"
 
-    def test_beppu_new_section_serializes_with_heading_and_link(self):
+    def test_beppu_new_section_stays_beside_the_bare_link(self):
         item = _confirmed_item(
             "Beppu Onsen",
             "Beppu — Japans berühmteste Onsen-Stadt auf Kyushu",
@@ -351,11 +351,9 @@ class TestRenderHonorsAnchor:
             BEPPU_ANCHOR,
         )
         actions = _ir._build_link_to_moc_actions([item], [0])
-        _ir._serialize_new_sections(actions)
         link = next(a for a in actions if a["action"] == "link_to_moc")
-        line = link["line_to_add"]
-        assert line.startswith("## Japanische Geographie")
-        assert "- [[Beppu — Japans berühmteste Onsen-Stadt auf Kyushu]]" in line
+        assert link["new_section"] == "Japanische Geographie"
+        assert link["line_to_add"] == "- [[Beppu — Japans berühmteste Onsen-Stadt auf Kyushu]]"
 
 
 # ---------------------------------------------------------------------------

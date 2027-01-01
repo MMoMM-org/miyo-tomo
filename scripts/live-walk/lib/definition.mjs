@@ -1,4 +1,4 @@
-// version: 0.6.0
+// version: 0.7.1
 // definition.mjs — loads a walk file (scripts/live-walk/walks/<name>.json) and
 // validates it statically, so that a walk which could only fail, or could
 // write outside the inbox, is refused before a container, a vault copy or a
@@ -8,11 +8,14 @@
 //
 // Shape (spec 049 SDD, "Walk definition"):
 //   name     non-empty string
-//   kind     "review" (default) or "amend" (spec 051): what the runner checks
-//            after the dialogue (run-steps.mjs gradeRun)
+//   kind     "review" (default), "amend" (spec 051), "inbox" or "garden-audit"
+//            (spec 052): what the runner checks after the dialogue
+//            (run-steps.mjs gradeRun). An inbox or garden-audit walk starts
+//            with an empty inbox in its vault copy (INBOX_KINDS), because
+//            /inbox takes every note it finds there
 //   period   "YYYY-Www" (ISO-8601 week, week 1 holds January 4), "YYYY-MM" or
 //            "YYYY-Qn"; always explicit, "today" never decides the period.
-//            Required for a review walk; an amend walk may leave it out
+//            Required for a review walk; the other kinds may leave it out
 //            (then period and periodRange are null)
 //   seed     list, may be empty, of
 //              {kind: "dailies", from, to} with YYYY-MM-DD dates inside the
@@ -22,17 +25,31 @@
 //              is a file name in the `_seed/` folder beside the walk file;
 //              loadWalk reads it and the loaded seed is {kind, path, content}.
 //              `path` is a vault-relative `.md` path outside the inbox with no
-//              segment starting with "."; one path per walk
+//              segment starting with "."; one path per walk, or
+//              {kind: "inbox", path, fixture} (spec 052, INBOX_KINDS only): a
+//              source below the inbox, `.md` or a picture (`.png`); a picture
+//              is loaded as {kind, path, content_base64}
+//   setup    name of a folder `_setup/<name>/` beside the walk file (spec 052):
+//            the instance's whole configuration for this walk, so nothing is
+//            read from the owner's instance (live_walk_install.py says which
+//            files). Required for an inbox and a garden-audit walk, whose fresh
+//            instance has no trackers and no caches; a review walk may name one
+//   link_updates  "ask" or "always" (spec 052): Obsidian's setting
+//            "Automatically update internal links" in the vault copy. Default:
+//            as the golden copy has it
+//   sets     how many instruction sets an inbox or garden-audit walk delivers
+//            (default 1)
 //   steps    ordered, the first one a `send`; each step is exactly one kind:
 //              {send: text}
 //              {expect: regex, answer: {option: regex} | {free: text}}
-//              {expect_end_of_pass: regex}
-//              {vault: {tick | replace | create: {...}}}
+//              {expect_end_of_pass: regex}      on the reply's last line
+//              {expect_in_reply: regex}         on any line of the reply
+//              {vault: {<one vault action>: {...}}}
 //   set_check  whether the runner checks a delivered instruction set:
 //            "required" (a set must be delivered and valid), "if-delivered"
 //            (checked only when one was delivered) or "none". A review walk
-//            is always "required" and may leave the field out; an amend walk
-//            must name it.
+//            is always "required" and may leave the field out; every other
+//            walk must name it.
 //   disallowed_tools  optional list of tool names (spec 051), each passed to
 //            every turn as `claude -p … --disallowedTools <names>`; unique
 //            names of letters, digits and "_", starting with a letter.
@@ -45,7 +62,7 @@
 //   limits   {max_turns: positive integer, max_cost_usd: positive number,
 //            turn_timeout_s: positive number}
 //
-// Vault actions (a Kado write into the inbox only):
+// Vault actions (checked in vault-actions.mjs; a Kado write into the inbox only):
 //   tick     {path_from: "doc_path", approve?: boolean,
 //            sections: "first-with-items" | [heading, ...], items: integer >= 1}
 //            Its path comes from the run's trace, so the inbox check for a
@@ -53,48 +70,56 @@
 //   create   {path, content}          path under "100 Inbox/"
 //   replace  {path, find, with}       path under "100 Inbox/"; `find` is
 //            literal text, not a regex
+//   tick_box {file, label, below?}    the first box `- [ ] <label>` below the
+//            first line that holds the literal text `below`, before the next
+//            heading; without `below` the first box of that label
+//   replace_lines  {file, find, with, count?}  every line the regex `find`
+//            matches as a whole becomes `with`; other than `count` lines fail,
+//            without `count` any number is right, none included
+//            `file` is a regex on the whole name of an inbox file, because a
+//            document of /inbox carries the time in its name; the newest is meant
+// Edits the user makes in the vault copy itself (live_walk_user.py), for what
+// lies outside the inbox, where the run's Kado key may not write:
+//   edit_seed  {path, find, with}     a note this walk seeded; `find` literal
+//   occupy_destination  {source}      a note where the delivered set files the
+//            note made of the seeded inbox note `source`
 // A path is refused when it is absolute, holds a backslash or a control
 // character, has a "..", "." or empty segment, or does not lie strictly below
 // the "100 Inbox" folder.
 //
-// Regexes (expect, answer.option, expect_end_of_pass, end) are compiled as JS
+// Regexes (expect, answer.option, expect_end_of_pass, expect_in_reply, end, file, find) are compiled as JS
 // RegExp without flags; one that does not compile refuses the walk.
 
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-export const INBOX_FOLDER = "100 Inbox";
+import { INBOX_FOLDER, isInboxPath, validateVault } from "./vault-actions.mjs";
+import { assertRegexCompiles, CONTROL_CHARACTER, isNonEmptyString, isPlainObject, WalkError } from "./walk-checks.mjs";
+
+export { INBOX_FOLDER, isInboxPath, USER_EDITS } from "./vault-actions.mjs";
+export { WalkError } from "./walk-checks.mjs";
+
 export const LIMIT_NAMES = Object.freeze(["max_turns", "max_cost_usd", "turn_timeout_s"]);
 
-const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits", "disallowed_tools", "shared_graders", "set_check"]);
+const TOP_LEVEL_FIELDS = new Set(["name", "kind", "period", "seed", "steps", "end", "limits", "disallowed_tools", "shared_graders", "set_check", "setup", "link_updates", "sets"]);
 export const SET_CHECKS = Object.freeze(["required", "if-delivered", "none"]);
 export const SHARED_GRADERS_FOLDER = "_graders";
 const GROUP_NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** A tool name as `--disallowedTools` takes it; shared with container.mjs. */
 export const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
-export const WALK_KINDS = Object.freeze(["review", "amend"]);
-const STEP_FIELDS = new Set(["send", "expect", "answer", "expect_end_of_pass", "vault"]);
-const VAULT_ACTIONS = new Set(["tick", "replace", "create"]);
-const SEED_KINDS = new Set(["dailies", "note"]);
+export const WALK_KINDS = Object.freeze(["review", "amend", "inbox", "garden-audit"]);
+/** The kinds whose dialogue runs /inbox: they start with an empty inbox, need a setup, and their agents may run in the background. */
+export const INBOX_KINDS = Object.freeze(["inbox", "garden-audit"]);
+const STEP_FIELDS = new Set(["send", "expect", "answer", "expect_end_of_pass", "expect_in_reply", "vault"]);
+const SEED_KINDS = new Set(["dailies", "note", "inbox"]);
 export const SEED_FOLDER = "_seed";
+export const SETUP_FOLDER = "_setup";
+export const LINK_UPDATES = Object.freeze(["ask", "always"]);
+const INBOX_FIXTURE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(md|png)$/;
 const FIXTURE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.md$/;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const CONTROL_CHARACTER = /[\u0000-\u001f]/;
 /** Date.UTC maps years 0-99 onto 1900-1999; no walk reviews a year before 1000. */
 const MIN_YEAR = 1000;
-
-/** A walk definition that cannot be run; `reason` is the stable code. */
-export class WalkError extends Error {
-	constructor(reason, message, field = null) {
-		super(field ? `${field}: ${message}` : message);
-		this.name = "WalkError";
-		this.reason = reason;
-		this.field = field;
-	}
-}
-
-const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const isNonEmptyString = (value) => typeof value === "string" && value.length > 0;
 
 /** Reads, parses and validates the walk at `walkPath`; throws WalkError. */
 export function loadWalk(walkPath) {
@@ -112,7 +137,23 @@ export function loadWalk(walkPath) {
 	}
 	const walk = withSeedContent(validateWalk(raw), path.dirname(walkPath));
 	assertSharedGradersExist(walk, path.dirname(walkPath));
-	return walk;
+	return withSetupDir(walk, path.dirname(walkPath));
+}
+
+const isFolder = (dir) => {
+	try {
+		return statSync(dir).isDirectory();
+	} catch {
+		return false;
+	}
+};
+
+/** The walk with `setup_dir`, the absolute folder of its setup; unchanged without one. */
+function withSetupDir(walk, walkDir) {
+	if (walk.setup === null) return walk;
+	const dir = path.resolve(walkDir, SETUP_FOLDER, walk.setup);
+	if (!isFolder(dir)) throw new WalkError("missing_setup", `no setup folder ${SETUP_FOLDER}/${walk.setup}`, "setup");
+	return Object.freeze({ ...walk, setup_dir: dir });
 }
 
 /** The folder of shared grader group `group` for walks in `walksDir`. */
@@ -122,28 +163,23 @@ export function sharedGraderDir(walksDir, group) {
 
 function assertSharedGradersExist(walk, walkDir) {
 	for (const group of walk.shared_graders) {
-		let isFolder = false;
-		try {
-			isFolder = statSync(sharedGraderDir(walkDir, group)).isDirectory();
-		} catch {
-			// Reported below.
-		}
-		if (!isFolder) throw new WalkError("missing_shared_graders", `no grader folder ${SHARED_GRADERS_FOLDER}/${group}`, "shared_graders");
+		if (!isFolder(sharedGraderDir(walkDir, group))) throw new WalkError("missing_shared_graders", `no grader folder ${SHARED_GRADERS_FOLDER}/${group}`, "shared_graders");
 	}
 }
 
-/** The walk with each note seed's fixture read from `<walk dir>/_seed/` into `content`. */
+/** The walk with each note and inbox seed's fixture read from `<walk dir>/_seed/` into `content` (a picture: `content_base64`). */
 function withSeedContent(walk, walkDir) {
-	if (!walk.seed.some((entry) => entry.kind === "note")) return walk;
+	if (!walk.seed.some((entry) => entry.kind !== "dailies")) return walk;
 	const seed = walk.seed.map((entry, index) => {
-		if (entry.kind !== "note") return entry;
+		if (entry.kind === "dailies") return entry;
+		const field = entry.fixture.endsWith(".md") ? "content" : "content_base64";
 		let content;
 		try {
-			content = readFileSync(path.join(walkDir, SEED_FOLDER, entry.fixture), "utf8");
+			content = readFileSync(path.join(walkDir, SEED_FOLDER, entry.fixture), field === "content" ? "utf8" : "base64");
 		} catch (error) {
 			throw new WalkError("missing_seed_fixture", `cannot read ${SEED_FOLDER}/${entry.fixture} (${error.code ?? error.message})`, `seed[${index}].fixture`);
 		}
-		return Object.freeze({ kind: "note", path: entry.path, content });
+		return Object.freeze({ kind: entry.kind, path: entry.path, [field]: content });
 	});
 	return Object.freeze({ ...walk, seed: Object.freeze(seed) });
 }
@@ -160,15 +196,18 @@ export function validateWalk(raw) {
 	if (raw.period === undefined && kind === "review") throw new WalkError("missing_period", "a review walk needs an explicit period", "period");
 	const period = raw.period === undefined ? null : raw.period;
 	const periodRange = period === null ? null : parsePeriod(period);
-	const seed = validateSeed(raw.seed, periodRange);
-	const steps = validateSteps(raw.steps);
+	const seed = validateSeed(raw.seed, periodRange, kind);
+	const steps = validateSteps(raw.steps, seed);
 	if (!isNonEmptyString(raw.end)) throw new WalkError("missing_end", "a walk needs the line that marks a finished run", "end");
 	assertRegexCompiles(raw.end, "end");
 	const limits = validateLimits(raw.limits);
 	const disallowedTools = validateDisallowedTools(raw.disallowed_tools);
 	const sharedGraders = validateSharedGraders(raw.shared_graders);
 	const setCheck = validateSetCheck(raw.set_check, kind);
-	return Object.freeze({ name: raw.name, kind, period, periodRange, seed, steps, end: raw.end, limits, disallowed_tools: disallowedTools, shared_graders: sharedGraders, set_check: setCheck });
+	return Object.freeze({
+		name: raw.name, kind, period, periodRange, seed, steps, end: raw.end, limits, disallowed_tools: disallowedTools, shared_graders: sharedGraders, set_check: setCheck,
+		setup: validateSetup(raw.setup, kind), link_updates: validateLinkUpdates(raw.link_updates), sets: validateSets(raw.sets, kind, setCheck),
+	});
 }
 
 // ---- period ----------------------------------------------------------------
@@ -242,6 +281,19 @@ export function isSeedNotePath(target) {
 	return segments[0] !== INBOX_FOLDER;
 }
 
+/** A source for an emptied inbox: a note, or a picture a note embeds. */
+function validateInboxSeed(entry, field, seen) {
+	for (const key of Object.keys(entry)) {
+		if (!["kind", "path", "fixture"].includes(key)) throw new WalkError("invalid_seed", `unknown seed field "${key}"`, `${field}.${key}`);
+	}
+	const extension = isInboxPath(entry.path) && !entry.path.split("/").some((segment) => segment.startsWith(".")) ? path.extname(entry.path) : "";
+	if (extension !== ".md" && extension !== ".png") throw new WalkError("seed_path_refused", `"${entry.path}" is not a .md or .png path below "${INBOX_FOLDER}/" without dot segments`, `${field}.path`);
+	if (seen.has(entry.path)) throw new WalkError("invalid_seed", `"${entry.path}" is seeded twice`, `${field}.path`);
+	seen.add(entry.path);
+	if (typeof entry.fixture !== "string" || !INBOX_FIXTURE.test(entry.fixture) || path.extname(entry.fixture) !== extension) throw new WalkError("invalid_seed", `fixture must be a ${extension} file name in ${SEED_FOLDER}/`, `${field}.fixture`);
+	return Object.freeze({ kind: "inbox", path: entry.path, fixture: entry.fixture });
+}
+
 function validateNoteSeed(entry, field, seen) {
 	for (const key of Object.keys(entry)) {
 		if (!["kind", "path", "fixture"].includes(key)) throw new WalkError("invalid_seed", `unknown seed field "${key}"`, `${field}.${key}`);
@@ -253,7 +305,7 @@ function validateNoteSeed(entry, field, seen) {
 	return Object.freeze({ kind: "note", path: entry.path, fixture: entry.fixture });
 }
 
-function validateSeed(seed, periodRange) {
+function validateSeed(seed, periodRange, kind) {
 	if (!Array.isArray(seed)) throw new WalkError("invalid_seed", "seed must be a list (it may be empty)", "seed");
 	const seen = new Set();
 	return seed.map((entry, index) => {
@@ -261,6 +313,11 @@ function validateSeed(seed, periodRange) {
 		if (!isPlainObject(entry)) throw new WalkError("invalid_seed", "a seed entry must be an object", field);
 		if (!SEED_KINDS.has(entry.kind)) throw new WalkError("invalid_seed", `unknown seed kind "${entry.kind}"`, `${field}.kind`);
 		if (entry.kind === "note") return validateNoteSeed(entry, field, seen);
+		if (entry.kind === "inbox") {
+			// Any other walk keeps the golden copy's inbox, where a source could already lie.
+			if (!INBOX_KINDS.includes(kind)) throw new WalkError("invalid_seed", `an inbox seed needs a walk of kind ${INBOX_KINDS.join(" or ")}`, `${field}.kind`);
+			return validateInboxSeed(entry, field, seen);
+		}
 		for (const key of Object.keys(entry)) {
 			if (!["kind", "from", "to"].includes(key)) throw new WalkError("invalid_seed", `unknown seed field "${key}"`, `${field}.${key}`);
 		}
@@ -280,18 +337,9 @@ function validateSeed(seed, periodRange) {
 
 // ---- steps -----------------------------------------------------------------
 
-function assertRegexCompiles(source, field) {
-	if (!isNonEmptyString(source)) throw new WalkError("invalid_regex", "a pattern must be a non-empty string", field);
-	try {
-		new RegExp(source);
-	} catch (error) {
-		throw new WalkError("invalid_regex", `pattern does not compile (${error.message})`, field);
-	}
-}
-
-function validateSteps(steps) {
+function validateSteps(steps, seed) {
 	if (!Array.isArray(steps) || steps.length === 0) throw new WalkError("missing_steps", "a walk needs at least one step", "steps");
-	const validated = steps.map((step, index) => validateStep(step, `steps[${index}]`));
+	const validated = steps.map((step, index) => validateStep(step, `steps[${index}]`, seed));
 	if (validated[0].kind !== "send") throw new WalkError("first_step_not_send", "the first step must send the turn that starts the session", "steps[0]");
 	return Object.freeze(validated);
 }
@@ -310,17 +358,19 @@ function stepKind(step, field) {
 	return [...kinds][0];
 }
 
-function validateStep(step, field) {
+function validateStep(step, field, seed) {
 	const kind = stepKind(step, field);
 	if (kind === "send") {
 		if (!isNonEmptyString(step.send)) throw new WalkError("invalid_step", "send needs non-empty text", `${field}.send`);
 	} else if (kind === "expect_end_of_pass") {
 		assertRegexCompiles(step.expect_end_of_pass, `${field}.expect_end_of_pass`);
+	} else if (kind === "expect_in_reply") {
+		assertRegexCompiles(step.expect_in_reply, `${field}.expect_in_reply`);
 	} else if (kind === "answer") {
 		assertRegexCompiles(step.expect, `${field}.expect`);
 		validateAnswer(step.answer, `${field}.answer`);
 	} else {
-		validateVault(step.vault, `${field}.vault`);
+		validateVault(step.vault, `${field}.vault`, seed);
 	}
 	return Object.freeze({ kind, ...step });
 }
@@ -336,58 +386,6 @@ function validateAnswer(answer, field) {
 	if (!hasOption && !hasFree) throw new WalkError("answer_empty", "an answer needs option or free", field);
 	if (hasOption) assertRegexCompiles(answer.option, `${field}.option`);
 	else if (!isNonEmptyString(answer.free)) throw new WalkError("answer_empty", "a free answer needs non-empty text", `${field}.free`);
-}
-
-// ---- vault actions ---------------------------------------------------------
-
-/** True when `target` lies strictly below the inbox folder (shared with the runtime tick check in dialogue.mjs). */
-export function isInboxPath(target) {
-	if (!isNonEmptyString(target)) return false;
-	if (target.includes("\\") || CONTROL_CHARACTER.test(target)) return false;
-	// An absolute path starts with an empty segment, refused below.
-	const segments = target.split("/");
-	if (segments.some((segment) => segment === ".." || segment === "." || segment === "")) return false;
-	return segments.length > 1 && segments[0] === INBOX_FOLDER;
-}
-
-function rejectUnknownFields(action, allowed, field) {
-	for (const key of Object.keys(action)) {
-		if (!allowed.includes(key)) throw new WalkError("invalid_vault_action", `unknown field "${key}"`, `${field}.${key}`);
-	}
-}
-
-function validateVault(vault, field) {
-	const actions = isPlainObject(vault) ? Object.keys(vault) : [];
-	if (actions.length !== 1 || !VAULT_ACTIONS.has(actions[0])) {
-		throw new WalkError("unknown_vault_action", `a vault step holds exactly one of ${[...VAULT_ACTIONS].join(", ")}`, field);
-	}
-	const name = actions[0];
-	const action = vault[name];
-	const actionField = `${field}.${name}`;
-	if (!isPlainObject(action)) throw new WalkError("invalid_vault_action", "a vault action must be an object", actionField);
-	if (name === "tick") {
-		validateTick(action, actionField);
-		return;
-	}
-	rejectUnknownFields(action, name === "create" ? ["path", "content"] : ["path", "find", "with"], actionField);
-	if (!isInboxPath(action.path)) {
-		throw new WalkError("vault_path_outside_inbox", `"${action.path}" does not lie under "${INBOX_FOLDER}/"`, `${actionField}.path`);
-	}
-	const textFields = name === "create" ? ["content"] : ["find", "with"];
-	for (const key of textFields) {
-		if (typeof action[key] !== "string") throw new WalkError("invalid_vault_action", `${key} must be text`, `${actionField}.${key}`);
-	}
-	if (name === "replace" && action.find.length === 0) throw new WalkError("invalid_vault_action", "find must not be empty", `${actionField}.find`);
-}
-
-function validateTick(tick, field) {
-	rejectUnknownFields(tick, ["path_from", "approve", "sections", "items"], field);
-	if (tick.path_from !== "doc_path") throw new WalkError("invalid_vault_action", 'path_from must be "doc_path"', `${field}.path_from`);
-	if ("approve" in tick && typeof tick.approve !== "boolean") throw new WalkError("invalid_vault_action", "approve must be true or false", `${field}.approve`);
-	const sections = tick.sections;
-	const sectionsValid = sections === "first-with-items" || (Array.isArray(sections) && sections.length > 0 && sections.every(isNonEmptyString));
-	if (!sectionsValid) throw new WalkError("invalid_vault_action", 'sections must be "first-with-items" or a list of headings', `${field}.sections`);
-	if (!Number.isInteger(tick.items) || tick.items < 1) throw new WalkError("tick_items_below_one", "a tick must name at least one item (items >= 1)", `${field}.items`);
 }
 
 // ---- disallowed tools -------------------------------------------------------
@@ -406,10 +404,35 @@ function validateDisallowedTools(tools) {
 function validateSetCheck(value, kind) {
 	if (value === undefined) {
 		if (kind === "review") return "required";
-		throw new WalkError("missing_set_check", `an amend walk must say whether it delivers a set (set_check: ${SET_CHECKS.join(", ")})`, "set_check");
+		throw new WalkError("missing_set_check", `a walk of kind ${kind} must say whether it delivers a set (set_check: ${SET_CHECKS.join(", ")})`, "set_check");
 	}
 	if (!SET_CHECKS.includes(value)) throw new WalkError("invalid_set_check", `set_check must be one of ${SET_CHECKS.join(", ")}`, "set_check");
 	if (kind === "review" && value !== "required") throw new WalkError("invalid_set_check", "a review walk always delivers its set (set_check: required)", "set_check");
+	return value;
+}
+
+// ---- setup, link updates, sets (spec 052) -----------------------------------
+
+function validateSetup(setup, kind) {
+	if (setup === undefined) {
+		if (INBOX_KINDS.includes(kind)) throw new WalkError("missing_setup", `a walk of kind ${kind} needs a setup: a fresh instance has no trackers and no caches`, "setup");
+		return null;
+	}
+	if (kind === "amend") throw new WalkError("invalid_setup", "an amend walk takes no setup", "setup");
+	if (typeof setup !== "string" || !GROUP_NAME.test(setup)) throw new WalkError("invalid_setup", `setup must be a folder name in ${SETUP_FOLDER}/ (lowercase letters, digits, "-")`, "setup");
+	return setup;
+}
+
+function validateLinkUpdates(value) {
+	if (value === undefined) return null;
+	if (!LINK_UPDATES.includes(value)) throw new WalkError("invalid_link_updates", `link_updates must be one of ${LINK_UPDATES.join(", ")}`, "link_updates");
+	return value;
+}
+
+function validateSets(value, kind, setCheck) {
+	if (value === undefined) return 1;
+	if (!INBOX_KINDS.includes(kind) || setCheck !== "required") throw new WalkError("invalid_sets", `sets is for a walk of kind ${INBOX_KINDS.join(" or ")} with set_check required`, "sets");
+	if (!Number.isInteger(value) || value < 1) throw new WalkError("invalid_sets", "sets must be a whole number of at least 1", "sets");
 	return value;
 }
 

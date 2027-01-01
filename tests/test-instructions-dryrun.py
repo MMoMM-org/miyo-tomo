@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.3
 """test-instructions-dryrun.py — Unit tests for instructions-dryrun.
 
 Covers spec 032 T4.4: registering `edit_frontmatter` in the dry-run validator;
@@ -34,6 +34,8 @@ TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
 SCRIPTS_DIR = REPO_ROOT / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
+
+from lib import set_check  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     "instructions_dryrun", SCRIPTS_DIR / "instructions-dryrun.py"
@@ -76,16 +78,17 @@ _DEFAULT_VERSION = object()
 def _run(actions: list[dict], tmp_path: Path, version=_DEFAULT_VERSION) -> tuple[int, str, str]:
     """Write an instructions.json fixture and invoke main(); capture output.
 
-    ``version`` sets ``schema_version``: left out, the legacy fixture value 2; None, no key at all.
+    ``version`` sets ``schema_version``: left out, "3", the oldest version Hashi runs; None, no key at all.
     """
     doc = {
+        "type": "tomo-instructions",
         "generated": "2026-09-02T00:00:00Z",
         "profile": "miyo",
         "action_count": len(actions),
         "actions": actions,
     }
     if version is _DEFAULT_VERSION:
-        doc["schema_version"] = 2
+        doc["schema_version"] = "3"
     elif version is not None:
         doc["schema_version"] = version
     fixture = tmp_path / "instructions.json"
@@ -155,7 +158,7 @@ def test_describe_faithfully_renders_null_expected():
 
 
 def test_edit_frontmatter_registered_in_required_fields():
-    assert "edit_frontmatter" in dryrun.REQUIRED_FIELDS_BY_KIND
+    assert "edit_frontmatter" in set_check.REQUIRED_FIELDS_BY_KIND
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -197,7 +200,7 @@ def test_move_asset_missing_destination_is_invalid(tmp_path):
 
 
 def test_move_asset_registered_in_required_fields():
-    assert "move_asset" in dryrun.REQUIRED_FIELDS_BY_KIND
+    assert "move_asset" in set_check.REQUIRED_FIELDS_BY_KIND
 
 
 def test_describe_names_move_asset_source_and_destination():
@@ -234,7 +237,7 @@ def _modify_action(kind: str, **over) -> dict:
                     content=CONTENT_SENTINEL, expected_section_sha256=SHA)
     elif kind == "replace_between_markers":
         base.update(target_path="Calendar/2026-W51.md", start_marker="%% s %%", end_marker="%% e %%",
-                    scope={"heading": "Habits", "level": 2}, content=CONTENT_SENTINEL)
+                    scope={"heading": "Habits", "level": 2}, content=CONTENT_SENTINEL, expected_block_sha256=SHA)
     elif kind == "edit_note_text":
         base.update(path="Atlas/Bar.md", match=MATCH_SENTINEL, replace=REPLACE_SENTINEL, occurrence="all")
     elif kind == "remove_up_link":
@@ -247,7 +250,7 @@ def _modify_action(kind: str, **over) -> dict:
 
 @pytest.mark.parametrize("kind", MODIFY_KINDS)
 def test_modify_kind_registered_in_required_fields(kind):
-    assert kind in dryrun.REQUIRED_FIELDS_BY_KIND
+    assert kind in set_check.REQUIRED_FIELDS_BY_KIND
 
 
 @pytest.mark.parametrize("kind", MODIFY_KINDS)
@@ -394,18 +397,21 @@ def test_replace_section_fingerprint_required_only_in_v5(version, code_expected,
 def test_problems_takes_the_doc_version():
     action = _modify_action("replace_section")
     del action["expected_section_sha256"]
-    missing5, _ = dryrun.problems(action, "5")
-    missing4, _ = dryrun.problems(action, "4")
+    missing5, _ = set_check.problems(action, "5")
+    missing4, _ = set_check.problems(action, "4")
     assert "expected_section_sha256" in missing5
     assert missing4 == set()
 
 
 @pytest.mark.parametrize("version", [None, 5, "6"])
 def test_fingerprint_rule_is_exact_string_five(version, tmp_path):
+    """Any other version is refused for itself, not for the missing fingerprint."""
     action = _modify_action("replace_section")
     del action["expected_section_sha256"]
     code, out, err = _run([action], tmp_path, version)
-    assert code == 0, err
+    assert code == 1
+    assert "/schema_version" in err
+    assert "expected_section_sha256" not in err
 
 
 def test_no_content_is_ever_printed(tmp_path):

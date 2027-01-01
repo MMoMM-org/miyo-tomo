@@ -186,7 +186,7 @@ def test_unsafe_typed_name_does_not_abort_pass_2(monkeypatch, tmp_path, typed):
     monkeypatch.setattr(ir, "load_config", lambda _p: dict(_CFG))
     monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock())
     monkeypatch.setattr(ir, "read_template", lambda _c, _r: "# {{title}}\n{{body}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda *_a, **_kw: "")
+    monkeypatch.setattr(ir, "read_source", lambda *_a, **_kw: "")
     monkeypatch.setattr(ir, "render_via_script",
                         lambda *_a, **_kw: "See ![[Scans/karte.png]]\n")
     out = tmp_path / "out"

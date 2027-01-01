@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.3.0
 """render_inbox_actions.py — move_note, move_asset and daily-update action builders.
 
 Split out of render_actions.py (#216, Constitution L2 file size). Owns the
@@ -9,6 +9,8 @@ addressed by its item_key (ADR-1), never by a path rebuilt from a stem.
 """
 from __future__ import annotations
 
+import re
+
 from lib.attachment_plan import AttachmentPlan
 from lib.render_emit import _inbox_join, _next_id, _origin_key
 from lib.render_helpers import (
@@ -18,7 +20,11 @@ from lib.render_helpers import (
     resolve_sibling_path,
     resolve_source_path,
 )
+from lib.tracker_expectations import settle_trackers
+from lib.tracker_proposals import tracker_place, wire_value
 from lib.vault_paths import _dest_join
+
+_TIME_RE = re.compile(r"([0-9]{1,2}):([0-9]{2})")
 
 
 def _build_move_note_actions(
@@ -144,11 +150,35 @@ def _resolve_daily_path(daily_path_cfg: str, date: str, daily_note_path: str | N
     return f"{base}/{date}.md"
 
 
+def has_accepted_change(daily_updates: list[dict]) -> bool:
+    """Whether the document changes a daily note, so that Pass 2 has to ask Kado for it."""
+    return any(
+        entry.get("accepted") for day in daily_updates
+        for bucket in ("trackers", "log_entries", "log_links") for entry in day.get(bucket) or []
+    )
+
+
+def _log_place(entry: dict) -> dict:
+    """The position and time of a log change, as the wire knows them.
+
+    The user can type the time, and Hashi refuses the whole set for `9:30`. What is no time goes to the
+    end of the log, as the document's parser decides (`daily_updates_doc._parse_time_position`).
+    """
+    given = entry.get("time") or None
+    position = entry.get("position") or "after_last_line"
+    typed = _TIME_RE.fullmatch(given.strip()) if isinstance(given, str) else None
+    if typed:
+        return {"position": position, "time": f"{typed[1]:0>2}:{typed[2]}"}
+    return {"position": "after_last_line" if given and position == "at_time" else position, "time": None}
+
+
 def _build_daily_update_actions(
     daily_updates: list[dict],
     cfg: dict,
     counter: list[int],
     inbox_path: str,
+    kado_client=None,
+    left_out_changes: list[dict] | None = None,
 ) -> tuple[list[dict], dict[str, list[str]]]:
     """Emit tracker / log_entry / log_link actions for accepted daily updates.
 
@@ -156,7 +186,9 @@ def _build_daily_update_actions(
     `_origin_key` (the resolved-path join spec 034 T5.0b established) to the
     ids of every accepted daily action built from that origin, across every
     bucket and day — site 2 of `_build_delete_source_actions` uses this to
-    populate `depends_on` on its daily-only deletes (spec 036 T1.2).
+    populate `depends_on` on its daily-only deletes (spec 036 T1.2). It also
+    holds the ids of trackers that `settle_trackers` left out (spec 052), so
+    that their sources stay.
     """
     daily_path_cfg = cfg["concepts.calendar.granularities.daily.path"]
     heading = cfg["daily_log.heading"]
@@ -169,6 +201,7 @@ def _build_daily_update_actions(
     tracker_fields = cfg.get("daily_notes.tracker_fields") or {}
     out: list[dict] = []
     ids_by_origin: dict[str, list[str]] = {}
+    shown: dict[str, object] = {}
 
     def _remember(entry: dict, action_id: str) -> None:
         key = _origin_key(resolve_source_path(
@@ -183,19 +216,18 @@ def _build_daily_update_actions(
         for tr in day.get("trackers", []) or []:
             if not tr.get("accepted"):
                 continue
-            configured = tracker_fields.get(tr.get("field", "")) or {}
+            syntax, section = tracker_place(tracker_fields, tr)
             action_id = _next_id(counter)
+            shown[action_id] = tr.get("current_value")
             out.append({
                 "id": action_id,
                 "action": "update_tracker",
                 "daily_note_path": note_path,
                 "date": date,
                 "field": tr.get("field", ""),
-                "value": tr.get("value", ""),
-                "syntax": (
-                    configured.get("syntax") or tr.get("syntax") or "inline_field"
-                ),
-                "section": configured.get("section") or tr.get("section") or None,
+                "value": wire_value(tr.get("value", ""), syntax),
+                "syntax": syntax,
+                "section": section,
                 "source_stem": _stem(tr.get("source_stem")) or None,
                 "reason": tr.get("reason") or None,
             })
@@ -211,8 +243,7 @@ def _build_daily_update_actions(
                 "date": date,
                 "section": heading,
                 "heading_level": heading_level,
-                "position": le.get("position") or "after_last_line",
-                "time": le.get("time") or None,
+                **_log_place(le),
                 "content": le.get("content", ""),
                 "source_stem": _stem(le.get("source_stem")) or None,
                 "reason": le.get("reason") or None,
@@ -229,10 +260,10 @@ def _build_daily_update_actions(
                 "date": date,
                 "section": heading,
                 "heading_level": heading_level,
-                "position": ll.get("position") or "after_last_line",
-                "time": ll.get("time") or None,
+                **_log_place(ll),
                 "target_stem": _stem(ll.get("target_stem")) or "",
                 "reason": ll.get("reason") or None,
             })
             _remember(ll, action_id)
-    return out, ids_by_origin
+    records = left_out_changes if left_out_changes is not None else []
+    return settle_trackers(out, shown, kado_client, records), ids_by_origin

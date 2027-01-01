@@ -1,6 +1,6 @@
 #!/bin/bash
 # reset-tomo-tmp.sh — Reset the tomo-tmp/ working directory in an instance.
-# version: 0.4.0
+# version: 0.4.1
 #
 # tomo-tmp/ accumulates state across /inbox phases. This script resets
 # to a clean state before a specific phase, so you can re-run from that
@@ -8,7 +8,8 @@
 #
 # Modes (match the routing-plan action vocabulary):
 #
-#   --all          Nuclear. Wipes everything including voice/ and archive/.
+#   --all          Nuclear. Wipes everything including voice/, archive/ and
+#                  the tag-handler texts of open suggestions documents.
 #                  Use when you want a totally clean instance.
 #
 #   --transcribe   Reset to before transcription. Clears voice summary
@@ -140,6 +141,8 @@ print_header() {
 reset_all() {
     remove "$INSTANCE_TMP/voice"
     remove "$INSTANCE_TMP/archive"
+    # Kept by --pass1: a suggestions document in the vault can still need them
+    remove "$INSTANCE_TMP/tag-handler-runs.json"
     reset_pass1
 }
 

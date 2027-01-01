@@ -315,33 +315,24 @@ def test_withdrawal_record_carries_missing_id_source_path_and_reason():
     assert record["depends_on_declared"] is True
 
 
-# ── 10. Single-pass semantics — no cascade ───────────────────────────────────
+# ── 10. A withdrawn delete withdraws the delete that depends on it ───────────
 
 
-def test_no_cascade_needed_single_pass_semantics():
-    """Synthetic chain: D1 depends on action A (already dropped upstream —
-    A is not in the input at all). D2 depends on D1. The pass runs ONCE:
-    D1 is withdrawn (A is missing), but D2 is KEPT, because `surviving` is
-    computed from the INPUT action set before anything is withdrawn — D1's
-    id is still present in that input set even though D1 itself ends up
-    withdrawn.
-
-    Keeping D2 here is correct ONLY under the precondition proven by test 11
-    (test_nothing_declares_a_dependency_on_a_delete): in real build_actions
-    output, nothing ever names a delete's id in `depends_on`. This test is a
-    tripwire, not an endorsement of delete-depends-on-delete chains — if a
-    delete ever legitimately depends on another delete, THIS test is the one
-    that must change (to demand a cascading/fixed-point pass instead).
+def test_a_withdrawn_delete_takes_the_delete_that_depends_on_it_with_it():
+    """Synthetic chain: D1 depends on action A, which is already gone; D2 on
+    D1. Since spec 052 the delete of an audio file names the delete of its
+    transcript, so the pass repeats until nothing changes. Each record names
+    what was missing in its round.
     """
-    d1 = _delete("D1", source_path="A.md", depends_on=["A"])  # "A" was already dropped
-    d2 = _delete("D2", source_path="B.md", depends_on=["D1"])  # D1 IS in the input set
+    d2 = _delete("D2", source_path="B.m4a", depends_on=["D1"])
+    d1 = _delete("D1", source_path="A.md", depends_on=["A"])
 
-    kept, withdrawn = render_actions.withdraw_unjustified_deletes([d1, d2])
+    kept, withdrawn = render_actions.withdraw_unjustified_deletes([d2, d1])
 
-    kept_ids = [a["id"] for a in kept]
-    withdrawn_ids = [w["id"] for w in withdrawn]
-    assert withdrawn_ids == ["D1"], f"expected only D1 withdrawn; got {withdrawn_ids!r}"
-    assert kept_ids == ["D2"], f"expected D2 kept (single pass, no cascade); got {kept_ids!r}"
+    assert kept == []
+    assert [(w["id"], w["missing_dependencies"]) for w in withdrawn] == [
+        ("D1", ["A"]), ("D2", ["D1"]),
+    ]
 
 
 # ── 11. Precondition — nothing depends on a delete, in real builder output ──
@@ -407,9 +398,9 @@ def _real_scenario_actions() -> list[dict]:
 
 
 def test_nothing_declares_a_dependency_on_a_delete():
-    """The precondition test 10's tripwire depends on: in real build_actions
-    output, no action's `depends_on` names the id of a `delete_source`
-    action — deletes are always the leaves of the dependency graph.
+    """In real build_actions output without a recording, no action's
+    `depends_on` names the id of a `delete_source` action. The one exception,
+    an audio file's delete, is in test_052_certain_deletions.py.
 
     Built against REAL build_actions output (not a hand-built list) across
     the sites that actually declare depends_on: site 1 (user-requested
@@ -426,5 +417,5 @@ def test_nothing_declares_a_dependency_on_a_delete():
         for dep in a.get("depends_on", []) or []:
             assert dep not in delete_ids, (
                 f"action {a.get('id')!r} ({a.get('action')!r}) depends on "
-                f"delete {dep!r} — the no-cascade precondition is violated"
+                f"delete {dep!r} — only an audio file's delete may"
             )

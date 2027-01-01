@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion, Skill
 argument-hint: "what the note is about, optionally naming an inbox note; or --process <template>"
 ---
 # Note From Template
-# version: 0.2.11
+# version: 0.2.16
 
 Fill one vault template into a new note with the user, then deliver the note and its instruction set to the inbox. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `draft.md`, `tomo-tmp/note/note-include.json` and `tomo-tmp/note/process-guidance.md` yourself; every other change goes through the scripts below.
 
@@ -28,7 +28,7 @@ Fill one vault template into a new note with the user, then deliver the note and
 - On Abort at any question, run `python3 scripts/note-instructions.py drop --stem <stem>` when a stem exists and confirm in one line that the draft was discarded. Write nothing else. A saved `note_include` stays saved.
 - Exit 2 of `new` or `stage` whose error starts with `note-instructions: --title`, `note-instructions: --destination` or `note-instructions: --source` is refused input (a `--source` outside the inbox, a title that is blank, starts with a dot, holds an invisible character or holds `{{` or `<%`, a destination that is not a relative vault folder): name what was refused and ask for another value; rerun the same call with it.
 - Any other exit 2 of `new` or `stage` (config, local I/O, stem or `meta.json`): show the error verbatim and stop; do not drop the stem.
-- Never run `deliver` before `stage` has recorded a title.
+- Never run `deliver` before `stage` has recorded a title. When either reports `source_stays: true`, the source is not deleted: write "Source <source path> stays in the inbox: Tomo cannot tell whether all of its text is still the same. Delete it by hand." as the source line of the step 6 header, and say the same in one line after the delivery report. With `source_stays_reason: "text-at-top"`, end that line instead with "the text between the two --- lines at its top is not part of what Tomo checks. Look at it, then delete the note by hand."
 - When `template-outline.py` exits 1, name the template, show its `error` verbatim and say the template may not be readable by the Kado key. Then: "Grant the Kado key read access to the template folder (`templates.base_path`), or do not use `/note`." When `template-outline.py` exits 2, show its `error`. This is the outline failure report; steps 4, 8 and 9 say what follows it.
 - Show script error text verbatim.
 
@@ -144,7 +144,7 @@ Then ask `1 Deliver · 2 Change something · 3 Abort` in a dialog whose preview 
 - Abort → drop.
 
 ## 7. Deliver
-
+When the `deliver` output carries `already_applied: true`, or its `status` is `set-outdated` or `set-gone`, answer it as step 10 says instead of the list below. Otherwise name only the paths the output carries.
 ```bash
 python3 scripts/note-instructions.py deliver --stem <stem>
 ```
@@ -208,3 +208,11 @@ python3 scripts/note-process.py read --template <template stem> --outline tomo-t
 6. Confirm in one line, then run `rm -f tomo-tmp/note/process-outline.json tomo-tmp/note/process-guidance.md`.
 
 On Abort at any question, run `rm -f tomo-tmp/note/process-outline.json tomo-tmp/note/process-guidance.md` and write nothing.
+
+## 10. A set from an earlier delivery
+
+Only for the `deliver` outputs step 7 sends here.
+
+- On exit 0 with `already_applied` true, say that every change in the instruction set was already applied or dropped in Hashi and that the draft is finished. List no files and do not ask the user to apply anything. When `source_marked` is true, say in one line that the source was marked. When it is false and `steps_done` holds `source_mark`, say in one line that the source was not marked and may have been moved or deleted.
+- On exit 1 with `status` `set-outdated`, say that the instruction set at `instructions_json` was built before the update, that nothing was written and that the draft stays. Then say both ways on. Not applied in Hashi yet: the user deletes `instructions_json` and, when it is there, `instructions_md` in Obsidian, leaves the note where it is, and the draft is delivered again. Already applied with the older Hashi: the draft is dropped. Ask `1 Deliver again · 2 Drop · 3 Keep`. Deliver again: once the user says the set is deleted, rerun `deliver` and answer it as step 7 says. Drop: name `instructions_json` and, when they are there, `instructions_md` and `note_path` so the user can delete them in Obsidian, then run `drop`. Keep: leave the draft for a later `/note`.
+- On exit 1 with `status` `set-gone`, say that neither the instruction set nor the note is where the delivery left it, that Tomo cannot tell whether the set was applied and that nothing was written; then ask `1 Drop · 2 Keep`. Drop: name `instructions_md` so the user can delete it in Obsidian when it is there, then run `drop`. Keep: leave the draft for a later `/note`.

@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.6.2
 """daily_updates_doc.py — read the Daily Notes Updates section of a suggestions document.
 
 Turns the owner's ticked tracker, log and log-link lines into daily-update
@@ -9,11 +9,14 @@ Rationale: docs/tomo/scripts/lib/daily_updates_doc.md
 import re
 
 from lib.suggestion_md import (
-    RE_CHECKED,
-    RE_UNCHECKED,
+    RE_BOX,
+    RE_WIKILINK_ALIASED,
+    begins_part,
+    decided,
     _extract_wikilink,
     _wikilink_display,
 )
+from lib.tracker_proposals import split_current
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -27,7 +30,8 @@ RE_DAILY_LOG_LINE = re.compile(r"^\s*-\s+(.+?)\s+—\s+(.*)")
 # emits `- [[{target_stem}]]` with its time/position on a separate "- Position:"
 # sub-field line, unlike a log-entry's single `- {time} — {content}` line. Matching
 # RE_DAILY_LOG_LINE here would never fire (no em dash on this line at all).
-RE_DAILY_LOG_LINK_LINE = re.compile(r"^\s*-\s+\[\[[^\]]+\]\]\s*$")
+# A title can hold a bracket: `- [[Plan [draft]]]`.
+RE_DAILY_LOG_LINK_LINE = re.compile(r"^\s*-\s+\[\[((?:(?!\[\[).)+?)\]\]\s*$")
 RE_TIME_HH_MM = re.compile(r"^\d{1,2}:\d{2}$")
 
 POSITION_TOKENS = {"after_last_line", "before_first_line"}
@@ -52,11 +56,33 @@ def _parse_time_position(raw: str) -> tuple[str | None, str]:
     return None, "after_last_line"
 
 
-def parse_daily_updates(text: str) -> list[dict]:
+def linked_notes(doc: dict) -> frozenset[str]:
+    """The notes the log links of a structured document lead to, as its page names them."""
+    return frozenset(link["target_stem"] for day in doc.get("daily_notes_updates") or []
+                     for link in day.get("log_links") or [] if link.get("target_stem"))
+
+
+def _linked_note(line: str, offered: frozenset[str]) -> str | None:
+    """The note a log-link line leads to, None for any other line. One that was offered counts as it stands there: a
+    title can hold what ends a link (`#`, `|`, `[[`)."""
+    if line.startswith("- [[") and line.endswith("]]") and line[4:-2] in offered:
+        return line[4:-2]
+    found = RE_DAILY_LOG_LINK_LINE.match(line)
+    if not found:
+        return None
+    name = found.group(1).strip()
+    return name if "[" in name or "]" in name else _extract_wikilink(line) or name
+
+
+def parse_daily_updates(text: str, keep_links: bool = False, offered: frozenset[str] = frozenset()) -> list[dict]:
     """Parse the ## Daily Notes Updates section.
 
+    ``keep_links`` adds the target of each Source link as ``source_link``, for
+    enrich_daily_updates_with_item_keys, which takes it out again. ``offered``
+    are the `linked_notes` of the document the page was rendered from.
+
     Returns a list of daily update entries:
-    [{date, trackers: [{field, value, reason, source_stem, accepted}],
+    [{date, trackers: [{field, value, reason, source_stem, accepted, current_value?}],
       log_entries: [{time, content, reason, source_stem, accepted}]}]
 
     F9 (spec 035) fix: log_links entries were previously never recovered —
@@ -73,23 +99,34 @@ def parse_daily_updates(text: str) -> list[dict]:
     current_entry: dict | None = None
     block_type: str | None = None  # "trackers", "log_entries", "log_links"
     pending_item: dict | None = None
+    boxes: list[str] = []  # the ones below the pending item
 
     def _flush_pending():
         nonlocal pending_item
         if pending_item and current_entry:
+            said = decided(boxes)
+            pending_item["accepted"] = said.get("approve", False)
+            # Force Atomic Note, log entries only. When ticked, the source note
+            # gets promoted to a confirmed create_atomic_note even if the
+            # per-item section's own Approve box is empty. Captured here as a
+            # hint; the main() function reconciles against the per-item
+            # sections at the end.
+            if block_type == "log_entries":
+                pending_item["force_atomic_note"] = said.get("force atomic", False)
             if block_type and block_type in current_entry:
                 current_entry[block_type].append(pending_item)
         pending_item = None
+        boxes.clear()
 
     for line in lines:
         stripped = line.strip()
 
+        if in_section and begins_part(stripped):
+            _flush_pending()
+            break
         if stripped == "## Daily Notes Updates":
             in_section = True
             continue
-        if in_section and stripped.startswith("## "):
-            _flush_pending()
-            break
         if not in_section:
             continue
 
@@ -131,31 +168,10 @@ def parse_daily_updates(text: str) -> list[dict]:
             block_type = "log_links"
             continue
 
-        # Accept checkbox for the current pending item
-        cb = RE_CHECKED.match(stripped)
-        if cb and "accept" in cb.group(1).lower():
-            if pending_item:
-                pending_item["accepted"] = True
-            continue
-        cb_un = RE_UNCHECKED.match(stripped)
-        if cb_un and "accept" in cb_un.group(1).lower():
-            if pending_item:
-                pending_item["accepted"] = False
-            continue
-
-        # Force Atomic Note checkbox — log_entry only. When checked, the
-        # source note gets promoted to a confirmed create_atomic_note even
-        # if the per-item section's own Approve box is empty. Captured
-        # here as a hint; the main() function reconciles against the
-        # per-item sections at the end.
-        if cb and "force atomic note" in cb.group(1).lower():
-            if pending_item and block_type == "log_entries":
-                pending_item["force_atomic_note"] = True
-            continue
-        if cb_un and "force atomic note" in cb_un.group(1).lower():
-            if pending_item and block_type == "log_entries":
-                pending_item["force_atomic_note"] = False
-            continue
+        # The boxes of the pending item, which `_flush_pending` reads together
+        if RE_BOX.match(stripped):
+            boxes.append(stripped)
+            continue  # no entry is a box: `- [x] Delete [[Walk — evening]]` would take the box of the one above
 
         # Sub-fields: Reason, Source, Time
         if stripped.startswith("- Reason:") and pending_item:
@@ -165,6 +181,8 @@ def parse_daily_updates(text: str) -> list[dict]:
             wl = _wikilink_display(stripped)
             if wl:
                 pending_item["source_stem"] = wl
+                if keep_links:
+                    pending_item["source_link"] = RE_WIKILINK_ALIASED.search(stripped).group(1).strip()
             continue
         if stripped.startswith("- Time:") and pending_item:
             pending_item["time"] = stripped.split(":", 1)[1].strip()
@@ -176,9 +194,10 @@ def parse_daily_updates(text: str) -> list[dict]:
             pending_item["time"], pending_item["position"] = _parse_time_position(raw_pos)
             continue
 
-        # Tracker line: - **Sport** → `true`
+        # Tracker line: - **Sport** → `true` (no value yet)
         if block_type == "trackers":
-            tm = RE_DAILY_TRACKER_LINE.match(stripped)
+            proposal, current = split_current(stripped)
+            tm = RE_DAILY_TRACKER_LINE.match(proposal)
             if tm:
                 _flush_pending()
                 pending_item = {
@@ -187,6 +206,7 @@ def parse_daily_updates(text: str) -> list[dict]:
                     "reason": "",
                     "source_stem": "",
                     "accepted": False,
+                    **current,
                 }
                 continue
 
@@ -214,11 +234,11 @@ def parse_daily_updates(text: str) -> list[dict]:
         # RE_DAILY_LOG_LINK_LINE); time/position arrive on the "- Position:"
         # sub-field line that follows and default here until that line lands.
         if block_type == "log_links":
-            lm = RE_DAILY_LOG_LINK_LINE.match(stripped)
-            if lm:
+            linked = _linked_note(stripped, offered)
+            if linked is not None:
                 _flush_pending()
                 pending_item = {
-                    "target_stem": _extract_wikilink(stripped) or "",
+                    "target_stem": linked,
                     "time": None,
                     "position": "after_last_line",
                     "reason": "",
@@ -247,12 +267,11 @@ def enrich_daily_updates_with_item_keys(entries: list[dict], doc: dict) -> None:
     which is why its identity has to survive the round trip through markdown.
 
     The structured `daily_notes_updates` block the markdown was rendered from
-    still holds `source_item_key`, so the key is recovered by matching on the
-    daily-note stem, the bucket, and the entry's own discriminating field
-    (tracker name / log content / link target). A discriminator that maps to
-    more than one distinct key is ambiguous and is left unset rather than
-    guessed — an absent key falls back to the inbox-root reconstruction, a
-    wrong one names the wrong note.
+    still holds `source_item_key`. An entry is bound by its Source line: by the
+    path it shows, or by its name when one source of that day has it. Its text
+    is the user's to edit, so it only decides between namesakes, and for a log
+    link, which has no Source line. What does not fit exactly one source stays
+    unset, and a source without a path is not deleted (`render_source_actions`).
 
     Mutates `entries` in place. A document without the field is untouched.
 
@@ -266,29 +285,34 @@ def enrich_daily_updates_with_item_keys(entries: list[dict], doc: dict) -> None:
     """
     if not entries or not isinstance(doc, dict):
         return
-    lookup: dict[tuple[str, str, str], str | None] = {}
+    rendered: dict[str, list[tuple[str, str, str]]] = {}
     for day in doc.get("daily_notes_updates") or []:
-        day_stem = day.get("daily_note_stem") or ""
-        for bucket, field in _DAILY_DISCRIMINATOR.items():
-            for entry in day.get(bucket) or []:
-                key = entry.get("source_item_key")
-                if not key:
-                    continue
-                lookup_key = (day_stem, bucket, str(entry.get(field, "")))
-                if lookup_key in lookup and lookup[lookup_key] != key:
-                    lookup[lookup_key] = None  # ambiguous — never guess
-                else:
-                    lookup.setdefault(lookup_key, key)
+        rendered.setdefault(day.get("daily_note_stem") or "", []).extend(
+            (bucket, str(entry.get(field, "")), entry["source_item_key"])
+            for bucket, field in _DAILY_DISCRIMINATOR.items()
+            for entry in day.get(bucket) or [] if entry.get("source_item_key"))
 
-    if not lookup:
-        return
     for day in entries:
-        day_stem = day.get("date") or ""
+        of_day = rendered.get(day.get("date") or "", [])
         for bucket, field in _DAILY_DISCRIMINATOR.items():
-            for entry in day.get(bucket) or []:
-                key = lookup.get((day_stem, bucket, str(entry.get(field, ""))))
+            texts = [str(entry.get(field, "")) for entry in day.get(bucket) or []]
+            for entry, text in zip(day.get(bucket) or [], texts):
+                link, stem = entry.pop("source_link", None), entry.get("source_stem")
+                alike = [key for where, what, key in of_day if (where, what) == (bucket, text)]
+                if stem:
+                    key = _named_source({key for _where, _what, key in of_day}, link, stem, set(alike))
+                else:  # two rows with one text of which one was rendered: the user made the other
+                    key = alike[0] if len(set(alike)) == 1 and texts.count(text) <= len(alike) else None
                 if key:
                     entry["source_item_key"] = key
+
+
+def _named_source(keys: set[str], link: str | None, stem: str, alike: set[str]) -> str | None:
+    """The one of ``keys`` a Source line means; ``alike`` are those whose entry has the same text."""
+    by_path = [key for key in keys if key.removesuffix(".md") == link]
+    by_name = {key for key in keys if key.removesuffix(".md").rsplit("/", 1)[-1] == stem}
+    found = by_path or (by_name if len(by_name) == 1 else by_name & alike)
+    return next(iter(found)) if len(found) == 1 else None
 
 
 # `_restore_daily_item_keys` (the wire-built-output recovery that used to sit

@@ -259,8 +259,8 @@ def test_a_bullet_for_a_unique_title_stays_bare():
 
 
 def test_the_coverage_audit_still_credits_a_qualified_bullet():
-    """`_bullet_titles` reads the alias; the audit keys per-item coverage on
-    it, so a qualified bullet must still credit its note."""
+    """The audit keys per-item coverage on `source_note_title`, which a
+    qualified bullet keeps, so it must still credit its note."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         "instructions_diff_ambig", SCRIPTS_DIR / "instructions-diff.py"

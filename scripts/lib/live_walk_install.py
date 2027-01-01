@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.4.0
 """live_walk_install.py — `live_walk.py install`: the walk's own, unregistered Tomo instance (spec 049 T2.3, PRD F2-AC3, F3-AC2, F3-AC3, F8-AC4).
 
 Why this file exists: a live walk must run Tomo against its own vault copy and
@@ -13,6 +13,7 @@ Usage:
       --root <root> --name live-walk-<runid> --vault <root>/vault --port 41234 \
       --key-file <root>/key --review-block-from <vault-config.yaml> \
       --login token|fallback [--max-duration-s 12000]
+  or, instead of --review-block-from, --setup <folder> (spec 052)
   stdout: {"ok": true, "name", "instance_path", "home", "config_file", "port", "login"}
   with instance_path = <root>/instance-root/<name>/instance (the installer's
   layout), config_file = <root>/instance-root/<name>/tomo-install.json and
@@ -55,6 +56,13 @@ What it does, in this order:
      defaults there); a path the source lacks keeps the installer's value;
      no other key of the source is copied. The file is rewritten through a
      YAML library, keeping its leading comment lines (the version header);
+     With `--setup` instead, the walk brings its whole configuration: the folder
+     holds `vault-config.yaml`, whose top-level keys each replace the
+     installer's whole, and may hold the other files of `SETUP_FILES`, copied to
+     the place named there. Nothing of the owner's instance is read. Refused in
+     step 1: a folder without a readable `vault-config.yaml`, with a profile
+     `tomo/profiles/` does not hold, or with anything else in it (an `.mcp.json`
+     or a settings file could widen what the instance reaches);
   6. `--login token`: removes `<root>/home/.claude/.credentials.json` and makes
      `<root>/home/.claude.json` exactly `{"hasCompletedOnboarding": true}`.
      `--login fallback`: the installer copied the owner's login into the home;
@@ -80,7 +88,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, Callable, List, Optional, Sequence, Tuple
 from urllib.parse import urlsplit
 
 import yaml
@@ -115,6 +123,15 @@ REVIEW_SETUP_KEYS = (
     ("templates", "base_path"),   # review_config.review_setup (template_base), review_match
     ("trackers",),                # review_config.tracker_types, review_day.yesterday_field_names
 )
+# What a `--setup` folder may hold, and where the instance's scripts read it.
+SETUP_FILES = {
+    "vault-config.yaml": Path("config") / "vault-config.yaml",
+    "discovery-cache.yaml": Path("config") / "discovery-cache.yaml",
+    "moc-structure-cache.yaml": Path("config") / "moc-structure-cache.yaml",
+    "garden-audit-exclusions.yaml": Path("config") / "garden-audit-exclusions.yaml",
+    "review-blocks.json": Path("state") / "review-blocks.json",
+}
+SETUP_CONFIG = "vault-config.yaml"
 # `profile` is read too (review_config.load_profile); it reaches the instance as --profile.
 
 
@@ -197,10 +214,44 @@ def _review_source(source: str) -> Tuple[dict, str]:
     block = data.get("review") if isinstance(data, dict) else None
     if not isinstance(block, dict) or not block:
         raise Refusal(f"--review-block-from {source} has no review: block")
+    return data, _profile(data, f"--review-block-from {source}")
+
+
+def _profile(data: dict, what: str) -> str:
     profile = data.get("profile") or DEFAULT_PROFILE
     if not isinstance(profile, str) or "/" in profile or not (PROFILES_DIR / f"{profile}.yaml").is_file():
-        raise Refusal(f"--review-block-from {source} names profile {profile!r}, which tomo/profiles/ does not hold")
-    return data, profile
+        raise Refusal(f"{what} names profile {profile!r}, which tomo/profiles/ does not hold")
+    return profile
+
+
+def read_setup(folder: str) -> dict:
+    """The texts of a setup folder by file name, or a refusal."""
+    path = Path(folder)
+    try:
+        names = sorted(entry.name for entry in path.iterdir())
+        unknown = [name for name in names if name not in SETUP_FILES or not (path / name).is_file() or (path / name).is_symlink()]
+        if unknown:
+            raise Refusal(f"--setup {folder} holds {', '.join(unknown)}; it may hold only the files {', '.join(SETUP_FILES)}")
+        texts = {name: (path / name).read_text(encoding="utf-8") for name in names}
+        config = yaml.safe_load(texts[SETUP_CONFIG]) if SETUP_CONFIG in texts else None
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        raise Refusal(f"--setup {folder} is not readable: {type(error).__name__}") from None
+    if not isinstance(config, dict):
+        raise Refusal(f"--setup {folder} has no {SETUP_CONFIG} with a mapping")
+    _profile(config, f"--setup {folder}")
+    return texts
+
+
+def apply_setup(texts: dict, instance: Path) -> None:
+    """The setup's files in the instance; the top-level keys of its config replace the installer's whole."""
+    for name, text in texts.items():
+        target = instance / SETUP_FILES[name]
+        if name == SETUP_CONFIG:
+            given = yaml.safe_load(text)
+            _rewrite_config(target, lambda installed: {**installed, **given})
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _write_private(target, text)
 
 
 def _get(mapping: Any, path: Sequence[str]) -> Tuple[bool, Any]:
@@ -327,15 +378,19 @@ def check_mcp_kado(mcp: Path, port: int) -> None:
 
 
 def _copy_review_setup(config: Path, source: dict) -> None:
+    _rewrite_config(config, lambda installed: merge_review_setup(installed, source))
+
+
+def _rewrite_config(config: Path, merge: Callable[[dict], dict]) -> None:
     text = config.read_text(encoding="utf-8")
     installed = yaml.safe_load(text)
     if not isinstance(installed, dict):
         raise Refusal(f"{config} written by the installer is not a YAML mapping")
-    merged = merge_review_setup(installed, source)
+    merged = merge(installed)
     header = "".join(itertools.takewhile(lambda line: line.startswith("#"), text.splitlines(keepends=True)))
     new_text = header + yaml.safe_dump(merged, sort_keys=False, allow_unicode=True, default_flow_style=False)
     if yaml.safe_load(new_text) != merged:
-        raise Refusal(f"the review setup did not survive the copy into {config}")
+        raise Refusal(f"the setup did not survive the copy into {config}")
     _write_private(config, new_text)
 
 
@@ -369,8 +424,10 @@ def _fallback_login(home: Path, max_duration_s: int) -> None:
                       f"not after the walk's maximum duration of {max_duration_s} s")
 
 
-def install(root: str, name: str, vault: str, port: int, key_file: str, review_from: str,
-            login: str, max_duration_s: Optional[int]) -> dict:
+def install(root: str, name: str, vault: str, port: int, key_file: str, review_from: Optional[str],
+            login: str, max_duration_s: Optional[int], setup: Optional[str] = None) -> dict:
+    if (review_from is None) == (setup is None):
+        raise Refusal("give exactly one of --review-block-from and --setup")
     if login not in LOGINS:
         raise Refusal(f"--login must be one of {', '.join(LOGINS)}")
     if login == "fallback" and (max_duration_s is None or max_duration_s <= 0):
@@ -378,12 +435,19 @@ def install(root: str, name: str, vault: str, port: int, key_file: str, review_f
     port = _check_port(port)
     paths = _check_paths(root, name, vault, key_file)
     key = _read_key(key_file)
-    source, profile = _review_source(review_from)
+    if setup is None:
+        source, profile = _review_source(review_from)
+    else:
+        texts = read_setup(setup)
+        profile = _profile(yaml.safe_load(texts[SETUP_CONFIG]), "--setup")
     try:
         _run_installer(paths, port, login, profile)
         _set_key(paths.mcp, key)
         check_mcp_kado(paths.mcp, port)
-        _copy_review_setup(paths.vault_config, source)
+        if setup is None:
+            _copy_review_setup(paths.vault_config, source)
+        else:
+            apply_setup(texts, paths.instance)
         if login == "token":
             _token_login(paths.home)
         else:
@@ -397,7 +461,7 @@ def install(root: str, name: str, vault: str, port: int, key_file: str, review_f
 
 def _run(args: argparse.Namespace) -> dict:
     return install(args.root, args.name, args.vault, args.port, args.key_file, args.review_block_from,
-                   args.login, args.max_duration_s)
+                   args.login, args.max_duration_s, args.setup)
 
 
 def register(subparsers) -> None:
@@ -410,7 +474,8 @@ def register(subparsers) -> None:
     parser.add_argument("--vault", required=True, help="<root>/vault")
     parser.add_argument("--port", required=True, type=int, help="the run's Kado port")
     parser.add_argument("--key-file", required=True, help="the file holding the run's Kado key (below the root)")
-    parser.add_argument("--review-block-from", required=True, help="vault-config.yaml whose review setup (REVIEW_SETUP_KEYS, profile) is copied (only read)")
+    parser.add_argument("--review-block-from", default=None, help="vault-config.yaml whose review setup (REVIEW_SETUP_KEYS, profile) is copied (only read)")
+    parser.add_argument("--setup", default=None, help="folder with the walk's own configuration (SETUP_FILES), instead of --review-block-from")
     parser.add_argument("--login", required=True, choices=LOGINS, help="token: no Claude credentials in the home; "
                         "fallback: the owner's copied login, if it outlives --max-duration-s")
     parser.add_argument("--max-duration-s", type=int, default=None,

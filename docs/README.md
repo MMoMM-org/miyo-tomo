@@ -33,6 +33,7 @@ The documentation is organised around the user journey:
   - [Write a note from a template](workflows/note.md) — `/note`, process files, discarding a delivered note
   - [Change a note you already filed](workflows/amend.md) — `/amend`, adding or replacing a section, what it refuses, discarding a delivered set
   - [Review a week, month or quarter](workflows/review.md) — `/review`, setup and section mapping, the marks, open reviews
+- [Release notes](release-notes.md) — what is new, the order of an update, rebuilding a refused instruction set
 - [FAQ](faq.md) — short answers to common questions
 - [Troubleshooting](troubleshooting.md) — common errors and recovery
 - [Vault Compatibility](vault-compatibility.md) — templates and plugins (Templater, update-time-on-edit, Linter) that act on the files Tomo writes

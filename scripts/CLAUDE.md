@@ -78,7 +78,7 @@ Contents:
   file-system error or an internal error (`{"ok": false, "error": ...}`;
   an internal error's traceback goes to stderr). Each
   subcommand lives in a sibling module that exposes `register(subparsers)`
-  (`live_walk_snapshot`, `_vault`, `_install`, `_kado`, `_checks`);
+  (`live_walk_snapshot`, `_vault`, `_install`, `_kado`, `_user`, `_checks`);
   `live_walk_common.py` holds the output contract and the path guards;
   `live_walk_vault_graders.py` holds the vault graders `grade` runs.
   Blast radius: `snapshot` writes only a new or empty golden folder
@@ -94,8 +94,12 @@ Contents:
   under the run root: a new `<run root>/home`, `<run root>/registry.json`
   (its own `TOMO_REGISTRY_FILE`) and `<run root>/instance-root/<name>`,
   plus a scratch HOME in `$TMPDIR` it removes again; it only reads the
-  `--review-block-from` config and the owner's registry, and refuses a
+  `--review-block-from` config (with `--setup`, the walk's own folder
+  instead) and the owner's registry, and refuses a
   name that registry already holds.
+  `user-edit` changes or adds one `.md` file in a run's own vault copy
+  (`<run root>/vault`, links out of it refused), outside the inbox too.
+  `prepare-vault --empty-inbox` empties `100 Inbox/` of that copy only.
   `probe` and `vault-action` write only below `100 Inbox/` of the run's
   Kado on `--port`; an owner port gets one MCP `tools/list` and nothing
   else.

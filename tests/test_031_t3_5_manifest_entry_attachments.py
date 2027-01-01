@@ -71,7 +71,7 @@ def _run(monkeypatch, tmp_path, confirmed_items: list[dict]) -> Path:
     )
     monkeypatch.setattr(ir, "KadoClient", lambda: MagicMock())
     monkeypatch.setattr(ir, "read_template", lambda _client, _ref: "# {{title}}\n")
-    monkeypatch.setattr(ir, "read_note_body", lambda *_a, **_kw: "")
+    monkeypatch.setattr(ir, "read_source", lambda *_a, **_kw: "")
     monkeypatch.setattr(ir, "render_via_script", lambda *_a, **_kw: "# Dresden\nbody\n")
     monkeypatch.setattr(ir, "build_actions", lambda *_a, **_kw: ([], []))
     monkeypatch.setattr(ir, "resolve_target_moc_paths", lambda _actions, _client: 0)

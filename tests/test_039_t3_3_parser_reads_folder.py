@@ -203,7 +203,7 @@ def test_folder_line_outside_an_entry_is_ignored():
     rendered = _rendered(c)
     stray = f"- Folder: `{TYPED_DIR}`"
     head, sep, rest = rendered.partition("### ")
-    md = head + stray + "\n\n" + sep + rest + "\n## Next Section\n\n" + stray + "\n"
+    md = head + stray + "\n\n" + sep + rest + "\n## Suggestions\n\n" + stray + "\n"      # the next part of the document
     assert _folder(md, c) == (DEFAULT_DIR, False)
 
 

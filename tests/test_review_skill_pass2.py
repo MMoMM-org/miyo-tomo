@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.13
+# version: 0.1.14
 """test_review_skill_pass2.py — spec 045 T5.2 / P5: the Pass 2 steps of the periodic-review skill.
 
 Continue (`parse`), preview, deliver and drop: every refusing problem of lib/review_delivery.REFUSING
@@ -107,17 +107,27 @@ PREVIEW_PROBLEMS = {
     "place-landing-off-limits": ("- `landing-off-limits` with no entry of `sections` carrying a `stop` → say that the \"Tomo Review\" section, placed at `place.anchor`, would land in an off-limits section, that the place is changed with `/review setup`, and that nothing is delivered; stop."),
     # spec 046 T5.5 lines, T5.6 dialogue (tests/test_046_t5_6_skill_choices.py pins the sub-bullets)
     "section-stops": ("- `section-missing`, `section-ambiguous`, `section-broken`, `section-moved`, "
-                      "`block-in-review-section` or `landing-off-limits` with no other problem in `problems` → "
+                      "`block-in-review-section`, `block-edited`, `items-without-place` or `landing-off-limits` with no other problem in `problems` → "
                       "- Print the plan as `ok` with empty `problems` below does, without its question. "
                       "- Then per entry of `sections` with a `stop` one line in `<language>` (`review.language` of "
                       "`config/vault-config.yaml`, Read it), naming: "
-                      "- the section `<section heading>` (step 5) of its `key` "
-                      "- its `placement` "
+                      "- the section `<section heading>` (step 5) of its `key`; the `key` `tomo-review` is named "
+                      "\"Tomo Review\" "
+                      "- its `placement`; the `key` `tomo-review` has none "
                       "- why it stops: its heading is not in the target note, is there more than once, Tomo's "
                       "earlier block in it is broken, the block was moved under `block_at.heading`, the block sits "
                       "inside the \"Tomo Review\" section, or it would land in an off-limits section "
+                      "- for `edit_state` `edited`: the user changed Tomo's earlier block since it was delivered, "
+                      "and replacing it discards these changes "
+                      "- for `edit_state` `unknown`: Tomo has no record of this block and cannot tell whether the "
+                      "user changed it, and replacing it discards any changes "
+                      "- for `block-edited` with `block_at`: the block sits under `block_at.heading`, and `replace` replaces it there "
+                      "- for `items-without-place`: the items of these sections were to go into the \"Tomo Review\" "
+                      "section, which was to stay as it is, so they have no place; either `skip` for every such "
+                      "section, or `replace` for the \"Tomo Review\" section "
                       "- its `choices`: `skip` leaves the section out, `review` puts its items into the "
-                      "\"Tomo Review\" section, `confirm-moved` replaces the block where it sits now "
+                      "\"Tomo Review\" section, `confirm-moved` replaces the block where it sits now, "
+                      "`keep` leaves the block as it is and its new items do not land, `replace` puts the new text in its place "
                       "- Beside another problem only that problem's line applies."),
     "choice-invalid": ("- `choice-invalid` → say the note changed since the preview: the choice for each key in "
                        "`choices_invalid` answers no stop of that section now; rerun `preview` without the section "
@@ -302,8 +312,9 @@ def test_deliver_branches_on_status_then_problems_or_failed_step():
     assert ("- `delivered` or `resumed` → report `target`, `place`, `paths.set_json`, `paths.set_md` and "
             "`paths.note` when set, and \"Next: review and apply the instruction set in Hashi, or by hand with the "
             "readable instructions.\"") in text
-    assert ("- `refused` → `name-taken` with `step` `note` → say a note at `exists_path` is not Tomo's and nothing "
-            "was overwritten; stop. `name-taken` with `step` `set_json` or `set_md` → say an earlier instruction set "
+    assert ("- `refused` → `name-taken` with `step` `note` → say the note at `exists_path` may be Tomo's own from "
+            "an earlier delivery or hold changes of the user's, that nothing was overwritten, and that the user moves "
+            "or deletes it in Obsidian and runs `/review` again; stop. `name-taken` with `step` `set_json` or `set_md` → say an earlier instruction set "
             "of this review waits at `exists_path` and nothing was overwritten; for a fresh delivery the user applies "
             "that set in Hashi, or deletes it in Obsidian (with `step` `set_json` also the readable instructions "
             "beside it), then runs `/review` and chooses Resume; stop. `set-exists` or `set-withdrawn` → as in step 7. `replan-differs`, `anchor-needed` or `choices-needed` "

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """test_046_t6_3_end_own_text.py — `end` means the end of the heading's own text (spec 046 T6.3, owner 2026-11-17).
 
 The joint run with Hashi (round 1) delivered `end` as Hashi `inside`, which appends at the end of the heading's
@@ -142,7 +142,7 @@ def test_an_off_limits_parent_still_stops_end():
 
 def test_a_rerun_replaces_the_new_block_scoped_to_the_parent():
     first = apply(note(W13), rsp.plan_section(OWN, note(W13), WEEK, ITEMS).action("I01", "w.md"))
-    p = rsp.plan_section(OWN, first, WEEK, [{"text": "new item"}])
+    p = rsp.plan_section(OWN, first, WEEK, [{"text": "new item"}], edited=lambda marker, lines: False)
     assert p.mode == "replace" and p.scope == {"heading": "In my own words", "level": 3}
     out = apply(first, p.action("I01", "w.md"))
     assert out == first.replace("- one item", "- new item")
@@ -150,7 +150,7 @@ def test_a_rerun_replaces_the_new_block_scoped_to_the_parent():
 
 def test_a_block_an_earlier_run_left_after_the_last_sub_section_is_still_replaced_in_place():
     old = W13[:19] + [*block("s6"), ""] + W13[19:]
-    p = rsp.plan_section(OWN, note(old), WEEK, [{"text": "new item"}])
+    p = rsp.plan_section(OWN, note(old), WEEK, [{"text": "new item"}], edited=lambda marker, lines: False)
     assert p.mode == "replace" and p.scope == {"heading": "In my own words", "level": 3} and p.notices == [
         "block-replaced"]
 

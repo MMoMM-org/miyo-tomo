@@ -9,7 +9,7 @@
 
 **Tomo (友, "friend") is an AI knowledge companion for your Obsidian vault** — not just an inbox processor. It helps you make sense of what you capture and shape it into knowledge you can navigate: triaging your inbox, exploring vault structure and MOC hierarchy, and suggesting how to connect, file, and shape each item into well-formed notes. You stay the author throughout — Tomo proposes the changes, you review and apply them.
 
-Tomo runs inside an isolated Docker container. All vault access goes through [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) — no direct filesystem access to your Obsidian vault.
+Tomo runs inside an isolated Docker container. It reads and writes your vault through [MiYo Kado](https://github.com/MMoMM-org/miyo-kado) — no direct filesystem access to your Obsidian vault.
 
 <p align="center">
   <img src="assets/tomo-hanko.png" alt="Tomo hanko seal (友)" width="140">
@@ -24,8 +24,8 @@ Tomo runs inside an isolated Docker container. All vault access goes through [Mi
 - **`/note`** — Writes a note from one of your vault templates: picks the template, asks about the points your material leaves open, and delivers the filled note plus an instruction set to your inbox for you to apply in [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi)
 - **`/amend`** — Changes one section of a note you already filed: adds text under a heading or replaces the text under it, and delivers the change as an instruction set to your inbox for you to apply in [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi)
 - **`/review`** — Reviews a finished week, month or quarter from your daily notes, follows up what the previous review left open, and writes a review document to your inbox where you keep, edit or drop each item; the approved items go into your weekly, monthly or quarterly note via an instruction set for [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi), filling your own template sections where you mapped them. See [Review a week, month or quarter](docs/workflows/review.md); where the journal content it reads rests is in [PRIVACY.md](PRIVACY.md#where-read-content-rests).
-- **Voice memo transcription (optional, local)** — drop audio files (`.m4a`, `.mp3`, `.wav`, …) into the inbox and `/inbox` transcribes them locally via [faster-whisper](https://github.com/SYSTRAN/faster-whisper) before Pass 1. Opt-in via the install wizard; models stay on your machine, no cloud round-trips
-- **IDE Bridge (optional, local)** — gives Claude Code inside the container live editor context from Obsidian (active file, selection, cursor) via the [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi) plugin. Opt-in via the install/update wizard; a `socat` proxy forwards a container-localhost port to the host — no exposed ports, host-only (`127.0.0.1`), and vault content still flows solely through Kado
+- **Voice memo transcription (optional, local)** — drop audio files (`.m4a`, `.mp3`, `.wav`, …) into the inbox and `/inbox` transcribes them locally via [faster-whisper](https://github.com/SYSTRAN/faster-whisper) before Pass 1. Opt-in via the install wizard; the audio and the speech model stay on your machine, and the transcript is then processed like any other inbox note
+- **IDE Bridge (optional, local)** — gives Claude Code inside the container live editor context from Obsidian (active file, selection, cursor) with each message you send, via the [Tomo Hashi](https://github.com/MMoMM-org/miyo-tomo-hashi) plugin. Opt-in via the install/update wizard; a `socat` proxy forwards a container-localhost port to the host, with no port exposed. The selected text comes from Hashi, not through Kado, so Kado's deny rules do not apply to it, see [PRIVACY.md](PRIVACY.md#in-every-session)
 - Framework-agnostic — ships MiYo and LYT profiles; copy one to adapt it to your own framework
 
 ## How It Works
@@ -50,7 +50,7 @@ Tomo uses a **2-pass proposal model**. You always stay in control.
 
 ### Cleanup
 
-8. Applied documents stay in your inbox until you remove them. `/inbox` reports `idle` for this work, and nothing is archived automatically
+8. Applied documents stay in your inbox until you remove them, or Tomo Hashi does with its setting **Clean up after full apply** (off by default). `/inbox` reports `idle` for this work
 
 **Tomo proposes, you decide, you apply.**
 
@@ -69,7 +69,7 @@ User config always wins over profile defaults. Discovery cache informs but never
 
 ### Security Model
 
-- All vault access via Kado MCP (5-gate permission chain)
+- Tomo's vault access goes through Kado MCP (5-gate permission chain). One exception, off by default: the IDE Bridge hands Claude the text you select in Obsidian, past Kado
 - Docker container isolation — no vault filesystem mount
 - MVP execution boundary: Tomo writes only to the inbox folder
 - Every change is a proposal — user approval required before application
@@ -222,7 +222,7 @@ On native Linux Docker, desktop notifications from a Tomo session do not arrive:
 - **Kouzou** (構造) — Claude Code infrastructure (private)
 - **[Kado](https://github.com/MMoMM-org/miyo-kado)** (門) — MCP server for Obsidian vault access
 - **Tomo** (友) — AI workflows (this repo)
-- **Tomo Hashi** (友橋) — Obsidian plugin that reads `instructions.json` and executes actions in the vault. Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.35.0 or later; older releases refuse them with a version message, so update Tomo Hashi first. Consumer contract: [`docs/instructions-json.md`](docs/instructions-json.md). Tomo can scaffold Hashi's `before`/`after` hooks for you via `/hashi-hook`.
+- **Tomo Hashi** (友橋) — Obsidian plugin that reads `instructions.json` and executes actions in the vault. Tomo writes instruction sets in wire v5, which needs Tomo Hashi 0.36.0 or later; an older Hashi refuses sets that carry the new checks, so update Tomo Hashi first. Before Hashi replaces text or deletes a note, it compares the note with what Tomo read and refuses the change if you edited it since, see [If you edit a note before you apply](docs/workflows/inbox.md#if-you-edit-a-note-before-you-apply). Consumer contract: [`docs/instructions-json.md`](docs/instructions-json.md). Tomo can scaffold Hashi's `before`/`after` hooks for you via `/hashi-hook`.
 
 ## License
 

@@ -110,8 +110,8 @@ def test_origin_and_audio_peer_delete_name_notes_then_both_assets():
     assert len(notes) == 2 and len(assets) == 2
     expected = notes + assets
     assert _delete(actions, ORIGIN)["depends_on"] == expected
-    assert _delete(actions, PEER)["depends_on"] == expected
-    assert _delete(actions, PEER)["depends_on"] == _delete(actions, ORIGIN)["depends_on"]
+    # then the transcript's own delete (spec 052)
+    assert _delete(actions, PEER)["depends_on"] == [*expected, _delete(actions, ORIGIN)["id"]]
 
 
 def test_shared_attachment_is_named_by_both_origins_deletes():
@@ -179,7 +179,7 @@ def test_036_contract_still_holds_with_attachments():
         assert set(d["depends_on"]) <= ids
     assert _delete(actions, OTHER)["depends_on"] == [_ids(actions, "move_note")[1]]
     origin_deps = _delete(actions, ORIGIN)["depends_on"]
-    assert _delete(actions, PEER)["depends_on"] == origin_deps
+    assert _delete(actions, PEER)["depends_on"] == [*origin_deps, _delete(actions, ORIGIN)["id"]]
     assert set(_ids(actions, "move_asset")) <= set(origin_deps)
 
 

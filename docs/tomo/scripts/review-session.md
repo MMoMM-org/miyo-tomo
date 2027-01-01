@@ -521,3 +521,9 @@ one the setup dialogue would have to carry back.
 
 WHY: as in `note-session.py`: `ensure_ascii=True` cannot fail on a non-UTF-8
 stdout or a lone surrogate, and every reader decodes the escapes.
+
+## WHY `start` Records a Review It Does Not List (spec 052 T5.0)
+
+A delivered review whose set is gone is finished when its text is in the note. `start` writes `applied_reported` for it,
+as for one it reports, so the comparison is made once and a later edit in the note cannot reopen the review. A failed
+write adds no notice: the only cost is the same comparison next time.

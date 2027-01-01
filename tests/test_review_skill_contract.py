@@ -76,7 +76,7 @@ ERROR_HANDLING_ROWS = {
     "preview / deliver set-exists": "say an instruction set for this review waits for Hashi and is not applied yet; nothing is delivered",
     "preview / deliver set-withdrawn": "say an earlier Drop emptied the instruction set but did not finish",
     "drop kado-write-failed twice": "say the next `/review` lists this review again and offers Drop",
-    "deliver name-taken": "say a note at `exists_path` is not Tomo's and nothing was overwritten",
+    "deliver name-taken": "say the note at `exists_path` may be Tomo's own from an earlier delivery or hold changes of the user's, that nothing was overwritten, and that the user moves or deletes it in Obsidian and runs `/review` again; stop.",
     "deliver doc-changed": "- `stopped` → the payloads in `paths` already written count as done. Then by `conflict`:",
     "deliver doc-changed open-unsaved": "the document is open in Obsidian with unsaved changes; the user saves it (Cmd+S) or closes it",
     "deliver stopped retry": "- Retry → rerun `deliver --stem <stem>` and branch on it by this list.",

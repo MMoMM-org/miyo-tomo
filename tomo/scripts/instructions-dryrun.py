@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
-# version: 0.4.1
+# version: 0.8.0
 """instructions-dryrun.py — Validate an instructions.json is Tomo-Hashi-ready.
 
 Reads an instructions.json file and prints a one-line summary of each action
 that the executor (Tomo Hashi, backlog F-01) would run. No Kado calls,
 no vault writes — a pure parse + projection.
 
-Checks every action kind any producer emits (/inbox, /note, /amend, /review,
-garden audit) for the fields Hashi needs. In a schema_version "5" set every
-replace_section also needs expected_section_sha256. Field formats are left to
-the schemas. Note text (content, edit_note_text match/replace) is never printed.
+The rules are lib/set_check.py's, the same every producer asks before it delivers a set: the
+fields Hashi needs per kind, what Tomo read before each change in a schema_version "5" set, a
+depends_on that names an action running later, one id twice, and Hashi's schema when jsonschema is
+installed. A set of any shape is reported, never a traceback. Note text (content, edit_note_text
+match/replace) and the expectations of V5_REQUIRED_FIELDS are never printed, except the first
+characters of a section's hash. A failure names the action's position, id and kind and the fields.
 
 Exit codes:
-  0 — every action parsed and has all required fields
-  1 — one or more actions missing required fields or using an unknown type
-  2 — file not found / JSON parse error
+  0 — Hashi accepts the set. When its schema could not be checked, stderr and the last line say so,
+      and only Tomo's own rules are met: an unknown field or a wrong format can still be in it
+  1 — Hashi would refuse the set, or could not make one of its changes
+  2 — file not found, not readable or not JSON
 """
 from __future__ import annotations
 
@@ -23,77 +26,11 @@ import json
 import sys
 from pathlib import Path
 
-REQUIRED_FIELDS_BY_KIND = {
-    "move_note": {"id", "action", "source", "destination", "title"},
-    "move_asset": {"id", "action", "source", "destination"},
-    "link_to_moc": {"id", "action", "target_moc", "anchor", "placement", "line_to_add"},
-    "add_relationship": {"id", "action", "target_moc_path", "marker", "line"},
-    "update_tracker": {"id", "action", "daily_note_path", "date", "field", "value", "syntax"},
-    "update_log_entry": {"id", "action", "daily_note_path", "date", "section", "position", "content"},
-    "update_log_link": {"id", "action", "daily_note_path", "date", "section", "position", "target_stem"},
-    "create_moc": {"id", "action", "source", "destination", "title"},
-    "delete_source": {"id", "action", "source_path", "reason"},
-    "skip": {"id", "action"},
-    "edit_frontmatter": {"id", "action", "path", "property", "operation"},
-    "insert_under_marker": {"id", "action", "target_path", "anchor", "placement", "content"},
-    "replace_section": {"id", "action", "target_path", "anchor", "content"},
-    "replace_between_markers": {"id", "action", "target_path", "start_marker", "end_marker", "content"},
-    "edit_note_text": {"id", "action", "path", "match", "replace"},
-    "remove_up_link": {"id", "action", "path", "link"},
-    "resolve_dead_link": {"id", "action", "path", "target", "replace"},
-}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-ANCHORED_KINDS = ("insert_under_marker", "replace_section")
-INSERT_PLACEMENTS = ("inside", "before", "after")
-EDIT_OCCURRENCES = ("first", "all")
-FINGERPRINT_VERSION = "5"
-
-
-def _edit_frontmatter_missing(action: dict) -> set[str]:
-    """Extra required-field checks the flat whitelist above can't express.
-
-    The schema states these as conditional (allOf), not flat `required`:
-    operation='set' requires `value`, and exactly one of `expected` /
-    `expected_absent` must be present (the schema's mutual-exclusion guard).
-    """
-    missing: set[str] = set()
-    if action.get("operation") == "set" and "value" not in action:
-        missing.add("value")
-    if "expected" not in action and "expected_absent" not in action:
-        missing.add("expected (or expected_absent)")
-    return missing
-
-
-def _anchor_missing(action: dict) -> set[str]:
-    """The anchor's inner keys; a null value is allowed."""
-    if "anchor" not in action:
-        return set()
-    anchor = action["anchor"]
-    if not isinstance(anchor, dict):
-        return {"anchor.type", "anchor.value"}
-    return {f"anchor.{key}" for key in ("type", "value") if key not in anchor}
-
-
-def problems(action: dict, schema_version) -> tuple[set[str], set[str]]:
-    """(missing fields, invalid fields) of ``action`` in a set of ``schema_version``.
-
-    The caller has checked that the kind is known.
-    """
-    kind = action.get("action")
-    missing = REQUIRED_FIELDS_BY_KIND[kind] - set(action)
-    invalid: set[str] = set()
-    if kind == "edit_frontmatter":
-        missing |= _edit_frontmatter_missing(action)
-    if kind in ANCHORED_KINDS:
-        missing |= _anchor_missing(action)
-    if kind == "insert_under_marker" and "placement" in action and action["placement"] not in INSERT_PLACEMENTS:
-        invalid.add("placement")
-    if kind == "edit_note_text" and "occurrence" in action and action["occurrence"] not in EDIT_OCCURRENCES:
-        invalid.add("occurrence")
-    if (kind == "replace_section" and schema_version == FINGERPRINT_VERSION
-            and "expected_section_sha256" not in action):
-        missing.add("expected_section_sha256")
-    return missing, invalid
+from lib import set_check  # noqa: E402
+from lib.set_check import EDIT_OCCURRENCES, INSERT_PLACEMENTS, KNOWN_VERSIONS  # noqa: E402
+from lib.tracker_proposals import proposal_text  # noqa: E402
 
 
 def _anchor_text(action: dict) -> str:
@@ -126,7 +63,7 @@ def describe(action: dict) -> str:
                 f"marker={action.get('marker')!r} line={action.get('line')!r}")
     if kind == "update_tracker":
         return (f"{aid} update_tracker: {action.get('daily_note_path')} "
-                f"{action.get('field')}={action.get('value')} ({action.get('syntax')})")
+                f"{action.get('field')}={proposal_text(action.get('value'))} ({action.get('syntax')})")
     if kind == "update_log_entry":
         pos = action.get('position')
         time = f"@{action['time']} " if action.get('time') else ""
@@ -182,6 +119,11 @@ def main() -> int:
     p.add_argument("--quiet", action="store_true", help="Only report failures.")
     args = p.parse_args()
 
+    for stream in (sys.stdout, sys.stderr):
+        # A lone surrogate is valid JSON, but printing it raises.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+
     path = Path(args.path)
     if not path.exists():
         print(f"error: file not found: {path}", file=sys.stderr)
@@ -191,33 +133,44 @@ def main() -> int:
     except json.JSONDecodeError as exc:
         print(f"error: invalid JSON: {exc}", file=sys.stderr)
         return 2
+    except (ValueError, RecursionError):
+        # Not UTF-8, nested too deeply, or a number too long for int().
+        print("error: invalid JSON: cannot be decoded", file=sys.stderr)
+        return 2
+    except OSError:
+        print(f"error: cannot read file: {path}", file=sys.stderr)
+        return 2
 
-    actions = doc.get("actions") or []
+    broken = set_check.envelope_failures(doc)
+    actions = doc.get("actions") if isinstance(doc, dict) else None
+    if not isinstance(actions, list):
+        print(f"  [FAIL] {broken[0]}", file=sys.stderr)
+        print("instructions-dryrun: 1 failures", file=sys.stderr)
+        return 1
     schema_version = doc.get("schema_version")
     if not args.quiet:
         print(f"instructions-dryrun: {path}")
-        print(f"  schema_version: {doc.get('schema_version')}")
+        print(f"  schema_version: {schema_version if schema_version in KNOWN_VERSIONS else '?'}")
         print(f"  generated:      {doc.get('generated')}")
         print(f"  profile:        {doc.get('profile')}")
         print(f"  action_count:   {doc.get('action_count')} (actual: {len(actions)})")
         print()
 
-    failures = 0
-    for action in actions:
-        kind = action.get("action")
-        if kind not in REQUIRED_FIELDS_BY_KIND:
-            print(f"  [FAIL] {action.get('id', '?')} unknown kind: {kind!r}", file=sys.stderr)
-            failures += 1
-            continue
-        missing, invalid = problems(action, schema_version)
-        if missing or invalid:
-            parts = ([f"missing: {sorted(missing)}"] if missing else []) + \
-                    ([f"invalid: {sorted(invalid)}"] if invalid else [])
-            print(f"  [FAIL] {action.get('id', '?')} ({kind}) {' '.join(parts)}", file=sys.stderr)
+    for failure in broken:
+        print(f"  [FAIL] {failure}", file=sys.stderr)
+    failures = len(broken)
+    for action, failure in zip(actions, set_check.action_failures(actions, schema_version)):
+        if failure:
+            print(f"  [FAIL] {failure}", file=sys.stderr)
             failures += 1
             continue
         if not args.quiet:
             print(f"  [OK]   {describe(action)}")
+    if not failures:
+        # Whatever the two views above do not cover.
+        for failure in set_check.set_failures(doc):
+            print(f"  [FAIL] {failure}", file=sys.stderr)
+            failures += 1
 
     if not args.quiet:
         print()
@@ -225,7 +178,8 @@ def main() -> int:
         print(f"instructions-dryrun: {failures} failures", file=sys.stderr)
         return 1
     if not args.quiet:
-        print(f"instructions-dryrun: all {len(actions)} actions OK")
+        print(f"instructions-dryrun: all {len(actions)} actions OK"
+              + ("" if set_check.schema_checked() else " by Tomo's own rules; Hashi's schema was not checked"))
     return 0
 
 

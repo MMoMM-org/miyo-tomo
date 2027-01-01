@@ -133,6 +133,17 @@ def test_pass_2_writes_no_set_for_a_guessed_inbox(unusable, tmp_path):
     assert not list(tmp_path.glob("rendered/*instructions*"))
 
 
+def test_pass_2_never_quotes_a_broken_config(tmp_path):
+    (tmp_path / "parsed.json").write_text(json.dumps({"confirmed_items": []}), encoding="utf-8")
+    (tmp_path / "broken.yaml").write_text("secret: [Private/Doctor\nother: 1\n", encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, str(SCRIPTS / "instruction-render.py"), "--suggestions", "parsed.json",
+         "--output-dir", "rendered", "--config", "broken.yaml"],
+        capture_output=True, text=True, cwd=tmp_path)
+    assert done.returncode == 2
+    assert "Doctor" not in done.stderr and "other" not in done.stderr
+
+
 def _read_field(config_text: str | None, tmp_path, *more):
     path = tmp_path / "vault-config.yaml"
     if config_text is not None:
@@ -143,7 +154,7 @@ def _read_field(config_text: str | None, tmp_path, *more):
 
 
 @pytest.mark.parametrize("case", ["file missing", "invalid yaml", "not a mapping", "field missing",
-                                  "field null", "field empty", "field blank"])
+                                  "field null", "field empty", "field blank", "vault root", "dot", "parent", "a mapping"])
 def test_field_reader_fails_without_a_value(tmp_path, case):
     done = _read_field(UNUSABLE[case][0], tmp_path)
     assert done.returncode == 1
@@ -156,6 +167,16 @@ def test_field_reader_default_stands_in_for_a_blank_value_only(tmp_path):
     assert _read_field('concepts:\n  inbox: "A/"\n', tmp_path, "--default", "X/").stdout == "A/\n"
     broken = _read_field(UNUSABLE["invalid yaml"][0], tmp_path, "--default", "X/")
     assert broken.returncode == 1 and broken.stdout == ""
+
+
+def test_a_runtime_text_that_joins_the_inbox_drops_the_trailing_slash():
+    joined = [p for p in (ROOT / "tomo" / "dot_claude" / "skills").rglob("SKILL.md")
+              if '--vault "<inbox>/' in p.read_text(encoding="utf-8")
+              and "--field concepts.inbox\n" in p.read_text(encoding="utf-8")]
+    assert len(joined) == 2
+    for path in joined:
+        text = path.read_text(encoding="utf-8")
+        assert text.count("--field concepts.inbox\n") == text.count("without its trailing `/` as `<inbox>`")
 
 
 def test_no_runtime_text_hands_out_a_default_inbox():

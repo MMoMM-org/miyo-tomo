@@ -179,7 +179,7 @@ def load_config(config_path: str) -> dict:
         with path.open(encoding="utf-8") as fh:
             cfg = yaml.safe_load(fh) or {}
     except Exception as exc:  # noqa: BLE001
-        print(f"  [warn] Could not parse {config_path}: {exc}", file=sys.stderr)
+        print(f"  [warn] Could not parse {config_path} ({type(exc).__name__})", file=sys.stderr)
         return resolved
 
     for key in list(resolved):

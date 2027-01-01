@@ -129,7 +129,7 @@ dry-render it (step 3b). Only if `ok` is true, write it to the inbox:
 ```
 python3 scripts/read-config-field.py --field concepts.inbox
 ```
-Remember stdout as `<inbox>`. If exit code is non-zero: STOP — show stderr to the user. Do NOT write.
+Remember stdout without its trailing `/` as `<inbox>`. If exit code is non-zero: STOP — show stderr to the user. Do NOT write.
 ```
 python3 scripts/kado-write-file.py --no-overwrite \
   --local tomo-tmp/<stem>-converted.md --vault "<inbox>/<stem>-converted.md"
@@ -146,7 +146,7 @@ AskUserQuestion "Which note type?": atomic / moc / daily / project / source
 python3 scripts/template-doctor.py scaffold --type <note-type> > tomo-tmp/<note-type>-scaffold.md
 python3 scripts/read-config-field.py --field concepts.inbox
 ```
-Remember stdout as `<inbox>`. If exit code is non-zero: STOP — show stderr to the user. Do NOT write.
+Remember stdout without its trailing `/` as `<inbox>`. If exit code is non-zero: STOP — show stderr to the user. Do NOT write.
 ```
 python3 scripts/kado-write-file.py --no-overwrite \
   --local tomo-tmp/<note-type>-scaffold.md --vault "<inbox>/t_<note-type>_scaffold.md"

@@ -19,7 +19,8 @@
 #   --fields (batch):  one key=value per line, or JSON with --format json
 #
 # Exits 1 if --field is used and the field is missing or blank (no --default), or
-# the file is missing or not valid YAML (with or without --default).
+# the file is missing or not valid YAML (with or without --default), or
+# concepts.inbox is not a folder inside the vault.
 # With --fields, missing fields are omitted (no error).
 
 from __future__ import annotations
@@ -30,6 +31,10 @@ import sys
 from pathlib import Path
 
 import yaml
+
+from lib.inbox_setting import checked_inbox
+
+INBOX_FIELD = "concepts.inbox"
 
 
 def get_field(data: dict, dotted: str):
@@ -76,6 +81,10 @@ def main() -> int:
                     print(f"ERROR: field is empty: {args.field}", file=sys.stderr)
                 return 1
             value = args.default
+        # "/" would hand an agent the whole vault as inbox (#340).
+        if args.field == INBOX_FIELD and checked_inbox(value) is None:
+            print(f"ERROR: {INBOX_FIELD} is not a folder inside the vault: {cfg_path}", file=sys.stderr)
+            return 1
         sys.stdout.write(str(value) + "\n")
         return 0
 

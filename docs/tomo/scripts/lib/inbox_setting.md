@@ -41,5 +41,5 @@ that quotes the file.
 | `inbox-triage.py` | exit 1 before Kado is contacted |
 | `instruction-render.py` | exit 2, no instruction set |
 | `note-instructions.py`, `amend-instructions.py` | own check on the same folder rule |
-| `read-config-field.py --field concepts.inbox` | exit 1 for a missing or blank value; it knows no folder rule |
+| `read-config-field.py --field concepts.inbox` | exit 1 for a missing or blank value and for a value that breaks the folder rule, so every agent that asks is covered |
 | `file-suggestion.sh` (the `@` picker) | keeps `100 Inbox/`: it only lists names for the picker, and lists the vault anyway |

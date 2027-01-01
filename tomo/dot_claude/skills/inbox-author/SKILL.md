@@ -113,7 +113,7 @@ If exit code is non-zero: STOP — surface the parse error and offer to recompos
 python3 scripts/read-config-field.py --field concepts.inbox
 ```
 
-If exit code is non-zero: STOP — show stderr to the user. Do NOT write.
+Remember stdout without its trailing `/` as `<inbox>`. If exit code is non-zero: STOP — show stderr to the user. Do NOT write.
 
 ```bash
 python3 scripts/kado-write-file.py --no-overwrite \

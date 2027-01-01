@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_producer_sweep.py — every set Tomo delivers carries the checks, whoever builds it (052 T3.6, PRD F7-AC1).
 
 `producer_sweep_kit.CASES` drives each producer through the scripts the runtime calls. A mutation falsifies:
@@ -7,6 +7,7 @@
 - an expectation missing in one producer: `test_every_delivered_set_is_one_hashi_accepts`;
 - a new line that builds an action and that no case runs, or a case that no longer reaches one:
   `test_every_place_that_builds_an_action_is_in_the_sweep`;
+- a place that stays in `NO_SCRIPT_YET` although its script is there: `test_no_place_waits_for_a_script_that_exists`;
 - a new script that wraps actions in a set of its own: `test_a_set_is_built_in_four_places_only`;
 - a time Hashi refuses: `test_a_time_is_one_hashi_accepts`.
 
@@ -81,6 +82,13 @@ NO_ACTION_OF_A_SET = {
     ("tag-handler-resolve.py", "resolve_item"): (1, "the rule that matches a tag"),
 }
 
+# Places that do build an action of a set, but that no script runs yet: file, function, how many. They wait for `/connect`.
+CONNECT = SCRIPTS / "connect-instructions.py"
+NO_SCRIPT_YET = {
+    ("lib/connect_place.py", "_under_heading"): 1,
+    ("lib/property_edit.py", "build"): 1,
+}
+
 
 def _named(node, constants: dict, module: Path):
     """The text ``node`` stands for: a constant, or a name with one, also when it is imported. None when unknown."""
@@ -150,18 +158,31 @@ def test_every_place_that_builds_an_action_is_in_the_sweep(bench):
         sys.settrace(before)
 
     missed, exempt, kinds = [], Counter(), set()
+    waiting, reached = Counter(), []
     for module in sorted(SCRIPTS.rglob("*.py")):
         name = str(module.relative_to(SCRIPTS))
         for function, kind, lines in places(module.read_text(encoding="utf-8"), module):
             if (name, function) in NO_ACTION_OF_A_SET:
                 exempt[name, function] += 1
                 continue
+            runs = any((str(module), line) in ran for line in lines)
+            if (name, function) in NO_SCRIPT_YET:
+                waiting[name, function] += 1
+                reached += [f"{name}:{lines[0]} {function}"] if runs else []
+                continue
             kinds.add(kind)
-            if not any((str(module), line) in ran for line in lines):
+            if not runs:
                 missed.append(f"{name}:{lines[0]} {function} ({kind or 'unknown kind'})")
     assert missed == [], "add a case to producer_sweep_kit.CASES, or say in NO_ACTION_OF_A_SET what the dict is"
     assert exempt == {place: count for place, (count, _) in NO_ACTION_OF_A_SET.items()}, "another number than listed"
+    assert reached == [], "a case runs this place now: take it out of NO_SCRIPT_YET"
+    assert waiting == NO_SCRIPT_YET, "another number than listed in NO_SCRIPT_YET"
     assert kinds == set(set_check.KIND_ORDER), "every kind of the wire has a producer in the sweep"
+
+
+def test_no_place_waits_for_a_script_that_exists():
+    assert not (CONNECT.exists() and NO_SCRIPT_YET), (
+        f"{CONNECT.name} is there: add its cases to producer_sweep_kit.CASES and empty NO_SCRIPT_YET")
 
 
 def test_a_set_is_built_in_four_places_only():

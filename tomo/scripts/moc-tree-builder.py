@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.9.5
+# version: 0.9.6
 """moc-tree-builder.py — Build the MOC-structure cache (config/moc-structure-cache.yaml).
 
 Rebuilt for spec 021 (MOC-propose consolidation, Phase 1 T1.4). Orchestrates the
@@ -102,7 +102,7 @@ H1_RE = re.compile(r"^#\s+(.+)$", re.MULTILINE)
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n?", re.DOTALL)
 
 # Dewey/classification MOC titles look like "2600 - Applied Sciences". Mirrors
-# shared-ctx-builder.is_classification_moc — those MOCs carry NO body inventory
+# lib.ctx_inventory.is_classification_moc — those MOCs carry NO body inventory
 # (shared-ctx filters it out), so moc-tree skips computing it for them (M7).
 DEWEY_CLASSIFICATION_RE = re.compile(r"^\d{4}\s*-\s*")
 

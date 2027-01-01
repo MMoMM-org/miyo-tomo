@@ -31,7 +31,7 @@ phase: 1
 
 This phase delivers what can be decided on one note alone. Everything is pure: no Kado, no clock, no files.
 
-- [ ] **T1.1 MOC list and tag prefixes in the library** `[activity: refactoring]`
+- [x] **T1.1 MOC list and tag prefixes in the library** `[activity: refactoring]`
 
   1. **Prime:** `tomo/scripts/shared-ctx-builder.py` (`build_mocs`, `assign_names`, `build_tag_prefixes`), `tomo/scripts/read-shared-ctx.py`, `lib/moc_tags.py`. `[ref: SDD/ADR-10]`
   2. **Test:** `tests/test_ctx_inventory.py`:

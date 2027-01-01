@@ -102,3 +102,4 @@ This phase delivers all decisions of a run, still without a command.
 
 - **T2.4 (from T1.4):** look at the cause of the tag property before asking what is missing, because its texts may be empty then. Filter with the tags of the text before building, and again at delivery; `new_value` and `build` know only the property.
 - **T2.4 (from T1.3):** an item whose place reads as blocked shows the cause and, where there are any, the links that stand there.
+- **T2.2 (from T1.1):** the parent name per MOC comes from `up_parse._first_wikilink`. It loses the parent of a block list with an unquoted link (`up:` and `  - [[X]]`, gives `'X'` with quotes) and of two links in one text (`"[[A]], [[B]]"`). Then a MOC below the note is not recognised as such. Fix both there, with a test each, and run the tests of every caller.

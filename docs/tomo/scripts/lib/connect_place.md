@@ -40,18 +40,20 @@ colon is taken as it is. The bare word is never written as a line.
 A bare word with an inline configuration is no error (v0.2.1). A missing line goes the normal way, into the callout or
 under a heading the user names, and is written as `up::`, so the next run finds it.
 
-## WHY a Line in Another Case Blocks (v0.2.0)
+## WHY an Unusual Marker Line Blocks (v0.3.0)
 
-`Up:: [[Food]]` is a parent line for the user, but Hashi does not find it for `up::`. Tomo would write a second line.
-The user has to correct the spelling, so the cause is `marker-case`, and the line is part of `Place.text`.
+`Up:: [[Food]]`, `> > up:: [[Food]]`, `**up**:: [[Food]]`, `[up:: [[Food]]]`, `up :: [[Food]]` and `- [ ] up:: [[Food]]`
+are parent lines for the user. Hashi finds none of them for `up::`, so Tomo would write a second place. A body line
+counts as such a line when it is the marker once quotes, a bullet, a checkbox, `*`, `_`, `[` and `(` around the key and
+the spaces before the colons are gone, in any case. The user has to correct it. The cause is `marker-unusual`, and the
+line is part of `Place.text`.
 
-- With a link on it, it always blocks, also next to a filled place in the right spelling: both are in use.
+- With a link on it, it always blocks, also next to a filled place in the usual spelling: both are in use.
 - Without a link it blocks unless there is such a filled place. Then that one is used: the change stays in the place in
   use, no new one appears, and the other line is not touched. An empty line or a sentence that begins with "Related:"
   is no reason to refuse that.
 
-`relationships_of` passes `location_type` through as it is. It returns no entries when one marker also finds the line of
-the other. The two property names are compared here as well, because they may be equal although the markers are not.
+A field in the middle of a sentence is not looked for.
 
 ## WHY These Cases Are Blocked
 
@@ -59,9 +61,9 @@ the other. The two property names are compared here as well, because they may be
 |---|---|---|
 | Line and property both filled | `two-places` | See above |
 | Another line with the marker and a link | `two-lines` | Hashi changes the first line only; the other one holds parents too |
-| A marker line in another case | `marker-case` | See above |
+| A marker line in an unusual form | `marker-unusual` | See above |
 | Text without a link on the line | `line-without-link` | Tomo cannot tell what it means |
-| Hashi would take a line in the properties or in code | `line-outside-body` | It would change YAML or a sample |
+| Hashi would take a line in the properties, in code or in a comment | `line-outside-body` | It would change YAML or a sample |
 | Something else than links in the property | `property-not-only-links` | One text with two links or a remark has no certain place for a change |
 | No heading to offer, or the user wants none | `no-place` | The other items go on |
 | A second link, one allowed | `single-link-only` | `relationship_lines.build` would add it |
@@ -77,6 +79,23 @@ handed out: it would do less than what was approved.
 A sample in a code block is not the parent of the note. It does not block a filled property. It does block a new line:
 Hashi looks for the marker in the whole file and would refuse the insert. An empty line that Hashi cannot reach does not
 count either, so an empty property next to it can be used.
+
+## WHY Text That Is Not Visible Is No Place (v0.3.0)
+
+A `%%` or `<!--` comment over several lines often holds an older parent. Hashi does not know comments here: it would
+change the line in the comment, and the user would see nothing. So a marker line there is no place, and it blocks the
+visible line below it and any new line (`line-outside-body`). A filled property is still used.
+
+A callout there is skipped for the next visible one, unless both have the same title: Hashi would take the first. A
+comment that is still open at the end of the callout would hide the new line, so that callout is not used either.
+Headings there are not offered, but they count as a second one of the same name, because Hashi counts them.
+
+`moc_hidden_text` decides, not `hashi_hidden_text`. The question is what the user sees. The second one mirrors Hashi's
+`link_to_moc` only; `add_relationship` and `insert_under_marker` do not use it. It also takes all text below a single
+`%%` in a sentence for a comment, which Obsidian shows. `moc_hidden_text` also covers formulas and HTML, and takes a
+line for hidden when it is in doubt. Here that means a block, never a second place. It does not read comments inside a
+quote, but parent lines often stand in a callout. Each quote with a comment mark is therefore read once more without
+its `>`.
 
 ## WHY Unreadable Frontmatter Blocks Only Sometimes
 
@@ -116,10 +135,12 @@ refused. When the note has a blank line there already, or nothing below, none is
 Each new line ends up above the one written before. The peer line must therefore get the smaller id when both places
 have the same `heading`. In a callout Hashi appends, so there the parent line gets the smaller id.
 
-Only headings that occur once are offered. Hashi refuses an ambiguous one.
+Only headings that occur once are offered. Hashi refuses an ambiguous one. A heading named `none` is not offered, because
+it cannot be told from the answer "none". A heading that reads like a callout (`[!x] a`) is not offered either: in that
+form Hashi's section search looks for a callout.
 
 ## WHY `basis` Holds So Little
 
 It is compared before delivery. It changes when the line or the property changes, or when the place becomes another one.
 Text elsewhere in the note, the title of the callout and the lines below the heading are not in it, because the action
-is built anew from the fresh note anyway. It contains note text, so callers store its hash.
+is built anew from the fresh note anyway. With `two-lines` all marker lines are in it, as in `Place.text`. It contains note text, so callers store its hash.

@@ -1,5 +1,5 @@
 # connect_place.py — where a note keeps its parents or related notes, and the one action for a change there.
-# version: 0.2.1
+# version: 0.3.0
 """The place of one relationship in one note, read first and changed later (spec 053 T1.3, ADR-4, ADR-5).
 
     place = read(note_text, frontmatter, relationships, "parent", resolve=resolve, heading=None)
@@ -29,11 +29,13 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field, replace as with_fields
-from typing import Any, Callable, List, Mapping, Optional, Sequence, Tuple
+from itertools import groupby
+from typing import Any, Callable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from lib import hashi_anchor as ha
 from lib import property_edit as pe
 from lib import relationship_lines as rl
+from lib.moc_hidden_text import hidden
 from lib.relationship_producers import Relationships
 from lib.review_hashi_text import JS_WS
 from lib.source_link import qualified_target
@@ -44,7 +46,7 @@ NO_HEADING = "none"
 
 CAUSE_TWO_PLACES = "two-places"
 CAUSE_TWO_LINES = "two-lines"
-CAUSE_MARKER_CASE = "marker-case"             # Hashi does not find the line, a second one would appear
+CAUSE_MARKER_UNUSUAL = "marker-unusual"       # Hashi does not find the line, a second one would appear
 CAUSE_NO_PLACE = "no-place"
 CAUSE_NEEDS_HEADING = "needs-heading"
 CAUSE_NOT_ONLY_LINKS = "property-not-only-links"
@@ -54,6 +56,8 @@ CAUSE_LINK_GONE = "link-not-there"
 
 _BOM = "\ufeff"
 _IN_FRONTMATTER = ("frontmatter", "end_of_frontmatter")
+_QUOTE_RE = re.compile(r"(?:>\s?)+")
+_CALLOUT_RE = re.compile(r"\[!\w+\]")
 _ONE_LINK_RE = re.compile(r"\s*\[\[([^\[\]]+)\]\]\s*")
 
 Resolve = Callable[[str], Optional[str]]
@@ -85,13 +89,15 @@ class Place:
 
 @dataclass(frozen=True)
 class _Line:
-    """The marker line in the note's body. ``text`` is None without one. ``other_case``: the lines that spell it so."""
+    """The marker line in the note's body. ``text`` is None without one. ``unusual``: lines Hashi does not find.
+    ``hidden``: whether one stands in text that is not visible."""
     text: Optional[str] = None
     filled: bool = False
     inners: Tuple[str, ...] = ()
     cause: Optional[str] = None
-    other_case: Tuple[str, ...] = ()
-    other_inners: Tuple[str, ...] = ()
+    hidden: bool = False
+    unusual: Tuple[str, ...] = ()
+    unusual_inners: Tuple[str, ...] = ()
 
 
 # ── Links ────────────────────────────────────────────────────────────────────
@@ -160,14 +166,35 @@ def _line_marker(marker: str) -> str:
     return marker if ":" in marker else f"{marker.strip(JS_WS)}::"
 
 
+def _unusual_re(marker: str) -> re.Pattern:
+    """Lines that read as the marker line, but not for Hashi: quoted twice, a task, bold, in brackets, in another case."""
+    key, colons = _property_name(marker).strip("_"), "::" if "::" in marker else ":"
+    return re.compile(rf"(?:[\s>*_\[(+-]|\d+[.)]\s|\[.\]\s)*{re.escape(key)}[*_]*\s*{colons}", re.IGNORECASE)
+
+
+def _hidden(lines: Sequence[str]) -> Set[int]:
+    """The body lines Obsidian does not show, mostly comments; a quote is read once more without its marks."""
+    plain = [line.removesuffix("\r") for line in lines]
+    found, start = hidden(plain), 0
+    for quoted, run in groupby(plain, key=lambda line: line.startswith(">")):
+        inner = [_QUOTE_RE.sub("", line) for line in run]
+        if quoted and any(mark in line for line in inner for mark in ("%%", "<!--")):
+            found |= {start + index for index in hidden(inner)}
+        start += len(inner)
+    return {index for index, outside in enumerate(ha.non_body_mask(lines)) if index in found and not outside}
+
+
 def _find_line(text: str, marker: str) -> _Line:
     lines = text.split("\n")
+    unseen, unusual = _hidden(lines), _unusual_re(marker)
     body = [index for index, outside in enumerate(ha.non_body_mask(lines)) if not outside]
-    other = [lines[index] for index in body if rl.find_line(lines[index], marker) is None
-             and rl.find_line(lines[index].lower(), marker.lower()) is not None]
-    return with_fields(_exact_line(text, lines, body, marker),
-                       other_case=tuple(rl.find_line(line, "") or "" for line in other),
-                       other_inners=tuple(inner for line in other for inner in rl.links_on(line, "")))
+    exact = [index for index in body if rl.find_line(lines[index], marker) is not None]
+    odd = [index for index in body if index not in exact and unusual.match(lines[index])]
+    other = [lines[index] for index in odd if index not in unseen]
+    return with_fields(_exact_line(text, lines, [index for index in exact if index not in unseen], marker),
+                       hidden=not unseen.isdisjoint([*exact, *odd]),
+                       unusual=tuple(rl.find_line(line, "") or "" for line in other),
+                       unusual_inners=tuple(inner for line in other for inner in rl.links_on(line, "")))
 
 
 def _exact_line(text: str, lines: Sequence[str], body: Sequence[int], marker: str) -> _Line:
@@ -179,7 +206,7 @@ def _exact_line(text: str, lines: Sequence[str], body: Sequence[int], marker: st
     known = tuple(inner for of_line in inners for inner in of_line)
     filled = bool(line[len(marker):].strip(JS_WS))
     if any(inners[1:]):
-        return _Line(line, True, known, CAUSE_TWO_LINES)
+        return _Line("\n".join(text_of for _, text_of in found), True, known, CAUSE_TWO_LINES)
     if rl.line_index(text, marker) != first:                # Hashi takes the first one, wherever it stands
         return _Line(line, True, known, rl.CAUSE_LINE_OUTSIDE_BODY) if filled else _Line()
     return _Line(line, filled, known, rl.CAUSE_LINE_WITHOUT_LINK if filled and not known else None)
@@ -208,8 +235,8 @@ def _in_use(line: _Line, prop: pe.Property, named: bool, to_frontmatter: bool) -
     """``(form, cause)`` of the place the note has already (ADR-5); ``(None, None)`` when it has none."""
     if prop.state == pe.BLOCKED and named and not (line.filled and prop.cause == pe.CAUSE_UNREADABLE):
         return BLOCKED, prop.cause
-    if line.other_inners:
-        return BLOCKED, CAUSE_MARKER_CASE
+    if line.unusual_inners:
+        return BLOCKED, CAUSE_MARKER_UNUSUAL
     there = prop.state not in (pe.ABSENT, pe.BLOCKED)
     filled = there and prop.state != pe.EMPTY
     if line.filled and filled:
@@ -219,21 +246,48 @@ def _in_use(line: _Line, prop: pe.Property, named: bool, to_frontmatter: bool) -
     if filled:
         cause = _property_links(prop)[1]
         return (BLOCKED if cause else PROPERTY), cause
-    if line.other_case:
-        return BLOCKED, CAUSE_MARKER_CASE
+    if line.unusual:
+        return BLOCKED, CAUSE_MARKER_UNUSUAL
+    if line.hidden and line.text is None:
+        return BLOCKED, rl.CAUSE_LINE_OUTSIDE_BODY
     if there and (to_frontmatter or line.text is None):
         return PROPERTY, None
     return (None if line.text is None else LINE), None
+
+
+def _callout_note(text: str, entry: Mapping[str, Any]) -> Optional[str]:
+    """``text`` without its hidden lines when a new line can go into the callout; None when there is no such callout."""
+    lines = text.split("\n")
+    unseen = _hidden(lines)
+    note = "\n".join("" if index in unseen else line for index, line in enumerate(lines))
+    action = _built(note, "", entry, add=["x"])[0]
+    if action is None:
+        return None
+    title = _callout_title("> " + action["anchor"]["value"])
+    at = next(index for index, outside in enumerate(ha.non_body_mask(lines))
+              if not outside and _callout_title(lines[index]) == title)
+    if at in unseen:                                        # Hashi takes the first one of that title
+        return None
+    end = next((index for index in range(at, len(lines)) if not lines[index].startswith(">")), len(lines))
+    return None if end in _hidden([*lines[:end], "> x", *lines[end:]]) else note
+
+
+def _callout_title(line: str) -> Optional[str]:
+    """Type and title of a callout's first line, as Hashi compares them, without any spaces."""
+    opener = re.match(r">\s*(\[!.*)", line)
+    return "".join(opener[1].split()).lower() if opener else None
 
 
 def _for_new_line(text: str, entry: Mapping[str, Any], heading: Optional[str]) -> dict[str, Any]:
     """The fields of the place for a line the note does not have yet."""
     if rl.find_line(text, entry["marker"]) is not None:
         return {"form": BLOCKED, "cause": rl.CAUSE_LINE_OUTSIDE_BODY}
-    if _built(text, "", entry, add=["x"])[0]:
-        return {"form": CALLOUT}
-    texts = [found[2] for found in ha.headings(text)]
-    once = tuple(name for name in texts if name and texts.count(name) == 1)
+    if (note := _callout_note(text, entry)) is not None:
+        return {"form": CALLOUT, "note": note}
+    found, unseen = ha.headings(text), _hidden(text.split("\n"))
+    texts = [name for _, _, name in found]                  # Hashi counts those in a comment too
+    once = tuple(name for index, _, name in found if name and texts.count(name) == 1 and index not in unseen
+                 and name != NO_HEADING and not _CALLOUT_RE.match(name))
     if heading == NO_HEADING or not once:
         return {"form": BLOCKED, "cause": CAUSE_NO_PLACE}
     return {"form": HEADING, "heading": heading} if heading in once else {"form": ASK, "headings": once}
@@ -269,12 +323,12 @@ def read(note_text: str, frontmatter: Any, relationships: Relationships, role: s
     shown = [line.text] if line.filled else []
     if prop.state in (pe.TEXT, pe.LIST, pe.OTHER):
         shown.append(_shown(prop.name, prop.value))
-    if found.get("cause") == CAUSE_MARKER_CASE:
-        shown += line.other_case
+    if found.get("cause") == CAUSE_MARKER_UNUSUAL:
+        shown += line.unusual
     found["text"] = "\n".join(part for part in shown if part)
     links = tuple(Link(inner, resolve(_target(inner))) for inner in
-                  [*line.inners, *_property_links(prop)[0], *line.other_inners])
-    return Place(**found, links=links, basis=_basis(found, line, prop), note=text, entry=entry, prop=prop)
+                  [*line.inners, *_property_links(prop)[0], *line.unusual_inners])
+    return Place(**{"note": text, **found}, links=links, basis=_basis(found, line, prop), entry=entry, prop=prop)
 
 
 # ── Changing ─────────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.3.0
 """tests/test_connect_place.py — the place of a relationship and its one action (spec 053 T1.3).
 
 Every action goes through Hashi's schema, the set check and ``hashi_stand_in``; the resulting note is compared.
@@ -211,11 +211,118 @@ def test_marker_in_another_case_is_blocked(role, key, block, value, links):
     for head in ("", "> - "):
         for beside in ("", f"{key}::\n"):
             place = read(f"{head}{key.title()}::{value}\n{beside}{CALLOUT}", role, block)
-            assert (place.form, place.cause) == ("blocked", cp.CAUSE_MARKER_CASE)
+            assert (place.form, place.cause) == ("blocked", cp.CAUSE_MARKER_UNUSUAL)
             assert place.text == f"{key.title()}::{value}"
             assert [known.inner for known in place.links] == links
-            assert add(place, link("Ramen")) == (None, cp.CAUSE_MARKER_CASE)
-    assert read(fm(f"{key}:", body=f"{key.title()}::{value}\n"), role, block).cause == cp.CAUSE_MARKER_CASE
+            assert add(place, link("Ramen")) == (None, cp.CAUSE_MARKER_UNUSUAL)
+    assert read(fm(f"{key}:", body=f"{key.title()}::{value}\n"), role, block).cause == cp.CAUSE_MARKER_UNUSUAL
+
+
+UNUSUAL = ["> > {}::", ">> - {}::", "{} ::", "**{}**::", "**{}::**", "__{}__::", "[{}::", "({}::", "- [ ] {}::", "> 1. [x] {}::",
+           "- **{}** ::", "1) {}::"]
+
+
+@both
+@pytest.mark.parametrize("form", UNUSUAL)
+@pytest.mark.parametrize("upper", [False, True])
+def test_unusual_marker_line(role, key, form, upper):
+    line = form.format(key.upper() if upper else key)
+    end = {"[": "]", "(": ")"}.get(line[0], "")
+    for block in (None, BARE):
+        for value in (f" [[Dashi]]{end}", f"{end}", f" see below{end}"):
+            place = read(f"{line}{value}\n{CALLOUT}", role, block)
+            assert (place.form, place.cause) == ("blocked", cp.CAUSE_MARKER_UNUSUAL)
+            assert place.text and place.text in f"{line}{value}"
+        assert [known.inner for known in read(f"{line} [[Dashi]]{end}\n", role, block).links] == ["Dashi"]
+    filled = f"{key}:: [[Ramen]]\n"
+    assert read(f"{line} [[Dashi]]{end}\n{filled}", role).cause == cp.CAUSE_MARKER_UNUSUAL
+    assert read(f"{line}{end}\n{filled}", role).form == "line"
+
+
+@pytest.mark.parametrize("line", ["update :: [[Dashi]]", "- up [[Dashi]]", "up: [[Dashi]]", "see up:: [[Dashi]]", "**update**:: x"])
+def test_other_text_is_no_unusual_marker_line(line):
+    assert read(f"{line}\n{CALLOUT}").form == "callout"
+
+
+def test_unusual_line_for_a_single_colon():
+    for line in ("**up**: [[Dashi]]", "up : [[Dashi]]", "- [ ] Up: [[Dashi]]"):
+        assert read(f"{line}\n", block=config(double=":")).cause == cp.CAUSE_MARKER_UNUSUAL
+
+
+# ── What is not visible ──────────────────────────────────────────────────────
+
+COMMENTS = ["%%\n{}\n%%\n", "<!--\n{}\n-->\n", "%% old\n{}\n%%\n", "%%\r\n{}\r\n%%\r\n"]
+QUOTED = ["> %%\n> {}\n> %%\n", "> [!note]\n> <!--\n> - {}\n> -->\n"]
+
+
+@both
+@pytest.mark.parametrize("comment", COMMENTS + QUOTED)
+@pytest.mark.parametrize("value", ["", " [[Dashi]]"])
+def test_marker_line_in_a_comment(role, key, comment, value):
+    hidden = comment.format(f"{key}::{value}") + "\n"
+    for rest in (CALLOUT, f"{key}:: [[Ramen]]\n", f"{key}::\n", "# A\n"):
+        place = read(hidden + rest, role)
+        assert (place.form, place.cause) == ("blocked", rl.CAUSE_LINE_OUTSIDE_BODY)
+        assert "Dashi" not in [known.inner for known in place.links]
+    assert read(fm(f"{key}:", body=hidden), role).cause == rl.CAUSE_LINE_OUTSIDE_BODY
+    assert read(fm(f'{key}: "[[Ramen]]"', body=hidden), role).form == "property"
+    visible = f"{key}:: [[Ramen]]\n\n"
+    assert done(visible + hidden, add(read(visible + hidden, role), link("Food (MOC)"))) == (
+        f"{key}:: [[Ramen]], [[Food (MOC)]]\n\n{hidden}")
+
+
+def test_unusual_marker_line_in_a_comment_blocks_too():
+    hidden = COMMENTS[0].format("**up**:: [[Dashi]]")
+    assert read(hidden + CALLOUT).cause == rl.CAUSE_LINE_OUTSIDE_BODY
+    assert read(hidden + "up:: [[Ramen]]\n").form == "line"
+
+
+def test_a_comment_mark_that_hides_nothing():
+    for text in ("100 %% sure\nup:: [[Ramen]]\n", "%% one line %%\nup:: [[Ramen]]\n", "> %%\n\nup:: [[Ramen]]\n",
+                 "> %% a %%\n> up:: [[Ramen]]\n", "<div>\r\n</div>\r\n\r\nup:: [[Ramen]]\r\n",
+                 "up::\n\n%%\nup:: [[Dashi]]\n%%\n"):
+        assert read(text).form == "line"
+
+
+@pytest.mark.parametrize("comment", COMMENTS)
+def test_callout_in_a_comment_is_not_used(comment):
+    hidden = comment.format("> [!connect] Old") + "\n# A\n"
+    place = read(hidden)
+    assert (place.form, place.headings) == ("ask", ("A",))
+    text = hidden + "> [!connect] New\n"
+    after = done(text, add(read(text), link("Ramen")))
+    assert after.replace("\r", "") == text.replace("\r", "") + "> up:: [[Ramen]]\n"
+    assert read(hidden + "> [!Connect]   OLD\n").form == "ask"         # Hashi takes the first of that title
+
+
+@pytest.mark.parametrize("before", ["```\n> [!connect]\n```\n", "> > [!connect]\n\n", "%%\n> > [!connect]\n%%\n"])
+def test_a_callout_hashi_does_not_take_is_not_in_the_way(before):
+    text = f"{before}> [!connect]\n> x:: y\n\ntext\n"
+    assert done(text, add(read(text), link("Ramen"))) == text.replace("> x:: y\n", "> x:: y\n> up:: [[Ramen]]\n")
+
+
+def test_callout_that_only_hashi_or_only_obsidian_sees_is_not_used():
+    assert read("# A\n%%\n> [!connect]\n> x:: y %%\n\n> [!connect]\n").form == "ask"
+    assert read("# A\n````\n```\n````\n> [!connect]\n").form == "ask"
+
+
+def test_callout_whose_end_is_in_a_comment_is_not_used():
+    assert read("# A\n\n> [!connect]\n> %%\n> x:: y\n").form == "ask"
+    assert read("# A\n\n> [!connect]\n> %%\n> x:: y\n> %%\n").form == "callout"
+    assert read("```\n> [!connect]\n```\n# A\n\n> [!connect]\n> %%\n> x:: y\n").form == "ask"
+
+
+@pytest.mark.parametrize("comment", COMMENTS)
+def test_heading_in_a_comment_is_not_offered_but_counts(comment):
+    text = comment.format("# Old\n# Twice") + "\n# A\n# Twice\n"
+    assert read(text).headings == ("A",)
+    assert read(text, heading="Old").form == "ask"
+    assert read(comment.format("# Old")).cause == cp.CAUSE_NO_PLACE
+
+
+def test_headings_that_cannot_be_named():
+    assert read("# none\n# [!x] a\n# A [!x]\n# None\n").headings == ("A [!x]", "None")
+    assert read("# none\n").cause == cp.CAUSE_NO_PLACE
 
 
 @both
@@ -225,7 +332,7 @@ def test_marker_in_another_case_next_to_a_filled_place(role, key, prop, line):
         return fm(prop.format(key), body=f"{line.format(key)}{key.upper()}::{value}\n")
 
     linked = read(text(" [[Dashi]]"), role)
-    assert (linked.form, linked.cause) == ("blocked", cp.CAUSE_MARKER_CASE)
+    assert (linked.form, linked.cause) == ("blocked", cp.CAUSE_MARKER_UNUSUAL)
     assert [known.inner for known in linked.links] == ["Ramen", "Dashi"]
     assert linked.text.endswith(f"\n{key.upper()}:: [[Dashi]]")
     for value in ("", " see below"):
@@ -590,6 +697,12 @@ def test_basis_changes_with_the_place_only():
         basis("# A\n", block=config("frontmatter")), basis("up:: text\n"), basis("up:: other\n"), basis("none\n"),
     ]
     assert len(set(different)) == len(different)
+
+
+def test_basis_and_text_of_two_lines_cover_both():
+    place = read("up:: [[Ramen]]\n\nup:: [[Dashi]]\n")
+    assert place.text == "up:: [[Ramen]]\nup:: [[Dashi]]"
+    assert place.basis != read("up:: [[Ramen]]\n\nup:: [[Garden]]\n").basis
 
 
 def test_no_note_text_in_repr():

@@ -42,7 +42,7 @@ This phase delivers what can be decided on one note alone. Everything is pure: n
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** Excluded MOCs are not proposed `[ref: PRD/F2-AC7]`; no prefixes, no tags, the rest goes on `[ref: PRD/F5-AC5]`.
 
-- [ ] **T1.2 Property changes** `[activity: domain-modeling]` `[parallel: true]`
+- [x] **T1.2 Property changes** `[activity: domain-modeling]` `[parallel: true]`
 
   1. **Prime:** Hashi `src/actions/editFrontmatter.ts`; `lib/hashi_anchor.frontmatter_close`; `lib/set_check.py`. `[ref: SDD/Property values; ADR-7]`
   2. **Test:** `tests/test_property_edit.py`:

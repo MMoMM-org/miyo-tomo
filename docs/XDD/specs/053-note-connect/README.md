@@ -8,7 +8,7 @@
 | **Current Phase** | Ready |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
-| **Last Updated** | 2027-01-01 |
+| **Last Updated** | 2027-01-02 |
 
 ## Documents
 
@@ -46,6 +46,7 @@
 | 2027-01-01 | Plan written; spec ready | Every criterion has a task (checked by script). No separate plan validation by agents: the design had been checked against the code of Tomo, Hashi and Kado the same day. |
 | 2027-01-02 | Design v1.1: with a frontmatter configuration a line `up::` in the text is looked for too; a marker in other upper and lower case blocks the relationship | Found while building T1.3. The pseudocode contradicted F6-AC1 and the table below it; the requirement holds. |
 | 2027-01-02 | A note with the old property `tag` gets no tag proposals, with the reason; tags in the text are read from the note text | Found while building T1.4. Obsidian 1.16.2 reads `tags` only, and Kado's tags read knows ASCII only. The requirement already allows leaving tags out when the result is not certain. |
+| 2027-01-02 | Model escalation: T2.3 opus → opus@max | Trigger: second review FAIL |
 
 ## Context
 

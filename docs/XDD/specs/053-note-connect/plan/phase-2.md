@@ -82,7 +82,7 @@ This phase delivers all decisions of a run, still without a command.
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F2-AC1, F2-AC2, F2-AC3, F2-AC4, F2-AC9]` `[ref: PRD/F3-AC3, F3-AC5, F4-AC1]` `[ref: PRD/F7-AC3, F7-AC4, F7-AC5]` `[ref: PRD/F8-AC2, F8-AC3]`
 
-- [ ] **T2.5 Stage** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.5 Stage** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/amend_meta.py`, `lib/note_meta.py`. `[ref: SDD/Data Storage Changes]`
   2. **Test:** `tests/test_connect_meta.py`:

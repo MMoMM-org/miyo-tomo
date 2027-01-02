@@ -22,32 +22,74 @@ The caller names a heading it has just seen in this text. If it is not there, th
 list would look like "nothing fits".
 
 The heading is chosen as Hashi chooses it, the first visible one, so that the candidates come from the section that gets
-the entry. Its sub-sections belong to it.
+the entry. Its sub-sections belong to it. It ends at the next heading of its level or above that can be seen. Hashi's
+reading cannot tell the end: below a code block in a list it sees no heading any more, and it counts those in comments.
 
 ## WHY Links in Callouts Count
 
 Tomo's own MOC template keeps its lists in callouts, and many vaults do the same. What the user sees in the section is
 in the section. (`look` counts only the entries outside callouts, because it tells where Hashi would write.)
 
-Links in code, comments and HTML do not count: nobody sees them. When it is not certain whether a line is visible, it
-counts as hidden. The price is a candidate less. An embed is no list entry and does not count either.
+Links in code and comments do not count: nobody sees them. An embed is no list entry and does not count either.
 
-## HOW Hidden Lines Are Found
+## WHY a Link Counts When in Doubt
 
-No parser here: the masks of `hashi_anchor`, `hashi_hidden_text` and `moc_hidden_text` are joined. Three things are added,
-because these masks read the lines of a note without the blocks around them:
+A link too many costs one read, and mostly not even that. Obsidian's link index leaves out links in code, in HTML and in
+formulas, so the graph knows such a note only when the MOC links it elsewhere as well. Only links in `%%` comments are
+in the index. A lost link is worse: nobody notices it, and a block that is taken for open hides every link below it.
 
-- A quote is read again without its mark, and quotes in it likewise. It may be indented or stand in a list item. Each
-  list item begins a quote of its own, so a fence left open in one does not reach the next.
-- List marks before a fence are read as blanks. Otherwise only the closing fence is seen, and it hides what follows.
-- Code by indent is looked for below each heading alone, because a heading ends a list. A nested list is indented too,
-  and its entries count.
+## WHY the Note Is Read Here and Not Through the Masks
 
-Not covered, a link there counts although it is code:
+Up to version 0.2.0 the masks of `hashi_anchor`, `hashi_hidden_text` and `moc_hidden_text` were joined. They answer other
+questions: what Hashi takes for hidden, and where Tomo had better not write. In doubt they hide. They also know no lists.
+Of a code block in a list item they saw only the last line, took it for the first, and all links below it were gone.
+One `100 %% sure` did the same.
 
-- Code by indent inside a list item (six blanks or more after a blank line). It looks like the further text of the item.
-- Code in quotes that are more than eight deep.
-- Inline code that goes on over a line end.
+Compared with Obsidian 1.15.0's own parser (`worker.js`, run in Node) on 50,000 random notes with lists, quotes,
+callouts, code and comments in one another:
+
+| Version | Visible links lost | Hidden links counted |
+|---|---|---|
+| 0.2.0, joined masks | 18.1 % | 7.1 % |
+| 0.3.0, read line by line | 0.01 % | 1.1 % |
+
+What the tests expect of hidden and visible links was checked against the same parser.
+
+## HOW a Note Is Read
+
+Obsidian reads each quote and each list item by itself, without its mark and indent. So a block ends with the quote or
+item it stands in, closed or not. `_shown` goes through the lines with the quotes and items that are open:
+
+- A tab counts as four blanks. When only a part of it is needed for the indent of the item, all of it goes. Without that
+  the end of a code block below a tab is not seen.
+- The box of a task goes with the list mark: `` - [ ] ``` `` begins a code block.
+- A list mark with less indent than the text of the item above begins an item beside it, however far in it stands. Any
+  other line with four blanks or more belongs to the item above. Numbered lists indented by two blanks need both.
+  (Obsidian asks for five blanks, or four before `**`.)
+- A line right below a text or an item belongs to it also without indent. Only after a blank line it ends the list.
+- An indented line is code only after a blank line, a heading or another block, and never in a list item.
+- `%%` and `<!--` begin a comment only at the start of a line, and `%%` only without a further `%` in that line. What
+  stands behind the closing mark is text again. When a comment begins behind a text and its end stands at the start of a
+  line, this end begins a comment and hides all below, as in Obsidian's reading view.
+- A `%%` or a backtick that is not closed in its line is text. `links_on` would hide the rest of the line.
+
+Not covered, a link there counts although Obsidian does not show it as one:
+
+- Code by indent in a list, right below the title of a callout, and right below a quote.
+- Inline code and HTML comments that go on over a line end within a text.
+- Other HTML and formulas. Obsidian shows such a link as plain text.
+- Lines that lack the `>` or the full indent of the open code block or comment above them (two blanks below `1.`).
+  Obsidian joins them.
+
+Not covered, a link there does not count although Obsidian shows it:
+
+- In an HTML comment that begins without indent right below a list item. Obsidian ends it with the item, but whoever
+  writes `<!--` wants to hide what follows.
+- Behind a `<!--` that is not closed in its line.
+- In a code block or comment right below an HTML tag. Obsidian takes all up to the next blank line for HTML.
+- In a code block or comment in an item that has another number than 1 and stands right below a text. Obsidian takes the
+  number for text.
+- An indented line after a quote that stands without indent right below a list item.
 
 ## WHY Link Targets Are Matched Against the Outgoing Links
 

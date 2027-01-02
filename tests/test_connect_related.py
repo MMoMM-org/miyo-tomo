@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """tests/test_connect_related.py — which notes may be proposed as related, each read through Kado (spec 053 T2.3)."""
 from __future__ import annotations
 
@@ -130,6 +130,9 @@ def test_a_note_found_twice_is_read_and_offered_once():
 
 # ── Links of the section ─────────────────────────────────────────────────────
 
+# What is expected here of hidden and visible links is what Obsidian 1.15.0's own parser shows.
+ITEMS_ABOVE = {"": [], "  ": ["- a"], "    ": ["- a"], "\t": ["- a"], "\t\t": ["- a", "\t- b"]}
+
 
 def test_only_links_of_the_section_with_its_sub_sections():
     text = ("## Italy\n- [[Pasta]]\n## Japan\n- [[Ramen]]\n### Soups\n- [[Miso]]\n## France\n- [[Tarte]]\n")
@@ -137,12 +140,94 @@ def test_only_links_of_the_section_with_its_sub_sections():
     assert linked(text, *every) == ["A/Ramen.md", "A/Miso.md"]
 
 
+@pytest.mark.parametrize("text, seen", [
+    ("- ```\n\tx\n\t```\n- [[Miso]]\n## France\n- [[Tarte]]", ["A/Miso.md"]),
+    ("- [[Ramen]]\n%%\n## Old\n- [[Pasta]]\n%%\n- [[Miso]]\n# France\n- [[Tarte]]", ["A/Ramen.md", "A/Miso.md"]),
+])
+def test_the_section_ends_at_the_next_heading_that_can_be_seen(text, seen):
+    assert linked(f"## Japan\n{text}\n", "A/Pasta.md", "A/Ramen.md", "A/Miso.md", "A/Tarte.md") == seen
+
+
+@pytest.mark.parametrize("begin, end", [("```", "```"), ("~~~", "~~~"), ("<!--", "-->"), ("%%", "%%")])
+@pytest.mark.parametrize("first, rest", [
+    ("", ""), ("- ", "  "), ("- ", "\t"), ("* ", "    "), ("+ ", "  "), ("1. ", "   "), ("1) ", "    "),
+    ("- [ ] ", "  "), ("- [x] ", "\t"), ("> ", "> "), ("> [!note] T\n> ", "> "), ("- > ", "  > "), ("> - ", ">   ")])
+@pytest.mark.parametrize("indent", ITEMS_ABOVE)
+def test_a_block_hides_its_own_link_and_none_below(indent, first, rest, begin, end):
+    block = [*(first + begin).split("\n"), rest + "[[Ramen]]", rest + end, rest + "[[Soba]]"]
+    text = "\n".join(["## Japan", *ITEMS_ABOVE[indent], *(indent + line for line in block), "- [[Miso]]"])
+    assert linked(text, "A/Ramen.md", "A/Soba.md", "A/Miso.md") == ["A/Soba.md", "A/Miso.md"]
+
+
+@pytest.mark.parametrize("text", [
+    "- ```\n  [[Ramen]]\n- [[Miso]]",
+    "- [ ] ```\n      [[Ramen]]\n      ```\n- [[Miso]]",
+    "- %% [[Ramen]]\n- [[Miso]]",
+    "- %%\n\n  [[Ramen]]\n\n- [[Miso]]",
+    "- - ```\n    [[Ramen]]\n  - [[Miso]]",
+    "- > ```\n  > [[Ramen]]\n- [[Miso]]",
+    "> ```\n> [[Ramen]]\n\n[[Miso]]",
+    "> %%\n> [[Ramen]]\n\n[[Miso]]",
+])
+def test_a_block_that_stays_open_ends_with_its_item_or_quote(text):
+    assert linked(f"## Japan\n{text}\n", "A/Ramen.md", "A/Miso.md") == ["A/Miso.md"]
+
+
+@pytest.mark.parametrize("text", [
+    "12. ```\n\t[[Ramen]]\n\t```\n13. [[Miso]]",
+    "1.\t```\n\t[[Ramen]]\n\t```\n\t[[Miso]]",
+    "1. a\n  1. b\n    1. ```\n       [[Ramen]]\n       ```\n    2. [[Miso]]",
+    "1. a\n  1. b\n    1. %%\n      [[Ramen]]\n      %%\n    2. [[Miso]]",
+    "- ```\n\t  [[Ramen]]\n\t  ```\n\t  [[Miso]]",
+    "- ````\n  ```\n  [[Ramen]]\n  ````\n- [[Miso]]",
+    "-   ```\n    [[Ramen]]\n\n  [[Miso]]",
+    "-\t```\n\t[[Ramen]]\n\n  [[Miso]]",
+    "- ```\n\t- [[Ramen]]\n\t```\n\t[[Miso]]",
+])
+def test_blocks_in_lists_with_other_indents(text):
+    assert linked(f"## Japan\n{text}\n", "A/Ramen.md", "A/Miso.md") == ["A/Miso.md"]
+
+
+@pytest.mark.parametrize("text", [
+    "%%\n[[Ramen]]\n%% [[Miso]]",
+    "%%\n[[Ramen]]\n%% a\n    [[Miso]]",
+    "- %%\n  x\n  [[Ramen]] %% [[Miso]]",
+    "%% [[Ramen]] %% [[Miso]]",
+])
+def test_text_behind_the_end_of_a_comment_counts(text):
+    assert linked(f"## Japan\n{text}\n", "A/Ramen.md", "A/Miso.md") == ["A/Miso.md"]
+
+
+@pytest.mark.parametrize("text", [
+    "100 %% sure\n\n[[Miso]]",
+    "100 %% [[Miso]]",
+    "- a %% b\n- [[Miso]]",
+    "text %% starts\n[[Miso]]\nends %%",
+    "%% 50% [[Miso]]\n",
+    "%% 50%\n[[Miso]]\n",
+    "Ka`aba [[Miso]]",
+    "```x``` [[Miso]]",
+    "```x``` text\n[[Miso]]",
+    "<b>[[Miso]]</b>",
+    "text\n<br>\n[[Miso]]",
+])
+def test_marks_that_obsidian_shows_as_text_hide_nothing(text):
+    assert linked(f"## Japan\n{text}\n", "A/Miso.md") == ["A/Miso.md"]
+
+
 @pytest.mark.parametrize("code", [
     "\n    [[Ramen]]",
     "\n\t[[Ramen]]\n\t- [[Ramen]]",
     "text\n\n    - [[Ramen]]",
+    "text\n  \n    [[Ramen]]",
+    "text\n>     [[Ramen]]",
     "### Soups\n    [[Ramen]]",
+    "- a\n### Soups\n    [[Ramen]]",
+    "```\nx\n```\n    [[Ramen]]",
+    "- a\n\ntext\n\n    [[Ramen]]",
     ">     [[Ramen]]",
+    ">\t[[Ramen]]",
+    "- >     [[Ramen]]",
     "> text\n>\n>     [[Ramen]]",
     "  > ```\n  > [[Ramen]]\n  > ```",
     "- > ```\n  > [[Ramen]]\n  > ```",
@@ -163,6 +248,14 @@ def test_code_by_indent_and_in_quotes_and_lists_holds_no_links(code, before):
     "- a\n\t- b\n\t\t- [[Ramen]]",
     "> - a\n>     - [[Ramen]]",
     "text\n    [[Ramen]]",
+    "- a\nb\n\n    [[Ramen]]",
+    "-\n\n    [[Ramen]]",
+    "1. a\n\n       [[Ramen]]",
+    "1. a\n  1. b\n    1. c\n\n      [[Ramen]]",
+    "  3. a\n\n    **[[Ramen]]**",
+    ">    [[Ramen]]",
+    "text\n    %%\n    [[Ramen]]\n    %%",
+    "- a\n  - b\n- c\n        - ```\n          [[Ramen]]",
     "- > [[Ramen]]",
     "  > [[Ramen]]",
 ])
@@ -190,6 +283,10 @@ def test_many_list_marks_in_one_line_are_read_fast():
     assert linked("## Japan\n" + "-  " * 60 + "x\n- [[Miso]]\n", "A/Miso.md") == ["A/Miso.md"]
 
 
+def test_marks_in_the_properties_open_nothing():
+    assert linked("---\nabout: |\n  %%\n---\n## Japan\n- [[Miso]]\n", "A/Miso.md") == ["A/Miso.md"]
+
+
 def test_rules_in_a_quote_hide_nothing():
     assert linked("## Japan\n> ---\n> [[Ramen]]\n> ---\n", "A/Ramen.md") == ["A/Ramen.md"]
 
@@ -204,11 +301,13 @@ def test_links_in_a_callout_count():
     "`[[Ramen]]`",
     "%% [[Ramen]] %%",
     "%%\n[[Ramen]]\n%%",
-    "text %% starts\n[[Ramen]]\nends %%",
     "<!--\n[[Ramen]]\n-->",
     "> ```\n> [[Ramen]]\n> ```",
     "> %%\n> [[Ramen]]\n> %%",
     "````\n```\n[[Ramen]]\n```\n````",
+    "```\n[[Ramen]]\n`````",
+    "```\n    ```\n[[Ramen]]\n```  ",
+    "<!-- [[Ramen]] -->",
     "- step\n    ```\n    [[Ramen]]\n    ```",
     "![[Ramen]]",
 ])

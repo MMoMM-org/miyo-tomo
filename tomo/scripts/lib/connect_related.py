@@ -1,5 +1,5 @@
 # connect_related.py — the notes that may be proposed as related notes of one note, each read through Kado.
-# version: 0.2.0
+# version: 0.3.0
 """The candidates for related notes: first from a section of a MOC, then from shared tags (spec 053 T2.3, ADR-3).
 
     left = LeaveOut(note=path, links=[*parents.links, *related.links], mocs=inventory["mocs"], inbox=inbox,
@@ -9,7 +9,8 @@
 
 ``links`` are ``connect_place.Link``; one without a path leaves out every note it could mean. ``outgoing`` are the paths
 of Kado's graph for the MOC. ``tags`` are the note's own, from its property and its text, as ``connect_tags`` reads
-them; ``prefixes`` are those Tomo may propose.
+them; ``prefixes`` are those Tomo may propose. Links of the section count when Obsidian shows them, in callouts too, but
+not in code or comments.
 
 ``find`` answers at most ``MAX_CANDIDATES`` ``Candidate``s in order. ``origin`` is ``section`` or ``tag``, ``via`` the
 heading or the tag, ``excerpt`` the first ``EXCERPT_CHARS`` characters of the note. Notes that are left out are not
@@ -17,7 +18,8 @@ read. A note that cannot be read is skipped; a Kado that does not answer, refuse
 A heading the MOC does not show raises ValueError.
 
 Kado calls: one tag list when a tag can be used, one search per tag until the list is full, one read per candidate. A
-tag with several spellings costs one search for each, before the others. They follow the client's ``min_interval``. No clock, no file I/O.
+tag with several spellings costs one search for each, before the others. They follow the client's ``min_interval``. No
+clock, no file I/O.
 
 Design notes: docs/tomo/scripts/lib/connect_related.md
 """
@@ -25,9 +27,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Dict, Iterable, Iterator, List, Mapping, Optional, Pattern, Sequence, Set, Tuple
 
-from lib import hashi_anchor, hashi_hidden_text, moc_hidden_text
+from lib import hashi_anchor, hashi_hidden_text
 from lib.attachment_index import narrow_candidates
 from lib.connect_place import Link
 from lib.hashi_link import comparable
@@ -43,10 +45,14 @@ EXCERPT_CHARS = 1500
 
 SECTION, TAG = "section", "tag"
 
-_LIST_MARK = r"(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[.\][ \t]+)?)"
-_QUOTE_RE = re.compile(rf"([ \t]*{_LIST_MARK}*)>[ \t]?")
-_LIST_FENCE_RE = re.compile(rf"^[ \t]*{_LIST_MARK}+(?=`{{3,}}(?!.*`)|~{{3}})")
-_QUOTE_DEPTH = 8                                # quotes in quotes that are read; deeper ones stay as they are
+_QUOTE = 0                                      # an open quote; an open list item is the columns its text stands in
+_QUOTE_RE = re.compile(r"[ \t]*> ?")
+_ITEM_RE = re.compile(r"[ \t]*(?:[-*+]|\d{1,9}[.)])(?: {1,4}|\t|\Z)")
+_TASK_BOX_RE = re.compile(r"\[.\][ \t]")
+_CODE_INDENT_RE = re.compile(r" {0,3}\t| {4}")
+_HEADING_RE = re.compile(r" {0,3}#{1,6}(?:[ \t]|\Z)")
+_BLOCK_RE = re.compile(r" {0,3}(`{3,}(?!.*`)|~{3,}|%%(?=[^%]*\Z)|<!--(?!.*-->))")
+_CLOSED_RE = re.compile(r"(%%.*?%%|(?<!`)(`+)(?!`).*?(?<!`)\2(?!`))|%%|`+")          # closed in its line, or a mark alone
 _PATTERN_RE = re.compile(r"[*?]")               # Kado's tag search reads these as a pattern
 
 _Source = Tuple[str, str, str]                  # (path, origin, via)
@@ -110,45 +116,77 @@ def _meant(inner: str, index: Mapping[str, List[str]]) -> Optional[str]:
     return hits[0] if hits else None
 
 
-def _quotes(lines: Sequence[str]) -> List[Tuple[int, List[str]]]:
-    """``(first line, its lines without one quote mark)`` of each quote, also one in a list item."""
-    found: List[Tuple[int, List[str]]] = []
-    inside = False
-    for index, line in enumerate(lines):
-        mark = _QUOTE_RE.match(line)
-        if mark and (not inside or mark[1].strip()):             # a further list item begins a further quote
-            found.append((index, []))
-        inside = bool(mark)
-        if mark:
-            found[-1][1].append(line[mark.end():])
-    return found
+def _within(text: str, container: int) -> Optional[str]:
+    """``text`` without the mark or indent of the open quote or item, None when it stands outside of it."""
+    if container == _QUOTE:
+        mark = _QUOTE_RE.match(text)
+        return text[mark.end():] if mark else None
+    column = at = 0
+    while column < container and text[at:at + 1] in (" ", "\t"):         # a tab needed in part goes as a whole
+        column += 4 if text[at] == "\t" else 1
+        at += 1
+    belongs = column >= container or not text or (_CODE_INDENT_RE.match(text) and not _ITEM_RE.match(text))
+    return text[at:] if belongs else None
 
 
-def _indented_code(lines: Sequence[str], body: Sequence[bool], headings: Iterable[int]) -> List[bool]:
-    """Per line, whether it is code by its indent. Each part below a heading is read alone: a heading ends a list."""
-    mask = [False] * len(lines)
-    start = 0
-    for end in (*headings, len(lines)):
-        mask[start:end] = hashi_hidden_text.indented_code(lines[start:end], body[start:end])
-        start = end + 1
-    return mask
+def _opened(text: str, beside_item: bool) -> Optional[Tuple[int, str]]:
+    """The quote or item that ``text`` begins, and the text behind its mark. Beside an item any indent will do."""
+    if _CODE_INDENT_RE.match(text) and not beside_item:
+        return None
+    quote = _QUOTE_RE.match(text)
+    if quote:
+        return _QUOTE, text[quote.end():]
+    item = _ITEM_RE.match(text)
+    return (len(item[0].expandtabs(4)), _TASK_BOX_RE.sub("", text[item.end():], count=1)) if item else None
 
 
-def _hidden(lines: Sequence[str], depth: int = _QUOTE_DEPTH) -> Set[int]:
-    """The lines that hold code, a comment or HTML for Hashi or for Obsidian. A quote is read again without its mark."""
-    view = [_LIST_FENCE_RE.sub(lambda marks: " " * len(marks[0]), line) for line in lines]
-    body = hashi_anchor.non_body_mask(view)
-    code = _indented_code(lines, body, [heading[0] for heading in hashi_anchor.body_headings(view)])
-    masks = zip(body, code, hashi_hidden_text.hidden_mask(view))
-    found = {index for index, mask in enumerate(masks) if any(mask)} | moc_hidden_text.hidden(view)
-    for start, inner in _quotes(lines) if depth else ():
-        # A blank line on top, so that a rule in the first line does not read as the start of properties.
-        found |= {start + index - 1 for index in _hidden(["", *inner], depth - 1)}
-    return found
+def _closing(text: str) -> Optional[Pattern[str]]:
+    """What closes the code block or comment that ``text`` begins, None when it begins none."""
+    mark = _BLOCK_RE.match(text)
+    if not mark:
+        return None
+    return re.compile({"%%": "%%", "<!--": "-->"}.get(mark[1], rf"\A {{0,3}}{re.escape(mark[1])}[`~]*\Z"))
+
+
+def _shown(lines: Sequence[str]) -> Iterator[Tuple[int, str]]:
+    """``(line, text)`` of what can be seen of a note, as Obsidian reads it: every quote and every list item by itself,
+    so a block ends with the one it stands in. In doubt a line is shown."""
+    inside: List[int] = []                                       # the open quotes and items, the outer ones first
+    closing, in_text, blank = None, False, False
+    first = hashi_anchor.frontmatter_close(lines) + 1
+    for index, line in enumerate(lines[first:], first):
+        text, kept = line.rstrip(" \t"), 0
+        while kept < len(inside) and (inner := _within(text, inside[kept])) is not None:
+            text, kept = inner, kept + 1
+        below_blank, blank = blank, not text
+        if closing and kept == len(inside):
+            end = closing.search(text)
+            if end:
+                closing, in_text = None, end.end() < len(text)
+                yield index, text[end.end():]
+            continue
+        while mark := _opened(text, any(inside[kept:])):
+            inside[kept:] = [mark[0]]
+            text, kept, in_text = mark[1], kept + 1, False
+        closing = _closing(text)
+        plain = bool(text) and not closing and not _HEADING_RE.match(text)
+        if below_blank or not plain:                             # text right below others belongs to them
+            del inside[kept:]
+        in_item = kept and inside[kept - 1] != _QUOTE
+        code = plain and not in_text and not in_item and _CODE_INDENT_RE.match(text)
+        in_text = plain and not code
+        if not closing and not code:
+            yield index, line
+
+
+def _links(text: str) -> List[str]:
+    """The link texts in one shown text. It is read as a list item, because three backticks at its start are no block."""
+    return links_on("- " + _CLOSED_RE.sub(lambda found: found[1] or " ", text), "")
 
 
 def _section_links(section: Section) -> Iterator[str]:
-    """The link texts the user sees in the section, in order. The heading is the one Hashi takes."""
+    """The link texts the user sees in the section, in order. The heading is the one Hashi takes, and the section goes on
+    to the next one of its level or above that can be seen."""
     lines = hashi_anchor.hashi_lines(section.moc_text)
     unseen = hashi_hidden_text.hidden_mask(lines)
     wanted = comparable(section.heading)
@@ -156,10 +194,12 @@ def _section_links(section: Section) -> Iterator[str]:
                     if not unseen[h[0]] and comparable(h[2]) == wanted), None)
     if heading is None:
         raise ValueError("the MOC shows no such heading")
-    hidden = _hidden(lines)
-    for index in range(*hashi_anchor.section_span(section.moc_text, heading)):
-        if index not in hidden:
-            yield from links_on(lines[index], "")
+    for index, text in _shown(lines):
+        if index <= heading[0]:
+            continue
+        if any(level <= heading[1] for _, level, _ in hashi_anchor.body_headings([text])):
+            return
+        yield from _links(text)
 
 
 def _from_section(section: Section) -> Iterator[_Source]:

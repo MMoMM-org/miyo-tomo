@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.3.0
+# version: 0.4.0
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -17,11 +17,11 @@ one whose meta.json is missing or unusable is stale. Names that are not stems
 
 ``create_stage`` makes the stage directory of the first free stem from the
 clock, trying one second later each time for up to a minute. ``restem_stage``
-moves an unfrozen draft to a new stem: it writes the new meta.json first,
-copies section.md and draft.md, then removes the old stage; payloads.json is
-not carried over. If writing or copying fails, the new stage is removed and
-the old one is left as it was. ``step_targets`` names the two inbox files of a
-draft: ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
+moves an unfrozen draft to a new stem: it writes the new stem into meta.json
+and renames the stage, so there are never two drafts; payloads.json is not
+carried over. If either fails, the draft keeps its old stem. ``finish_restems``
+does the rename a cut call left out; call it before the stages are listed.
+``step_targets`` names the two inbox files of a draft: ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
 ``read_payloads`` keep the two inbox texts of a delivery in payloads.json;
 ``read_payloads`` raises MetaError when the file is missing or unusable.
 ``fill_stage`` writes section.md and meta.json into a new stage and removes
@@ -31,8 +31,8 @@ the stage when either write fails; ``read_draft`` returns draft.md or ``""``;
 file left beside one, so only one draft is ever shown; ``utc_now`` is the
 ``Z``-suffixed UTC second a draft records as created and generated.
 
-For lib/connect_meta: ``stage_under``, ``create_under``, ``stems_under`` and
-``remove_under`` do the same for stages under another root, and
+For lib/connect_meta: ``stage_under``, ``create_under``, ``stems_under``,
+``remove_under``, ``move_stage`` and ``finish_moves`` do the same for stages under another root, and
 ``state_problem`` checks the fields both kinds of meta.json share.
 
 meta.json holds no note text: only paths, the heading and SHA-256 hashes.
@@ -45,11 +45,13 @@ Design notes: docs/tomo/scripts/lib/amend_meta.md
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any, Callable
 
 from lib.note_io import atomic_write_text, remove_temps, temp_sibling
 from lib import note_meta
@@ -61,7 +63,6 @@ META_FILE = "meta.json"
 SECTION_FILE = "section.md"
 DRAFT_FILE = "draft.md"
 PAYLOADS_FILE = "payloads.json"
-CARRIED_FILES = (SECTION_FILE, DRAFT_FILE)
 STEP_SUFFIXES = {"instructions_json": "_instructions.json", "instructions_md": "_instructions.md"}
 AMEND_STEPS = ("instructions_json", "instructions_md")
 FAILED_STEPS = (KADO_CONFIG, *AMEND_STEPS)
@@ -173,22 +174,50 @@ def remove_view(base: Path) -> None:
         view.unlink(missing_ok=True)
 
 
-def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
-    """Move ``meta``'s stage to a new stem: new meta.json first, then the drafting files, then remove the old."""
-    old = stage_dir(base, meta.stem)
-    stem, stage = create_stage(base)
+def move_stage(root: Path, meta, load: Callable[[Path], Any]) -> tuple[str, Path]:
+    """Give ``meta``'s stage a new stem; cut short, one run is left, or one ``finish_moves`` completes.
+
+    ``load``: reads a usable meta.json, whatever stem it names.
+    """
+    old = stage_under(root, meta.stem)
+    stem, stage = create_under(root)
     old_stem, meta.stem = meta.stem, stem
     try:
-        write_meta(stage, meta)
-        for name in CARRIED_FILES:
-            if (old / name).is_file():
-                shutil.copyfile(old / name, stage / name)
-    except OSError:
-        meta.stem = old_stem
-        shutil.rmtree(stage, ignore_errors=True)
+        (old / PAYLOADS_FILE).unlink(missing_ok=True)
+        write_meta(old, meta)                        # from here on the old stem is no run any more
+        os.rename(old, stage)                        # onto the empty folder create_under reserved
+    except BaseException:
+        if old.is_dir():                             # not moved
+            meta.stem = old_stem
+            if load(old).stem != old_stem:
+                write_meta(old, meta)
+            shutil.rmtree(stage, ignore_errors=True)
         raise
-    shutil.rmtree(old)
     return stem, stage
+
+
+def finish_moves(root: Path, load: Callable[[Path], Any]) -> None:
+    """Rename each stage whose meta.json names another stem onto the empty folder ``move_stage`` reserved for it."""
+    for stem in stems_under(root):
+        old = root / stem
+        try:
+            meta = load(old)
+            stage = stage_under(root, meta.stem)
+        except (MetaError, ValueError):
+            continue
+        reserved = stage.is_dir() and not any(stage.iterdir())
+        if reserved and not meta.frozen() and not old.is_symlink() and not stage.is_symlink():
+            os.rename(old, stage)
+
+
+def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
+    """Move ``meta``'s stage to a new stem."""
+    return move_stage(stage_root(base), meta, _load_meta)
+
+
+def finish_restems(base: Path) -> None:
+    """Finish a ``restem_stage`` that was cut short."""
+    finish_moves(stage_root(base), _load_meta)
 
 
 def step_targets(meta: AmendMeta) -> dict[str, str]:
@@ -264,12 +293,17 @@ def _shape_problem(raw: dict, stem: str) -> str | None:
 
 def read_meta(stage: Path) -> AmendMeta:
     """Load meta.json from a stage directory; MetaError when unusable or mistyped."""
+    return _load_meta(stage, Path(stage).name)
+
+
+def _load_meta(stage: Path, stem: str | None = None) -> AmendMeta:
+    """``read_meta`` for a meta.json that must name ``stem``; without one, whatever stem it names."""
     try:
         raw = json.loads((Path(stage) / META_FILE).read_text(encoding="utf-8"))
         meta = AmendMeta(**raw)
     except (OSError, ValueError, TypeError) as exc:
         raise MetaError(f"{META_FILE} unusable ({type(exc).__name__})") from exc
-    problem = _shape_problem(raw, Path(stage).name)
+    problem = _shape_problem(raw, meta.stem if stem is None else stem)
     if problem:
         raise MetaError(f"{META_FILE} unusable: {problem}")
     return meta

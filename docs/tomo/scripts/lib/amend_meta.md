@@ -86,17 +86,34 @@ create is the draft's. The loop sits next to `stage_dir`, not in the script, so
 the stem rule and the stage root have one owner. It stops after a minute of
 taken stems and raises `FileExistsError`, which is local I/O and exits 2.
 
-## WHY restem_stage Copies Before It Removes
+## WHY restem_stage Renames the Stage
 
-`deliver --restem` moves an unfrozen draft to a new stem when its inbox name
-is taken. `restem_stage` reserves the new stem with `create_stage`, writes the
-updated `meta.json` there first, copies `section.md` and `draft.md`, and only
-then removes the old stage. A crash midway leaves the old draft complete and
-at worst a second one; it never leaves a stage whose `meta.json` names
-another stem. `payloads.json` is not copied: an unfrozen draft rebuilds it.
-If writing the new `meta.json` or copying a file fails, the new stage is
-removed and `meta.stem` is set back before the error propagates (exit 2): the
-old stage is the only draft, and the failed run leaves no second one behind.
+`deliver --restem` moves an unfrozen draft to a new stem when its inbox name is taken. Up to 0.2.5 it wrote the new
+`meta.json`, copied the files and then removed the old stage. A process killed in between left two drafts that `drafts`
+listed, and both could be delivered: two sets for one change, and a set is delivered once.
+
+Now there is one folder all the time. `restem_stage` reserves the new stem with `create_stage`, writes the new stem into
+the draft's own `meta.json` and renames the folder onto the reserved, empty one. The first write ends the old draft (its
+`meta.json` names another stem, so `read_meta` refuses it), the rename starts the new one.
+
+Two names cannot change in one move, so a process can be killed between the write and the rename. Then the move is
+decided but not finished, and `finish_restems` finishes it. `drafts` calls it before it lists: the folder would be listed
+as `stale` else, and the skill drops what is stale, with the approved draft in it. It is a single rename, so a cut there
+leaves the same state for the next `drafts`. A rename that fails stops `drafts` with exit 2, at which the skill drops
+nothing.
+
+`finish_restems` renames a folder only when everything fits what `restem_stage` leaves: a usable `meta.json` that is not
+frozen and names another valid stem, and an empty folder of that stem. The empty folder is the mark of a move. Without it
+the folder is a copy made by hand, perhaps of a draft that was delivered since, and as a draft it could be delivered again.
+
+When the write or the rename fails or is interrupted, the old stem goes back into `meta.json`, then the reserved stage
+goes, and the error propagates (exit 2). In this order the empty folder is still there when the old stem could not go
+back, and the next `drafts` finishes the move. `payloads.json` is removed first: an unfrozen draft rebuilds it.
+
+The steps are `move_stage` and `finish_moves`, because `/connect` moves its runs in the same way; each command passes in its
+folder and how it reads `meta.json`.
+
+Guard: `tests/test_restem_cut.py` ends the process before each change on disk, in the move, in its undoing and in `drafts` after it.
 
 ## WHY step_targets Lives Here
 

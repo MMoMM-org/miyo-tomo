@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # note-process.py — read, write and decline the process files of /note.
-# version: 0.1.2
+# version: 0.1.3
 """The only writer of ``config/note-processes/<template-stem>.md``.
 
 The /note skill reads a template's process file before asking, saves one when
@@ -51,6 +51,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
+from lib.cli_parser import Parser  # noqa: E402
 from lib.note_process import (  # noqa: E402
     PROCESS_DIR, DestinationError, OutlineError, TemplateStemError, check_outline,
     read_process, write_decline, write_process,
@@ -105,7 +106,7 @@ COMMANDS = {"read": run_read, "write": run_write, "decline": run_decline}
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Read, write and decline /note process files.")
+    p = Parser(description="Read, write and decline /note process files.")
     sub = p.add_subparsers(dest="command", required=True)
     r = sub.add_parser("read", help="Read a process file")
     r.add_argument("--template", required=True, help="Template stem")

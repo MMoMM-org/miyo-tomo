@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # note-session.py — Deterministic session start of /note.
-# version: 0.1.6
+# version: 0.1.7
 """Start a /note session: mode, draft state and template candidates; preview globs.
 
 /note fills a vault template into a new note. This script makes its start the
@@ -56,6 +56,7 @@ from pathlib import Path, PurePosixPath
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
+from lib.cli_parser import Parser  # noqa: E402
 from lib.kado_client import KadoClient, KadoError, error_text  # noqa: E402
 from lib.note_io import ConfigError, ConfigNotMapping, load_vault_config  # noqa: E402
 from lib.note_meta import list_stages  # noqa: E402
@@ -194,7 +195,7 @@ def match(args: argparse.Namespace, globs: list[str]) -> dict:
 # ---------------------------------------------------------------- main
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Session start and glob preview for /note.")
+    p = Parser(description="Session start and glob preview for /note.")
     p.add_argument("--config", default="config/vault-config.yaml", help="vault-config.yaml path")
     sub = p.add_subparsers(dest="command", required=True)
     s = sub.add_parser("start", help="Mode, kept and unfinished drafts, candidates")

@@ -26,16 +26,20 @@ A stage without a usable `meta.json` is listed as stale and can only be dropped.
 complete:
 
 - `fill_stage` writes the other files first. When one cannot be written, the whole stage is removed.
-- `restem_stage` copies the files first, then writes `meta.json`, then removes the old `meta.json`, then the old stage. A
-  crash before the new `meta.json` leaves the old run complete. (`/amend` writes `meta.json` first: its new stage would
-  look complete without its files.)
-
-The old `meta.json` goes before the rest of the old stage. A folder that cannot be removed is then stale and can only be
-dropped. With its `meta.json` both runs could be delivered, and two sets would hold the same changes. When the old
-`meta.json` itself cannot be removed, the new stage goes instead. One gap is left: two files cannot change in one move, so
-a process that is killed between the new `meta.json` and the old one leaves both runs.
+- `restem_stage` changes `meta.json`, then renames the folder, so the files and their `meta.json` are never apart.
 
 Each single file is replaced in one move, so a reader sees the old or the new text, never a part.
+
+## WHY a New Stem Is a Rename, Shared With /amend
+
+Two runs that can both be delivered would write two sets for the same changes, and a dropped run takes the approved list with
+it. So a move that is cut short must leave one run, and the next `drafts` finishes it before it lists: a folder that is only
+stale is dropped by the skill. Both commands need the same three steps, so `move_stage` and `finish_moves` are in
+`lib/amend_meta.py`; only the reading of `meta.json` is passed in. The reasons for the order, and for which folder counts as a
+cut move, are in [amend_meta.md](amend_meta.md), "WHY restem_stage Renames the Stage".
+
+Up to 0.3.1 the files were copied, and a process killed between the new `meta.json` and the removal of the old one left both
+runs. Guard: `tests/test_connect_restem_cut.py`.
 
 ## WHY a Frozen Run Cannot Get a New Stem
 

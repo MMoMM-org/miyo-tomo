@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-read.py — Read one finished period for /review: the stage for the agents, the report on stdout.
-# version: 0.6.0
+# version: 0.6.1
 """The reading step of /review (spec 045 T3.4; PRD F3-AC8..F3-AC13; spec 046 T3.3; spec 047 T2.4).
 
 After ``review-session.py start`` named a finished period and the setup of
@@ -91,6 +91,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from lib import review_config as rc  # noqa: E402
+from lib.cli_parser import Parser  # noqa: E402
 from lib.kado_client import KadoAuthError, KadoClient, KadoConnectionError  # noqa: E402
 from lib.note_io import ConfigError, load_vault_config  # noqa: E402
 from lib.period import MONTH, QUARTER, WEEK, InvalidPeriod, Period, WeekRule, build  # noqa: E402
@@ -139,7 +140,7 @@ def period_from(name: str, kind: str, rule: WeekRule) -> Optional[Period]:
 
 def _stem_arg(text: str) -> str:
     if not safe_stem(text):
-        raise argparse.ArgumentTypeError("a plain folder name, not empty, . or .., without / or \\")
+        raise argparse.ArgumentTypeError("expected a plain folder name, not empty, . or .., without / or \\")
     return text
 
 
@@ -151,7 +152,7 @@ def _date_arg(text: str) -> date:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Read one finished period for /review.")
+    p = Parser(description="Read one finished period for /review.")
     p.add_argument("--period", required=True, help="Canonical period name: 2026-W13, 2026-03 or 2026-Q1")
     p.add_argument("--kind", required=True, choices=tuple(_PERIOD_RE))
     p.add_argument("--stem", type=_stem_arg, help="Stage folder under --tmp (default: <period>_review)")
@@ -315,7 +316,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         except Stopped as stop:
             result = {**stop.payload, "status": "stopped"}
         except argparse.ArgumentTypeError as exc:
-            parser.error(str(exc))
+            parser.refuse(str(exc))
     except SystemExit:
         raise
     except Exception as exc:  # noqa: BLE001 — the contract: class name only, exit 1

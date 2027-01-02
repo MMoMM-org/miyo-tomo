@@ -25,7 +25,9 @@ two flags — is caught where it is parsed. A malformed value, a key that is
 no section key (`review_doc_parse.SECTION_KEY`) and a doubled key are a bad
 invocation, exit 2: they are the skill's mistakes, not the vault's state
 (docs/tomo/scripts/review-instructions.md, "WHY Every Section Stop Refuses
-Until a Choice Answers It").
+Until a Choice Answers It"). Both are raised as an `ArgumentError` with a fixed text
+that starts with "expected": that is the form [cli_parser.md](cli_parser.md) prints
+in full, with the flag's name in front.
 
 ## WHY `tomo-review` Is a Key of Its Own (spec 052 T2.5)
 

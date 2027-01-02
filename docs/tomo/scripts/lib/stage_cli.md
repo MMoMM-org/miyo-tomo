@@ -15,8 +15,7 @@ that text can hold note text.
 
 `/amend` and `/connect` keep their runs in different folders. `existing` takes the two functions that differ.
 
-## WHY an Own Parser for Bad Calls
+## WHY the Parser Is Only Passed On
 
-`argparse` repeats what it does not understand. `--section Asia Food` without quotes puts a word of a heading on stderr, and
-stderr carries no text of a note (F8-AC9). So the message ends before the words of the call. Which flag is missing or has no
-value is still said: that comes from the script, not from the call. Only `/connect` uses it so far.
+Every script with text of the user in its calls needs it, also those without a stage. So it is a library of its own, with its
+reasons: [cli_parser.md](cli_parser.md).

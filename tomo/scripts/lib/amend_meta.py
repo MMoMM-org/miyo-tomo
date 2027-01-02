@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.2.6
+# version: 0.2.7
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -19,8 +19,9 @@ one whose meta.json is missing or unusable is stale. Names that are not stems
 clock, trying one second later each time for up to a minute. ``restem_stage``
 moves an unfrozen draft to a new stem: it writes the new stem into meta.json
 and renames the stage, so there are never two drafts; payloads.json is not
-carried over. If either fails, the draft keeps its old stem. ``step_targets`` names the two inbox files of a
-draft: ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
+carried over. If either fails, the draft keeps its old stem. ``finish_restems``
+does the rename a cut call left out; call it before the stages are listed.
+``step_targets`` names the two inbox files of a draft: ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
 ``read_payloads`` keep the two inbox texts of a delivery in payloads.json;
 ``read_payloads`` raises MetaError when the file is missing or unusable.
 ``fill_stage`` writes section.md and meta.json into a new stage and removes
@@ -155,7 +156,7 @@ def remove_view(base: Path) -> None:
 
 
 def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
-    """Move ``meta``'s stage to a new stem; cut short, it leaves one draft or a stale stage, never two drafts."""
+    """Move ``meta``'s stage to a new stem; cut short, one draft is left, or one ``finish_restems`` completes."""
     old = stage_dir(base, meta.stem)
     stem, stage = create_stage(base)
     old_stem, meta.stem = meta.stem, stem
@@ -166,10 +167,25 @@ def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
     except BaseException:
         if old.is_dir():                             # not moved
             meta.stem = old_stem
+            if _load_meta(old).stem != old_stem:
+                write_meta(old, meta)
             shutil.rmtree(stage, ignore_errors=True)
-            write_meta(old, meta)
         raise
     return stem, stage
+
+
+def finish_restems(base: Path) -> None:
+    """Rename each draft whose meta.json names another stem onto the empty folder ``restem_stage`` reserved for it."""
+    for stem in stems_under(stage_root(base)):
+        old = stage_dir(base, stem)
+        try:
+            meta = _load_meta(old)
+            stage = stage_dir(base, meta.stem)
+        except (MetaError, ValueError):
+            continue
+        reserved = stage.is_dir() and not any(stage.iterdir())
+        if reserved and not meta.frozen() and not old.is_symlink() and not stage.is_symlink():
+            os.rename(old, stage)
 
 
 def step_targets(meta: AmendMeta) -> dict[str, str]:
@@ -244,12 +260,17 @@ def _shape_problem(raw: dict, stem: str) -> str | None:
 
 def read_meta(stage: Path) -> AmendMeta:
     """Load meta.json from a stage directory; MetaError when unusable or mistyped."""
+    return _load_meta(stage, Path(stage).name)
+
+
+def _load_meta(stage: Path, stem: str | None = None) -> AmendMeta:
+    """``read_meta`` for a meta.json that must name ``stem``; without one, whatever stem it names."""
     try:
         raw = json.loads((Path(stage) / META_FILE).read_text(encoding="utf-8"))
         meta = AmendMeta(**raw)
     except (OSError, ValueError, TypeError) as exc:
         raise MetaError(f"{META_FILE} unusable ({type(exc).__name__})") from exc
-    problem = _shape_problem(raw, Path(stage).name)
+    problem = _shape_problem(raw, meta.stem if stem is None else stem)
     if problem:
         raise MetaError(f"{META_FILE} unusable: {problem}")
     return meta
@@ -270,13 +291,18 @@ def _draft_entry(meta: AmendMeta) -> dict:
     }
 
 
+def stems_under(root: Path) -> list[str]:
+    """The stems that have a directory under ``root``, oldest first."""
+    if not root.is_dir():
+        return []
+    return sorted(p.name for p in root.iterdir() if p.is_dir() and _STEM_RE.fullmatch(p.name))
+
+
 def list_stages(base: Path) -> AmendListing:
     """List amend stages by stem: readable ones as drafts, the rest as stale."""
     root = stage_root(base)
-    stems = sorted(p.name for p in root.iterdir()
-                   if p.is_dir() and _STEM_RE.fullmatch(p.name)) if root.is_dir() else []
     drafts, stale = [], []
-    for stem in stems:
+    for stem in stems_under(root):
         try:
             drafts.append(_draft_entry(read_meta(root / stem)))
         except MetaError:

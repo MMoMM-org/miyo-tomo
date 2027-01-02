@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.2
+# version: 0.6.3
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -9,10 +9,11 @@ by an interrupted /note never stands beside this draft.
 
 Subcommands:
   drafts
-        Lists the amend stages (never /note stages).
+        Finishes a --restem that was cut short, then lists the amend stages
+        (never /note stages).
         Output: {status: ok, drafts: [{stem, target, anchor, kind, created,
                  steps_done, failed_step, frozen}], stale: [stem]}
-        Exit: 0
+        Exit: 0; 2 when a cut --restem cannot be finished (no JSON)
   new   --target <vault path .md> --anchor <heading> --kind insert|replace
         [--placement inside|before]
         Checks the target (lib/amend_target.check_new: inbox, templater, replace
@@ -96,7 +97,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 from lib import amend_set, amend_target, hashi_anchor, run_id as run_id_lib  # noqa: E402
 from lib.amend_meta import (  # noqa: E402
-    AMEND_STEPS, SECTION_FILE, VIEW_FILE, AmendMeta, MetaError, create_stage, fill_stage,
+    AMEND_STEPS, SECTION_FILE, VIEW_FILE, AmendMeta, MetaError, create_stage, fill_stage, finish_restems,
     list_stages, read_draft, read_meta, read_payloads, remove_stage, remove_view, restem_stage,
     stage_dir, step_targets, utc_now, write_meta, write_payloads,
 )
@@ -130,6 +131,7 @@ def _emit(obj: dict) -> None:
 
 def cmd_drafts(_args: argparse.Namespace) -> int:
     remove_view(Path.cwd())
+    finish_restems(Path.cwd())
     listing = list_stages(Path.cwd())
     _emit({"status": "ok", "drafts": listing.drafts, "stale": listing.stale_stages})
     return 0

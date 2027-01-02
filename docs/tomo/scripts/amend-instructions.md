@@ -235,7 +235,9 @@ Every subcommand prints one JSON object with `status`:
 
 - `drafts`: `{status: ok, drafts: [{stem, target, anchor, kind, created,
   steps_done, failed_step, frozen}], stale: [stem]}`. It lists only
-  `tomo-tmp/amend/` stages, never `/note` stages.
+  `tomo-tmp/amend/` stages, never `/note` stages. A `--restem` that was cut
+  short is finished first ([amend_meta.md](lib/amend_meta.md)); when that
+  fails: exit 2, no JSON.
 - `new`: `{status: ok, stem, target, anchor, level, kind, placement,
   section_file}` or `{status: refused, problems: [...], headings?: [{text,
   level}], occurrences?: [{text, level, line}]}`.

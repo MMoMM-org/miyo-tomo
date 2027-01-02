@@ -96,14 +96,21 @@ Now there is one folder all the time. `restem_stage` reserves the new stem with 
 the draft's own `meta.json` and renames the folder onto the reserved, empty one. The first write ends the old draft (its
 `meta.json` names another stem, so `read_meta` refuses it), the rename starts the new one.
 
-Two names cannot change in one move. A process killed exactly between the write and the rename leaves no draft, only a
-stale stage that still holds `draft.md`. That is the better half: the user starts the draft again, while two drafts could
-change the note twice without anybody noticing.
+Two names cannot change in one move, so a process can be killed between the write and the rename. Then the move is
+decided but not finished, and `finish_restems` finishes it. `drafts` calls it before it lists: the folder would be listed
+as `stale` else, and the skill drops what is stale, with the approved draft in it. It is a single rename, so a cut there
+leaves the same state for the next `drafts`. A rename that fails stops `drafts` with exit 2, at which the skill drops
+nothing.
 
-When the write or the rename fails or is interrupted, the reserved stage goes, the old stem goes back into `meta.json`
-and the error propagates (exit 2). `payloads.json` is removed first: an unfrozen draft rebuilds it.
+`finish_restems` renames a folder only when everything fits what `restem_stage` leaves: a usable `meta.json` that is not
+frozen and names another valid stem, and an empty folder of that stem. The empty folder is the mark of a move. Without it
+the folder is a copy made by hand, perhaps of a draft that was delivered since, and as a draft it could be delivered again.
 
-Guard: `tests/test_restem_cut.py` ends the process before each change on disk.
+When the write or the rename fails or is interrupted, the old stem goes back into `meta.json`, then the reserved stage
+goes, and the error propagates (exit 2). In this order the empty folder is still there when the old stem could not go
+back, and the next `drafts` finishes the move. `payloads.json` is removed first: an unfrozen draft rebuilds it.
+
+Guard: `tests/test_restem_cut.py` ends the process before each change on disk, in the move and in `drafts` after it.
 
 ## WHY step_targets Lives Here
 

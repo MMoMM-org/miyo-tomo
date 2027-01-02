@@ -28,7 +28,8 @@ stores `payloads.json`.
 The list holds text from notes (lines, headings, tags, names) and reasons by a model that has read notes. Such a text
 could look like another item, a choice or the end of the list, and the user would approve something else. So each of them
 stands in a code span, longer than any backticks in it, and never starts a line. A line end becomes two spans. Control
-and invisible characters become `�`: a right-to-left mark could turn a line around.
+and invisible characters become `�`: a right-to-left mark could turn a line around. A tab becomes a space, because lists
+in notes are indented with it. The two joiners U+200C and U+200D stay: some languages and emoji need them.
 
 The words outside the spans come from this file only.
 
@@ -40,9 +41,11 @@ and a wrong one drops another item. So a number is bold text, followed by its li
 ## WHY Dropped, Kept and Blocked Items Are Shown in Full
 
 The user may take them back (F7-AC3), and needs the value for that. Their line says "nothing changes", and the value is
-called `proposed` instead of `new`. What a blocked item lacks is said in words, not as an identifier.
+called `proposed` instead of `new`. A kept parent says `new: unchanged`, because its old and new value are the same. What a
+blocked item lacks is said in words, not as an identifier.
 
-An item that is done has no value to take back, so only what is there is shown.
+An item that is done has no value to take back, so only what is there is shown. When its MOC is lost later, it is
+blocked but still has no choice. It then says that it is not possible, and shows no value either.
 
 A related note and a tag show the value that is added, not the whole line: several of them share one line. So the list
 says that the value is added, or it would read as if it replaced the old one.

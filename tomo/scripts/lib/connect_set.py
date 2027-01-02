@@ -1,5 +1,5 @@
 # connect_set.py — the instruction set, its readable file and the approval list of one /connect run.
-# version: 0.2.0
+# version: 0.2.1
 """Turn a ``Proposal`` of lib/connect_items into what is delivered and what is shown (spec 053 T3.1).
 
     texts = payloads(meta, proposal.actions)         # on ready: {step: text} of both inbox files, for write_payloads
@@ -151,6 +151,8 @@ def _status(item: Mapping[str, Any]) -> str:
     """What happens with the item as it stands."""
     if item["state"] == DONE:
         return "already there, nothing changes"
+    if item["choice"] is None:                                   # was done before its MOC was lost
+        return "not possible, nothing changes"
     choice = "dropped" if item["choice"] == DROP else _choice(item["choice"], item)
     if item["state"] == BLOCKED:
         return f"{choice} · not possible, nothing changes"
@@ -222,7 +224,7 @@ def _item(item: Mapping[str, Any], runners_up: Sequence[Mapping[str, str]]) -> s
     others = [_choice(choice, item) for choice in item["choices"] if choice != item["choice"]]
     lines = {
         "now": _now(item),
-        "new" if effective(item) or item["choice"] == KEEP else "proposed": _new(item) if item["state"] != DONE else "",
+        "new" if effective(item) or item["choice"] == KEEP else "proposed": _new(item) if item["choice"] is not None else "",
         "where": _where(item),
         "because": _words(item["cause"]) if item["state"] == BLOCKED else "",
         "why": _why(item),

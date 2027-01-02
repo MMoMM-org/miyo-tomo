@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """tests/test_connect_set.py — the set, the readable file and the approval list of one /connect run (spec 053 T3.1)."""
 from __future__ import annotations
 
@@ -295,6 +295,60 @@ def test_an_item_that_is_there_by_now_changes_nothing():
     assert all("choices" not in part(text, n) and "proposed" not in part(text, n) for n in (1, 2, 5))
     assert "\n- now: `tags: [\"recipe\", \"topic/cooking/japan\"]`\n" in part(text, 5) + "\n"
     assert part(text, 2) == "**2.** Entry in `Cooking (MOC)` · already there, nothing changes\n- now: listed already"
+
+
+def _parent_written(bench):
+    bench.edit("[[Food (MOC)]]", "[[Food (MOC)]], [[Cooking (MOC)]]")
+
+
+@pytest.mark.parametrize("done, lose, cause", [
+    ((1, 2), lambda bench: bench.mocs.pop(COOKING), "moc-unreadable"),
+    ((2,), lambda bench: bench.excluded.add(COOKING), "moc-excluded"),
+], ids=["both done, MOC deleted", "entry done, MOC excluded"])
+def test_an_item_that_was_done_and_lost_its_moc_is_shown(done, lose, cause):
+    """It had no choice any more, so there is none to name."""
+    bench = run()
+    bench.propose()
+    if 1 in done:
+        _parent_written(bench)
+    bench.graph = {COOKING: [PATH]}
+    bench.propose()
+    assert tuple(item["number"] for item in bench.items() if item["state"] == "done") == done
+    lose(bench)
+    bench.deliver()
+    text = connect_set.render_view(PATH, bench.doc, bench.note)
+    for number in done:
+        shown = part(text, number)
+        assert shown.split("\n")[0].endswith("`Cooking (MOC)` · not possible, nothing changes")
+        assert f"\n- because: {connect_set.WORDS[cause]}" in shown
+        assert not re.search("^- (new|proposed|other choices):", shown, re.M)
+
+
+def forged(number, **changes) -> str:
+    """One item of the walkthrough with other values."""
+    item = {**run_items()[number - 1], **changes}
+    return part(connect_set.render_view(PATH, {"items": [item], "notes": [], "runners_up": []}, NOTE), number)
+
+
+@pytest.mark.parametrize("cause", ["needs-heading", "same-name", "name-not-linkable", "related-not-found",
+                                   "single-link-only", "single-value-only"])
+def test_a_fault_of_the_new_value_leaves_the_place_empty(cause):
+    text = forged(3, state="blocked", cause=cause)
+    assert "\n- now: nothing\n" in text and "where:" not in text
+    assert "\n- now: not known\n" in forged(3, state="blocked", cause=cause, basis={"place": "blocked", "sha256": ""})
+
+
+def test_a_blocked_entry_says_neither_where_nor_what_is_there():
+    """Whether the MOC lists the note is what is not known."""
+    text = forged(2, state="blocked", cause="listing-unknown")
+    assert not re.search("^- (now|where):", text, re.M) and "\n- proposed: `- [[Okonomiyaki]]`\n" in text
+
+
+def test_a_related_note_is_added_to_the_line_that_is_there():
+    bench = run(note=NOTE.replace("(MOC)]]\n", "(MOC)]]\n> related:: [[Udon]]\n"))
+    for number, name in ((3, "Ramen"), (4, "Dashi")):
+        assert (f"\n- now: `related:: [[Udon]]`\n- new: `[[{name}]]` (added, the rest stays)\n"
+                in part(view(bench), number))
 
 
 def test_what_has_no_number_is_said():

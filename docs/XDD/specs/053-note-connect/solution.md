@@ -253,6 +253,7 @@ graph TD
 | `lib/connect_items.py` | The list across calls: numbers, choices, comparison at delivery, the answer |
 | `lib/connect_read.py` | What a step reads before it decides: configuration, links and name counts from Kado, the run from its stage |
 | `lib/connect_now.py` | What `picks.json` and Kado say right now, for every list: the one input of propose, choose and deliver |
+| `lib/connect_delivery.py` | The delivery of the approved list: store, write, resume, and what the answer says |
 | `lib/connect_shape.py` | Have the cache and the settings the shape the run relies on |
 | `lib/stage_cli.py` | Arguments, output and exit codes shared with `/amend` |
 | `lib/connect_set.py` | Actions of the taken items, envelope, readable file, view |
@@ -275,7 +276,7 @@ tomo/scripts/
     ├── connect_picks.py             # NEW
     ├── connect_build.py             # NEW
     ├── connect_items.py             # NEW
-    ├── connect_read.py, connect_now.py, connect_shape.py, stage_cli.py  # NEW
+    ├── connect_read.py, connect_now.py, connect_delivery.py, connect_shape.py, stage_cli.py  # NEW
     ├── connect_set.py               # NEW
     ├── connect_apply.py             # NEW (step 2)
     ├── property_edit.py             # NEW
@@ -329,7 +330,7 @@ tomo-tmp/connect/<stem>/
   picks.json       # the model's choice
   items.json       # {items, notes, runners_up, numbers, from_moc}: the list as last shown, every number given
                    # in this run, and the MOC each related pick from a section came from
-  payloads.json    # both inbox texts, from the first write on
+  payloads.json    # both inbox texts, from the first write on; also what the answer says, for a frozen run
 tomo-tmp/connect/view.md   # the list for the approval
 ```
 
@@ -346,8 +347,8 @@ tomo-tmp/connect/view.md   # the list for the approval
 | `candidates` | `--stem S` `[--moc <name> --section <heading>]` | `ok`: `count`, `notices?[{notice: links-unknown, path}]` when the graph gave no answer for the MOC; the text is in `candidates.md`. Without a section only the shared tags count; `refused`: the problems of `look`, or `heading-unknown` |
 | `propose` | `--stem S` | `ok`: `items[{number, kind, choice, choices}]`, `notes[{note, item, links?}]`, `runners_up[]`, `deliverable`, view written; `needs-place`: `relationship, headings[]`; `refused`: `findings[{check, item, detail}]`, or `problem: unreadable` when the note is gone; `nothing`: `reasons[{note, item, links?}]` |
 | `choose` | `--stem S` `<number>=<choice>…` | as `propose`; `refused` when a number or choice does not exist, then nothing changed; `refused` `picks-changed` when `picks.json` differs from the one proposed, or no list was shown yet. After a wrong number or choice the view stays as it was, and Kado is not asked; after any other refusal it is gone until the next `propose` |
-| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[], old_moc_lists?`; `changed`: `numbers[]` (empty when choices were never shown), `deliverable`, view written again; `refused`: `picks-changed`, or `findings[]`; `nothing`: everything is there by now; `set-gone`; `failed`: `step`; `exists`: `exists_path, frozen` |
-| `drop` | `--stem S` | `ok`: `removed, landed[]` |
+| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[{number, kind, choice, value, replaces?}], old_moc_lists?, already_applied?`; `changed`: `numbers[]` (empty when choices were never shown), `deliverable`, view written again; `refused`: `problem` ∈ `picks-changed, unreadable`, or `findings[]`; `nothing`: everything is there by now, `reasons[]`; `set-gone`; `failed`: `step, stem`; `exists`: `exists_path, frozen, step, stem` |
+| `drop` | `--stem S` | `ok`: `removed, landed[]`, and `landed_unknown` for a stale run, whose state nobody can read |
 
 `propose` keeps the choices of every item that is still the same item. So the model changes content by rewriting `picks.json` and running `propose`, and changes choices with `choose`.
 

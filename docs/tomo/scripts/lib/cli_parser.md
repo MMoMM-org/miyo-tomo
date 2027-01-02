@@ -12,6 +12,12 @@ CON-3), because it ends in logs and transcripts. So the message ends before the 
 Which flag is missing, has no value or has a wrong one is still said: that comes from the script, not from the call, and
 the skill needs it to correct the call.
 
+That includes the two messages about flags that exclude each other. Their names come from the definition of the flags:
+argparse writes `-t/--template` also when the call said `--temp x`.
+
+"ambiguous option", "unrecognized arguments" and "invalid choice" end there. What follows holds typed text, and the usage
+line above the message lists the flags and the choices.
+
 ## WHY a List of What May Be Said
 
 `Parser` prints the part of a message it knows to be free of typed text. A message of an unknown form, for example from a

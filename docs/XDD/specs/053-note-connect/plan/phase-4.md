@@ -61,3 +61,8 @@ This phase makes the command usable in a session.
 - [ ] **T4.4 Phase Validation** `[activity: validate]`
 
   Run the phase tests and the full suite; ruff clean. Check every criterion of this phase against its test. Drift check against the design.
+
+## Findings from earlier phases
+
+- **T4.2 (from T2.5):** `drafts` can answer `items: null`: the list of that run is damaged. Without a landed file only `drop` works; with one, `deliver` finishes it.
+- **T4.1 (from T2.5):** docstrings and WHY pages of `amend-instructions.py`, `note-instructions.py`, `note_meta` and `tomo-note-view` still speak of two views; there are three.

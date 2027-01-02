@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """tests/test_connect_meta.py — the working files of one /connect run and the three approval views (spec 053 T2.5)."""
 from __future__ import annotations
 
@@ -393,11 +393,14 @@ CALLS = [("amend-instructions.py", ["drafts"])] + [
     (script, [command, "--stem", STEM]) for script in ("amend-instructions.py", "note-instructions.py")
     for command in ("stage", "deliver", "drop")] + [
     ("amend-instructions.py", ["new", "--target", "x.md", "--anchor", "A", "--kind", "insert"]),
-    ("note-instructions.py", ["new", "--template", "t_note_tomo"])]
+    ("note-instructions.py", ["new", "--template", "t_note_tomo"]),
+    *(("connect-instructions.py", argv) for argv in (
+        ["drafts"], ["find", "--name", "x"], ["new", "--target", "x.md"], ["look", "--stem", STEM],
+        ["candidates", "--stem", STEM]))]
 
 
 @pytest.mark.parametrize("script, argv", CALLS, ids=lambda v: v if isinstance(v, str) else v[0])
-def test_each_call_of_the_two_scripts_removes_all_three_views(tmp_path, script, argv):
+def test_each_call_of_the_three_scripts_removes_all_three_views(tmp_path, script, argv):
     views = _leave_views(tmp_path)
     done = subprocess.run([sys.executable, str(SCRIPTS / script), *argv], cwd=tmp_path, capture_output=True,
                           text=True, timeout=60)

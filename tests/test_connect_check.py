@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """tests/test_connect_check.py — which note is meant, and may it be connected (spec 053 T2.1, F1-AC3 to F1-AC9)."""
 from __future__ import annotations
 
@@ -161,7 +161,7 @@ def test_a_failed_search_is_raised(error):
 
 def test_a_filed_note_is_accepted_with_what_was_read():
     result, _ = check()
-    assert result == cc.Check(content=TEXT, modified=1, frontmatter={"tags": ["topic/cooking"]})
+    assert result == cc.Check(content=TEXT, frontmatter={"tags": ["topic/cooking"]})
 
 
 @pytest.mark.parametrize("target", ["100 Inbox/Okonomiyaki.md", "100 inbox/new/Okonomiyaki.md"])
@@ -197,7 +197,7 @@ def test_a_note_out_of_sight_is_unreadable(read, error):
 def test_a_frontmatter_answer_that_is_no_mapping_counts_as_empty(answer):
     vault = Vault({NOTE: TEXT})
     vault.read_frontmatter = lambda _path: {"content": answer}
-    assert cc.check_new(vault, NOTE, INBOX, INVENTORY) == cc.Check(content=TEXT, modified=1, frontmatter={})
+    assert cc.check_new(vault, NOTE, INBOX, INVENTORY) == cc.Check(content=TEXT, frontmatter={})
 
 
 @pytest.mark.parametrize("call", [("read_note", NOTE), ("read_frontmatter", NOTE), ("list_dir", INBOX),

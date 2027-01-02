@@ -1,5 +1,5 @@
 # connect_moc.py — one MOC for one note: may it be the parent, does it list the note, where does the entry go.
-# version: 0.1.2
+# version: 0.1.3
 """Reads one MOC and builds the entry of one note in it (spec 053 T2.2, ADR-9).
 
     known = Known(note=path, count=count, mocs=shared_ctx["mocs"], inventory=inventory["mocs"])
@@ -26,7 +26,7 @@ Hashi makes of this text:
               no-change (the same line stands there already)
 
 Kado calls of ``look``: one read, one graph. One that does not answer, refuses the sign-in or limits the rate raises.
-``entry`` makes none. Paths and names are compared with ``nfc_lower``: `Maße` and `Masse` are two notes.
+``entry`` makes none. ``shown(call)`` is the rule behind it, for every other question to Kado. Paths and names are compared with ``nfc_lower``: `Maße` and `Masse` are two notes.
 No clock, no file I/O. A cause or problem is a fixed identifier, never note text.
 
 Design notes: docs/tomo/scripts/lib/connect_moc.md
@@ -221,7 +221,7 @@ def _sections(text: str) -> Iterator[Section]:
 # ── Looking ──────────────────────────────────────────────────────────────────
 
 
-def _shown(call: Callable[[], T]) -> Optional[T]:
+def shown(call: Callable[[], T]) -> Optional[T]:
     """What ``call`` answers, None when Kado does not show it. A failure that concerns every call is raised."""
     try:
         return call()
@@ -254,7 +254,7 @@ def look(client, known: Known, *, name: Optional[str] = None,
         return None, MOC_IS_NOTE
     if any(moc["excluded"] and nfc_lower(other) == nfc_lower(path) for other, moc in known.inventory.items()):
         return None, MOC_EXCLUDED
-    read = _shown(lambda: client.read_note(path))
+    read = shown(lambda: client.read_note(path))
     if read is None:
         return None, MOC_UNREADABLE
     text = (read.get("content") or "").removeprefix(_BOM)
@@ -262,7 +262,7 @@ def look(client, known: Known, *, name: Optional[str] = None,
         return None, MOC_EXCLUDED
     if _is_below(known, text):
         return None, MOC_BELOW_NOTE
-    nodes = _shown(lambda: client.graph("outgoing", path))
+    nodes = shown(lambda: client.graph("outgoing", path))
     outgoing = None if nodes is None else tuple(node["path"] for node in nodes)
     listed = None if outgoing is None else _lists(known, text, outgoing)
     return Moc(path, name, text, outgoing, listed, tuple(_sections(text))), None

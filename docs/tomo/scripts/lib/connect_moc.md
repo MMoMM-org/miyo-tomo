@@ -86,3 +86,9 @@ If the place in the MOC is gone, the changes in the note must still be applied (
 ## WHY a Name That Cannot Be Linked Has a Cause
 
 `[[C# notes]]` is a link to the heading `notes` of `C`. Such an entry would list another note.
+
+## WHY `shown` Is Public
+
+Every question of `/connect` to Kado needs the same answer to "is it the note or the server?". The client has one class for
+a missing note and a missing endpoint. A second copy of the rule could tell the user that a note is missing when the
+address of Kado is wrong.

@@ -1,5 +1,5 @@
 # connect_related.py — the notes that may be proposed as related notes of one note, each read through Kado.
-# version: 0.3.0
+# version: 0.3.1
 """The candidates for related notes: first from a section of a MOC, then from shared tags (spec 053 T2.3, ADR-3).
 
     left = LeaveOut(note=path, links=[*parents.links, *related.links], mocs=inventory["mocs"], inbox=inbox,
@@ -15,7 +15,7 @@ not in code or comments.
 ``find`` answers at most ``MAX_CANDIDATES`` ``Candidate``s in order. ``origin`` is ``section`` or ``tag``, ``via`` the
 heading or the tag, ``excerpt`` the first ``EXCERPT_CHARS`` characters of the note. Notes that are left out are not
 read. A note that cannot be read is skipped; a Kado that does not answer, refuses the sign-in or limits the rate raises.
-A heading the MOC does not show raises ValueError.
+A heading the MOC does not show raises HeadingUnknown.
 
 Kado calls: one tag list when a tag can be used, one search per tag until the list is full, one read per candidate. A
 tag with several spellings costs one search for each, before the others. They follow the client's ``min_interval``. No
@@ -56,6 +56,10 @@ _CLOSED_RE = re.compile(r"(%%.*?%%|(?<!`)(`+)(?!`).*?(?<!`)\2(?!`))|%%|`+")     
 _PATTERN_RE = re.compile(r"[*?]")               # Kado's tag search reads these as a pattern
 
 _Source = Tuple[str, str, str]                  # (path, origin, via)
+
+
+class HeadingUnknown(ValueError):
+    """The MOC shows no heading of this name."""
 
 
 @dataclass(frozen=True)
@@ -193,7 +197,7 @@ def _section_links(section: Section) -> Iterator[str]:
     heading = next((h for h in hashi_anchor.headings(section.moc_text)
                     if not unseen[h[0]] and comparable(h[2]) == wanted), None)
     if heading is None:
-        raise ValueError("the MOC shows no such heading")
+        raise HeadingUnknown("the MOC shows no such heading")
     for index, text in _shown(lines):
         if index <= heading[0]:
             continue

@@ -95,3 +95,7 @@ heading block before it, and the heading block after the section's subtree. It
 never gets the full note. The full text is never stored in `tomo-tmp/`
 (privacy), and the frontmatter is never part of the slice. Lines come from
 `hashi_lines` (no `\r`), which matches what Hashi will see.
+
+## WHY `amend_config` Takes the Parsed Configuration
+
+`/connect` needs the inbox and the profile too, and more of the same file. It reads the file once and asks for these two.

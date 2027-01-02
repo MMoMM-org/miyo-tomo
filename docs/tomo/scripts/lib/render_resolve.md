@@ -91,3 +91,8 @@ as a heading or the last line of the template, Hashi finds the title first and w
 only contain the name now count as Kado's answer "no such MOC": the link is left
 out and named in the readable file, like any missing MOC. Only a hit without a
 path stays `probe-failed`, because it may be the MOC asked for.
+
+## WHY `editable_callouts` Stands Here
+
+Pass 2 and `/connect` both place entries with `place_entries`. With different defaults the same MOC would get its entry in
+two places.

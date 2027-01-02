@@ -91,3 +91,8 @@ place, never its text.
 
 The list says "you asked for it" for a user's own pick, and where a new line goes. A reason alone does not tell who
 picked, because the model may give one for a user's pick too. And the basis names only the kind of place, never its text.
+
+## WHY `numbered_parents` Is Public
+
+`new` shows the parents with numbers, and the model writes one of them as `replaces`. The list counts them again. Two ways
+to count could name two parents, and the wrong one would be replaced.

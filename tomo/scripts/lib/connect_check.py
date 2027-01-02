@@ -1,5 +1,5 @@
 # connect_check.py — finds the note the user names and decides whether /connect may work on it.
-# version: 0.2.1
+# version: 0.3.0
 """Which note is meant, and may it be connected (spec 053 T2.1).
 
     find_notes(client, name)                                      # Found: ``find`` of connect-instructions.py
@@ -10,6 +10,8 @@
 ``Found.contains`` has the notes whose name contains it, the shortest first. Each has at most LIMIT paths; ``more`` is
 how many are left out. ``name`` may carry ``.md`` and leading folders, or be a pasted ``[[link#heading|text]]``.
 
+``search_notes(client, text)`` gives the paths of the notes whose file name contains ``text``.
+
 ``check_new`` takes ``inbox`` as a ``vault_folder`` value and ``inventory`` of ``ctx_inventory.connect_context``, None
 when there is no cache. ``Check.problem`` is None or the first that holds:
 
@@ -17,7 +19,7 @@ when there is no cache. ``Check.problem`` is None or the first that holds:
     unreadable                Kado does not show the note
     review-note               it holds a marker line of /review
 
-Without a problem ``content``, ``modified`` and ``frontmatter`` are what was read, and
+Without a problem ``content`` and ``frontmatter`` are what was read, and
 
     waiting   paths of the sets in the inbox with an unfinished action on this note; empty with ``despite_waiting``
     notices   [{"notice": "exclude-note"} | {"notice": "set-unreadable", "path": <set>}]; none of them stops anything
@@ -36,7 +38,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional, Sequence, Tuple
 
 from lib import connect_tags, hashi_anchor, landed_set
-from lib.amend_target import read_target, visible
+from lib.connect_moc import shown
 from lib.moc_tags import is_excluded_note
 from lib.note_paths import is_inside
 from lib.vault_paths import nfc_lower, same_spelling
@@ -77,14 +79,13 @@ class Check:
     waiting: List[str] = field(default_factory=list)
     notices: List[dict] = field(default_factory=list)
     content: str = ""
-    modified: Optional[int] = None
     frontmatter: dict = field(default_factory=dict)
 
 
 # ── Which note ───────────────────────────────────────────────────────────────
 
 
-def _search(client, text: str) -> List[str]:
+def search_notes(client, text: str) -> List[str]:
     """The notes whose file name contains ``text`` in either Unicode form."""
     piece = max(_WILDCARDS.split(text), key=len)
     if not piece.strip():
@@ -110,7 +111,7 @@ def find_notes(client, name: str) -> Found:
     """The notes ``name`` can mean."""
     wanted = _wanted(name)
     parts = wanted.count("/") + 1
-    tails = {path: _tail(path, parts) for path in _search(client, wanted.rsplit("/", 1)[-1])}
+    tails = {path: _tail(path, parts) for path in search_notes(client, wanted.rsplit("/", 1)[-1])}
     key = nfc_lower(wanted)
     exact = sorted((path for path, tail in tails.items() if nfc_lower(tail) == key),
                    key=lambda path: (not same_spelling(tails[path], wanted), path))
@@ -141,7 +142,7 @@ def _changes(action: dict, target: str) -> bool:
 def _actions(client, path: str) -> Optional[List[dict]]:
     """The actions of the set at ``path``, or None when it cannot be read."""
     try:
-        data = visible(client.read_file_bytes, path)
+        data = shown(lambda: client.read_file_bytes(path))
         return None if data is None else landed_set.actions_of(json.loads(data))
     except (ValueError, RecursionError):
         return None
@@ -187,16 +188,17 @@ def check_new(client_factory: Callable[[], Any], target: str, inbox: str, invent
     if problem:
         return Check(problem=problem)
     client = client_factory()
-    read = read_target(client, target)
-    properties = visible(client.read_frontmatter, target) if read else None
+    read = shown(lambda: client.read_note(target))
+    properties = None if read is None else shown(lambda: client.read_frontmatter(target))
     if read is None or properties is None:
         return Check(problem=UNREADABLE)
-    if hashi_anchor.has_marker(hashi_anchor.hashi_lines(read.content)):
+    content = read.get("content") or ""
+    if hashi_anchor.has_marker(hashi_anchor.hashi_lines(content)):
         return Check(problem=REVIEW_NOTE)
     frontmatter = properties.get("content")
     frontmatter = frontmatter if isinstance(frontmatter, dict) else {}
     waiting, notices = _waiting_sets(client, inbox, target)
-    if is_excluded_note(_property_tags(frontmatter) + connect_tags.in_text(read.content)):
+    if is_excluded_note(_property_tags(frontmatter) + connect_tags.in_text(content)):
         notices.insert(0, {"notice": NOTICE_EXCLUDE_NOTE})
-    return Check(waiting=[] if despite_waiting else waiting, notices=notices, content=read.content,
-                 modified=read.modified, frontmatter=frontmatter)
+    return Check(waiting=[] if despite_waiting else waiting, notices=notices, content=content,
+                 frontmatter=frontmatter)

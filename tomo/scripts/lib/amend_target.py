@@ -1,5 +1,5 @@
 # amend_target.py — the target checks of `amend-instructions.py new`.
-# version: 0.2.0
+# version: 0.2.1
 """Decide whether one /amend target and heading may be drafted against (spec 051).
 
 ``check_new`` runs the checks in order:
@@ -63,9 +63,8 @@ class NewCheck:
     context: str = ""
 
 
-def read_amend_config(path: Path = CONFIG_PATH) -> dict:
-    """``{inbox, profile}`` from vault-config.yaml; ConfigError when the inbox is unusable."""
-    cfg = load_vault_config(path)
+def amend_config(cfg: dict) -> dict:
+    """``{inbox, profile}`` of a parsed vault-config.yaml; ConfigError when the inbox is unusable."""
     concepts = cfg.get("concepts") if isinstance(cfg.get("concepts"), dict) else {}
     inbox = vault_folder(concepts.get("inbox"))
     if inbox is None:
@@ -73,6 +72,11 @@ def read_amend_config(path: Path = CONFIG_PATH) -> dict:
                           "InboxMissing")
     profile = cfg.get("profile")
     return {"inbox": inbox, "profile": profile if isinstance(profile, str) else None}
+
+
+def read_amend_config(path: Path = CONFIG_PATH) -> dict:
+    """``amend_config`` of the file at ``path``; ConfigError when it cannot be read either."""
+    return amend_config(load_vault_config(path))
 
 
 def _schemas_dir() -> Path:

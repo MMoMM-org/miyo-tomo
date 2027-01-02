@@ -1,4 +1,4 @@
-# version: 0.11.1
+# version: 0.11.2
 """render_resolve.py — post-build resolution + filtering passes for the action list.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). These passes
@@ -24,6 +24,18 @@ from lib.vault_paths import note_named, path_key
 # the LYT MOC template footer (docs/XDD/reference/tier-3/lyt-moc/section-placement.md).
 # TODO F-55: make this profile-configurable rather than a hardcoded set.
 FOOTER_CALLOUTS = {"video", "calendar", "puzzle", "compass"}
+
+# The callout types Tomo may write into when the user configured none.
+EDITABLE_CALLOUTS = ("connect", "blocks", "anchor")
+
+
+def editable_callouts(value: object) -> list[str]:
+    """`callouts.editable` of the vault configuration as names: a list (older) or a mapping by name."""
+    if isinstance(value, dict):
+        return list(value.keys())
+    if isinstance(value, list):
+        return [str(x) for x in value if x]
+    return list(EDITABLE_CALLOUTS)
 
 
 def _run_order(action: dict) -> float:

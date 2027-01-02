@@ -7,7 +7,7 @@
 - an expectation missing in one producer: `test_every_delivered_set_is_one_hashi_accepts`;
 - a new line that builds an action and that no case runs, or a case that no longer reaches one:
   `test_every_place_that_builds_an_action_is_in_the_sweep`;
-- a place that stays in `NO_SCRIPT_YET` although its script is there: `test_no_place_waits_for_a_script_that_exists`;
+- a place that stays in `NO_SCRIPT_YET` although its script delivers: `test_no_place_waits_for_a_script_that_exists`;
 - a new script that wraps actions in a set of its own: `test_a_set_is_built_in_five_places_only`;
 - a time Hashi refuses: `test_a_time_is_one_hashi_accepts`.
 
@@ -82,7 +82,8 @@ NO_ACTION_OF_A_SET = {
     ("tag-handler-resolve.py", "resolve_item"): (1, "the rule that matches a tag"),
 }
 
-# Places that do build an action of a set, but that no script runs yet: file, function, how many. They wait for `/connect`.
+# Places that do build an action of a set, but that no script runs yet: file, function, how many. They wait for `deliver` of
+# `/connect`: only that subcommand writes a set.
 CONNECT = SCRIPTS / "connect-instructions.py"
 NO_SCRIPT_YET = {
     ("lib/connect_moc.py", "_action"): 1,
@@ -182,8 +183,10 @@ def test_every_place_that_builds_an_action_is_in_the_sweep(bench):
 
 
 def test_no_place_waits_for_a_script_that_exists():
-    assert not (CONNECT.exists() and NO_SCRIPT_YET), (
-        f"{CONNECT.name} is there: add its cases to producer_sweep_kit.CASES and empty NO_SCRIPT_YET")
+    asked = subprocess.run([sys.executable, str(CONNECT), "deliver", "--help"], capture_output=True, text=True)
+    assert asked.returncode in (0, 2) and "Traceback" not in asked.stderr
+    assert asked.returncode == 2 or not NO_SCRIPT_YET, (
+        f"{CONNECT.name} delivers: add its cases to producer_sweep_kit.CASES and empty NO_SCRIPT_YET")
 
 
 def test_a_set_is_built_in_five_places_only():

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.79.4
+# version: 0.79.5
 """instruction-render.py — Deterministic Pass-2 rendering.
 
 Reads parsed suggestions (from suggestion-parser.py) and produces three outputs
@@ -115,9 +115,11 @@ from lib.render_md import (  # noqa: E402,F401
     withdrawn_delete_notices,
 )
 from lib.render_resolve import (  # noqa: E402,F401
+    EDITABLE_CALLOUTS,
     FOOTER_CALLOUTS,
     _emit_resolution_telemetry,
     _strip_internal_link_fields,
+    editable_callouts,
     filter_missing_daily_notes,
     filter_missing_extension_targets,
     filter_missing_source_notes,
@@ -149,7 +151,7 @@ CONFIG_DEFAULTS = {
     "profile": None,
     # Fallback set of callout names Tomo treats as editable when the user
     # hasn't run /explore-vault yet. Config wins when present.
-    "callouts.editable": ["connect", "blocks", "anchor"],
+    "callouts.editable": list(EDITABLE_CALLOUTS),
     # The user's relationship lines; the profile's markers stand in for it.
     "relationships": None,
 }
@@ -206,13 +208,7 @@ def load_config(config_path: str) -> dict:
 
     # Normalise callouts.editable — tolerate both the list form (legacy
     # /explore-vault output) and the dict form (vault-config-writer output).
-    editable = resolved.get("callouts.editable")
-    if isinstance(editable, dict):
-        resolved["callouts.editable"] = list(editable.keys())
-    elif isinstance(editable, list):
-        resolved["callouts.editable"] = [str(x) for x in editable if x]
-    else:
-        resolved["callouts.editable"] = list(CONFIG_DEFAULTS["callouts.editable"])
+    resolved["callouts.editable"] = editable_callouts(resolved.get("callouts.editable"))
     return resolved
 
 

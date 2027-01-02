@@ -1,5 +1,5 @@
 # connect_build.py — makes the items of one /connect list, and their actions, from the picks and fresh readings.
-# version: 0.3.0
+# version: 0.3.1
 """What can be done for one note, item by item (spec 053 T2.4, ADR-3, ADR-5, ADR-6).
 
     built = build(picks, offer, note, former)        # picks, offer: lib/connect_picks; former: {key: item} as last shown
@@ -41,7 +41,8 @@ of everything taken that is possible, each with an empty ``id``, in the order th
                                     links that stand there
     a problem of connect_moc.look   a current parent cannot get the entry; item: its path
 
-``effective(item)`` tells whether an item changes something.
+``effective(item)`` tells whether an item changes something. ``numbered_parents(links, known)`` makes the rows of
+``parents``, for every caller that shows their numbers; ``is_moc(path, known)`` is the rule in them.
 Causes come from connect_place, connect_moc, connect_tags and property_edit; here there are ``already-there`` and
 ``related-not-found`` too. No Kado except through the lookups, no clock, no file I/O.
 
@@ -95,6 +96,18 @@ class Built:
 def effective(item: Mapping[str, Any]) -> bool:
     """Whether the item changes something as it stands."""
     return item["state"] == OPEN and (item["choice"] in (ADD, TAKE) or item["choice"].startswith(REPLACE))
+
+
+def is_moc(path: Optional[str], known: cm.Known) -> bool:
+    """Whether the note at ``path`` is a MOC of the list, an excluded one, or one the user named."""
+    mocs = (*known.inventory, *(moc["path"] for moc in known.mocs), *known.named)
+    return nfc_lower(path or "") in map(nfc_lower, mocs)
+
+
+def numbered_parents(links: Sequence[cp.Link], known: cm.Known) -> List[dict]:
+    """The current parents as the list counts them: <n> of ``replace:<n>``."""
+    return [{"n": n, "link": link.inner, "path": link.path, "is_moc": is_moc(link.path, known)}
+            for n, link in enumerate(links, 1)]
 
 
 def _no_id() -> str:
@@ -151,10 +164,7 @@ class _List:
         self.path = offer.known.note
         self.out = Built()
         self.parent_place, self.peer_place = (self._place(role) for role in ("parent", "peer"))
-        mocs = {nfc_lower(path) for path in (*offer.known.inventory, *(moc["path"] for moc in offer.known.mocs),
-                                             *offer.known.named)}
-        self.parents = [{"n": n, "link": link.inner, "path": link.path, "is_moc": nfc_lower(link.path or "") in mocs}
-                        for n, link in enumerate(self.parent_place.links, 1)]
+        self.parents = numbered_parents(self.parent_place.links, offer.known)
         self.mocs = {nfc_lower(moc.path): moc for moc in offer.mocs}
         self.is_parent = picks.moc is not None and self._is_on(self.parent_place, self._link(picks.moc.path))
         self.parent_action: Optional[dict] = None

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.1
+# version: 0.6.2
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -102,9 +102,9 @@ from lib.amend_meta import (  # noqa: E402
 )
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
 from lib.landed_set import worked_on, worked_through  # noqa: E402
-from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
+from lib.note_io import atomic_write_text  # noqa: E402
 from lib.note_meta import KADO_CONFIG, mark_step_failed, staged_matches, staged_sha256  # noqa: E402
-from lib.note_paths import vault_note  # noqa: E402
+from lib.stage_cli import UsageError, emit, existing, exit_code, note_arg, refuse_frozen, stage_arg  # noqa: E402
 from lib.staged_delivery import DeliveryStop, StagedDelivery  # noqa: E402
 
 SCRIPT = "amend-instructions"
@@ -113,35 +113,17 @@ DRAFT_CHANGED = {"check": "draft-changed", "status": "FAIL",
                  "fix": "Run stage again and approve the new view."}
 
 
-class UsageError(Exception):
-    """Bad invocation, config or local I/O; exit 2. Message names the class only."""
-
-
-# ── shared helpers ───────────────────────────────────────────────────────
-
-
-def _emit(obj: dict) -> None:
-    print(json.dumps(obj, ensure_ascii=False))
-
-
 # ── drafts ───────────────────────────────────────────────────────────────
 
 
 def cmd_drafts(_args: argparse.Namespace) -> int:
     remove_view(Path.cwd())
     listing = list_stages(Path.cwd())
-    _emit({"status": "ok", "drafts": listing.drafts, "stale": listing.stale_stages})
+    emit({"status": "ok", "drafts": listing.drafts, "stale": listing.stale_stages})
     return 0
 
 
 # ── new ──────────────────────────────────────────────────────────────────
-
-
-def _target_arg(value: str) -> str:
-    target = vault_note(value)
-    if target is None:
-        raise UsageError("--target must be a relative vault path ending in .md")
-    return target
 
 
 def _placement_arg(kind: str, placement: str | None) -> str | None:
@@ -174,42 +156,23 @@ def _new_meta(stem: str, cfg: dict, target: str, kind: str, placement: str | Non
 
 def cmd_new(args: argparse.Namespace) -> int:
     remove_view(Path.cwd())
-    target = _target_arg(args.target)
+    target = note_arg(args.target)
     placement = _placement_arg(args.kind, args.placement)
     cfg = amend_target.read_amend_config()
     check = amend_target.check_new(KadoClient, target, args.anchor, args.kind, cfg["inbox"])
     if check.problems:
-        _emit(_refusal(check))
+        emit(_refusal(check))
         return 0
     stem, stage = create_stage(Path.cwd())
     meta = _new_meta(stem, cfg, target, args.kind, placement, check)
     fill_stage(stage, check.context, meta)
-    _emit({"status": "ok", "stem": stem, "target": target, "anchor": meta.anchor,
-           "level": meta.anchor_level, "kind": meta.kind, "placement": placement,
-           "section_file": str(stage.relative_to(Path.cwd()) / SECTION_FILE)})
+    emit({"status": "ok", "stem": stem, "target": target, "anchor": meta.anchor,
+          "level": meta.anchor_level, "kind": meta.kind, "placement": placement,
+          "section_file": str(stage.relative_to(Path.cwd()) / SECTION_FILE)})
     return 0
 
 
 # ── stage ────────────────────────────────────────────────────────────────
-
-
-def _stage_dir(stem: str) -> Path:
-    try:
-        return stage_dir(Path.cwd(), stem)
-    except ValueError as exc:
-        raise UsageError("malformed stem") from exc
-
-
-def _existing(stem: str) -> tuple[Path, AmendMeta]:
-    stage = _stage_dir(stem)
-    if not stage.is_dir():
-        raise UsageError("no draft with this stem")
-    return stage, read_meta(stage)
-
-
-def _refuse_frozen(meta: AmendMeta, what: str) -> None:
-    if meta.frozen():
-        raise UsageError(f"{what} refused: the draft is frozen (deliver or drop it)")
 
 
 def _check(meta: AmendMeta, draft: str, note_text: str) -> dict:
@@ -225,8 +188,8 @@ def _check_output(meta: AmendMeta, check: dict) -> dict:
 
 def cmd_stage(args: argparse.Namespace) -> int:
     remove_view(Path.cwd())
-    stage, meta = _existing(args.stem)
-    _refuse_frozen(meta, "stage")
+    stage, meta = existing(stage_dir, read_meta, args.stem)
+    refuse_frozen(meta, "stage")
     if args.placement is not None:
         if meta.kind == "replace":
             raise UsageError("--placement is not used with a replace")
@@ -239,7 +202,7 @@ def cmd_stage(args: argparse.Namespace) -> int:
     if check["ok"]:
         atomic_write_text(stage.parent / VIEW_FILE,
                           amend_set.render_view(meta, draft, section))
-    _emit(_check_output(meta, check))
+    emit(_check_output(meta, check))
     return 0
 
 
@@ -303,9 +266,9 @@ def _deliver(stage: Path, meta: AmendMeta, restem: bool) -> dict:
 
 def cmd_deliver(args: argparse.Namespace) -> int:
     remove_view(Path.cwd())
-    stage, meta = _existing(args.stem)
+    stage, meta = existing(stage_dir, read_meta, args.stem)
     if args.restem:
-        _refuse_frozen(meta, "--restem")
+        refuse_frozen(meta, "--restem")
     try:
         answer = _deliver(stage, meta, args.restem)
     except DeliveryStop as stop:
@@ -313,16 +276,16 @@ def cmd_deliver(args: argparse.Namespace) -> int:
         if stop.status == "exists":
             out.update(exists_path=stop.exists_path, frozen=meta.frozen())
         out["stem"] = meta.stem
-        _emit(out)
+        emit(out)
         return stop.code
     if answer["status"] != "delivered":
-        _emit({**answer, "frozen": meta.frozen(), "stem": meta.stem})
+        emit({**answer, "frozen": meta.frozen(), "stem": meta.stem})
         return 0
     try:
         remove_stage(Path.cwd(), meta.stem)
     except OSError as exc:
         print(f"{SCRIPT}: delivered; stage not removed ({type(exc).__name__})", file=sys.stderr)
-    _emit(answer)
+    emit(answer)
     return 0
 
 
@@ -331,7 +294,7 @@ def cmd_deliver(args: argparse.Namespace) -> int:
 
 def cmd_drop(args: argparse.Namespace) -> int:
     remove_view(Path.cwd())
-    stage = _stage_dir(args.stem)
+    stage = stage_arg(stage_dir, args.stem)
     try:
         meta = read_meta(stage) if stage.is_dir() else None
     except MetaError:
@@ -339,7 +302,7 @@ def cmd_drop(args: argparse.Namespace) -> int:
     steps = list(meta.steps_done) if meta else []
     landed = [step_targets(meta)[step] for step in steps] if meta else []
     removed = remove_stage(Path.cwd(), args.stem)
-    _emit({"status": "ok", "removed": removed, "steps_done": steps, "landed": landed})
+    emit({"status": "ok", "removed": removed, "steps_done": steps, "landed": landed})
     return 0
 
 
@@ -374,23 +337,7 @@ COMMANDS = {"drafts": cmd_drafts, "new": cmd_new, "stage": cmd_stage,
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    try:
-        return COMMANDS[args.command](args)
-    except KadoError as exc:
-        print(f"{SCRIPT}: Kado failed ({type(exc).__name__})", file=sys.stderr)
-        return 1
-    except UsageError as exc:
-        print(f"{SCRIPT}: {exc}", file=sys.stderr)
-        return 2
-    except ConfigError as exc:
-        print(f"{SCRIPT}: config unusable ({exc.cause})", file=sys.stderr)
-        return 2
-    except (MetaError, ValueError) as exc:
-        print(f"{SCRIPT}: stage unusable ({type(exc).__name__})", file=sys.stderr)
-        return 2
-    except OSError as exc:
-        print(f"{SCRIPT}: local I/O failed ({type(exc).__name__})", file=sys.stderr)
-        return 2
+    return exit_code(SCRIPT, lambda: COMMANDS[args.command](args))
 
 
 if __name__ == "__main__":

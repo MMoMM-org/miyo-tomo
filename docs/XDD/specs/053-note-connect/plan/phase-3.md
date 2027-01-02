@@ -119,3 +119,5 @@ This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_
 - **T3.3 (from the drift check):** `choose` refuses with `picks-changed` when `picks.json` was edited since; call `mark_proposed` only when `propose` answers `ok`.
 - **T3.4 (from the drift check):** also test that a list in which everything is done at `propose` leaves no inbox file (F7-AC5).
 - **T3.4 (from T3.1):** the connect cases in `tests/test_052_set_gate.py` use `StagedDelivery` directly; switch them to the real script. Call `check_set` before `payloads.json` is stored.
+- **T3.3 (from T3.2):** read `lib/connect_read.py`. `propose` uses its own `Lookups(client, target).links_unknown` after the links are resolved; while it is true, a parent is "unknown", not "no MOC" or "no note", and the list must not say so. `Offer.problems` is `{row.get("name") or row["path"]: row["problem"]}` over `Looked.left_out`. The budget has no reserve: `propose` may use 12 calls; use the stored name count of the note, and measure the whole run.
+- **T3.4 (from T3.2):** `NO_SCRIPT_YET` keeps three entries until `deliver` writes a set; empty it then and add the cases.

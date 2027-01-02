@@ -336,8 +336,8 @@ tomo-tmp/connect/view.md   # the list for the approval
 |------------|-----------|--------|
 | `drafts` | — | `ok`: `drafts[{stem, target, items, created, frozen}]`, `stale[]` |
 | `find` | `--name <text>` | `ok`: `exact[]`, `contains[]` (paths, at most 20 each, `more` says how many are left out) |
-| `new` | `--target <path.md>` `[--despite-waiting]` | `ok`: `stem, target, is_moc, parents[{n, link, path, is_moc}], notices[], tags_left_out?`; `waiting`: `sets[]`; `refused`: `problem` ∈ `in-inbox, review-note, unreadable, no-moc-list` |
-| `look` | `--stem S` `--moc <name>` or `--moc-path <path.md>` (a MOC the user names that the list does not hold) or neither (no MOC fits) | `ok`: per MOC looked at (the named one and the current parents that are MOCs) `name, path, listed, sections[{text, entries}]` (`listed` is null when the graph gave no answer), and `left_out[{path, problem}]` for a current parent that cannot be used; `refused`: `problem` ∈ `moc-unknown, moc-is-note, moc-below-note, moc-excluded, moc-unreadable` |
+| `new` | `--target <path.md>` `[--despite-waiting]` | `ok`: `stem, target, is_moc, parents[{n, link, path, is_moc}]`, `notices[]` (`exclude-note`, `set-unreadable` with `path`, `links-unknown`: the graph gave no answer for the note, so no parent is recognised), `tags_left_out?` (`no-prefixes`, `no-proposable-prefix`); `waiting`: `sets[]`; `refused`: `problem` ∈ `in-inbox, review-note, unreadable, no-moc-list` |
+| `look` | `--stem S` `[--moc <name>]…` `[--moc-path <path.md>]…` (a MOC the user names that the list does not hold), at most 6 together; none: no MOC fits | `ok`: `mocs[{name, path, listed, sections[{text, entries}]}]`, those asked for first, then the current parents that are MOCs, each read once (`listed` is null when the graph gave no answer), and `left_out[{name or path, problem}]`; `refused` when none of those asked for can be used: `problem` for one, `problems[{name or path, problem}]` for several, each ∈ `moc-unknown, moc-is-note, moc-below-note, moc-excluded, moc-unreadable` |
 | `candidates` | `--stem S` `[--moc <name> --section <heading>]` | `ok`: `count`; the text is in `candidates.md`. Without a section only the shared tags count; `refused`: the problems of `look`, or `heading-unknown` |
 | `propose` | `--stem S` | `ok`: `items[{number, kind, choice, choices}]`, `notes[{note, item, links?}]`, `runners_up[]`, `deliverable`, view written; `needs-place`: `relationship, headings[]`; `refused`: `findings[{check, item, detail}]`; `nothing`: `reasons[]` |
 | `choose` | `--stem S` `<number>=<choice>…` | as `propose`; `refused` when a number or choice does not exist, then nothing changed; `refused` `picks-changed` when `picks.json` differs from the one proposed |
@@ -621,7 +621,7 @@ Sections of a MOC: `look` names each heading text once, because Hashi takes the 
 - **Configuration:** none new.
 - **Dependencies:** Hashi 0.36.0 or later, a filled MOC list from `/explore-vault`.
 - **Order:** PR 1 `/connect` (Features 1–9 and 11), PR 2 `/note` (Feature 10). Each can be reverted alone.
-- **Performance:** at most 40 Kado calls until the list for a note with one parent and three related picks: note, frontmatter, waiting sets, 2–3 MOCs with graph, up to 12 candidates, the tag list and one search per tag, one name search per link written. Each further parent MOC adds about five, each set in the inbox one. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
+- **Performance:** at most 40 Kado calls until the list for a note with one parent, two MOCs looked at and three related picks: note, frontmatter, waiting sets, 2–3 MOCs with graph, up to 12 candidates, the tag list and one search per tag, one name search per link written. Each further MOC looked at adds two, each further parent MOC about five, each set in the inbox one. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
 
 ## Cross-Cutting Concepts
 
@@ -734,7 +734,7 @@ Note: Recipes/Okonomiyaki.md · MOC: Cooking (MOC)
 - **Privacy:** no marker text on stderr, only named fields on stdout, no stage after delivery or drop.
 - **Regression:** `/note` without proposals delivers the same bytes as before; `shared-ctx-builder.py` too.
 - **Cost:** model cost per run is measured in the live walk and recorded; no limit is set beforehand.
-- **Performance:** at most 40 Kado calls until the list is shown, for a note with one parent, plus one per set in the inbox, counted on the fake vault.
+- **Performance:** at most 40 Kado calls until the list is shown, for a note with one parent and two MOCs looked at, plus one per set in the inbox, counted on the fake vault.
 
 ## Acceptance Criteria
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """test_note_process_lib.py — Behavioural tests for lib.note_process (spec 044 T1.3).
 
 Covers the process file owner for config/note-processes/<template-stem>.md:
@@ -141,6 +141,8 @@ def test_offer_never_beside_other_fields_is_a_process_not_a_decline(tmp_path):
     "---\nrequired: Agenda\n---\n",
     "---\ndestination: 42\n---\n",
     "---\noffer: sometimes\n---\n",
+    "---\ndestination: Efforts/\ncreated: 2024-02-30\n---\n",   # PyYAML: ValueError, not YAMLError
+    '---\ndestination: "\\UFFFFFFFF"\n---\n',                # Python 3.11: OverflowError
 ])
 def test_broken_file_sets_error_without_raising(tmp_path, text):
     _write(tmp_path, text)

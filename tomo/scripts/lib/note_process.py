@@ -1,5 +1,5 @@
 # note_process.py — process files of /note: read, write, decline, required points.
-# version: 0.1.4
+# version: 0.1.5
 """Own ``config/note-processes/<template-stem>.md``.
 
 A process file carries optional YAML frontmatter (``destination``: a relative
@@ -113,7 +113,7 @@ def _split(text: str) -> tuple[dict, str]:
 def _load_frontmatter(block: str) -> dict:
     try:
         data = yaml.safe_load(block)
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError, OverflowError) as exc:
         raise ProcessFileError(f"frontmatter is not valid YAML ({type(exc).__name__})") from exc
     if data is None:
         return {}

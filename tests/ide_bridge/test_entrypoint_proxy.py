@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """test_entrypoint_proxy.py — Pytest-driven tests for the IDE Bridge proxy spawn
 in docker/entrypoint.sh.
 
@@ -104,7 +104,13 @@ def _run_ide_bridge_block(
     # Strip CLAUDE_CODE_AUTO_CONNECT_IDE from the host environment so the test
     # reflects only what the IDE-bridge block sets — not a pre-existing value
     # from the caller's shell (e.g. after manual bridge testing or in CI).
-    clean_env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_AUTO_CONNECT_IDE"}
+    # The block also runs `git config --global`: a git variable of the caller
+    # would send that into the developer's real configuration, not into HOME.
+    clean_env = {
+        k: v for k, v in os.environ.items()
+        if k not in ("CLAUDE_CODE_AUTO_CONNECT_IDE", "XDG_CONFIG_HOME") and not k.startswith("GIT_CONFIG")
+    }
+    clean_env["GIT_CONFIG_NOSYSTEM"] = "1"
     return subprocess.run(
         ["bash", "-c", harness],
         capture_output=True,
@@ -396,6 +402,28 @@ def test_empty_ide_dir_does_not_set_auto_connect(tmp_path):
         f"Expected CLAUDE_CODE_AUTO_CONNECT_IDE to be unset (empty), got: {val!r}\n"
         "entrypoint.sh must NOT export CLAUDE_CODE_AUTO_CONNECT_IDE when no lock file exists."
     )
+
+
+# ── The developer's own git configuration stays as it is ─────────────────────
+
+@pytest.mark.parametrize("variable,file", [("GIT_CONFIG_GLOBAL", "gitconfig"), ("XDG_CONFIG_HOME", "git/config")])
+def test_block_does_not_write_the_callers_git_config(tmp_path, monkeypatch, variable, file):
+    """The block runs `git config --global`. Both variables name a file git writes to before ~/.gitconfig of the
+    test's home; XDG_CONFIG_HOME does when that home has no .gitconfig."""
+    home = tmp_path / "home"
+    home.mkdir()
+    callers = tmp_path / "caller" / file
+    callers.parent.mkdir(parents=True)
+    before = "[core]\n\teditor = mine\n"
+    callers.write_text(before)
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL", raising=False)      # without the fix it would be written here
+    monkeypatch.setenv(variable, str(callers if variable == "GIT_CONFIG_GLOBAL" else tmp_path / "caller"))
+
+    r = _run_ide_bridge_block(home)
+
+    assert r.returncode == 0, f"Expected exit 0\nstderr: {r.stderr}"
+    assert callers.read_text() == before
+    assert "directory = *" in (home / ".gitconfig").read_text(), "the block did not configure git in the test's home"
 
 
 # ── Version check ─────────────────────────────────────────────────────────────

@@ -147,6 +147,12 @@ of the note by now. Both can change what the links lead to.
 The list is in the view again, with every item. The model says which numbers are new, and the user approves the view.
 A blocked item has its cause there.
 
+## WHY `failed` Says Whether the Run Is Frozen
+
+It comes for an upload without an answer, for a name that could not be checked and for a set Hashi would refuse. Only after
+the first is the run frozen, or when it was before. Then the list cannot be changed any more; otherwise the user still can.
+The step alone does not tell.
+
 ## WHY `deliver` Asks Nothing New of a Frozen Run
 
 Once a file of the set is in the inbox, Hashi may apply it at any time. So the set is finished as it was approved and

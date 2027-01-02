@@ -14,6 +14,9 @@ decided before, in `lib/connect_items.py`.
 A stored set is delivered as it is, later and without any question. One that Hashi would refuse must not get there. So a
 refused set leaves the run as it was, and a repaired Tomo builds it again.
 
+The answer names this case (`problem: set-invalid`). The other failures pass when Kado answers again. This one comes back every
+time, so "try again" would be wrong advice, and the details stand on stderr only.
+
 ## WHY Both Names Are Asked Before the First Write
 
 "If the name is taken, nothing is written" holds for both files. If only the second name were taken and the set were

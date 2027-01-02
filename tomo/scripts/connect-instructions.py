@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.4
+# version: 0.5.0
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -66,7 +66,9 @@ Subcommands:
              or {status: nothing, reasons}: as propose
              or {status: refused, problem: picks-changed | unreadable} or {status: refused, findings}: as propose
              or {status: set-gone}: the set was in the inbox and is not there any more; only drop is left
-             or {status: failed, step, stem}: exit 1; deliver again writes only what is missing
+             or {status: failed, frozen, step, stem, problem?: set-invalid}: exit 1; deliver again writes only what is missing.
+                 frozen true: a file is or may be in the inbox. set-invalid: Hashi would refuse the set, nothing was
+                 written, and deliver fails the same way for this list until Tomo is repaired
              or {status: exists, exists_path, frozen, step, stem}: exit 3, the name is taken, nothing was overwritten
         stem: that of the run from now on; --restem changes it.
   drop --stem S
@@ -354,8 +356,8 @@ def _deliver_new(client: Callable[[], KadoClient], stage: Path, meta: ConnectMet
 
 
 def _stopped(stop: DeliveryStop, meta: ConnectMeta) -> dict:
-    taken = {"exists_path": stop.exists_path, "frozen": meta.frozen()} if stop.status == "exists" else {}
-    return {"status": stop.status, **taken, "step": stop.step, "stem": meta.stem}
+    more = {"exists_path": stop.exists_path} if stop.status == "exists" else {"problem": stop.reason} if stop.reason else {}
+    return {"status": stop.status, **more, "frozen": meta.frozen(), "step": stop.step, "stem": meta.stem}
 
 
 def cmd_deliver(args: argparse.Namespace) -> dict:

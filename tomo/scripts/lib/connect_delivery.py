@@ -1,5 +1,5 @@
 # connect_delivery.py — writes the two inbox files of one /connect run, or finishes a delivery that stopped.
-# version: 0.1.1
+# version: 0.2.0
 """The writing side of ``connect-instructions.py deliver`` and ``drop`` (spec 053 T3.4, ADR-11).
 
     report = report_of(meta, doc, mocs)              # what the answer says: {target, moc, changes, old_moc_lists?}
@@ -20,7 +20,8 @@ replaced parent, when it is a MOC that links the note. Without it the old MOC ca
 An answer is ``{status: delivered, instructions_json, instructions_md, **report, already_applied?}`` or ``{status: set-gone}``.
 ``already_applied``: the set was found, and every action in it is applied or dropped.
 DeliveryStop: ``exists`` (3) for a name that holds another text, ``failed`` (1) for a set Hashi would refuse, a question
-or an upload Kado did not answer. Only an upload freezes the run. A payloads.json that cannot be used raises MetaError.
+or an upload Kado did not answer. ``reason`` is ``SET_INVALID`` for the refused set, else None.
+Only an upload freezes the run. A payloads.json that cannot be used raises MetaError.
 
 Design notes: docs/tomo/scripts/lib/connect_delivery.md
 """
@@ -44,6 +45,7 @@ from lib.vault_paths import nfc_lower
 
 SCRIPT = "connect-instructions"
 SET, READABLE = STEPS
+SET_INVALID = "set-invalid"                          # Hashi would refuse the set; trying again does not help
 REPORT = "report"                                    # in payloads.json, beside the text of each step
 
 
@@ -79,7 +81,11 @@ def report_of(meta: ConnectMeta, doc: Mapping[str, Any], mocs: Sequence[Moc]) ->
 def store(stage: Path, meta: ConnectMeta, actions: Sequence[Mapping[str, Any]], report: dict) -> dict:
     """The texts of both files and the report, stored for a delivery that stops."""
     texts = connect_set.payloads(meta, actions)
-    check_set(texts[SET], SET, SCRIPT)
+    try:
+        check_set(texts[SET], SET, SCRIPT)
+    except DeliveryStop as stop:
+        stop.reason = SET_INVALID
+        raise
     stored = {**texts, REPORT: report}
     write_payloads(stage, stored)
     return stored

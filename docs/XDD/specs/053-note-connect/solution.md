@@ -251,6 +251,9 @@ graph TD
 | `lib/connect_picks.py` | Is `picks.json` usable: form, known MOCs, candidates and tags; findings the model can correct |
 | `lib/connect_build.py` | One pass over picks and fresh readings: items with presets, causes and bases, and their actions |
 | `lib/connect_items.py` | The list across calls: numbers, choices, comparison at delivery, the answer |
+| `lib/connect_read.py` | What a step reads before it decides: configuration, links and name counts from Kado, the run from its stage |
+| `lib/connect_shape.py` | Have the cache and the settings the shape the run relies on |
+| `lib/stage_cli.py` | Arguments, output and exit codes shared with `/amend` |
 | `lib/connect_set.py` | Actions of the taken items, envelope, readable file, view |
 | `lib/connect_apply.py` (step 2) | Writes the taken items into the text of a `/note` draft |
 
@@ -271,6 +274,7 @@ tomo/scripts/
     ├── connect_picks.py             # NEW
     ├── connect_build.py             # NEW
     ├── connect_items.py             # NEW
+    ├── connect_read.py, connect_shape.py, stage_cli.py  # NEW
     ├── connect_set.py               # NEW
     ├── connect_apply.py             # NEW (step 2)
     ├── property_edit.py             # NEW
@@ -621,7 +625,7 @@ Sections of a MOC: `look` names each heading text once, because Hashi takes the 
 - **Configuration:** none new.
 - **Dependencies:** Hashi 0.36.0 or later, a filled MOC list from `/explore-vault`.
 - **Order:** PR 1 `/connect` (Features 1–9 and 11), PR 2 `/note` (Feature 10). Each can be reverted alone.
-- **Performance:** at most 40 Kado calls until the list for a note with one parent, two MOCs looked at and three related picks: note, frontmatter, waiting sets, 2–3 MOCs with graph, up to 12 candidates, the tag list and one search per tag, one name search per link written. Each further MOC looked at adds two, each further parent MOC about five, each set in the inbox one. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
+- **Performance:** at most 40 Kado calls until the list for a note with one parent, two MOCs looked at and three related picks: note, frontmatter, waiting sets, 2–3 MOCs with graph, up to 12 candidates, the tag list and one search per tag, one name search per link written. Each further MOC looked at adds two, each further parent MOC about five, each set in the inbox one. A name with an umlaut costs one more at each lookup, because it is searched in both Unicode forms: 43 calls when only the note has one, 47 when every name has. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
 
 ## Cross-Cutting Concepts
 
@@ -734,7 +738,7 @@ Note: Recipes/Okonomiyaki.md · MOC: Cooking (MOC)
 - **Privacy:** no marker text on stderr, only named fields on stdout, no stage after delivery or drop.
 - **Regression:** `/note` without proposals delivers the same bytes as before; `shared-ctx-builder.py` too.
 - **Cost:** model cost per run is measured in the live walk and recorded; no limit is set beforehand.
-- **Performance:** at most 40 Kado calls until the list is shown, for a note with one parent and two MOCs looked at, plus one per set in the inbox, counted on the fake vault.
+- **Performance:** at most 40 Kado calls until the list is shown, for a note with one parent and two MOCs looked at and names in plain ASCII, plus one per set in the inbox, counted on the fake vault.
 
 ## Acceptance Criteria
 

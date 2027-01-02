@@ -53,6 +53,8 @@ callouts, code and comments in one another:
 | 0.2.0, joined masks | 18.1 % | 7.1 % |
 | 0.3.0, read line by line | 0.01 % | 1.1 % |
 
+The shares depend on how the notes are made: a second corpus of 12,000 notes lost 0.08 %. The scripts are not in the repo.
+
 What the tests expect of hidden and visible links was checked against the same parser.
 
 ## HOW a Note Is Read

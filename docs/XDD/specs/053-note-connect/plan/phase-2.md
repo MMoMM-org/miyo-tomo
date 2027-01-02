@@ -55,7 +55,7 @@ This phase delivers all decisions of a run, still without a command.
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F2-AC6, F3-AC1, F3-AC2, F3-AC4, F8-AC5]`
 
-- [ ] **T2.3 Candidates for related notes** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.3 Candidates for related notes** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/kado_client.py` (`search_by_tag`, `graph`, pacing), `lib/link_members.py` (daily and calendar paths). `[ref: SDD/Complex Logic; related candidates]`
   2. **Test:** `tests/test_connect_related.py`:

@@ -21,6 +21,10 @@ other field empty. Wrong types (a string where `required` wants a list, an
 class, never the file text: process files may hold vault folder names or
 guidance the user considers private, and script output reaches the model.
 
+A value PyYAML cannot build, such as the date `2024-02-30`, raises `ValueError` (a bad escape `OverflowError` in Python
+3.11), not `YAMLError`. It makes the file broken as well. It is not read as text, as in a note: this is Tomo's own file,
+and the user can correct it.
+
 The same holds for exceptions: the ValueError for a malformed template stem uses
 fixed text and never echoes the stem, which is a caller-supplied value that may
 name a private template.

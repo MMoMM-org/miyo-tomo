@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.4.0
 """connect_privacy_walk.py — every answer and every exit of connect-instructions.py, with a marker in every text (spec 053 T3.5).
 
 ``walk(root)`` runs the commands as the skill does, on a fake vault in which each kind of text has a marker of its own, and keeps
@@ -124,6 +124,7 @@ class Walk:
 
     def __init__(self, root: Path, patch):
         self.root, self.patch, self.calls, self.gone, self.written = root, patch, [], {}, {}
+        self.resumed: list = []                  # the answers of a resumed delivery that could not check a name
         self.vault, self.module = kit.Vault(), kit.load_script()
         patch.setattr(self.module, "KadoClient", self.vault)
         self.reset()
@@ -397,6 +398,8 @@ def _deliver(w: Walk) -> None:
         w.fails(("path_exists", path), *deliver)
     w.fails(("write_file", w.inbox(stem)[0]), *deliver)
     w.fails(("write_note", w.inbox(stem)[1]), *deliver)
+    for path in w.inbox(stem):                   # the same question for a run that is resumed: a file did land
+        w.resumed.append(w.fails(("path_exists", path), *deliver))
     w.told("ok", "drafts")
     for command in (("look",), ("candidates",), ("propose",), ("choose", "3=drop"), ("deliver", "--restem")):
         w(command[0], "--stem", stem, *command[1:], code=2)

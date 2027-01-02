@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """tests/test_connect_privacy.py — where the text of notes may appear in a run of /connect (spec 053 T3.5, F8-AC9, CON-5).
 
 connect_privacy_walk.py reaches every answer and every exit of every subcommand, with a marker of its own in each kind of text.
@@ -80,7 +80,9 @@ ANSWERS = {
     "choose": {(0, "ok"), (0, "nothing"), (0, "needs-place", "parent"), (0, "refused", "findings"), (0, "refused", "unreadable"),
                (0, "refused", "picks-changed"), (1,), (2,)},
     "deliver": {(0, "delivered"), (0, "changed"), (0, "nothing"), (0, "set-gone"), (0, "refused", "findings"),
-                (0, "refused", "unreadable"), (0, "refused", "picks-changed"), *((1, "failed", step) for step in cm.STEPS),
+                (0, "refused", "unreadable"), (0, "refused", "picks-changed"),
+                *((1, "failed", step, frozen, None) for step in cm.STEPS for frozen in (False, True)),
+                (1, "failed", "instructions_json", False, "set-invalid"),
                 *((3, "exists", step, frozen) for step in cm.STEPS for frozen in (False, True)), (1,), (2,)},
     "drop": {(0, "ok", removed, landed, unknown) for removed, landed, unknown in (
         (True, 0, False), (False, 0, False), (True, 1, False), (True, 2, False), (True, 0, True), (True, 1, True))} | {(2,)},
@@ -110,7 +112,8 @@ def _kind_of(call: dict) -> tuple:
     if not out:
         return (call["code"],)
     more = {"refused": lambda: [out.get("problem") or ("findings" if "findings" in out else "several")],
-            "needs-place": lambda: [out["relationship"]], "failed": lambda: [out["step"]], "exists": lambda: [out["step"], out["frozen"]]}
+            "needs-place": lambda: [out["relationship"]], "exists": lambda: [out["step"], out["frozen"]],
+            "failed": lambda: [out["step"], out["frozen"], out.get("problem")]}
     found = more.get(out["status"], list)()
     if call["argv"][0] == "drop":
         found = [out["removed"], len(out["landed"]), "landed_unknown" in out]
@@ -145,6 +148,7 @@ def test_the_walk_reaches_every_answer_and_every_exit(walk):
         if call["argv"] and call["argv"][0] in seen:
             seen[call["argv"][0]].add(_kind_of(call))
     assert seen == ANSWERS and set(ANSWERS) == set(walk.module.COMMANDS)
+    assert [(answer["step"], answer["frozen"]) for answer in walk.resumed] == [(step, True) for step in cm.STEPS]
 
 
 def test_the_walk_reaches_every_finding_note_and_notice(walk):

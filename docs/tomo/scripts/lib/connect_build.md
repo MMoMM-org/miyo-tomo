@@ -23,8 +23,9 @@ is. Without the choices the user could not get there.
 one, and the wrong parent would go. So the item stores its parents. Later the same link is looked up, and the choice
 gets its new number. When that link is gone, nothing else is replaced: the choice becomes add or keep.
 
-When the kind of choices changes, the meaning stays: take and add are the same wish, and so are drop and keep. An earlier
-choice never turns back into the preset.
+When the kind of choices changes, the meaning stays: take and add are the same wish, and so are drop and keep. So an item
+that stays in the list for the same MOC does not go back to the preset. It starts there again when it left the list and
+comes back, when it was done and is open again, and when its MOC is another one: nobody has chosen for that state yet.
 
 ## WHY the Entry Keeps Its MOC While It Can
 
@@ -63,6 +64,9 @@ no such line, and none was wanted.
 
 With `multi: false` the line takes one link. What the user asked for goes first. On a filled line there is nothing to
 propose. An item that was shown before stays and is blocked.
+
+The MOC chosen as the new parent cannot be a related note too. It is left out even if it was shown before, and also while
+the parent is set to keep: a later `choose` could make it both.
 
 A note that cannot be written itself leaves the place to the next one. A dropped one does not: dropping an item must not
 bring up another. When the place itself is at fault, the next one would fail just the same.

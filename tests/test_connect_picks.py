@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """tests/test_connect_picks.py — what is wrong in picks.json, whatever the model wrote (spec 053 T2.4)."""
 from __future__ import annotations
 
@@ -180,6 +180,26 @@ def test_tomo_takes_candidates_only_the_user_any_note():
 
 def test_a_candidate_the_user_names_has_to_be_there_still():
     assert found(related((RAMEN, None, "user")), missing={RAMEN}) == {("related-not-found", "related[0]")}
+
+
+def test_tomo_paths_are_those_to_look_up_again():
+    raw = related((PLAIN, None, "user"), (RAMEN, "r", "tomo"), (RAMEN, "r", "tomo"), ("../x.md", "r", "tomo"))
+    assert cp.tomo_paths(raw) == [RAMEN]
+    assert [cp.tomo_paths(odd) for odd in (None, [], {"related": 3}, {"related": [1, {"by": "tomo"}]})] == [[]] * 4
+
+
+def test_a_candidate_that_is_gone():
+    assert found(related((RAMEN.lower(), "r", "tomo")), missing={RAMEN}) == {("related-not-found", "related[0]")}
+    assert found(related((RAMEN, "r", "tomo")), missing={RAMEN}) == {("related-not-found", "related[0]")}
+
+
+def test_reason_is_one_line_without_control_characters():
+    rows = [{"tag": "topic/a", "by": "tomo", "reason": "a\x1b[31m\nb\u202e c\x00"}]
+    raw = picks(tags=rows, moc={"name": "Cooking (MOC)", "reason": "x\u2028y\x07"},
+                runners_up=[{"name": "Japan (MOC)", "reason": "\x1bz"}])
+    read, findings = cp.check(raw, run(picks=raw).offer())
+    assert (findings, read.tags[0].reason, read.reason, read.runners_up[0]["reason"]) == ([], "a[31m b c", "x y", "z")
+    assert found(picks(moc={"name": "Cooking (MOC)", "reason": "\x1b\x00"})) == {("reason-missing", "moc")}
 
 
 def test_a_note_named_twice():

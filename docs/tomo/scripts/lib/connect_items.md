@@ -34,6 +34,17 @@ The design says "no open item: nothing". Blocked items have a cause the user has
 solves it. So the list is shown, without the option to deliver. `nothing` means that everything is there or that there is
 nothing to propose.
 
+## WHY Choices Wait When the Picks Need Something First (v0.2.0)
+
+"3 take, 5 drop" can bring up a question for a heading, or show that a section is missing in the picks. The words of the
+user were right, so they are stored at once. Otherwise the next list would show the old choices, and the user would have
+to notice. That document was never shown as a list. It is marked, and `deliver` refuses to take it for approved.
+
+## WHY the Stored List Is Checked
+
+items.json is a file, and a damaged one would end in a traceback. Every value that is used later is checked once, in one
+place. The error is the one all stage files have, so the caller handles one kind. It names the problem, not the value.
+
 ## WHY a Choice Is Checked Against the List as Shown
 
 The user answers to what stands there. A number or choice that is not on it changes nothing at all, also when the other

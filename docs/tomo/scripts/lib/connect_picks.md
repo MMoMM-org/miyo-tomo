@@ -30,8 +30,19 @@ The user sees why Tomo proposes something. What the user asked for needs no reas
 ## WHY a User's Note Must Be in `Offer.notes`
 
 Tomo may only propose candidates, and those were read in this run. The user may name any note. The caller looks up what
-`user_paths` lists and passes the paths Kado knows. A link to a note that does not exist is never built. The spelling of
+`user_paths` lists and passes the paths Kado knows. The spelling of
 the path is Kado's, not the one in the file.
+
+## WHY the Caller Says Which Candidates Are Gone (v0.2.0)
+
+A candidate was read when `candidates.md` was written. Until the delivery the user can delete it, and the link would lead
+nowhere. So the caller looks up what `tomo_paths` lists once more and names the ones Kado no longer shows in
+`Offer.gone`. Nothing here can find that out: a caller that leaves `gone` empty says that all of them are there.
+
+## WHY a Reason Loses Invisible Characters
+
+It is shown in the terminal. An escape character could change what the user sees of the list, and a direction mark could
+turn a line around.
 
 ## WHY Some Findings Do Not Count at Delivery
 

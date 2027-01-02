@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """tests/test_connect_build.py — which items a list has, and what each can do (spec 053 T2.4)."""
 from __future__ import annotations
 
@@ -310,6 +310,25 @@ def test_other_parents_need_no_section_when_the_chosen_moc_is_one():
 # ── Related notes ────────────────────────────────────────────────────────────
 
 
+def test_section_picks_under_a_fitting_parent_are_items():
+    bench = run(picks=picks(moc=None, current_parent_fits=True), found_in=FOOD)
+    bench.propose()
+    assert [item["new"] for item in bench.items("related")] == ["[[Ramen]]", "[[Dashi]]"]
+
+
+@pytest.mark.parametrize("before", [False, True])
+def test_users_related_note_that_is_the_new_parent_too(before):
+    """Also when it was shown as related before the MOC was chosen."""
+    bench = run(note=NO_PARENT, picks=picks(moc=None, related=user(COOKING)))
+    if before:
+        bench.propose()
+        assert bench.item("related")["new"] == "[[Cooking (MOC)]]"
+    bench.picks = picks(related=user(COOKING), moc_by="user")
+    bench.propose()
+    assert bench.items("related") == [] and ("related-is-parent", COOKING) in notes(bench)
+    assert bench.item("parent")["moc"] == COOKING
+
+
 def test_what_is_related_already_is_left_out():
     bench = run(note=with_line("related:: [[Ramen]]"), picks=picks(related=[*picks()["related"], *user(PATH, FOOD)]))
     bench.propose()
@@ -350,6 +369,12 @@ def test_blocked_note_leaves_the_only_place_to_the_next():
     assert ("related-one-only", DASHI) in notes(bench)
     bench.choose("4=drop")
     assert len(bench.items("related")) == 2                     # dropping one brings up no other
+
+
+def test_blocked_place_shows_one_note_where_one_is_allowed():
+    bench = run(multi={"parent": True, "peer": False}, note=with_line("related:: Ramen"))
+    bench.propose()
+    assert [(i["new"], i["cause"]) for i in bench.items("related")] == [("[[Ramen]]", "line-without-link")]
 
 
 def test_link_names_the_right_one_of_two_notes():

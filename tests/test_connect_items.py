@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """tests/test_connect_items.py — the list, its numbers and choices, and the comparison at delivery (spec 053 T2.4)."""
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from connect_items_kit import (  # noqa: E402
     COOKING, DASHI, FOOD, JAPAN, NOTE, PATH, PIZZA, PLAIN, RAMEN, UDON, checks, moc_pick, notes, picks, run,
 )
+from lib import connect_items  # noqa: E402
+from lib.amend_meta import MetaError  # noqa: E402
 from lib.connect_related import Candidate  # noqa: E402
 
 JAPAN_ROWS = [{"moc": "Japan (MOC)", "heading": "Recipes"}, {"moc": "Food (MOC)", "heading": "Dishes"}]
@@ -100,6 +102,97 @@ def test_a_word_for_the_entry_holds_when_the_same_request_moves_it():
     bench.choose("1=keep", "2=drop")
     assert (bench.item("entry")["moc"], bench.item("entry")["choice"]) == (FOOD, "drop")
     assert all("named" not in item for item in bench.items())
+
+
+def test_dropped_entry_is_not_written():
+    bench = shown()
+    bench.choose("2=drop")
+    answer = bench.deliver()
+    assert answer.status == "ready" and "link_to_moc" not in {action["action"] for action in answer.actions}
+    assert bench.apply(answer.actions)[COOKING] == bench.mocs[COOKING]
+
+
+# ── Words that wait for another answer ───────────────────────────────────────
+
+
+def asks_for_a_heading():
+    """Both related notes are dropped, then the heading is not known any more."""
+    bench = shown(note="# A\n\n## Steps\n\nup:: [[Food (MOC)]]\n", picks=picks(place_heading={"peer": "A"}))
+    bench.choose("3=drop", "4=drop")
+    bench.picks["place_heading"] = {}
+    return bench
+
+
+def test_choices_wait_for_the_heading():
+    bench = asks_for_a_heading()
+    answer = bench.choose("3=take", "5=drop", "1=keep", "2=drop")
+    assert (answer.status, answer.relationship) == ("needs-place", "peer")
+    assert bench.propose().status == "needs-place"
+    bench.picks["place_heading"] = {"peer": "Steps"}
+    assert bench.propose().status == "ok"
+    assert [(i["number"], i["choice"]) for i in bench.items()] == [
+        (1, "keep"), (2, "drop"), (3, "take"), (4, "drop"), (5, "drop")]
+    assert bench.item("entry")["moc"] == FOOD
+
+
+def test_choices_wait_for_a_correction_of_the_picks():
+    bench = shown()
+    bench.picks["sections"] = bench.picks["sections"][:1]
+    assert checks(bench.choose("1=keep", "5=drop")) == ["section-missing"]
+    bench.picks = picks()
+    bench.propose()
+    assert (bench.item("parent")["choice"], bench.item("tag")["choice"]) == ("keep", "drop")
+
+
+def test_waiting_choices_are_not_delivered_unseen():
+    bench = asks_for_a_heading()
+    bench.choose("3=take", "5=drop")
+    bench.choose("3=drop")
+    bench = asks_for_a_heading()
+    bench.choose("3=take", "5=drop")
+    bench.picks["place_heading"] = {"peer": "A"}
+    answer = bench.deliver()
+    assert (answer.status, answer.actions) == ("changed", [])
+    assert bench.deliver().status == "ready"
+
+
+# ── items.json ───────────────────────────────────────────────────────────────
+
+
+def _broken(change):
+    """Made when the test runs, so that a fault in a list does not stop the whole file from being collected."""
+    def made():
+        doc = json.loads(json.dumps(shown().doc))
+        change(doc)
+        return doc
+    return made
+
+
+BROKEN = [
+    None, [], {}, {"items": None}, {"items": [3]}, {"items": [{}]}, {"items": [], "numbers": {"parent": "x"}},
+    {"items": [], "numbers": {"parent": True}}, {"items": [], "numbers": []}, {"items": [], "from_moc": 1},
+    {"items": [], "from_moc": {"related:x": 1}}, {"items": [], "numbers": {"parent": 1, "entry": 1}},
+    *(_broken(lambda doc, name=name: doc["items"][0].pop(name)) for name in (
+        "key", "kind", "number", "state", "cause", "choices", "choice", "new", "moc", "basis", "parents")),
+    *(_broken(lambda doc, name=name, value=value: doc["items"][0].__setitem__(name, value)) for name, value in (
+        ("key", []), ("number", 7), ("number", "1"), ("state", "SECRET"), ("choices", "add"), ("choices", [1]), ("choice", None),
+        ("choice", "SECRET"), ("choice", 1), ("moc", 1), ("parents", [1]), ("parents", [{"n": 1, "link": 2, "path": None}]),
+        ("parents", [{"n": 1, "link": "x"}]))),
+    _broken(lambda doc: doc["items"].append(doc["items"][0])),
+    _broken(lambda doc: doc.pop("numbers")),
+    _broken(lambda doc: doc["items"][1].update(choice="replace:1", choices=["replace:1"])),
+]
+
+
+@pytest.mark.parametrize("doc", BROKEN, ids=range(len(BROKEN)))
+def test_damaged_list_is_one_clean_error(doc):
+    doc, bench = doc() if callable(doc) else doc, run()
+    for call in (lambda: bench.propose(), lambda: bench.choose("1=keep"), lambda: bench.deliver()):
+        bench.offer = lambda of=run().offer: of()
+        bench.doc = doc
+        with pytest.raises(MetaError, match="^items.json unusable: ") as error:
+            call()
+        assert "SECRET" not in str(error.value)
 
 
 def test_everything_there_is_nothing():
@@ -383,6 +476,25 @@ def test_users_note_that_is_gone():
     assert bench.item("related")["cause"] == "related-not-found"
 
 
+def test_candidate_that_is_gone_is_not_linked():
+    bench = shown()
+    bench.missing.add(RAMEN)
+    answer = bench.deliver()
+    assert (answer.status, answer.numbers, answer.findings) == ("changed", [3], [])
+    assert [(i["state"], i["cause"]) for i in bench.items("related")] == [("blocked", "related-not-found"), ("open", None)]
+    assert "Ramen" not in bench.apply(bench.deliver().actions)[PATH]
+    assert checks(bench.propose()) == ["related-not-found"]                      # the model can correct it there
+
+
+def test_gone_note_of_the_user_leaves_the_only_place():
+    bench = shown(multi={"parent": True, "peer": False},
+                  picks=picks(related=[{"path": PLAIN, "by": "user"}, *picks()["related"]]))
+    assert [i["new"] for i in bench.items("related")] == ["[[Plain]]"]
+    bench.missing.add(PLAIN)
+    assert bench.deliver().status == "changed"
+    assert [(i["new"], i["state"]) for i in bench.items("related")] == [("[[Plain]]", "blocked"), ("[[Ramen]]", "open")]
+
+
 def test_heading_for_a_new_line_that_is_gone():
     bench = shown(note="# A\n\n## Steps\n\nx\n", picks=picks(place_heading={"parent": "Steps", "peer": "A"}))
     bench.edit("## Steps", "## How")
@@ -395,6 +507,14 @@ def test_file_that_is_wrong_is_not_delivered():
     bench.picks["tags"] = 3
     answer = bench.deliver()
     assert checks(answer) == ["wrong-type"] and answer.actions == []
+
+
+@pytest.mark.parametrize("name", ["state", "cause", "choice", "new", "moc", "basis"])
+def test_each_shown_value_counts_alone(name):
+    item = {"key": "entry", "number": 2, "state": "open", "cause": None, "choice": "take", "new": "n", "moc": "m", "basis": {}}
+    other = {"state": "blocked", "choice": "drop"}.get(name, "other")
+    assert connect_items._changed({"items": [item]}, {"items": [{**item, name: other}]}) == [2]
+    assert connect_items._changed({"items": [item]}, {"items": [dict(item, above="x")]}) == []
 
 
 def test_document_can_be_stored_and_read_again():

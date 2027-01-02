@@ -1,9 +1,10 @@
 # connect_picks.py — reads picks.json, which the model writes, and says what has to be corrected in it.
-# version: 0.1.0
+# version: 0.2.0
 """The picks of one /connect run, checked (spec 053 T2.4, ADR-2).
 
     name = moc_name(raw)                             # the MOC to look at; None when the picks name none
     paths = user_paths(raw)                          # notes the user named as related; look them up, see Offer.notes
+    paths = tomo_paths(raw)                          # those Tomo picked; look them up again, see Offer.gone
     picks, findings = check(raw, offer)              # raw: whatever picks.json holds
 
 ``Offer`` is what the picks may name, all of it from this run:
@@ -15,6 +16,8 @@
     candidates  connect_related.Candidate, all that candidates.md shows
     candidates_moc  the path of the MOC whose section they come from, None when only tags counted
     notes       the paths of ``user_paths`` that are notes in the vault, as Kado spells them
+    gone        the paths of ``tomo_paths`` Kado no longer shows. They were read for candidates.md, but may have been
+                deleted since: fill this in before ``deliver`` at least. What is not in here counts as there
     from_moc    ``from_moc`` of the last items.json: {key: MOC path} for picks from a section
 
 A finding is ``{check, item, detail}``: what is wrong, where (a place in the file such as ``related[1]``, counted from 0,
@@ -44,7 +47,7 @@ from lib.connect_moc import (
     MOC_BELOW_NOTE, MOC_EXCLUDED, MOC_IS_NOTE, MOC_UNKNOWN, MOC_UNREADABLE, Known, Moc, _is_below, _place_of, _stem,
 )
 from lib.connect_related import SECTION, Candidate
-from lib.note_paths import vault_note
+from lib.note_paths import has_unsafe_char, vault_note
 from lib.vault_paths import nfc_lower, path_named
 
 TOMO, USER = "tomo", "user"
@@ -74,7 +77,7 @@ DETAILS = {
     "place-heading-unknown": "the note has no such heading, or has it twice; ask the user again, or use none",
     "related-too-many": f"Tomo proposes at most {MAX_RELATED}; take the others out",
     "related-not-candidate": "take a path from candidates.md, or leave it out",
-    RELATED_NOT_FOUND: "no note has this path; ask the user which note is meant",
+    RELATED_NOT_FOUND: "no note has this path; by tomo: leave it out; by user: ask which note is meant",
     connect_tags.CAUSE_INVALID: "Obsidian does not read this as one tag; correct it or leave it out",
     connect_tags.CAUSE_NOT_PROPOSABLE: "Tomo may not propose this prefix; leave the tag out",
     connect_tags.CAUSE_UNKNOWN: "the fixed list does not hold this value; by tomo: leave it out; by user: ask once, then "
@@ -96,6 +99,7 @@ class Offer:
     candidates: Sequence[Candidate] = ()
     candidates_moc: Optional[str] = None
     notes: Collection[str] = ()
+    gone: Collection[str] = ()
     from_moc: Mapping[str, str] = field(default_factory=dict)
 
     def problem_of(self, *names: str) -> Optional[str]:
@@ -106,7 +110,8 @@ class Offer:
 
 @dataclass(frozen=True)
 class Related:
-    """One related note. ``offered`` is False for one that an earlier candidates.md had. ``found``: it is in the vault."""
+    """One related note. ``offered`` is False for one that an earlier candidates.md had. ``found``: it is in the vault,
+    as far as ``Offer.notes`` and ``Offer.gone`` tell."""
     at: str
     path: str
     reason: str
@@ -162,6 +167,11 @@ def _is_text(value: Any) -> bool:
     except UnicodeEncodeError:
         return False
     return True
+
+
+def _one_line(text: str) -> str:
+    """``text`` without control and other invisible characters; the user reads it in a terminal."""
+    return " ".join("".join(char for char in text if char.isspace() or not has_unsafe_char(char)).split())
 
 
 _KINDS: Dict[str, Tuple[Callable[[Any], bool], str]] = {
@@ -228,9 +238,10 @@ class _Form:
 
     def reason(self, row: dict, at: str, by_user: bool) -> str:
         """The reason in one line; Tomo has to give one."""
-        if "reason" not in row and not by_user and not self.names(f"{at}.reason"):
+        reason = _one_line(row.get("reason", ""))
+        if not reason and not by_user and not self.names(f"{at}.reason"):
             self.add("reason-missing", at)
-        return " ".join(row.get("reason", "").split())
+        return reason
 
 
 # ── What the caller has to look up ───────────────────────────────────────────
@@ -245,8 +256,17 @@ def moc_name(raw: Any) -> Optional[str]:
 
 def user_paths(raw: Any) -> List[str]:
     """The vault paths of the related notes the user named, each once."""
+    return _paths(raw, USER)
+
+
+def tomo_paths(raw: Any) -> List[str]:
+    """The vault paths of the related notes Tomo picked, each once."""
+    return _paths(raw, TOMO)
+
+
+def _paths(raw: Any, who: str) -> List[str]:
     rows = raw.get("related") if isinstance(raw, dict) else None
-    paths = [vault_note(row.get("path")) for row in rows if isinstance(row, dict) and row.get("by") == USER] \
+    paths = [vault_note(row.get("path")) for row in rows if isinstance(row, dict) and row.get("by") == who] \
         if isinstance(rows, list) else []
     return list(dict.fromkeys(path for path in paths if path))
 
@@ -292,7 +312,7 @@ def _runners_up(form: _Form, root: dict, offer: Offer) -> Tuple[dict, ...]:
         elif _is_below(offer.known, f"{offer.known.parent_marker} [[{path.removesuffix('.md')}]]"):
             form.add(MOC_BELOW_NOTE, at)
         else:
-            out.append({"name": row["name"], "reason": " ".join(row.get("reason", "").split())})
+            out.append({"name": row["name"], "reason": _one_line(row.get("reason", ""))})
     return tuple(out)
 
 
@@ -317,6 +337,7 @@ def _related(form: _Form, root: dict, offer: Offer) -> Tuple[Related, ...]:
     if sum(row["by"] == TOMO for _, row in rows) > MAX_RELATED:
         form.add("related-too-many", "related")
     candidates = {candidate.path: candidate for candidate in offer.candidates}
+    gone = {nfc_lower(path) for path in offer.gone}
     seen, out = set(), []
     for at, row in rows:
         by_user, key = row["by"] == USER, related_key(row["path"].strip())
@@ -328,7 +349,10 @@ def _related(form: _Form, root: dict, offer: Offer) -> Tuple[Related, ...]:
         path = path_named(((path, path) for path in (offer.notes if by_user else candidates)), row["path"].strip())
         if path is not None:
             from_section = not by_user and candidates[path].origin == SECTION
-            out.append(Related(path=path, from_moc=offer.candidates_moc if from_section else None, **fields))
+            there = by_user or nfc_lower(path) not in gone
+            if not there:
+                form.add(RELATED_NOT_FOUND, at)
+            out.append(Related(path=path, from_moc=offer.candidates_moc if from_section else None, found=there, **fields))
         elif by_user:
             form.add(RELATED_NOT_FOUND, at)
             out.append(Related(path=row["path"].strip(), found=False, **fields))

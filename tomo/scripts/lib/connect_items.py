@@ -1,5 +1,5 @@
 # connect_items.py — the list the user approves: numbers, choices, and whether it still holds at delivery.
-# version: 0.1.0
+# version: 0.2.0
 """The items of one /connect run, decided without reading Kado (spec 053 T2.4, ADR-2, ADR-6).
 
     answer = propose(raw, offer, note, doc)          # raw: picks.json; doc: items.json as last shown, {"items": []} first
@@ -17,10 +17,14 @@ the list anew on one path, keep number and choice of every item that is still th
     changed       deliver: show ``doc`` and ask again
     ready         deliver: write ``actions``, all of them and in this order; only the ids are missing
 
-``doc`` is what to store as items.json. It is None for ``refused`` and ``needs-place``: keep the old one. It holds
+``doc`` is what to store as items.json; None: keep the old one. ``refused`` and ``needs-place`` have one only from
+``choose``, when its words were right but the picks need something first: it holds the choices, and the next ``propose``
+goes on with them. Until then ``deliver`` answers ``changed``, because nobody has seen that list. ``doc`` holds
 ``items`` by number, ``notes``, ``runners_up`` [{name, reason}], and for the next call ``numbers`` and ``from_moc``.
 ``deliverable``: some item changes something. ``numbers``: the items that changed something before or do now, and are not
 as last shown; one that is gone from the list is among them.
+
+A ``doc`` of another shape raises the MetaError of lib/connect_meta, which names the problem and never the content.
 
 ``deliver`` takes no finding that only says that the vault has changed: that item is then blocked, and ``changed``.
 No Kado except through the lookups of ``Note``, no clock, no file I/O.
@@ -30,10 +34,13 @@ Design notes: docs/tomo/scripts/lib/connect_items.md
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from lib.connect_build import BLOCKED, DONE, NAMED, OPEN, Built, Note, build, effective
+from lib.connect_build import (
+    BLOCKED, DONE, DROP, ENTRY, NAMED, OPEN, PARENT, RELATED, TAG, TAKE, Built, Note, build, effective,
+)
+from lib.connect_meta import ITEMS_FILE, MetaError
 from lib.connect_picks import MAY_CHANGE, Offer, Picks, check, finding
 
 REFUSED, NEEDS_PLACE, NOTHING, OK = "refused", "needs-place", "nothing", "ok"
@@ -42,6 +49,7 @@ CHANGED, READY = "changed", "ready"
 _CHOICE_RE = re.compile(r"\s*([0-9]{1,6})\s*=\s*(\S+)\s*")
 # What the user approved. Section and neighbours of the entry may move on (F8-AC3).
 _SHOWN = ("state", "cause", "choice", "new", "moc", "basis")
+_UNSHOWN = "unshown"                            # in items.json: choices were given that no list has shown yet
 
 
 @dataclass(frozen=True)
@@ -56,6 +64,65 @@ class Proposal:
     numbers: List[int] = field(default_factory=list)
     reasons: List[dict] = field(default_factory=list)
     actions: List[dict] = field(default_factory=list, repr=False)
+
+
+# ── items.json as it was stored ──────────────────────────────────────────────
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _is_text_or_none(value: Any) -> bool:
+    return value is None or isinstance(value, str)
+
+
+def _is_parent_row(row: Any) -> bool:
+    return (isinstance(row, dict) and _is_number(row.get("n")) and isinstance(row.get("link"), str)
+            and "path" in row and _is_text_or_none(row["path"]))
+
+
+def _item_problem(item: Any) -> Optional[str]:
+    """What is wrong with one stored item, None when every value that is used later can be."""
+    if not isinstance(item, dict) or not {*_SHOWN, "key", "kind", "number", "choices"} <= item.keys():
+        return "an item is no object with all its keys"
+    if item["kind"] not in (PARENT, ENTRY, RELATED, TAG) or item["state"] not in (OPEN, DONE, BLOCKED):
+        return "an item has an unknown kind or state"
+    if not isinstance(item["key"], str) or not _is_number(item["number"]) or not _is_text_or_none(item["moc"]):
+        return "an item has a value of the wrong type"
+    choices, choice = item["choices"], item["choice"]
+    if not isinstance(choices, list) or not all(isinstance(offered, str) for offered in choices):
+        return "choices is not a list of texts"
+    if choice not in choices if choice is not None else item["state"] == OPEN:
+        return "an item has a choice it does not offer"
+    if item["kind"] != PARENT:
+        return None if {*choices} <= {TAKE, DROP} else "an item has a choice it does not offer"
+    parents = item.get("parents")
+    return None if isinstance(parents, list) and all(map(_is_parent_row, parents)) else "parents is not a list of parents"
+
+
+def _problem(doc: Any) -> Optional[str]:
+    if not isinstance(doc, dict) or not isinstance(doc.get("items"), list):
+        return "items is not a list"
+    numbers, from_moc = doc.get("numbers", {}), doc.get("from_moc", {})
+    if not isinstance(numbers, dict) or not all(map(_is_number, numbers.values())):
+        return "numbers does not hold numbers"
+    if not isinstance(from_moc, dict) or not all(isinstance(path, str) for path in from_moc.values()):
+        return "from_moc does not hold paths"
+    problem = next(filter(None, map(_item_problem, doc["items"])), None)
+    if problem:
+        return problem
+    keys = [item["key"] for item in doc["items"]]
+    if len({*keys}) != len(keys) or len({*numbers.values()}) != len(numbers):
+        return "a key or a number stands there twice"
+    return None if all(numbers.get(item["key"]) == item["number"] for item in doc["items"]) else "numbers and items differ"
+
+
+def _checked(doc: Any) -> Mapping[str, Any]:
+    problem = _problem(doc)
+    if problem:
+        raise MetaError(f"{ITEMS_FILE} unusable: {problem}")
+    return doc
 
 
 # ── The list ─────────────────────────────────────────────────────────────────
@@ -103,6 +170,7 @@ def _offered(built: Built, doc: dict, before: Mapping[str, Any]) -> Proposal:
 
 
 def _built(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Tuple[Picks, List[dict], Built]:
+    _checked(doc)
     picks, findings = check(raw, offer)
     return picks, findings, build(picks, offer, note, _by_key(doc))
 
@@ -150,12 +218,14 @@ def _chosen(words: Sequence[str], doc: Mapping[str, Any]) -> Tuple[Dict[int, str
 
 def choose(words: Sequence[str], raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Proposal:
     """The list with other choices. One wrong word, and nothing changes."""
-    chosen, findings = _chosen(words, doc)
+    chosen, findings = _chosen(words, _checked(doc))
     if findings:
         return Proposal(REFUSED, findings=findings)
     items = [{**item, "choice": chosen[item["number"]], NAMED: True} if item["number"] in chosen else item
              for item in doc["items"]]
-    return propose(raw, offer, note, {**doc, "items": items})
+    waiting = {**doc, "items": items, _UNSHOWN: True}
+    answer = propose(raw, offer, note, waiting)
+    return replace(answer, doc=waiting) if answer.status in (REFUSED, NEEDS_PLACE) else answer
 
 
 def deliver(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Proposal:
@@ -167,6 +237,6 @@ def deliver(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Propo
     answer = _offered(built, _document(built, picks, doc), doc)
     if answer.status == NOTHING:
         return _without_actions(answer, NOTHING)
-    if answer.numbers or not answer.deliverable:
+    if answer.numbers or not answer.deliverable or doc.get(_UNSHOWN):
         return _without_actions(answer, CHANGED)
     return Proposal(READY, doc=answer.doc, deliverable=True, actions=answer.actions)

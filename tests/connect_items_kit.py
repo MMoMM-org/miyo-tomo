@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.1.1
 """connect_items_kit.py — the Okonomiyaki note, its MOCs and its picks, for the tests of spec 053 T2.4.
 
 Everything is synthetic. MOCs are read with the real ``connect_moc.look`` from a fake vault, and sets are applied with
@@ -121,9 +121,12 @@ class Bench:
                     moc.path, moc.name, moc.text, None, None, moc.sections)
         notes = [path for path in connect_picks.user_paths(self.picks)
                  if self.resolve(path[:-3]) == path and path not in self.missing]
+        gone = [path for path in connect_picks.tomo_paths(self.picks)
+                if nfc_lower(path) in {nfc_lower(missing) for missing in self.missing}]
         return connect_picks.Offer(
             known=known, mocs=tuple(mocs.values()), problems=problems, prefixes=PREFIXES, candidates=self.candidates,
-            candidates_moc=self.found_in, notes=notes, from_moc=self.doc.get("from_moc", {}))
+            candidates_moc=self.found_in, notes=notes, gone=gone,
+            from_moc=self.doc.get("from_moc", {}))
 
     def now(self):
         block = {role: {"marker": marker, "position": self.position, "multi": self.multi[role], "separator": ", "}

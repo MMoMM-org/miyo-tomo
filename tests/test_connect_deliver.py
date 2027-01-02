@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """tests/test_connect_deliver.py — deliver and drop of connect-instructions.py on a fake vault (spec 053 T3.4).
 
 F8-AC1 to F8-AC3, F8-AC7, F8-AC8, F9-AC2 to F9-AC5, F2-AC5 and F7-AC5 through the command. Every Kado call and every
@@ -19,7 +19,7 @@ from connect_vault_kit import COOKING, DASHI, FOOD, INBOX, JAPAN, NOTE, PATH, RA
 from kado_conflict_payloads import conflict_error  # noqa: E402
 from lib import connect_meta as cm, set_check  # noqa: E402
 from lib.kado_client import (  # noqa: E402
-    _ENDPOINT_NOT_FOUND, KadoAuthError, KadoConnectionError, KadoNotFoundError, KadoRateLimitError, KadoToolError,
+    _ENDPOINT_NOT_FOUND, KadoAuthError, KadoConnectionError, KadoError, KadoNotFoundError, KadoRateLimitError, KadoToolError,
 )
 from note_fake_vault import Killed  # noqa: E402
 
@@ -794,12 +794,24 @@ def test_drop_names_every_file_that_reached_the_inbox(start, vault, monkeypatch,
 
 
 @pytest.mark.parametrize("error", [*STOPS, HIDDEN[1]], ids=repr)
-def test_drop_waits_for_kado_when_a_file_may_have_landed(start, vault, error):
-    run = stopped(start().shown(), vault, "write_file")
-    before = run.files()
-    vault.fail[("path_exists", run.inbox()[0])] = error
-    assert drop(run) == (1, None, f"connect-instructions: Kado failed ({type(error).__name__})\n")
-    assert run.files() == before
+@pytest.mark.parametrize("method, known", [("write_file", 0), ("write_note", 1)])
+def test_drop_without_an_answer_says_what_it_knows(start, root, vault, method, known, error):
+    """The user wants the run gone, also while Obsidian is closed. What nobody can tell is said."""
+    run = stopped(start().shown(), vault, method)
+    vault.fail[("path_exists", run.inbox()[known])] = error
+    assert drop(run) == (
+        0, {"status": "ok", "removed": True, "landed": list(run.inbox()[:known]), "landed_unknown": True},
+        f"connect-instructions: Kado failed ({type(error).__name__})\n")
+    assert not run.stage.exists() and view(root) is None
+    assert inbox(vault) == list(run.inbox()[:known])
+
+
+def test_drop_without_a_configured_kado_says_what_it_knows(start, cli, vault, monkeypatch):
+    run = stopped(start().shown(), vault, "write_note")
+    monkeypatch.setattr(cli.module, "KadoClient", lambda: (_ for _ in ()).throw(KadoError("no URL")))
+    code, answer, err = drop(run)
+    assert (code, answer["landed"], answer["landed_unknown"]) == (0, [run.inbox()[0]], True)
+    assert err == "connect-instructions: Kado failed (KadoError)\n" and not run.stage.exists()
 
 
 @pytest.mark.parametrize("damage", [None, "{"])

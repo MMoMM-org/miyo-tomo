@@ -30,7 +30,7 @@ phase: 4
 
 This phase makes the command usable in a session.
 
-- [ ] **T4.1 Side pane** `[activity: frontend-ui]` `[parallel: true]`
+- [x] **T4.1 Side pane** `[activity: frontend-ui]` `[parallel: true]`
 
   1. **Prime:** `tomo-note-view/hooks/register.tsx` and its test; `tests/test_tomo_note_view_mod.py`. `[ref: SDD/Directory Map]`
   2. **Test:** The connect view opens at the approval question, by label and by the note's path; the pane changes between the three views and closes without one.

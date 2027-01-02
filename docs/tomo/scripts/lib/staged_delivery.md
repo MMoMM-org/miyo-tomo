@@ -111,6 +111,12 @@ to apply must not be announced as waiting. The step has just read the file for i
 resumed `/amend` over its five Kado calls and could see another state than the one compared. The loop judges nothing: it
 returns the text as found, None for a target that was absent, and the caller asks `landed_set.worked_through`.
 
+## WHY `find_step` and `write_step` Exist (spec 053 T3.4)
+
+`/connect` must write nothing when one of its two names is taken, so it asks for both before the first upload.
+`deliver_step` asks and writes in one go. It also records a question Kado did not answer as a failed step, which freezes
+the draft although nothing was sent. The two halves are the same code, and `deliver_step` calls them.
+
 ## WHY the stderr Line Carries the Caller's Script Name
 
 The failed-step line (`<script>: delivery failed at <step> (<ErrorClass>)`)

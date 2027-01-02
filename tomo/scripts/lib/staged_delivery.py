@@ -1,5 +1,5 @@
 # staged_delivery.py — the staged, resumable deliver loop shared by /note and /review.
-# version: 0.7.0
+# version: 0.8.0
 """Write a set of vault files one step at a time, resumable without duplicates.
 
 ``note-instructions.py deliver`` and the /review delivery write their files in
@@ -24,6 +24,9 @@ keeps the draft. A KadoError records the step as failed, prints
 ``write_note``/``read_note``; any other path through ``write_file``/
 ``read_file_bytes``. The return value is the text that was already at the target,
 None when there was none: a set found there tells the caller what Hashi did to it.
+
+``find_step`` and ``write_step`` are its two halves, for a caller that has to ask for every name before its first
+write: the first only looks, records nothing and lets a KadoError through; the second uploads and records.
 
 ``record`` and ``fail`` serve steps the caller performs itself (a frontmatter
 merge, for instance): they mark the step and persist the same way.
@@ -149,22 +152,40 @@ class StagedDelivery:
         """Identical target, or the same set after Hashi's changes: done. Other text: name taken. Absent: write unless already done, or always with ``rewrite``.
 
         Returns the text found at the target, None when it was absent."""
+        try:
+            landed = self.find_step(step, payload)
+        except KadoError as exc:
+            raise self.fail(step, exc) from exc
+        if landed is None and (rewrite or step not in self.meta.steps_done):
+            self.write_step(step, payload)
+        else:
+            self.record(step)
+        return landed
+
+    def _target(self, step: str) -> str:
         self._check(step)
         if step not in self.targets:
             raise ValueError("delivery step has no target")
-        path = self.targets[step]
-        landed = None
+        return self.targets[step]
+
+    def find_step(self, step: str, payload: str) -> Optional[str]:
+        """The text at the target when it counts as ``payload``, None when the target is absent. Other text: name taken."""
+        path = self._target(step)
+        if not self.client.path_exists(path):
+            return None
+        landed = _same_text(self.client, path, payload)
+        if landed is None:
+            raise DeliveryStop("exists", step, 3, path)
+        return landed
+
+    def write_step(self, step: str, payload: str) -> None:
+        """Upload ``payload`` to a target the caller knows to be absent, and record the step."""
+        path = self._target(step)
+        if path.endswith(".json"):
+            check_set(payload, step, self.script)
+        self.mark_in_flight(step)
         try:
-            if self.client.path_exists(path):
-                landed = _same_text(self.client, path, payload)
-                if landed is None:
-                    raise DeliveryStop("exists", step, 3, path)
-            elif rewrite or step not in self.meta.steps_done:
-                if path.endswith(".json"):
-                    check_set(payload, step, self.script)
-                self.mark_in_flight(step)
-                _upload(self.client, path, payload)
+            _upload(self.client, path, payload)
         except KadoError as exc:
             raise self.fail(step, exc) from exc
         self.record(step)
-        return landed

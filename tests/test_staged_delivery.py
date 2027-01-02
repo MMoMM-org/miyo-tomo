@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.2.0
 """test_staged_delivery.py — the staged deliver loop shared by /note and /review
 (spec 045 T1.3, ADR-11; the rules come from spec 044 ADR-2).
 
@@ -223,6 +223,33 @@ def test_a_failed_probe_is_recorded_as_failed_without_an_upload():
         delivery.deliver_step("summary", PAYLOADS["summary"])
     assert stop.value.status == "failed" and _writes(vault) == []
     assert saves.calls == [([], "summary", 0)]
+
+
+def test_find_step_looks_and_records_nothing():
+    """The first half alone: free, landed, taken, and a question that got no answer."""
+    step, path = "set_md", TARGETS["set_md"]
+    vault, meta = nfv.NoteFakeVault({}), Meta()
+    delivery, saves = _delivery(vault, meta)
+    assert delivery.find_step(step, PAYLOADS[step]) is None
+    vault.files[path] = PAYLOADS[step]
+    assert delivery.find_step(step, PAYLOADS[step]) == PAYLOADS[step]
+    vault.files[path] = "other\n"
+    with pytest.raises(sd.DeliveryStop) as stop:
+        delivery.find_step(step, PAYLOADS[step])
+    assert (stop.value.status, stop.value.code, stop.value.exists_path) == ("exists", 3, path)
+    vault.fail[("path_exists", path)] = KadoError("503")
+    with pytest.raises(KadoError):
+        delivery.find_step(step, PAYLOADS[step])
+    assert saves.calls == [] and meta == Meta() and _writes(vault) == []
+
+
+@pytest.mark.parametrize("step", STEPS[:3])
+def test_write_step_uploads_without_looking(step):
+    vault, meta = nfv.NoteFakeVault({}), Meta()
+    delivery, saves = _delivery(vault, meta)
+    delivery.write_step(step, PAYLOADS[step])
+    assert vault.events == [("write_note" if TARGETS[step].endswith(".md") else "write_file", TARGETS[step])]
+    assert saves.calls == [([], step, 0), ([step], "", 1)]
 
 
 def test_a_persist_failure_before_the_upload_propagates_and_uploads_nothing():

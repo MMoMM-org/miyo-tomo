@@ -89,7 +89,7 @@ Dropping the entry leaves the parent, and dropping a first parent leaves the ent
 
 ### Related notes and tags
 
-Tomo proposes at most three related notes. They come from the section of the MOC that fits, or share a tag with your note. You can name others yourself.
+Tomo proposes at most three related notes. They come from the section of the MOC that fits, or share a tag with your note; only tags with a prefix Tomo may propose count. You can name others yourself.
 
 Tomo takes tags from the prefixes it may propose ([Configuration](../configuration.md)); without such a prefix it proposes none. You can type other tags yourself.
 
@@ -103,7 +103,7 @@ Tomo uses the place where the note keeps its parents or related notes already, i
 
 Tomo shows the list with its question. On a wide terminal it also opens in a side pane, titled "Connect list"; `/note-draft` opens that pane too, see [the draft side pane](note.md#the-draft-side-pane).
 
-- **Deliver** writes two files into your inbox: the instruction set and its readable version.
+- **Deliver** writes two files into your inbox: the instruction set and its readable file.
 - **Change something** takes corrections in plain words, for example `1 replace, 4 drop`, or another MOC, section, related note or tag. Then Tomo shows the whole list again.
 - **Abort** discards the list.
 
@@ -164,7 +164,7 @@ When you drop a run, its files stay in your inbox. Tomo names those that are or 
 
 ## Apply the set in Hashi
 
-Before Hashi changes something in your note, it looks at that place again.
+Apply the instruction set in Tomo Hashi; you can read the readable file first. Before Hashi changes something in your note, it looks at that place again.
 
 ### When only a part is applied
 

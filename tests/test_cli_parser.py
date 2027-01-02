@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# version: 0.2.1
-"""tests/test_cli_parser.py — a bad call of a script of /amend, /note or /review repeats nothing that was typed.
+# version: 0.3.0
+"""tests/test_cli_parser.py — a bad call of a script of /amend, /connect, /note or /review repeats nothing that was typed.
 
 A note name or a heading without quotes reaches argparse as words it does not know. Its own errors print them, and stderr
 carries the class of a problem only (spec 051 CON-5, spec 044 CON-3). Every kind of message argparse has is provoked here
@@ -70,17 +70,20 @@ BAD_CALLS = [
 ]
 
 
-# What the three commands run besides their own scripts: it reads files only, and its call holds no text of the user.
-OTHERS = {"vault-config-writer"}
+# What the four commands run besides their own scripts: their calls name files of Tomo only, no text of the user.
+OTHERS = {"read-shared-ctx", "vault-config-writer"}
+
+
+COMMANDS = ("amend", "connect", "note", "review")
 
 
 def _scripts() -> list:
-    """Every script of the three commands: named like one of them, or called from their command, skill or agents."""
+    """Every script of the four commands: named like one of them, or called from their command, skill or agents."""
     dot = TOMO / "dot_claude"
-    prose = [*(dot / "commands" / f"{name}.md" for name in ("amend", "note", "review")), *(dot / "agents").glob("review-*.md"),
-             *(path for name in ("note-amend", "note-from-template", "periodic-review") for path in (dot / "skills" / name).rglob("*.md"))]
+    prose = [*(dot / "commands" / f"{name}.md" for name in COMMANDS), *(dot / "agents").glob("review-*.md"),
+             *(path for name in ("note-amend", "note-connect", "note-from-template", "periodic-review") for path in (dot / "skills" / name).rglob("*.md"))]
     called = {name for path in prose for name in re.findall(r"scripts/([\w-]+)\.py", path.read_text(encoding="utf-8"))}
-    return sorted((called | {path.stem for kind in ("amend", "note", "review") for path in SCRIPTS_DIR.glob(f"{kind}-*.py")}) - OTHERS)
+    return sorted((called | {path.stem for kind in COMMANDS for path in SCRIPTS_DIR.glob(f"{kind}-*.py")}) - OTHERS)
 
 
 def _main(name: str):
@@ -104,7 +107,7 @@ def test_a_bad_call_names_the_problem_and_repeats_no_word(script, argv, said, tm
 
 
 def test_the_scripts_of_the_commands_are_found():
-    assert set(_scripts()) >= {"amend-instructions", "note-instructions", "note-process", "note-session", "review-digest", "review-doc",
+    assert set(_scripts()) >= {"amend-instructions", "connect-instructions", "note-instructions", "note-process", "note-session", "review-digest", "review-doc",
                                "review-instructions", "review-read", "review-session", "template-outline"}
 
 
@@ -152,10 +155,20 @@ def test_an_either_or_names_the_flags_as_the_script_spells_them(argv, said, caps
     assert M not in err and err.splitlines()[-1] == f"x: error: {said}"
 
 
-def test_a_message_of_an_unknown_form_is_not_printed(capsys):
+def test_there_is_one_parser():
+    from lib import cli_parser, stage_cli
+
+    assert stage_cli.Parser is cli_parser.Parser
+
+
+@pytest.mark.parametrize("message", [
+    f"{M}: no such thing", "my secret heading: no such thing", "argument --anchor: my secret heading 'x'", "argument --anchor: my secret",
+    "can't open 'my secret': no such file", "unrecognized heading my secret: x", "invalid secret value of mine: x",
+])
+def test_a_message_of_an_unknown_form_is_not_printed(capsys, message):
     from lib.cli_parser import Parser
 
     with pytest.raises(SystemExit) as stop:
-        Parser(prog="x").error(f"{M}: no such thing")
+        Parser(prog="x").error(message)
     assert stop.value.code == 2
     assert capsys.readouterr().err.splitlines()[-1] == "x: error: bad arguments"

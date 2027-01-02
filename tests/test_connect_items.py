@@ -336,6 +336,41 @@ def test_a_drop_for_a_kept_parent_is_not_for_the_next_one():
     assert (bench.item("entry")["moc"], bench.item("entry")["choice"]) == (JAPAN, "take")
 
 
+@pytest.mark.parametrize("name, entry", [("Food (MOC)", ("drop", FOOD)), ("Japan (MOC)", ("take", JAPAN))])
+@pytest.mark.parametrize("waits", [True, False])
+def test_with_two_parents_the_drop_is_for_the_one_that_had_the_entry(name, entry, waits):
+    """Both are kept, and the picks can name either of them next."""
+    bench = shown(note=NOTE.replace("[[Food (MOC)]]", "[[Food (MOC)]], [[Japan (MOC)]]"), picks=picks(**MINE))
+    bench.picks["sections"] = [] if waits else bench.picks["sections"]
+    assert bench.choose("1=keep", "2=drop").status == ("refused" if waits else "ok")
+    bench.picks = moc_pick(name, sections=JAPAN_ROWS, runners_up=[], **MINE)
+    assert bench.propose().status == "ok"
+    assert (bench.item("entry")["choice"], bench.item("entry")["moc"]) == entry
+
+
+def test_a_moved_drop_is_not_for_a_parent_the_user_puts_there_later():
+    bench = shown(picks=picks(related=[]))
+    bench.picks["sections"] = []
+    assert bench.choose("1=keep", "2=drop").status == "refused"
+    bench.edit("[[Food (MOC)]]", "[[Japan (MOC)]]")
+    bench.picks = picks(related=[], sections=[*picks()["sections"], JAPAN_ROWS[0]])
+    assert bench.propose().status == "ok"
+    assert (bench.item("parent")["choice"], bench.item("entry")["moc"], bench.item("entry")["choice"]) == ("keep", JAPAN, "take")
+
+
+def test_a_drop_for_a_kept_parent_nobody_could_read_waits_for_it():
+    """The list had no entry then, so no path was known. The drop still goes to no chosen MOC."""
+    bench = shown(picks=picks(related=[]))
+    food = bench.mocs.pop(FOOD)
+    bench.picks["sections"] = []
+    assert bench.choose("1=keep", "2=drop").status == "refused"
+    waiting, bench.mocs[FOOD] = json.loads(json.dumps(bench.doc)), food
+    for then, entry in ((picks(related=[]), ("drop", FOOD)), (moc_pick("Japan (MOC)", sections=JAPAN_ROWS, related=[]), ("take", JAPAN))):
+        bench.doc, bench.picks = json.loads(json.dumps(waiting)), then
+        assert bench.propose().status == "ok"
+        assert (bench.item("entry")["choice"], bench.item("entry")["moc"]) == entry
+
+
 @pytest.mark.parametrize("words, moc", [(["2=drop"], COOKING), (["1=keep", "2=drop"], FOOD)])
 def test_the_path_of_a_moc_in_another_case_is_the_same_moc(words, moc):
     bench = shown()

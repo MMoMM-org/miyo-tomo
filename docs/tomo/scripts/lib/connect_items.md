@@ -81,6 +81,13 @@ user gave this choice just now". That counted for any MOC, so "1 replace, 2 drop
 the next one: an old parent would have gone for a MOC the user never said that about.
 
 Most choices need nothing: they are for the MOC their item shows. Only the entry can move within one request. Then it
-carries `named`: the path of the chosen MOC, or an empty text for the MOC of a parent that stays. With that, a choice
-that waited counts for the MOC it was given for and for no other, whatever the picks name next. The MOC of the kept parent is not written down,
-because the request does not say which one it is when there are several.
+carries `named`, the path of that MOC. With that, a choice that waited counts for the MOC it was given for and for no
+other, whatever the picks name next, also when they name that MOC itself.
+
+With "1 keep" the request does not say which MOC that is when there are several parents. The list that is built for the
+request does, so the path is taken from there before the choices are stored. Only when that list has no entry,
+`named` is an empty text: the MOC of any parent that stays, but not a chosen one.
+
+A choice for an entry that was shown stays when a later request moves the entry and has to wait: "2 drop" for `Food`,
+then "1 add" that waits, then picks that lead back to `Food`. No other list was shown in between, so the drop is still
+the user's last word on that MOC. Had the list for the other MOC been shown, the entry would start at the preset.

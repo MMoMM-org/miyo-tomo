@@ -1,5 +1,5 @@
 # connect_build.py — makes the items of one /connect list, and their actions, from the picks and fresh readings.
-# version: 0.5.0
+# version: 0.5.1
 """What can be done for one note, item by item (spec 053 T2.4, ADR-3, ADR-5, ADR-6).
 
     built = build(picks, offer, note, former)        # picks, offer: lib/connect_picks; former: {key: item} as last shown
@@ -72,7 +72,7 @@ CAUSE_THERE = "already-there"
 LINKS_UNKNOWN = "links-unknown"
 # Key of a former entry whose choice is for another MOC than the one it shows: the path of that MOC, or KEPT_PARENT.
 NAMED = "named"
-KEPT_PARENT = ""                                # the MOC of a parent that stays, whichever gets the entry
+KEPT_PARENT = ""                                # the MOC of a parent that stays, as long as nobody knows which one
 
 Result = Tuple[Optional[dict], Optional[str]]
 

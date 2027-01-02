@@ -1,5 +1,5 @@
 # connect_items.py — the list the user approves: numbers, choices, and whether it still holds at delivery.
-# version: 0.6.1
+# version: 0.6.2
 """The items of one /connect run, decided without reading Kado (spec 053 T2.4, ADR-2, ADR-6).
 
     answer = propose(raw, offer, note, doc)          # raw: picks.json; doc: items.json as last shown, {"items": []} first
@@ -197,20 +197,21 @@ def gone_before(doc: Mapping[str, Any]) -> List[Any]:
 
 def propose(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Proposal:
     """The list for these picks."""
-    return _proposed(raw, offer, note, doc)
+    return _proposed(raw, offer, note, doc)[0]
 
 
-def _proposed(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any], known_gone: Sequence[str] = ()) -> Proposal:
-    """``propose``, without a finding for a note the user was already told is gone."""
+def _proposed(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any],
+              known_gone: Sequence[str] = ()) -> Tuple[Proposal, Built]:
+    """``propose`` and what it was made from, without a finding for a note the user was already told is gone."""
     picks, findings, built = _built(raw, offer, note, doc)
     told = [pick.at for pick in picks.related if not pick.found and related_key(pick.path) in known_gone]
     findings = [found for found in findings if found["check"] != RELATED_NOT_FOUND or found["item"] not in told]
     if findings or built.findings:
-        return Proposal(REFUSED, findings=[*findings, *built.findings])
+        return Proposal(REFUSED, findings=[*findings, *built.findings]), built
     if built.needs:
-        return Proposal(NEEDS_PLACE, relationship=built.needs[0], headings=built.needs[1])
+        return Proposal(NEEDS_PLACE, relationship=built.needs[0], headings=built.needs[1]), built
     answer = _offered(built, _document(built, picks, note, doc), doc)
-    return _without_actions(answer, answer.status)
+    return _without_actions(answer, answer.status), built
 
 
 def _without_actions(answer: Proposal, status: str) -> Proposal:
@@ -269,14 +270,23 @@ def _with_choices(items: Sequence[Mapping[str, Any]], chosen: Mapping[int, str])
     return after
 
 
+def _settled(items: Sequence[Mapping[str, Any]], built: Built) -> List[dict]:
+    """The items to keep for the next list. That of a kept parent is known by now, so the entry names its MOC."""
+    moc = next((item["moc"] for item in built.items if item["kind"] == ENTRY), None)
+    return [{**item, NAMED: moc} if item.get(NAMED) == KEPT_PARENT and moc not in (None, item["moc"]) else dict(item)
+            for item in items]
+
+
 def choose(words: Sequence[str], raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Proposal:
     """The list with other choices. One wrong word, and nothing changes."""
     chosen, findings = _chosen(words, _checked(doc))
     if findings:
         return Proposal(REFUSED, findings=findings)
     waiting = {**doc, "items": _with_choices(doc["items"], chosen), _UNSHOWN: True}
-    answer = _proposed(raw, offer, note, waiting, gone_before(doc))
-    return replace(answer, doc=waiting) if answer.status in (REFUSED, NEEDS_PLACE) else answer
+    answer, built = _proposed(raw, offer, note, waiting, gone_before(doc))
+    if answer.status not in (REFUSED, NEEDS_PLACE):
+        return answer
+    return replace(answer, doc={**waiting, "items": _settled(waiting["items"], built)})
 
 
 def deliver(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Proposal:

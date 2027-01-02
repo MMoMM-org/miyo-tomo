@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_kado_client_path_exists.py — Unit tests for KadoClient.path_exists.
 
 Regression coverage for spec 026 live-walk bug: path_exists must route the
@@ -21,7 +21,9 @@ REPO_ROOT = TESTS_DIR.parent
 LIB_DIR = REPO_ROOT / "tomo" / "scripts" / "lib"
 sys.path.insert(0, str(LIB_DIR.parent))  # so `import lib.kado_client` works
 
-from lib.kado_client import KadoClient, KadoNotFoundError  # noqa: E402
+import pytest  # noqa: E402
+
+from lib.kado_client import _ENDPOINT_NOT_FOUND, KadoClient, KadoNotFoundError  # noqa: E402
 
 
 def _make_client() -> KadoClient:
@@ -75,6 +77,20 @@ def test_path_exists_canvas_uses_file_probe():
 
     assert client.path_exists("100 Inbox/board.canvas") is True
     assert captured["operation"] == "file"
+
+
+def test_path_exists_raises_when_the_server_is_not_there():
+    """An HTTP 404 of the endpoint says nothing about the path. Taken for "absent", a file that landed would be written again."""
+    client = _make_client()
+
+    def fake_call_tool(tool_name: str, arguments: dict) -> dict:
+        raise KadoNotFoundError(_ENDPOINT_NOT_FOUND)
+
+    client._call_tool = fake_call_tool  # type: ignore[method-assign]
+
+    for path in ("100 Inbox/missing.md", "100 Inbox/missing.json"):
+        with pytest.raises(KadoNotFoundError):
+            client.path_exists(path)
 
 
 def test_path_exists_returns_false_on_not_found():

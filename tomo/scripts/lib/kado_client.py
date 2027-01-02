@@ -1,4 +1,4 @@
-# version: 0.19.1
+# version: 0.19.2
 """kado_client.py — Lightweight MCP client for Kado's StreamableHTTP transport.
 
 Communicates with the Kado MCP server via JSON-RPC 2.0 over HTTP POST /mcp.
@@ -394,7 +394,8 @@ class KadoClient:
         non-``.md`` path with VALIDATION_ERROR — not NOT_FOUND — so a uniform
         ``.md`` probe makes the check error out (rather than return ``False``)
         for every non-markdown path. Returns ``False`` only on a genuine
-        NOT_FOUND; any other Kado error propagates to the caller.
+        NOT_FOUND of the path; any other Kado error propagates to the caller,
+        also an endpoint that is not there.
         """
         try:
             if path.lower().endswith(".md"):
@@ -402,7 +403,9 @@ class KadoClient:
             else:
                 self.read_file(path)
             return True
-        except KadoNotFoundError:
+        except KadoNotFoundError as exc:
+            if str(exc) == _ENDPOINT_NOT_FOUND:
+                raise
             return False
 
     def search_by_content(self, query: str, limit: int = 500) -> list:

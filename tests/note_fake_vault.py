@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.4.1
 """note_fake_vault.py — one in-memory vault behind note-instructions.py deliver
 and triage's frontmatter buckets (spec 044 T2.6).
 
@@ -41,7 +41,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from lib.kado_client import (  # noqa: E402
-    KadoNotFoundError, KadoToolError,
+    _ENDPOINT_NOT_FOUND, KadoNotFoundError, KadoToolError,
 )
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kado_conflict_payloads import conflict_error  # noqa: E402
@@ -156,7 +156,9 @@ class NoteFakeVault:
             else:
                 self.read_file(path)
             return True
-        except KadoNotFoundError:
+        except KadoNotFoundError as exc:
+            if str(exc) == _ENDPOINT_NOT_FOUND:
+                raise
             return False
 
     def list_dir(self, path="/", *, depth=None, limit=500):

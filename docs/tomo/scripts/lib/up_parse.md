@@ -114,3 +114,13 @@ parsed back to a list and recursed on (first non-empty element). A parse failure
 falls through to the old bare-stem path, so nothing regresses. This is the ROOT
 fix (fresh caches are clean after re-explore); the renderers additionally unwrap
 defensively so a still-dirty cache renders clean until re-explored.
+
+## WHY nested lists are opened and only the first link of a text counts (spec 053)
+
+`up:` with `  - [[X]]` and no quotes is a link for the user. YAML reads it as a list in a list in a list. Turned into
+text that was `[['X']]`, and the parent came out as `'X'`, with quotes. No note has that name, so the note counted as
+`broken`, and a chain of parents ended there. `_first_text` opens the lists instead. It stops after four levels, because
+a YAML list can contain itself.
+
+`"[[A]], [[B]]"` is one text with two links. The parent came out as `A]], [[B`. Now the first link counts, as on an
+inline line with two links. `raw_value` still carries the whole text, so nothing that compares it sees a change.

@@ -1,4 +1,4 @@
-# version: 0.2.5
+# version: 0.3.0
 """up_parse.py — SSoT for "does this note declare a parent?"
 
 Parses both inline `up::` (Dataview-style) and frontmatter `up:` values
@@ -73,8 +73,11 @@ def up_marker_re(parent_marker: str) -> re.Pattern:
 # Frontmatter delimiter (replicates moc-tree-builder.py FRONTMATTER_RE).
 _FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n?", re.DOTALL)
 
-# Wikilink: [[target]] or [[target|alias]] or [[target#anchor]] etc.
-_WIKILINK_RE = re.compile(r"^\[\[(.+?)\]\]$")
+# A value that begins with a wikilink: [[target]] or [[target|alias]] or [[target#anchor]] etc.
+# More text may follow, a second link for example.
+_WIKILINK_RE = re.compile(r"^\[\[(.+?)\]\]")
+# YAML reads an unquoted `- [[X]]` as a list in a list in a list.
+_LIST_DEPTH = 4
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -122,31 +125,28 @@ def _clean_target(raw: str) -> str:
     return _strip_alias(_strip_anchor(raw))
 
 
+def _first_text(value: object, depth: int = _LIST_DEPTH) -> str:
+    """The first non-blank entry of `value` as text, however lists are nested; "" for none."""
+    if not isinstance(value, list):
+        return "" if value is None else str(value).strip()
+    if not depth:                       # a list that contains itself has no end
+        return ""
+    return next((text for entry in value if (text := _first_text(entry, depth - 1))), "")
+
+
 def _first_wikilink(up_value: object) -> Optional[str]:
     """Extract a clean stem from a frontmatter `up:` value.
 
     Accepts:
-      - list → first non-empty element
-      - str  → used directly
+      - list → first non-empty element; an unquoted `[[X]]` arrives as nested lists
+      - str  → used directly; of several links the first one
       - None / empty / other → returns None
 
     Each candidate is unwrapped from [[...]] if present, then anchor- and
     alias-stripped.  An empty string after stripping → None.
     """
-    if up_value is None:
-        return None
-
-    if isinstance(up_value, list):
-        candidates = [str(v) for v in up_value if v is not None and str(v).strip()]
-        if not candidates:
-            return None
-        raw = candidates[0].strip()
-    elif isinstance(up_value, str):
-        raw = up_value.strip()
-    else:
-        # Unexpected type (int, bool, …) — treat as absent
-        return None
-
+    # Any other type (int, bool, …) is treated as absent
+    raw = _first_text(up_value) if isinstance(up_value, (list, str)) else ""
     if not raw:
         return None
 

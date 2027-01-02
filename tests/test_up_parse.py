@@ -18,6 +18,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -144,6 +145,40 @@ def test_frontmatter_list_first_wins():
     result = up_parse.parse_up_from_content(content)
     assert result.target == "FirstParent"
     assert result.source == "frontmatter"
+
+
+# ── links written by hand: YAML reads `[[X]]` without quotes as a list in a list ──
+
+
+def _raw(block: str) -> up_parse.UpParseResult:
+    return up_parse.parse_up_from_content(f"---\n{block}\n---\nText.\n")
+
+
+@pytest.mark.parametrize("block, parent", [
+    ("up:\n  - [[Food (MOC)]]", "Food (MOC)"),
+    ("up:\n  - [[Food (MOC)]]\n  - [[Cooking (MOC)]]", "Food (MOC)"),
+    ("up:\n  -\n  - [[Food (MOC)]]", "Food (MOC)"),
+    ("up:\n  - [[Maps/Food (MOC)|Food]]", "Maps/Food (MOC)"),
+    ("up:\n  - [[2027-01-02]]", "2027-01-02"),
+    ("up: [[Food (MOC)]]", "Food (MOC)"),
+])
+def test_unquoted_link_gives_its_name_without_quotes(block, parent):
+    result = _raw(block)
+    assert (result.target, result.source) == (parent, "frontmatter")
+
+
+def test_property_that_contains_itself_does_not_stop_the_scan():
+    _raw("up: &a [*a]")
+
+
+@pytest.mark.parametrize("value, parent", [
+    ("[[Food (MOC)]], [[Cooking (MOC)]]", "Food (MOC)"),
+    ("[[Food (MOC)|Food]] [[Cooking (MOC)]]", "Food (MOC)"),
+    (["[[Food (MOC)]], [[Cooking (MOC)]]"], "Food (MOC)"),
+])
+def test_first_of_several_links_in_one_text_is_the_parent(value, parent):
+    result = up_parse.parse_up_from_content(_fm(value))
+    assert (result.target, result.source, result.raw_value) == (parent, "frontmatter", value)
 
 
 # ── stringified list-repr (dirty cache) — FIX 2 root cause ───────────────────

@@ -52,6 +52,7 @@
 | 2027-01-02 | Model escalation: T3.2 opus → opus@max | Trigger: second review FAIL |
 | 2027-01-02 | `up_parse.py` may be changed after all: two reading faults that lose a parent are fixed there | Found in phase 1. Without the fix a MOC below the note is not recognised. `/moc-propose`, the MOC tree and the garden audit then read such parents correctly too. |
 | 2027-01-02 | Drift check at the end of phase 3: a choice no longer moves to a MOC it was not given for; `failed` says `frozen` and `set-invalid` | The first contradicted F2-AC9 after a refused `choose`. The second keeps the skill from telling the user to drop a run that is still usable. |
+| 2027-01-02 | Model escalation: T4.3 opus → opus@max | Trigger: second review FAIL |
 
 ## Context
 

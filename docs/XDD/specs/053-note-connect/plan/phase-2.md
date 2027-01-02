@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: MOC, related notes and items"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 2
 ---

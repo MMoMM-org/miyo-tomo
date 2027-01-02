@@ -60,4 +60,5 @@ would then send the user to a set in which nothing is left to do. The files are 
 ## WHY `reached` Asks Kado
 
 A failed upload may have arrived. Only Kado can tell, and a file that is in the inbox has to be named when the run is
-dropped. Without an answer the run stays: after the drop nobody would know the name any more.
+dropped. Without an answer it raises. `deliver --restem` stops there, because a second set could follow. `drop` goes on and
+says that nobody can tell.

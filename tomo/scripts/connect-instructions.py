@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.1
+# version: 0.4.2
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -71,9 +71,9 @@ Subcommands:
   drop --stem S
         Removes the run, also a stale one. Takes nothing out of the inbox.
         Output: {status: ok, removed, landed: [path], landed_unknown?: true}      landed: the files that reached the inbox;
-                 landed_unknown: a stale run, nobody can tell whether any did
+                 landed_unknown: nobody can tell whether any more did: a stale run, or Kado gave no answer (named on stderr)
 
-Exit: 0 answered; 1 Kado failed or is not configured; 2 bad invocation, configuration, stage or local I/O (no JSON); 3 the
+Exit: 0 answered; 1 Kado failed or is not configured (drop answers 0 even then); 2 bad invocation, configuration, stage or local I/O (no JSON); 3 the
 inbox name is taken. With 1 there is JSON only for failed.
 A run of which a file may be in the inbox is frozen: look, candidates, propose and choose answer exit 2.
 
@@ -101,12 +101,12 @@ from lib.amend_meta import remove_view  # noqa: E402
 from lib.connect_read import NAME, PATH  # noqa: E402
 from lib.connect_build import LINKS_UNKNOWN, is_moc, numbered_parents  # noqa: E402
 from lib.connect_meta import (  # noqa: E402
-    INVENTORY_FILE, ITEMS_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, MetaError, create_stage, fill_stage, list_stages,
-    mark_proposed, picks_proposed, read_items, read_meta, read_view, remove_stage, restem_stage, stage_dir, utc_now,
-    write_file, write_view,
+    INVENTORY_FILE, ITEMS_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, MetaError, create_stage, fill_stage, landed,
+    list_stages, mark_proposed, picks_proposed, read_items, read_meta, read_view, remove_stage, restem_stage, stage_dir,
+    utc_now, write_file, write_view,
 )
 from lib.ctx_inventory import TagPrefixesError  # noqa: E402
-from lib.kado_client import KadoClient  # noqa: E402
+from lib.kado_client import KadoClient, KadoError  # noqa: E402
 from lib.stage_cli import UsageError, emit, existing, exit_code, note_arg, refuse_frozen, stage_arg  # noqa: E402
 from lib.staged_delivery import DeliveryStop  # noqa: E402
 
@@ -376,13 +376,16 @@ def cmd_deliver(args: argparse.Namespace) -> dict:
 
 
 def cmd_drop(args: argparse.Namespace) -> dict:
-    stage, stale = stage_arg(stage_dir, args.stem), {}
+    stage, meta, paths, unknown = stage_arg(stage_dir, args.stem), None, [], {}
     try:
         meta = read_meta(stage) if stage.is_dir() else None
+        paths = connect_delivery.reached(_client, meta) if meta else []
     except MetaError:
-        meta, stale = None, {"landed_unknown": True}
-    landed = connect_delivery.reached(_client, meta) if meta else []
-    return {"status": "ok", "removed": remove_stage(Path.cwd(), args.stem), "landed": landed, **stale}
+        unknown = {"landed_unknown": True}
+    except KadoError as exc:
+        print(f"{SCRIPT}: Kado failed ({type(exc).__name__})", file=sys.stderr)
+        paths, unknown = landed(meta), {"landed_unknown": True}
+    return {"status": "ok", "removed": remove_stage(Path.cwd(), args.stem), "landed": paths, **unknown}
 
 
 # ── entry point ──────────────────────────────────────────────────────────────

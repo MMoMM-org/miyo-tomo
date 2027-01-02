@@ -169,6 +169,12 @@ Without a usable `meta.json` nobody knows whether anything was delivered. An emp
 was, so the answer carries `landed_unknown`, and the user can look into the inbox. Such a run is mostly the rest of a delivery
 that ended well and could not be cleaned up; its files were named then.
 
+## WHY `drop` Does Not Wait for Kado
+
+The user wants the run gone, and Obsidian may be closed. Exit 1 would keep a run nobody wants and offer it again each time.
+So `drop` removes it and says what it knows: the files that are known to be in the inbox, and `landed_unknown` for the one
+that may be there. The class of the failure goes to stderr.
+
 ## WHY 0.3 Seconds Between Two Calls
 
 Kado takes 20 calls in 5 seconds from one address. One reading run makes more than that. The client would wait and try
@@ -188,7 +194,7 @@ For a note with one parent and plain ASCII names (another name costs one more se
 | `propose`, `choose` | 3 for the note, 2 per MOC (the chosen one and each parent that is one), 1 per name written, 1 per note the user named, 1 per note of Tomo the last list showed as gone |
 | `deliver` | as `propose`, and 1 for the name of the note, 1 per related note Tomo picked, 2 for the names of the files, 2 writes |
 | `deliver` of a frozen run | 2 to find the set, 2 or 3 for the readable file |
-| `drop` | 0; 1 when a file may have landed |
+| `drop` | 0; 1 when a file may have landed, and it goes on without an answer |
 
 With two MOCs in one `look`, one tag and twelve candidates that is 28. `propose` takes 11 more with three related notes, so
 39 of 40 are used. A name with an umlaut costs one search more each time it is looked up: 43 when only the note has one,

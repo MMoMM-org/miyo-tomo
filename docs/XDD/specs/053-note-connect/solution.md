@@ -348,7 +348,7 @@ tomo-tmp/connect/view.md   # the list for the approval
 | `propose` | `--stem S` | `ok`: `items[{number, kind, choice, choices}]`, `notes[{note, item, links?}]`, `runners_up[]`, `deliverable`, view written; `needs-place`: `relationship, headings[]`; `refused`: `findings[{check, item, detail}]`, or `problem: unreadable` when the note is gone; `nothing`: `reasons[{note, item, links?}]` |
 | `choose` | `--stem S` `<number>=<choice>…` | as `propose`; `refused` when a number or choice does not exist, then nothing changed; `refused` `picks-changed` when `picks.json` differs from the one proposed, or no list was shown yet. After a wrong number or choice the view stays as it was, and Kado is not asked; after any other refusal it is gone until the next `propose` |
 | `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[{number, kind, choice, value, replaces?}], old_moc_lists?, already_applied?`; `changed`: `numbers[]` (empty when choices were never shown), `deliverable`, view written again; `refused`: `problem` ∈ `picks-changed, unreadable`, or `findings[]`; `nothing`: everything is there by now, `reasons[]`; `set-gone`; `failed`: `step, stem`; `exists`: `exists_path, frozen, step, stem` |
-| `drop` | `--stem S` | `ok`: `removed, landed[]`, and `landed_unknown` for a stale run, whose state nobody can read |
+| `drop` | `--stem S` | `ok`: `removed, landed[]`, and `landed_unknown` when nobody can tell: a stale run, or Kado gave no answer about a file that may have landed. The run goes in both cases |
 
 `propose` keeps the choices of every item that is still the same item. So the model changes content by rewriting `picks.json` and running `propose`, and changes choices with `choose`.
 
@@ -534,7 +534,7 @@ sequenceDiagram
 | Case | Answer | What happens |
 |------|--------|--------------|
 | Note unreadable | `refused` `unreadable` | Says it may not exist or the key may lack access |
-| Kado not reachable, rate limit, sign-in | exit 1 | Nothing written; a stage stays |
+| Kado not reachable, rate limit, sign-in | exit 1; `drop` answers `ok` with `landed_unknown` | Nothing written; a stage stays, except with `drop` |
 | MOC list missing or empty | `refused` `no-moc-list` | Names `/explore-vault` |
 | Frontmatter unreadable (the block in the note text does not parse to a mapping; Kado reports that as "no properties"), or Kado's values and the text disagree | items that need it `blocked` | The rest is proposed (F6-AC5) |
 | Link graph gives no answer for a MOC | entry `blocked` `listing-unknown` | No entry without knowing whether it is there |

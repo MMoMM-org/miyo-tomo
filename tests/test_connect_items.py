@@ -323,6 +323,29 @@ def test_without_a_moc_before_the_choice_stays_with_the_parents():
     assert (bench.item("entry")["moc"], bench.item("entry")["choice"]) == (COOKING, "take")
 
 
+def test_a_drop_for_a_kept_parent_is_not_for_the_next_one():
+    """The entry did not move in the request, so its choice is for the MOC it shows."""
+    bench = shown(picks=picks(related=[]))
+    bench.choose("1=keep")
+    bench.picks["sections"] = []
+    assert bench.choose("2=drop").status == "refused"
+    bench.edit("[[Food (MOC)]]", "[[Japan (MOC)]]")
+    bench.picks["sections"] = [*picks()["sections"], JAPAN_ROWS[0]]
+    assert bench.propose().status == "ok"
+    assert (bench.item("entry")["moc"], bench.item("entry")["choice"]) == (JAPAN, "take")
+
+
+@pytest.mark.parametrize("words, moc", [(["2=drop"], COOKING), (["1=keep", "2=drop"], FOOD)])
+def test_the_path_of_a_moc_in_another_case_is_the_same_moc(words, moc):
+    bench = shown()
+    bench.item("entry")["moc"] = COOKING.upper()
+    bench.picks["sections"] = bench.picks["sections"][:1]
+    assert bench.choose(*words).status == "refused"
+    bench.picks = picks()
+    assert bench.propose().status == "ok"
+    assert (bench.item("entry")["moc"], bench.item("entry")["choice"]) == (moc, "drop")
+
+
 def test_a_parent_that_was_done_takes_no_choice_over():
     """It had none: the next MOC starts at the preset, and the choice for the entry stays with the old one."""
     bench = shown(picks=picks(related=[]))

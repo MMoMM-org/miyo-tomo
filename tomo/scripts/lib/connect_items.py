@@ -1,5 +1,5 @@
 # connect_items.py — the list the user approves: numbers, choices, and whether it still holds at delivery.
-# version: 0.6.0
+# version: 0.6.1
 """The items of one /connect run, decided without reading Kado (spec 053 T2.4, ADR-2, ADR-6).
 
     answer = propose(raw, offer, note, doc)          # raw: picks.json; doc: items.json as last shown, {"items": []} first
@@ -249,7 +249,7 @@ def wrong_words(words: Sequence[str], doc: Mapping[str, Any]) -> List[dict]:
 def _moved_to(entry: Mapping[str, Any], parent: Optional[Mapping[str, Any]]) -> Optional[str]:
     """The value of ``NAMED`` for an entry the user just gave a choice; None when that is for the MOC the entry shows.
     "1 keep, 2 drop" moves the entry and drops it there. ``parent``: the parent item with its choice from this request."""
-    if parent is None or parent["choice"] is None:
+    if parent is None:
         return None
     keeps, in_chosen = parent["choice"] == KEEP, nfc_lower(entry["moc"]) == nfc_lower(parent["moc"])
     if keeps != in_chosen:

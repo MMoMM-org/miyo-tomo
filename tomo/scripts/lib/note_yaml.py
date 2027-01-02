@@ -2,7 +2,8 @@
 # version: 0.1.0
 """``load_note_yaml(text)`` gives what ``yaml.safe_load`` gives. When a value looks like a date or a number but is
 none, such as ``created: 2024-02-30``, it reads the text again with every value as it is written; only empty values
-(``null``) and ``true``/``false`` keep their type. The only error it raises is ``yaml.YAMLError``.
+(``null``) and ``true``/``false`` keep their type. Text that cannot be read raises ``yaml.YAMLError``; only tags
+written by hand (``!!bool x``) and absurd nesting can raise something else.
 
 For text a user writes in the vault. Tomo's own config, cache and profile files have readers of their own.
 

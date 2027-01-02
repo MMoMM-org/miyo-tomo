@@ -25,10 +25,13 @@ which counts as true: a review without a local record would be put into a note t
 `mark_delivered` would write the text back into the document. Both kinds can always be built, so there is no reason to
 give up their type. The patterns are taken from `SafeLoader`, so both readings agree on what is empty or boolean.
 
-## WHY Every Failure Is a `YAMLError`
+## WHY a Failure Is a `YAMLError`
 
 An escape such as `"\UFFFFFFFF"` fails while the text is scanned, so the second reading fails too, with `ValueError` or,
 in Python 3.11, `OverflowError`. The callers already treat a `YAMLError` as broken frontmatter.
+
+Not covered, as before: a YAML tag written by hand on a value that does not fit (`!!bool x`, `!!timestamp x`) and
+thousands of nested brackets. Notes do not hold them.
 
 ## WHY Not for Every YAML File
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.3
+# version: 0.4.4
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -108,7 +108,7 @@ from lib.connect_meta import (  # noqa: E402
 )
 from lib.ctx_inventory import TagPrefixesError  # noqa: E402
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
-from lib.stage_cli import UsageError, emit, existing, exit_code, note_arg, refuse_frozen, stage_arg  # noqa: E402
+from lib.stage_cli import Parser, UsageError, emit, existing, exit_code, note_arg, refuse_frozen, stage_arg  # noqa: E402
 from lib.staged_delivery import DeliveryStop  # noqa: E402
 
 SCRIPT = connect_delivery.SCRIPT
@@ -392,8 +392,8 @@ def cmd_drop(args: argparse.Namespace) -> dict:
 # ── entry point ──────────────────────────────────────────────────────────────
 
 
-def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Lifecycle of one /connect run.")
+def _parser() -> Parser:
+    p = Parser(description="Lifecycle of one /connect run.")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("drafts", help="List the unfinished runs.")
     find = sub.add_parser("find", help="Find the note a name can mean.")

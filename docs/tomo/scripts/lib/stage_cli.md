@@ -14,3 +14,9 @@ that text can hold note text.
 ## WHY the Functions of the Stage Are Passed In
 
 `/amend` and `/connect` keep their runs in different folders. `existing` takes the two functions that differ.
+
+## WHY an Own Parser for Bad Calls
+
+`argparse` repeats what it does not understand. `--section Asia Food` without quotes puts a word of a heading on stderr, and
+stderr carries no text of a note (F8-AC9). So the message ends before the words of the call. Which flag is missing or has no
+value is still said: that comes from the script, not from the call. Only `/connect` uses it so far.

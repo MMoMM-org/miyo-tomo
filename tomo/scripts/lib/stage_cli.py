@@ -1,7 +1,8 @@
 # stage_cli.py — what the scripts that keep a run in a stage share on the command line.
-# version: 0.1.0
+# version: 0.2.0
 """Arguments, answers and exit codes of ``amend-instructions.py`` and ``connect-instructions.py`` (spec 053 T3.2).
 
+    parser = Parser(description=...)                 # an ArgumentParser whose errors repeat nothing that was typed
     emit(answer)                                     # the one JSON object on stdout
     path = note_arg(value)                           # --target as a vault path; UsageError when it is none
     folder = stage_arg(stage_dir, stem)              # the folder of --stem, also when there is none
@@ -18,7 +19,9 @@ Design notes: docs/tomo/scripts/lib/stage_cli.md
 """
 from __future__ import annotations
 
+import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Callable, Tuple
@@ -31,6 +34,20 @@ from lib.note_paths import vault_note
 
 class UsageError(Exception):
     """Bad invocation, config or local I/O; exit 2. Its text is printed, so it names the class only."""
+
+
+# What argparse says before it repeats what was typed, and the messages that repeat nothing.
+_PROBLEM_RE = re.compile(r"(?:the following arguments are required: |argument \S+: expected ).*"
+                         r"|(?:argument [^\s:]+: )?[a-z ]+(?=[:' ])")
+
+
+class Parser(argparse.ArgumentParser):
+    """Names the class of a bad call. A name or a heading without quotes would else go to stderr."""
+
+    def error(self, message: str):
+        problem = _PROBLEM_RE.match(message)
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: error: {problem[0].strip() if problem else 'bad arguments'}\n")
 
 
 def emit(answer: dict) -> None:

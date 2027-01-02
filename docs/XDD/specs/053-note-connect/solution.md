@@ -794,7 +794,7 @@ One owner per criterion. "Skill" rows are pinned in prose and walked live; the o
 | F6-AC3 | connect_place | IF that does not exist either, THEN answer `needs-place` with the headings that occur once; without one, or with "none", block this relationship and build the others |
 | F6-AC4 | connect_place | IF the line cannot be read for certain, THEN block this item with its cause and build the others |
 | F6-AC5 | property_edit | IF the frontmatter cannot be read, THEN block the items that need it and build the others |
-| F7-AC1 | connect_set | show number, old, new, reason and choice of every item; the reason of an entry is its section and neighbours, that of a user's own pick says that the user asked for it |
+| F7-AC1 | connect_set | show number, old, new, reason and choice of every item; the reason of an entry is its section and neighbours, that of a user's own pick says that the user asked for it, unless the item is kept or dropped |
 | F7-AC2 | skill | ask Deliver, Change something, Abort with the whole view in every option |
 | F7-AC3 | connect_items | WHEN choices change, change only the named items and what follows from them; keep numbers and dropped items |
 | F7-AC4 | connect_items | IF no item changes anything, THEN answer `deliverable: false` |

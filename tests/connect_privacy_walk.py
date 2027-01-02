@@ -1,4 +1,4 @@
-# version: 0.2.0
+# version: 0.3.0
 """connect_privacy_walk.py — every answer and every exit of connect-instructions.py, with a marker in every text (spec 053 T3.5).
 
 ``walk(root)`` runs the commands as the skill does, on a fake vault in which each kind of text has a marker of its own, and keeps
@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import connect_vault_kit as kit  # noqa: E402
 from connect_vault_kit import INBOX  # noqa: E402
-from lib import connect_meta as cm, connect_set  # noqa: E402
+from lib import connect_meta as cm, connect_set, set_check  # noqa: E402
 from lib.kado_client import KadoConnectionError, KadoToolError  # noqa: E402
 
 # kind: what carries the marker
@@ -138,13 +138,13 @@ class Walk:
 
     def _files(self) -> dict:
         """``{name: kinds}`` of every file of the instance, without its configuration. One that is neither in a stage nor the
-        view goes by its whole path, which no list names."""
+        view goes by its path with a slash before it, which no list names."""
         found: dict = {}
         for path in self.root.rglob("*"):
             place = path.relative_to(self.root)
             if path.is_file() and place.parts[0] != "config":
                 ours = place.parts[:2] == ("tomo-tmp", "connect")
-                found.setdefault(path.name if ours else str(place), set()).update(
+                found.setdefault(path.name if ours else f"/{place}", set()).update(
                     kinds(path.read_bytes().decode("utf-8", errors="replace")))
         return found
 
@@ -393,6 +393,8 @@ def _deliver(w: Walk) -> None:
     w.vault.files[w.inbox(stem)[1]] = M["wtx"]
     w.told("exists", *deliver, code=3)
     del w.vault.files[w.inbox(stem)[1]]
+    for path in w.inbox(stem):                   # the question about the name, before anything is written
+        w.fails(("path_exists", path), *deliver)
     w.fails(("write_file", w.inbox(stem)[0]), *deliver)
     w.fails(("write_note", w.inbox(stem)[1]), *deliver)
     w.told("ok", "drafts")
@@ -434,6 +436,13 @@ def _deliver(w: Walk) -> None:
             doc = build(*args)
             return {**doc, "actions": [{**action, "surplus": M["exc"]} for action in doc["actions"]]}
         patched.setattr(connect_set, "build_set", wrong)
+        w.told("failed", "deliver", "--stem", stem, code=1)
+
+    def refuse(_set, script):                    # the real one raises a number only
+        print(f"{script}: refused", file=sys.stderr)
+        raise set_check.SetRefused(M["exc"])
+    with w.patch.context() as patched:
+        patched.setattr(set_check, "require_deliverable", refuse)
         w.told("failed", "deliver", "--stem", stem, code=1)
     w.drop("a set Hashi would refuse", stem)
 
@@ -481,6 +490,12 @@ def _bad_calls(w: Walk) -> None:
         w.write(known, file, kept)
     w.told("ok", "propose", "--stem", known)
     stems = {command: known for command in of_run}
+
+    # These errors carry no text of their own today; the handlers must not rely on it.
+    for name_, error in (("read_meta", cm.MetaError(M["exc"])), ("read_meta", ValueError(M["exc"])), ("stage_dir", ValueError(M["exc"]))):
+        with w.patch.context() as patched:
+            patched.setattr(w.module, name_, lambda *_, error=error: (_ for _ in ()).throw(error))
+            w("propose", "--stem", known, code=2)
 
     def no_list(_base):
         raise PermissionError(13, M["exc"], M["exc"])

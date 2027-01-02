@@ -153,8 +153,8 @@ date: "2027-01-01"
 ### Implementation Boundaries
 
 - **Must Preserve:** `/amend`, `/inbox` and `/moc-propose` behaviour; `/note` without proposals, byte for byte the same set and note as today (F10-AC5); the output of `shared-ctx-builder.py`; the contract of `relationship_lines.build`.
-- **Can Modify:** `shared-ctx-builder.py` (two parts move to the library); `amend_meta.remove_view` (third view); the `tomo-note-view` mod; in step 2 `note-instructions.py`, `note_actions.py`, `note_meta.py` and the skill `note-from-template`; `/tomo-help`; `PRIVACY.md`; user docs.
-- **Must Not Touch:** eval-gated files (CON-3); both instruction schemas; Hashi; Kado; `render_up_preservation.py`, `up_parse.py` and `up_state.py` (they move or reduce parents, which `/connect` must not).
+- **Can Modify:** `shared-ctx-builder.py` (two parts move to the library); `amend_meta.remove_view` (third view); the `tomo-note-view` mod; in step 2 `note-instructions.py`, `note_actions.py`, `note_meta.py` and the skill `note-from-template`; `/tomo-help`; `PRIVACY.md`; user docs. In `up_parse.py` only the two reading faults that lose a parent (an unquoted link in a block list, two links in one text), and a function that returns every parent.
+- **Must Not Touch:** eval-gated files (CON-3); both instruction schemas; Hashi; Kado; `render_up_preservation.py` and `up_state.py` (they move or reduce parents, which `/connect` must not).
 
 ### External Interfaces
 

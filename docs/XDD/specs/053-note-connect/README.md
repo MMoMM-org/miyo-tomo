@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | v1.0, approved by the owner 2027-01-01: F1–F10 Must, F11 Should; 68 criteria |
-| solution.md | completed | v1.0, 11 decisions confirmed by the owner 2027-01-01; 19 findings of an independent check against Tomo, Hashi and Kado code worked in |
+| solution.md | completed | v1.2, 11 decisions confirmed by the owner 2027-01-01; 19 findings of an independent check against Tomo, Hashi and Kado code worked in |
 | plan/ | completed | 7 phases, 31 tasks; PR 1 after phase 5, PR 2 after phase 7 |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -48,6 +48,7 @@
 | 2027-01-02 | A note with the old property `tag` gets no tag proposals, with the reason; tags in the text are read from the note text | Found while building T1.4. Obsidian 1.16.2 reads `tags` only, and Kado's tags read knows ASCII only. The requirement already allows leaving tags out when the result is not certain. |
 | 2027-01-02 | Model escalation: T2.3 opus → opus@max | Trigger: second review FAIL |
 | 2027-01-02 | Model escalation: T2.4 opus → opus@max | Trigger: second review FAIL |
+| 2027-01-02 | Design v1.2 after phase 2: `connect_items` split into picks, build and items; more fields in the stage; budget of 40 Kado calls named for one parent; F5-AC7 gets its place in the view (T3.1) | Drift check at the end of phase 2. No behaviour the owner decided changes. |
 | 2027-01-02 | `up_parse.py` may be changed after all: two reading faults that lose a parent are fixed there | Found in phase 1. Without the fix a MOC below the note is not recognised. `/moc-propose`, the MOC tree and the garden audit then read such parents correctly too. |
 
 ## Context

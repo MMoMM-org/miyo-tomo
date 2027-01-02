@@ -121,7 +121,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 > **Tracking Principle**: Track logical units that produce verifiable outcomes. The TDD cycle is the method, not separate tracked items.
 
 - [x] [Phase 1: The note: places, properties, tags](phase-1.md)
-- [ ] [Phase 2: MOC, related notes and items](phase-2.md)
+- [x] [Phase 2: MOC, related notes and items](phase-2.md)
 - [ ] [Phase 3: The command on a fake vault](phase-3.md)
 - [ ] [Phase 4: Skill, command, side pane, documentation](phase-4.md)
 - [ ] [Phase 5: Live walk of /connect and PR 1](phase-5.md)
@@ -167,7 +167,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 | F5-AC4 | T1.4 |
 | F5-AC5 | T1.1 |
 | F5-AC6 | T1.4 |
-| F5-AC7 | T1.2 |
+| F5-AC7 | T1.2, T3.1 |
 | F6-AC1 | T1.3 |
 | F6-AC2 | T1.3 |
 | F6-AC3 | T1.3 |

@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: MOC, related notes and items"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 2
 ---
@@ -92,7 +92,7 @@ This phase delivers all decisions of a run, still without a command.
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F9-AC1, F9-AC3, F9-AC5]`
 
-- [ ] **T2.6 Phase Validation** `[activity: validate]`
+- [x] **T2.6 Phase Validation** `[activity: validate]`
 
   Run the phase tests and the full suite; ruff clean. Check every criterion of this phase against its test. Drift check against the design.
 

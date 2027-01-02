@@ -1,4 +1,4 @@
-# version: 0.3.0
+# version: 0.4.0
 """up_parse.py — SSoT for "does this note declare a parent?"
 
 Parses both inline `up::` (Dataview-style) and frontmatter `up:` values
@@ -10,6 +10,9 @@ Resolution priority (ADR-2):
   1. inline `up:: [[X]]`  → wins unconditionally
   2. frontmatter `up:` non-empty list/scalar with a resolvable stem
   3. absent/empty         → target=None, source=None
+
+all_parents returns every parent a note names, in both places; the rest of this
+docstring is about parse_up_from_content.
 
 Note: parse_up_from_content does NOT emit `up_state`.  The caller derives
 it: target is None → "absent"; target in moc_stem_set → "valid"; else →
@@ -27,7 +30,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 import yaml
 
@@ -76,6 +79,7 @@ _FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n?", re.DOTALL)
 # A value that begins with a wikilink: [[target]] or [[target|alias]] or [[target#anchor]] etc.
 # More text may follow, a second link for example.
 _WIKILINK_RE = re.compile(r"^\[\[(.+?)\]\]")
+_ANY_WIKILINK_RE = re.compile(r"\[\[(.+?)\]\]")
 # YAML reads an unquoted `- [[X]]` as a list in a list in a list.
 _LIST_DEPTH = 4
 
@@ -125,13 +129,22 @@ def _clean_target(raw: str) -> str:
     return _strip_alias(_strip_anchor(raw))
 
 
-def _first_text(value: object, depth: int = _LIST_DEPTH) -> str:
-    """The first non-blank entry of `value` as text, however lists are nested; "" for none."""
-    if not isinstance(value, list):
-        return "" if value is None else str(value).strip()
-    if not depth:                       # a list that contains itself has no end
-        return ""
-    return next((text for entry in value if (text := _first_text(entry, depth - 1))), "")
+def _texts(value: object, depth: int = _LIST_DEPTH) -> Iterator[str]:
+    """The non-blank entries of `value` as text, in order, however lists are nested."""
+    if isinstance(value, list):
+        for entry in value if depth else ():        # a list that contains itself has no end
+            yield from _texts(entry, depth - 1)
+    elif value is not None and str(value).strip():
+        yield str(value).strip()
+
+
+def _unwrapped(text: str) -> object:
+    """The list a stringified list-repr holds; any other text as it is."""
+    try:
+        parsed = yaml.safe_load(text) if text.startswith("[") else None
+    except yaml.YAMLError:
+        parsed = None
+    return parsed if isinstance(parsed, list) else text
 
 
 def _first_wikilink(up_value: object) -> Optional[str]:
@@ -146,7 +159,7 @@ def _first_wikilink(up_value: object) -> Optional[str]:
     alias-stripped.  An empty string after stripping → None.
     """
     # Any other type (int, bool, …) is treated as absent
-    raw = _first_text(up_value) if isinstance(up_value, (list, str)) else ""
+    raw = next(_texts(up_value), "") if isinstance(up_value, (list, str)) else ""
     if not raw:
         return None
 
@@ -165,10 +178,7 @@ def _first_wikilink(up_value: object) -> Optional[str]:
         # renderers; it is INTENTIONALLY not imported here — up_parse stays free of
         # render_md/renderer deps (it is a low-level shared parser). The small
         # duplication is deliberate to preserve that dependency boundary.
-        try:
-            parsed = yaml.safe_load(raw)
-        except yaml.YAMLError:
-            parsed = None
+        parsed = _unwrapped(raw)
         if isinstance(parsed, list):
             return _first_wikilink(parsed)  # recurse: first non-empty element
         # Not a real list (e.g. "[not yaml") — fall through as a bare stem.
@@ -221,3 +231,18 @@ def parse_up_from_content(
 
     # 3. Absent
     return UpParseResult(target=None, source=None)
+
+
+def all_parents(raw_content: str, parent_marker: str = "up::") -> list[str]:
+    """Every parent the note names: the links of all marker lines, then those of the property, its key in any case.
+
+    Targets are cleaned as in `parse_up_from_content`. In doubt one too many: a marker line in code counts.
+    """
+    frontmatter, body = _split_frontmatter((raw_content or "").removeprefix("\ufeff").replace("\r\n", "\n"))
+    line_re = re.compile(rf"^[\s>\-]*{re.escape(parent_marker)}(.*)$", re.MULTILINE)
+    links = [link for rest in line_re.findall(body) for link in _ANY_WIKILINK_RE.findall(rest)]
+    key = marker_word(parent_marker).lower()
+    for name, value in frontmatter.items():
+        for text in _texts(value) if str(name).lower() == key else ():
+            links += _ANY_WIKILINK_RE.findall(text) or _texts(_unwrapped(text))
+    return [target for link in links if (target := _clean_target(link))]

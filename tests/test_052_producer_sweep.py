@@ -85,6 +85,7 @@ NO_ACTION_OF_A_SET = {
 # Places that do build an action of a set, but that no script runs yet: file, function, how many. They wait for `/connect`.
 CONNECT = SCRIPTS / "connect-instructions.py"
 NO_SCRIPT_YET = {
+    ("lib/connect_moc.py", "_action"): 1,
     ("lib/connect_place.py", "_under_heading"): 1,
     ("lib/property_edit.py", "build"): 1,
 }

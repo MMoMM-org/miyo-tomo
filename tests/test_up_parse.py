@@ -386,3 +386,20 @@ def test_raw_value_empty_property_falls_through_to_none():
     assert empty_string.raw_value is None
     assert empty_list.target is None
     assert empty_list.raw_value is None
+
+
+# ── all_parents (spec 053) ────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("content, parents", [
+    ("up:: [[A]], [[F/B|b]]\n\n> up:: [[C#x]]\n", ["A", "F/B", "C"]),
+    ("---\nup:\n  - \"[[A]], [[B]]\"\n  - [[C]]\n  - D\n---\nup:: [[E]]\n", ["E", "A", "B", "C", "D"]),
+    ("\ufeff---\r\nUP: \"['A', 'B']\"\r\n---\r\n", ["A", "B"]),
+    ("---\nup:\n---\nup:: none\nsee up:: [[X]]\n", []),
+])
+def test_all_parents_of_lines_and_property(content, parents):
+    assert up_parse.all_parents(content) == parents
+
+
+def test_all_parents_with_another_marker():
+    assert up_parse.all_parents("---\nparent: A\nup: X\n---\nparent:: [[B]]\n", "parent::") == ["B", "A"]

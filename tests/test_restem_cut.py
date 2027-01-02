@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """tests/test_restem_cut.py — a new name for a draft that is cut short never leaves two drafts that can be delivered.
 
 `/amend` moves the draft to a new stem (`restem_stage`). The call runs in a process of its own that ends, without any
@@ -51,7 +51,8 @@ sys.addaudithook(hook)
 %s
 print(seen)
 """
-RESTEM = CUTTER % ("from lib import amend_meta as am\nmeta = am.read_meta(am.stage_dir(Path.cwd(), sys.argv[2]))",
+# The new stem is fixed: one from the clock is taken or free by the second, and the number of changes would vary with it.
+RESTEM = CUTTER % ("from lib import amend_meta as am\nam.draw_stem = lambda _now: '2030-01-01_000000'\nmeta = am.read_meta(am.stage_dir(Path.cwd(), sys.argv[2]))",
                    "am.restem_stage(Path.cwd(), meta)")
 
 
@@ -135,7 +136,7 @@ def test_a_cut_restem_of_amend_leaves_the_one_draft(inst, monkeypatch, capsys):
         if not was_cut:
             break
     assert wrong == [], "(cut of the move, cut of drafts, drafts listed, sets delivered)"
-    assert len(steps) > 3 and max(steps) > min(steps), "the move was cut, and once drafts had a move to finish"
+    assert steps == [3, 3, 3, 3, 4, 3], "the move was cut, and once drafts had a move to finish"
 
 
 def _fail(*_args, **_kwargs):

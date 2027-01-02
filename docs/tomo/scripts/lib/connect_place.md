@@ -111,6 +111,9 @@ filled.
 written, so resolved paths are compared here before it is asked to add. Without a path, a bare name is the same note
 only when the new link is bare too, which means that the name is unique.
 
+Paths and names are compared with `nfc_lower`, not `path_key` (v0.3.1): `path_key` makes `Maße` and `Masse` one note, and
+a new parent would be reported as already there.
+
 A different note of the same name blocks `add`, for a line and for a property. On a line a bare `[[Food]]` looks like
 the new link to `relationship_lines`, and it would answer `no-change`, which reads as "already there". One rule for both
 forms is easier to explain. `replace` works, because the old link goes.

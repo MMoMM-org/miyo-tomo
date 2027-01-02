@@ -57,6 +57,8 @@ The frontmatter is read here as well. `new` needs it for the parents, and one pl
 schema files and fails on any field that is neither listed there nor named as "no path" in the test. The list is not
 computed at run time: a field name does not tell reliably whether it is a path.
 
+- Paths are compared with `nfc_lower` (v0.2.1), so a set for `Masse.md` does not wait for `Maße.md`. Only the inbox
+  folder is checked with `path_key`.
 - `source_inbox_item` only says where a note came from. The action does not touch that file.
 - `skip` changes nothing, so its `source_path` does not count.
 - `link_to_moc` may come without `target_moc_path`. Hashi then takes `target_moc` as a literal path and searches for

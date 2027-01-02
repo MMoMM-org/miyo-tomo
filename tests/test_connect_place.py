@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """tests/test_connect_place.py — the place of a relationship and its one action (spec 053 T1.3).
 
 Every action goes through Hashi's schema, the set check and ``hashi_stand_in``; the resulting note is compared.
@@ -26,7 +26,7 @@ from lib.relationship_producers import relationships_of  # noqa: E402
 PATH = "Recipes/Okonomiyaki.md"
 VAULT = {"food (moc)": "Maps/Food (MOC).md", "cooking (moc)": "Maps/Cooking (MOC).md", "ramen": "Recipes/Ramen.md",
          "dashi": "Recipes/Dashi.md", "old/garden": "Old/Garden.md", "maps/garden": "Maps/Garden.md",
-         "garden": "Old/Garden.md"}
+         "garden": "Old/Garden.md", "maße": "Units/Maße.md", "masse": "Units/Masse.md"}
 ROLES = [("parent", "up"), ("peer", "related")]
 both = pytest.mark.parametrize("role, key", ROLES)
 
@@ -507,6 +507,42 @@ def test_other_case_counts_without_a_path_too():
     assert add(place, link("Ramen", 2)) == (None, cp.CAUSE_SAME_NAME)
     full = cp.read("up:: [[recipes/ramen]]\n", {}, relationships_of(config()), "parent", resolve=lambda _: None)
     assert add(full, link("Ramen", 2)) == (None, rl.CAUSE_NO_CHANGE)
+
+
+SHARP_S = pytest.mark.parametrize("there, new", [("Maße", "Masse"), ("Masse", "Maße")])
+FORMS = pytest.mark.parametrize("form", ["up:: {}\n", fm('up: ["{}"]')], ids=["line", "property"])
+
+
+def links_after(text, result):
+    return [known.inner for known in read(done(text, result)).links]
+
+
+@SHARP_S
+@FORMS
+@pytest.mark.parametrize("known", [True, False])
+@pytest.mark.parametrize("before", ["{}", "Units/{}"])
+def test_sharp_s_and_double_s_are_two_notes(there, new, form, known, before):
+    inner = before.format(there)
+    text = form.replace("{}", f"[[{inner}]]")
+    place = cp.read(text, kado(text), relationships_of(config()), "parent",
+                    resolve=lambda _: VAULT[there.lower()] if known else None)
+    for wanted in (link(new), link(new, None)):
+        assert links_after(text, add(place, wanted)) == [inner, wanted.inner]
+        assert links_after(text, replace(place, inner, wanted)) == [wanted.inner]
+
+
+@SHARP_S
+@FORMS
+def test_sharp_s_and_double_s_side_by_side(there, new, form):
+    text = form.replace("{}", "[[Ramen]]")
+    assert links_after(text, add(read(text), link(there), link(new))) == ["Ramen", there, new]
+    separator = "]], [[" if form.startswith("up::") else ']]", "[['
+    text = form.replace("{}", f"[[Ramen{separator}{there}]]")
+    assert sorted(links_after(text, replace(read(text), "Ramen", link(new)))) == sorted([there, new])
+    text = form.replace("{}", f"[[{there}{separator}{new}]]")
+    assert add(read(text), link(new)) == (None, rl.CAUSE_NO_CHANGE)
+    assert links_after(text, replace(read(text), there, link("Ramen"))) == (
+        ["Ramen", new] if form.startswith("---") else [new, "Ramen"])
 
 
 @pytest.mark.parametrize("text", [

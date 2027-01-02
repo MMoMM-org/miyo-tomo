@@ -1,5 +1,5 @@
 # connect_check.py — finds the note the user names and decides whether /connect may work on it.
-# version: 0.2.0
+# version: 0.2.1
 """Which note is meant, and may it be connected (spec 053 T2.1).
 
     find_notes(client, name)                                      # Found: ``find`` of connect-instructions.py
@@ -39,7 +39,7 @@ from lib import connect_tags, hashi_anchor, landed_set
 from lib.amend_target import read_target, visible
 from lib.moc_tags import is_excluded_note
 from lib.note_paths import is_inside
-from lib.vault_paths import nfc_lower, path_key, same_spelling
+from lib.vault_paths import nfc_lower, same_spelling
 
 IN_INBOX = "in-inbox"
 NO_MOC_LIST = "no-moc-list"
@@ -129,13 +129,13 @@ def _changes(action: dict, target: str) -> bool:
     if action.get("action") == _CHANGES_NOTHING:
         return False
     paths = [action[name] for name in PATH_FIELDS if isinstance(action.get(name), str)]
-    if any(path_key(path) == path_key(target) for path in paths):
+    if any(nfc_lower(path) == nfc_lower(target) for path in paths):
         return True
     moc = action.get("target_moc")
     if action.get("target_moc_path") or not isinstance(moc, str):
         return False
     # Hashi then takes ``target_moc`` as the path. It is meant to be a name, so a note of that name counts too.
-    return path_key(moc) in (path_key(target), path_key(_tail(target, 1)))
+    return nfc_lower(moc) in (nfc_lower(target), nfc_lower(_tail(target, 1)))
 
 
 def _actions(client, path: str) -> Optional[List[dict]]:

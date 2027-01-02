@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """tests/test_connect_check.py — which note is meant, and may it be connected (spec 053 T2.1, F1-AC3 to F1-AC9)."""
 from __future__ import annotations
 
@@ -238,6 +238,16 @@ def test_an_open_action_on_the_note_waits_in_each_path_field(field):
 def test_the_path_is_compared_without_case_and_unicode_form():
     path = unicodedata.normalize("NFD", "rezepte/GEMÜSE.md")
     result, _ = check({SET: set_text(action(path=path))}, target="Rezepte/Gemüse.md")
+    assert result.waiting == [SET]
+
+
+@pytest.mark.parametrize("target, other", [("Units/Maße.md", "Units/Masse.md"), ("Units/Masse.md", "Units/Maße.md")])
+def test_a_set_for_the_note_with_double_s_is_not_one_for_sharp_s(target, other):
+    name = other.rsplit("/", 1)[-1].removesuffix(".md")
+    links = [{"id": "I01", "action": "link_to_moc", "target_moc": moc} for moc in (name, other)]
+    result, _ = check({SET: set_text(action(path=other), *links)}, target=target)
+    assert result.waiting == []
+    result, _ = check({SET: set_text(action(path=target))}, target=target)
     assert result.waiting == [SET]
 
 

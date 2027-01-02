@@ -1,5 +1,5 @@
 # connect_place.py — where a note keeps its parents or related notes, and the one action for a change there.
-# version: 0.3.0
+# version: 0.3.1
 """The place of one relationship in one note, read first and changed later (spec 053 T1.3, ADR-4, ADR-5).
 
     place = read(note_text, frontmatter, relationships, "parent", resolve=resolve, heading=None)
@@ -39,7 +39,7 @@ from lib.moc_hidden_text import hidden
 from lib.relationship_producers import Relationships
 from lib.review_hashi_text import JS_WS
 from lib.source_link import qualified_target
-from lib.vault_paths import path_key
+from lib.vault_paths import nfc_lower
 
 LINE, PROPERTY, CALLOUT, HEADING, ASK, BLOCKED = "line", "property", "callout", "heading", "ask", "blocked"
 NO_HEADING = "none"
@@ -108,7 +108,7 @@ def _target(inner: str) -> str:
 
 
 def _name(target: str) -> str:
-    return path_key(target.rsplit("/", 1)[-1])
+    return nfc_lower(target.rsplit("/", 1)[-1])
 
 
 def link_to(path: str, count: Optional[int]) -> Link:
@@ -125,9 +125,9 @@ def _linkable(link: Link) -> bool:
 
 def _same_note(there: Link, new: Link) -> bool:
     if there.path is not None:
-        return path_key(there.path) == path_key(new.path or "")
-    target, wanted = path_key(_target(there.inner)), path_key(_target(new.inner))
-    return target == path_key((new.path or "").removesuffix(".md")) or ("/" not in wanted and target == wanted)
+        return nfc_lower(there.path) == nfc_lower(new.path or "")
+    target, wanted = nfc_lower(_target(there.inner)), nfc_lower(_target(new.inner))
+    return target == nfc_lower((new.path or "").removesuffix(".md")) or ("/" not in wanted and target == wanted)
 
 
 def _to_write(new: Sequence[Link], stay: Sequence[Link]) -> Tuple[List[Link], Optional[str]]:

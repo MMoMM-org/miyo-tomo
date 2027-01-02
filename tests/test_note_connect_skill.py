@@ -1,4 +1,4 @@
-# version: 0.1.2
+# version: 0.1.3
 """test_note_connect_skill.py — spec 053 T4.2: the /connect command, its note-connect skill and the /tomo-help entry.
 
 F1-AC1, F1-AC2, F2-AC8, F7-AC2, F7-AC6, F8-AC6, and the model's part of F1-AC3 to AC9, F2, F4, F5, F7-AC4 and F9-AC3.
@@ -12,6 +12,8 @@ import ast
 import json
 import re
 import shlex
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,7 @@ from connect_vault_kit import CONFIG, COOKING, FOOD, NOTE, PATH, RAMEN
 
 from lib import connect_check, connect_items, connect_picks, connect_set, ctx_inventory  # noqa: E402
 from lib import connect_meta as cm  # noqa: E402
+from lib.kado_client import KadoConnectionError  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DOT_CLAUDE = ROOT / "tomo" / "dot_claude"
@@ -59,7 +62,7 @@ def _once(path: Path, sentence: str) -> None:
 # ── Files ────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("path, version", [(COMMAND, "0.1.0"), (SKILL, "0.1.2"), (ANSWERS, "0.1.2"), (HELP, "0.2.28"),
+@pytest.mark.parametrize("path, version", [(COMMAND, "0.1.0"), (SKILL, "0.1.3"), (ANSWERS, "0.1.3"), (HELP, "0.2.28"),
                                            (FIELDS, "0.1.3")], ids=["command", "skill", "answers", "help", "fields"])
 def test_carries_its_version(path, version):
     assert re.findall(r"^# version: (.*)$", _text(path), re.MULTILINE) == [version]
@@ -135,7 +138,8 @@ PINS = (
     '- Keep a hint when a step says so: one short line in words. Say all open hints, each once, in the next message: inside'
     ' the `question` text, before the question itself, when that is the approval dialog; otherwise above the question or in'
     ' the report.',
-    '- Say every code, field and choice in words, never as its identifier.',
+    '- In your own sentences say every code, field and choice in words, never as its identifier. The view is copied as it '
+    'is.',
     "- Write the name of a new section in the language of the MOC's other headings.",
     '- Drop: run `python3 scripts/connect-instructions.py drop --stem <stem>`, then report the drop.',
     '- Abort: before step 4, say that nothing more was written and end. In steps 4 to 6, and where step 7 offers it, say in'
@@ -144,8 +148,9 @@ PINS = (
     'still exists. With `landed_unknown`, say that a file with a name starting `<stem>_` may still be in the inbox and that'
     ' the user should look there. Otherwise, when `landed` is empty, say that nothing reached the inbox.',
     '- Keep for later: make no call, leave that run as it is and say that the next `/connect` offers it again.',
-    '- Exit 1 without a JSON answer: say that Kado failed and that nothing was written by this call, show the error '
-    'verbatim and stop. Once a stem exists, say that the next `/connect` offers the run again.',
+    '- Exit 1 without a JSON answer: show the error verbatim. When it says "Kado failed", say so and that nothing was '
+    'written by this call; otherwise say that the script itself failed. Once a stem exists, say that the next `/connect` '
+    'offers the run again. Then stop.',
     '- Exit 2, or any failure of `read-shared-ctx.py`: when the error is about the arguments, correct the quoting and '
     'repeat the call once. Otherwise show the error verbatim and stop; do not drop the run.',
     'Run `python3 scripts/connect-instructions.py drafts` before anything else.',
@@ -201,11 +206,12 @@ PINS = (
     'without `--moc`.',
     'A MOC in `mocs` whose path is in `parents` is a current parent. Decide, first match wins:',
     '1. A current parent is the best home: `"moc": null`, `"current_parent_fits": true`.',
-    '2. Another MOC fits better, or fits in addition: that one is `moc`; up to 2 others that fit are `runners_up`.',
+    '2. Another MOC fits better, or fits in addition: that one is `moc`, and `"current_parent_fits": false`; up to 2 others'
+    ' that fit are `runners_up`.',
     '3. No MOC fits: `"moc": null`, `"current_parent_fits": false`. Keep a hint that no MOC fits and that `/moc-propose` '
     'can propose a new one. Never invent a MOC.',
-    '**Sections.** `sections` gets one row for the chosen MOC and one for each current parent in `mocs`, unless `listed` is'
-    ' true. Each row names the MOC and one place, first match wins:',
+    '**Sections.** `sections` gets one row for the chosen MOC and one for each current parent in `mocs`, also for one that '
+    'is to go. With `listed` true none is needed. Each row names the MOC and one place, first match wins:',
     '1. A heading below the MOC\'s title fits the note: `"heading"` with its `text`, copied exactly.',
     '2. Every heading has `entries` 0: `"auto": true`.',
     '3. Otherwise: `"new_section"` with a short name.',
@@ -264,10 +270,10 @@ PINS = (
     'as it says, then step 5.',
     'From here on, take the stem from the `stem` of the last answer that has one.',
     '- `delivered`: name `instructions_json`, `instructions_md`, the note (`target`), the MOC (`moc`, unless null) and each'
-    ' entry of `changes` in one line: its number, what it is, its value, and for a replaced parent the link that goes. '
-    'After a replaced parent, say that the old parent at `old_moc_lists` still lists the note, or, without that field, that'
-    ' the old parent may still list it. Then say: "Next: review and apply the instruction set in Hashi. Nothing changes in '
-    'your notes until you apply it."',
+    ' entry of `changes` in a line of its own: its number, what it is, its value, and for a replaced parent the link that '
+    'goes. Of a replaced parent say that it still lists the note when `old_moc_lists` is there, nothing when `look` '
+    'answered `listed` false for it, and otherwise that it may still list the note. Then say: "Next: review and apply the '
+    'instruction set in Hashi. Nothing changes in your notes until you apply it."',
     '- `delivered` with `already_applied`: say instead that the changes to the note were already applied or dropped in '
     'Hashi and that the run is finished. Name no next step.',
     '- `changed`: nothing was written. Keep a hint that names the items in `numbers` as changed in the vault since the list'
@@ -318,28 +324,32 @@ ANSWER_PINS = (
     'These are about the words of `choose`, answered in step 6:',
     '- `choice-malformed`, `number-unknown`, `number-twice`, `choice-unknown`',
     'Say that the settings allow one parent only. Print the current parents, numbered in the order in which they stand in '
-    'the note, and ask which one the new MOC replaces, or `0 No new parent`.',
+    'the note, and ask which one the new MOC replaces, or `0 No new parent`. Name both consequences: that parent goes, or '
+    'all stay and the new MOC is not added.',
     '- After the finding `replaces-missing` or `replaces-unknown`: write the number as `"replaces"`. No new parent: `"moc":'
     ' null`, `"current_parent_fits": true`, and the related notes picked again as in step 4.',
     '- In a list: choose `replace:<n>` with this number. No new parent: `keep`.',
-    'Change only what the user asked for in `picks.json` and keep every other row. Read the file first when it is there, '
-    'and `note.md` when you have not read it in this session. Write `"by": "user"` in each row of `related` and `tags` the '
-    'user asked for; it needs no `reason`.',
-    'To find a note the user names, run `find` and ask as in step 2, with two differences: the path goes into the row '
-    'below, never to step 3, and the last option is `0 Leave it out` in place of Abort. When nothing was found, ask for '
-    'another name or `0 Leave it out`. Leave it out: change nothing for this wish, keep the run and everything else, and go'
-    ' on; when a list was shown before, run `propose` and show it again.',
+    'To take, drop, keep or replace an item of the list, use the choices of step 6 only. For anything else change only what'
+    ' the user asked for in `picks.json` and keep every other row, also that of a MOC that is not chosen any more. Read the'
+    ' file first when it is there, and `note.md` when you have not read it in this session. Write `"by": "user"` in each '
+    'row of `related` and `tags` the user asked for; it needs no `reason`.',
+    'To find a note the user names, run `find` and ask as in step 2, with two differences: the path goes where the case '
+    'below says, never to step 3, and the last option is `0 Leave it out` in place of Abort. When nothing was found, ask '
+    'for another name or `0 Leave it out`. Leave it out: change nothing for this wish, keep the run and everything else, '
+    'and go on; when a list was shown before, run `propose` and show it again.',
     '- An old parent is to stay or to go, and the note has none: keep a hint that says so, and choose as if this had not '
     'been asked.',
-    '- The MOC in the first line of the item Parent, also as one that is not taken: only a choice of step 6.',
-    '- Two or more MOCs the note is to go into: say that one run takes one of them, and that another `/connect` can take '
-    'the next one once this set is applied, as a further parent only when the settings allow several. Ask which one to take'
-    ' now. Never put the others into `runners_up`.',
-    '- Another MOC the user names: `look` with its name. When it is `moc-unknown`, find the note, then run `python3 '
-    "scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any other problem, say its sentence and "
-    'ask for another MOC, or `0 Leave it out`. Then set `moc`, `"moc_by": "user"`, `"current_parent_fits": false` and '
-    '`"runners_up": []`, add its row to `sections`, run `candidates` for it, and pick the related notes that are not by the'
-    ' user again, as in step 4.',
+    '- Two or more MOCs the note is to go into, also when one of them is in the list: say that one run takes one of them, '
+    'and that another `/connect` can take the next one once this set is applied, as a further parent only when the settings'
+    ' allow several. Ask which one to take now, and go on with that one as below. Never put the others into `runners_up`.',
+    '- One MOC, by name or by path, that stands in the first line of the item Parent, also as one that is not taken: only a'
+    ' choice of step 6.',
+    '- Another MOC the user names: `look` with its name; the answer has the current parents too. When it is `moc-unknown`, '
+    "find the note, then run `python3 scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any "
+    'other problem, say its sentence and ask for another MOC, or `0 Leave it out`. Then set `moc` with the `name` of the '
+    'answer, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`, give it a row in `sections`, run '
+    '`candidates` for it, and pick the related notes that are not by the user again, all as in step 4. When the user wants '
+    'no related notes, pick none.',
     '- No MOC is named, but a new parent is needed, since the old one is to go or the one in the list does not suit: choose'
     ' one as in step 4 that is no parent of the note, and enter it like one the user names, but with `"moc_by": "tomo"` and'
     ' a `reason`.',
@@ -356,7 +366,7 @@ ANSWER_PINS = (
     'When the list shows another place all the same, the note or the settings have one for it already.',
     '- A related note: find it, then add its path to `related`.',
     '- A tag: add it to `tags` as the user typed it, without `#`.',
-    '- No related notes, or no tags: `[]`.',
+    '- No related notes, or no tags: `[]` before there is a list. In a list drop each of them in step 6.',
     '- `set-gone`: say that the instruction set was in the inbox and is gone, probably applied or removed, and that this '
     'run cannot be completed. Ask `1 Drop · 2 Keep for later`.',
     '- `failed`: say which file failed (`step`: the instruction set or the readable file). First match wins:',
@@ -745,6 +755,28 @@ def test_the_entry_goes_into_the_moc_of_another_parent_when_that_moc_is_entered(
     run = kit.Run(cli, tmp_path, moc={"name": "Japan (MOC)"}, moc_by="user", runners_up=[], related=[], tags=[],
                   sections=[*PICKS["sections"], {"moc": "Japan (MOC)", "heading": "Recipes"}]).shown()
     assert [(item["kind"], item["moc_name"]) for item in run.doc()["items"]] == [("entry", "Japan (MOC)")]
+
+
+def test_look_answers_the_current_parents_without_being_asked(cli):
+    stem = cli.ok("new", "--target", PATH)["stem"]
+    assert [moc["name"] for moc in cli.ok("look", "--stem", stem, "--moc", "Cooking (MOC)")["mocs"]] == ["Cooking (MOC)", "Food (MOC)"]
+
+
+def test_a_parent_that_is_to_go_needs_a_section_and_a_former_choice_may_keep_its_own(run):
+    run.pick(moc_by="user", sections=PICKS["sections"][:1])
+    assert [(found["check"], found["item"]) for found in run.propose()["findings"]] == [("section-missing", "Food (MOC)")]
+    run.pick(moc={"name": "Japan (MOC)"}, moc_by="user", runners_up=[], related=[],
+             sections=[*PICKS["sections"], {"moc": "Japan (MOC)", "heading": "Recipes"}])
+    assert run.propose()["status"] == "ok", "the row of Cooking (MOC) is still there"
+
+
+def test_exit_1_says_in_its_text_whether_it_was_kado(run, cli, tmp_path):
+    cli.vault.fail[("read_note", PATH)] = KadoConnectionError("x")
+    code, out, err = cli.run("propose", "--stem", run.stem)
+    assert (code, out) == (1, "") and "Kado failed" in err and '"Kado failed"' in _section(SKILL, "Rules")
+    broken = subprocess.run([sys.executable, "-S", str(SCRIPT), "drafts"], cwd=tmp_path, capture_output=True, text=True,
+                            env={"PYTHONDONTWRITEBYTECODE": "1"})              # without PyYAML
+    assert (broken.returncode, broken.stdout) == (1, "") and "Kado failed" not in broken.stderr
 
 
 def test_another_moc_starts_at_the_preset_again(run):

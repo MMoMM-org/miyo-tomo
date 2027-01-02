@@ -99,7 +99,10 @@ not what it is about. When the user names one, it is taken.
 ## Why Every Possible MOC Needs a Section
 
 WHY: When the user keeps the current parent, the entry moves to that parent's MOC (F3-AC3). `choose` can only build it
-when `picks.json` already names a section for it; otherwise it is refused with `section-missing`, one round later.
+when `picks.json` already names a section for it; otherwise it is refused with `section-missing`, one round later. That
+holds for a parent that is to go too, since the list still offers `keep`. The row of a MOC that was chosen before may
+stay: the script passes over it, and the user can come back to that MOC. `look` answers the current parents without being
+asked for them, so their headings are known.
 
 `auto` is for a MOC whose list stands in a callout, as in Tomo's own MOC template: the sections then count no entries.
 
@@ -115,7 +118,8 @@ offers related notes and tags.
 
 WHY: `choose` changes what happens with an item that is there. New content, such as another MOC or a tag, changes
 `picks.json` and goes through `propose`. When one message asks for both, the picks come first: `choose` refuses a
-`picks.json` that is not the one of the last list.
+`picks.json` that is not the one of the last list. "Drop the tags" could be done in both ways. The choice is the one rule
+for what stands in the list, because the item then stays there as dropped and can be taken again (F7-AC3).
 
 When the user asks for the MOC that is in the list already with `keep`, rewriting `moc_by` would change nothing,
 because the choice belongs to the MOC. `choose` is the way then. The view says of such a MOC that it is not taken as parent,
@@ -134,6 +138,11 @@ the script leaves that list as it was.
 ## Why "nothing more was written"
 
 WHY: Before `waiting` or an Abort, the same session can have delivered an unfinished run of another note.
+
+## Why Exit 1 Is Read From Its Text
+
+WHY: Python ends with 1 too when the script itself breaks, for example without one of its modules. Blaming Kado would send
+the user the wrong way. And only for Kado's failure is it certain that the call wrote nothing.
 
 ## Why the Report of a Drop Says "if it still exists"
 
@@ -173,6 +182,9 @@ WHY: Where the settings allow one parent, "keep my parent and add Cooking" canno
 not come. The preset for a MOC of the user is the replacement, so the parent they wanted to keep would go. The finding
 `replaces-missing` leads to the same question when the note has several parents. Both stand in one section, since only what
 is done with the answer differs. A missing `add` alone does not say it: a note without a parent offers `take` and `drop`.
+
+The user may have said already that the old parent stays. So the question names both consequences. Without them it sounds
+as if that had not been heard.
 
 ## Why a Wish for New Content Can Be Left Out
 
@@ -216,7 +228,8 @@ WHY: Each answer leaves the run in another state, and each offer is one that wor
   makes the name free.
 - `set-gone`: an old set is never rebuilt (ADR-11), since a second one could follow an applied one.
 - `old_moc_lists` is only there when Kado knows it. Without it the old parent may still list the note, so the report
-  hedges. It says parent, because the one that was replaced need not be a MOC.
+  hedges. Where `look` has said in this session that it does not, there is nothing to warn of. The report says parent,
+  because the one that was replaced need not be a MOC.
 - "Keep for later" exists because an Abort drops the run, and a landed file can only be named as long as the run is there.
 
 ## Why the Skill Has No kado-write Tool

@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion
 argument-hint: "the note to connect"
 ---
 # Note Connect
-# version: 0.1.2
+# version: 0.1.3
 
 Connect one filed note with the user: parent MOC, entry in that MOC, related notes and tags. Then deliver the changes to the inbox as an instruction set for Hashi. Run the steps in order. Run every script from the instance root, the session's working directory, never from the skill's base directory. Write only `moc-names.txt` and `picks.json` in `tomo-tmp/connect/<stem>/` yourself; everything else goes through `python3 scripts/connect-instructions.py`. Never write to the note or to a MOC.
 
@@ -22,7 +22,7 @@ Connect one filed note with the user: parent MOC, entry in that MOC, related not
 - Ask the approval question in plain text too, with the full `view.md` before it, when AskUserQuestion is not available or the user says they cannot see the list.
 - The next user message is the answer: the dialog choice, a typed number, an option word or free text. When it is unclear, ask again in plain text.
 - Keep a hint when a step says so: one short line in words. Say all open hints, each once, in the next message: inside the `question` text, before the question itself, when that is the approval dialog; otherwise above the question or in the report.
-- Say every code, field and choice in words, never as its identifier.
+- In your own sentences say every code, field and choice in words, never as its identifier. The view is copied as it is.
 
 # STRICT — fix the reply language once, from the user's request text (the `/connect` arguments or the plain-words request), before your first reply, and use it for every question, hint, reply, option label and `reason` until the run ends; the option words named in this skill are their English form. An answer with no language of its own (a number, an option word, a heading, a path) never changes it, and the language of the note or the MOC never decides it. Why: replies followed the German note's language although the request was English.
 
@@ -31,7 +31,7 @@ Connect one filed note with the user: parent MOC, entry in that MOC, related not
 - Abort: before step 4, say that nothing more was written and end. In steps 4 to 6, and where step 7 offers it, say in one line that the proposals were discarded, then Drop.
 - Report a drop: name each path in `landed` as a file that reached the inbox and that the user can delete there if it still exists. With `landed_unknown`, say that a file with a name starting `<stem>_` may still be in the inbox and that the user should look there. Otherwise, when `landed` is empty, say that nothing reached the inbox.
 - Keep for later: make no call, leave that run as it is and say that the next `/connect` offers it again.
-- Exit 1 without a JSON answer: say that Kado failed and that nothing was written by this call, show the error verbatim and stop. Once a stem exists, say that the next `/connect` offers the run again.
+- Exit 1 without a JSON answer: show the error verbatim. When it says "Kado failed", say so and that nothing was written by this call; otherwise say that the script itself failed. Once a stem exists, say that the next `/connect` offers the run again. Then stop.
 - Exit 2, or any failure of `read-shared-ctx.py`: when the error is about the arguments, correct the quoting and repeat the call once. Otherwise show the error verbatim and stop; do not drop the run.
 
 ## 1. Unfinished runs
@@ -108,10 +108,10 @@ python3 scripts/connect-instructions.py look --stem <stem> --moc='<name>'
 
 A MOC in `mocs` whose path is in `parents` is a current parent. Decide, first match wins:
 1. A current parent is the best home: `"moc": null`, `"current_parent_fits": true`.
-2. Another MOC fits better, or fits in addition: that one is `moc`; up to 2 others that fit are `runners_up`.
+2. Another MOC fits better, or fits in addition: that one is `moc`, and `"current_parent_fits": false`; up to 2 others that fit are `runners_up`.
 3. No MOC fits: `"moc": null`, `"current_parent_fits": false`. Keep a hint that no MOC fits and that `/moc-propose` can propose a new one. Never invent a MOC.
 
-**Sections.** `sections` gets one row for the chosen MOC and one for each current parent in `mocs`, unless `listed` is true. Each row names the MOC and one place, first match wins:
+**Sections.** `sections` gets one row for the chosen MOC and one for each current parent in `mocs`, also for one that is to go. With `listed` true none is needed. Each row names the MOC and one place, first match wins:
 1. A heading below the MOC's title fits the note: `"heading"` with its `text`, copied exactly.
 2. Every heading has `entries` 0: `"auto": true`.
 3. Otherwise: `"new_section"` with a short name.
@@ -196,7 +196,7 @@ python3 scripts/connect-instructions.py deliver --stem <stem>
 
 From here on, take the stem from the `stem` of the last answer that has one.
 
-- `delivered`: name `instructions_json`, `instructions_md`, the note (`target`), the MOC (`moc`, unless null) and each entry of `changes` in one line: its number, what it is, its value, and for a replaced parent the link that goes. After a replaced parent, say that the old parent at `old_moc_lists` still lists the note, or, without that field, that the old parent may still list it. Then say: "Next: review and apply the instruction set in Hashi. Nothing changes in your notes until you apply it."
+- `delivered`: name `instructions_json`, `instructions_md`, the note (`target`), the MOC (`moc`, unless null) and each entry of `changes` in a line of its own: its number, what it is, its value, and for a replaced parent the link that goes. Of a replaced parent say that it still lists the note when `old_moc_lists` is there, nothing when `look` answered `listed` false for it, and otherwise that it may still list the note. Then say: "Next: review and apply the instruction set in Hashi. Nothing changes in your notes until you apply it."
 - `delivered` with `already_applied`: say instead that the changes to the note were already applied or dropped in Hashi and that the run is finished. Name no next step.
 - `changed`: nothing was written. Keep a hint that names the items in `numbers` as changed in the vault since the list was shown; when `numbers` is empty, that the list needs approval again as it is now. Then step 6.
 - `nothing`: as step 5.

@@ -1,5 +1,5 @@
 # Note Connect — Answers
-# version: 0.1.2
+# version: 0.1.3
 
 The Rules of `SKILL.md` apply here too.
 
@@ -29,20 +29,20 @@ These are about the words of `choose`, answered in step 6:
 
 ## One parent only
 
-Say that the settings allow one parent only. Print the current parents, numbered in the order in which they stand in the note, and ask which one the new MOC replaces, or `0 No new parent`.
+Say that the settings allow one parent only. Print the current parents, numbered in the order in which they stand in the note, and ask which one the new MOC replaces, or `0 No new parent`. Name both consequences: that parent goes, or all stay and the new MOC is not added.
 - After the finding `replaces-missing` or `replaces-unknown`: write the number as `"replaces"`. No new parent: `"moc": null`, `"current_parent_fits": true`, and the related notes picked again as in step 4.
 - In a list: choose `replace:<n>` with this number. No new parent: `keep`.
 
 ## New content
 
-Change only what the user asked for in `picks.json` and keep every other row. Read the file first when it is there, and `note.md` when you have not read it in this session. Write `"by": "user"` in each row of `related` and `tags` the user asked for; it needs no `reason`.
+To take, drop, keep or replace an item of the list, use the choices of step 6 only. For anything else change only what the user asked for in `picks.json` and keep every other row, also that of a MOC that is not chosen any more. Read the file first when it is there, and `note.md` when you have not read it in this session. Write `"by": "user"` in each row of `related` and `tags` the user asked for; it needs no `reason`.
 
-To find a note the user names, run `find` and ask as in step 2, with two differences: the path goes into the row below, never to step 3, and the last option is `0 Leave it out` in place of Abort. When nothing was found, ask for another name or `0 Leave it out`. Leave it out: change nothing for this wish, keep the run and everything else, and go on; when a list was shown before, run `propose` and show it again.
+To find a note the user names, run `find` and ask as in step 2, with two differences: the path goes where the case below says, never to step 3, and the last option is `0 Leave it out` in place of Abort. When nothing was found, ask for another name or `0 Leave it out`. Leave it out: change nothing for this wish, keep the run and everything else, and go on; when a list was shown before, run `propose` and show it again.
 
 - An old parent is to stay or to go, and the note has none: keep a hint that says so, and choose as if this had not been asked.
-- The MOC in the first line of the item Parent, also as one that is not taken: only a choice of step 6.
-- Two or more MOCs the note is to go into: say that one run takes one of them, and that another `/connect` can take the next one once this set is applied, as a further parent only when the settings allow several. Ask which one to take now. Never put the others into `runners_up`.
-- Another MOC the user names: `look` with its name. When it is `moc-unknown`, find the note, then run `python3 scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any other problem, say its sentence and ask for another MOC, or `0 Leave it out`. Then set `moc`, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`, add its row to `sections`, run `candidates` for it, and pick the related notes that are not by the user again, as in step 4.
+- Two or more MOCs the note is to go into, also when one of them is in the list: say that one run takes one of them, and that another `/connect` can take the next one once this set is applied, as a further parent only when the settings allow several. Ask which one to take now, and go on with that one as below. Never put the others into `runners_up`.
+- One MOC, by name or by path, that stands in the first line of the item Parent, also as one that is not taken: only a choice of step 6.
+- Another MOC the user names: `look` with its name; the answer has the current parents too. When it is `moc-unknown`, find the note, then run `python3 scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any other problem, say its sentence and ask for another MOC, or `0 Leave it out`. Then set `moc` with the `name` of the answer, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`, give it a row in `sections`, run `candidates` for it, and pick the related notes that are not by the user again, all as in step 4. When the user wants no related notes, pick none.
 - No MOC is named, but a new parent is needed, since the old one is to go or the one in the list does not suit: choose one as in step 4 that is no parent of the note, and enter it like one the user names, but with `"moc_by": "tomo"` and a `reason`.
 - No new parent, or the old one stays and no MOC is named: in a list a choice of step 6. Before there is a list, run `look` without `--moc` and write `"moc": null`, and `"current_parent_fits": true` when the note has a parent.
 - Which old parent stays beside a new one, or goes for it: a choice of step 6, made once the list is there.
@@ -52,7 +52,7 @@ To find a note the user names, run `find` and ask as in step 2, with two differe
 - Another place for a new line in the note: write the heading into `place_heading` as `note.md` has it, without `#`. When the list shows another place all the same, the note or the settings have one for it already.
 - A related note: find it, then add its path to `related`.
 - A tag: add it to `tags` as the user typed it, without `#`.
-- No related notes, or no tags: `[]`.
+- No related notes, or no tags: `[]` before there is a list. In a list drop each of them in step 6.
 
 ## Stopped deliveries
 

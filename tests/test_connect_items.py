@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.4
+# version: 0.2.0
 """tests/test_connect_items.py — the list, its numbers and choices, and the comparison at delivery (spec 053 T2.4)."""
 from __future__ import annotations
 
@@ -242,6 +242,133 @@ def test_another_moc_keeps_numbers_and_starts_choices_again():
     assert [(i["number"], i["choice"], i["moc"]) for i in bench.items() if i["moc"]] == [
         (1, "add", JAPAN), (2, "take", JAPAN)]
     assert bench.item("tag")["choice"] == "drop"
+
+
+# ── A choice belongs to the MOC it was given for, also when it had to wait ───
+
+MINE = {"related": [{"path": PLAIN, "by": "user"}]}                          # comes from no section
+NEXT = {
+    "the same MOC": picks(**MINE), "another MOC": moc_pick("Japan (MOC)", sections=JAPAN_ROWS, **MINE),
+    "no MOC": picks(moc=None, runners_up=[], **MINE),
+    "the parent fits": picks(moc=None, runners_up=[], current_parent_fits=True, **MINE)}
+REQUESTS = [
+    [["2=drop"]], [["1=keep", "2=drop"]], [["1=add", "2=drop"]], [["1=replace:1", "2=drop"]], [["1=replace:1"]], [["1=keep"]],
+    [["3=drop", "4=drop"]], [["1=replace:1", "2=drop"], ["1=keep"]],
+    [["1=keep", "2=drop"], ["1=add", "2=drop"]], [["1=keep", "2=drop"], ["2=take", "4=drop"]]]
+
+
+def asked(before, requests, then, waits):
+    """The choices after these requests and a new MOC. ``waits``: a missing section held each request back."""
+    bench = shown(picks=picks(**MINE))
+    if before:
+        bench.choose(*before)
+    for words in requests:
+        bench.picks["sections"] = picks()["sections"][:1] if waits else picks()["sections"]
+        assert bench.choose(*words).status == ("refused" if waits else "ok")
+    bench.picks = {**NEXT[then]}
+    assert bench.propose().status == "ok"
+    return {item["number"]: (item["choice"], item["moc"]) for item in bench.items()}
+
+
+@pytest.mark.parametrize("then", NEXT)
+@pytest.mark.parametrize("before", ["1=add", "1=keep"])
+@pytest.mark.parametrize("requests", REQUESTS, ids=str)
+def test_a_choice_that_waited_counts_as_if_it_had_not(before, requests, then):
+    """F2-AC9: a correction of the picks in between moves no choice to another MOC, and loses none."""
+    assert asked([before], requests, then, waits=True) == asked([before], requests, then, waits=False)
+
+
+@pytest.mark.parametrize("then, entry", [
+    ("the same MOC", ("take", COOKING)), ("another MOC", ("take", JAPAN)), ("no MOC", ("drop", FOOD)),
+    ("the parent fits", ("drop", FOOD))])
+def test_a_later_request_moves_the_parent_but_not_the_drop(then, entry):
+    """"1 keep, 2 drop", then "1 add": the drop was for the MOC of the kept parent, and counts there only."""
+    assert asked([], [["1=keep", "2=drop"], ["1=add"]], then, waits=True)[2] == entry
+
+
+def test_a_lost_moc_hands_its_choices_to_no_other():
+    bench = shown()
+    del bench.mocs[COOKING]
+    assert checks(bench.choose("1=replace:1", "2=drop", "5=drop")) == ["moc-unreadable"]
+    other_moc(bench)
+    assert bench.propose().status == "ok"
+    assert [bench.item(kind)["choice"] for kind in ("parent", "entry", "tag")] == ["add", "take", "drop"]
+
+
+@pytest.mark.parametrize("seen, expected", [(False, ("replace:1", "drop")), (True, ("add", "take"))])
+def test_away_and_back(seen, expected):
+    """The choices wait as long as no list was made for another MOC."""
+    bench = shown()
+    bench.picks["sections"] = bench.picks["sections"][:1]
+    assert bench.choose("1=replace:1", "2=drop").status == "refused"
+    other_moc(bench)
+    bench.picks["sections"] = bench.picks["sections"] if seen else []
+    assert bench.propose().status == ("ok" if seen else "refused")
+    bench.picks, bench.found_in = picks(related=[]), COOKING
+    assert bench.propose().status == "ok"
+    assert (bench.item("parent")["choice"], bench.item("entry")["choice"]) == expected
+
+
+def test_without_a_moc_before_the_choice_stays_with_the_parents():
+    nothing = picks(moc=None, runners_up=[], related=[])
+    bench = shown(picks={**nothing})
+    (entry,) = bench.items("entry")
+    bench.picks["sections"] = []
+    assert bench.choose(f"{entry['number']}=drop").status == "refused"
+    waiting = json.loads(json.dumps(bench.doc))
+    bench.picks = {**nothing}
+    assert bench.propose().status == "ok" and bench.item("entry")["choice"] == "drop"
+    bench.doc, bench.picks = waiting, picks(related=[])
+    assert bench.propose().status == "ok"
+    assert (bench.item("entry")["moc"], bench.item("entry")["choice"]) == (COOKING, "take")
+
+
+def test_a_parent_that_was_done_takes_no_choice_over():
+    """It had none: the next MOC starts at the preset, and the choice for the entry stays with the old one."""
+    bench = shown(picks=picks(related=[]))
+    bench.edit("[[Food (MOC)]]", "[[Food (MOC)]], [[Cooking (MOC)]]")
+    assert bench.propose().status == "ok" and bench.item("parent")["choice"] is None
+    bench.picks["sections"] = []
+    assert bench.choose("2=drop").status == "refused"
+    other_moc(bench, related=[])
+    bench.picks["sections"] = [*JAPAN_ROWS, picks()["sections"][0]]
+    assert bench.propose().status == "ok"
+    assert (bench.item("parent")["choice"], bench.item("entry")["choice"]) == ("add", "take")
+
+
+@pytest.mark.parametrize("words, kept, entry", [
+    (["1=replace:1", "2=drop"], "replace:1", ("drop", COOKING)), (["1=keep", "2=drop"], "keep", ("drop", FOOD))])
+def test_deliver_hands_a_waiting_choice_to_no_other_moc(words, kept, entry):
+    """``deliver`` shows the lost MOC with the choices that waited; the next MOC starts again."""
+    bench = shown()
+    del bench.mocs[COOKING]
+    bench.choose(*words)
+    assert bench.deliver().status == "changed"
+    assert bench.item("parent")["choice"] == kept
+    assert (bench.item("entry")["choice"], bench.item("entry")["moc"]) == entry
+    other_moc(bench)
+    assert bench.propose().status == "ok"
+    assert (bench.item("parent")["choice"], bench.item("entry")["choice"]) == ("add", "take")
+
+
+def test_deliver_keeps_what_a_choice_for_a_lost_moc_was_for():
+    """The entry went from the kept parent to the lost MOC. It is shown blocked, and its drop was not for the parent."""
+    bench = shown()
+    bench.choose("1=keep")
+    del bench.mocs[COOKING]
+    bench.choose("1=add", "2=drop")
+    assert bench.deliver().status == "changed"
+    bench.picks = picks(moc=None, runners_up=[], related=[])
+    assert bench.propose().status == "ok"
+    assert (bench.item("entry")["moc"], bench.item("entry")["choice"]) == (FOOD, "take")
+
+
+@pytest.mark.parametrize("value", [True, None, 1, []])
+def test_a_damaged_moc_of_a_waiting_choice_is_an_error(value):
+    bench = shown()
+    bench.item("entry")["named"] = value
+    with pytest.raises(MetaError):
+        bench.propose()
 
 
 def test_related_picks_of_the_old_section_are_gone():

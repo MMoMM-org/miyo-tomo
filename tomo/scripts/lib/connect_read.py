@@ -1,5 +1,5 @@
 # connect_read.py — turns configuration, stage and Kado into what the connect_* libraries take.
-# version: 0.2.2
+# version: 0.3.0
 """The reading side of ``connect-instructions.py`` (spec 053 T3.2).
 
 Configuration, from the instance root:
@@ -24,6 +24,7 @@ The stage, whose inventory.json holds what ``new`` read, the MOCs the user named
     run = run_of(inventory, shared_ctx, target, setup)   # Run; MetaError when a value has another shape
     run = load_run(stage, meta, setup)               # the same from the files of the stage
     remember_mocs(stage, run, looked.known)          # the MOCs the user named by path, in that order
+    remember_count(stage, run, looked.known)         # how many notes have the name of the note by now
     write_candidates(stage, run, found, moc_path)    # inventory.json and candidates.md
 
 ``resolve`` and ``count`` are what ``connect_build.Note`` takes. A question Kado does not answer for this note is None. A
@@ -264,6 +265,13 @@ def remember_mocs(stage: Path, run: Run, known: Known) -> None:
     """Keeps the MOCs that were read and the list does not hold, so that a later ``look`` finds them by name."""
     if known.named != run.known.named:
         connect_meta.write_file(stage, INVENTORY_FILE, {**run.inventory, "named": list(known.named)})
+
+
+def remember_count(stage: Path, run: Run, known: Known) -> None:
+    """Keeps a name count that was asked for again, so that the next list has the same link as this one."""
+    if known.count != run.known.count:
+        note = {**run.inventory["note"], "count": known.count}
+        connect_meta.write_file(stage, INVENTORY_FILE, {**run.inventory, "note": note})
 
 
 def _candidates_text(found: Sequence[Candidate]) -> str:

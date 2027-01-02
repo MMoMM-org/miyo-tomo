@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """test_052_set_gate.py — a set Hashi would refuse is never delivered (052 T3.6, PRD F7-AC1).
 
-The four scripts that deliver a set run through `main` with their real arguments; only Kado is a fake, and a builder
+The five scripts that deliver a set run through `main` with their real arguments; only Kado is a fake, and a builder
 is changed so that it writes what Hashi refuses. A mutation falsifies:
 
 - the gate gone from one script, or put behind its first write: `test_*_delivers_nothing_hashi_refuses`;
@@ -34,9 +34,9 @@ SCRIPTS = REPO / "tomo" / "scripts"
 sys.path[:0] = [str(SCRIPTS), str(TESTS_DIR)]
 
 import test_052_certain_deletions_pass2 as kit  # noqa: E402
+import connect_vault_kit as connect  # noqa: E402
 import test_amend_instructions as amend  # noqa: E402
 import test_note_instructions as note  # noqa: E402
-from connect_items_kit import run as connect_run  # noqa: E402
 from note_fake_vault import NoteFakeVault  # noqa: E402
 from review_deliver_helpers import ins  # noqa: E402,F401 — fixture
 from test_046_t4_2_doc_sections import inst, script  # noqa: E402,F401 — fixtures
@@ -44,9 +44,8 @@ from test_046_t5_5_delivery_choices import SET_MD, STEM, approved, cli, meta, wr
 from test_052_certain_deletions_pass2 import item, pass2  # noqa: E402,F401 — fixture
 from test_052_schemas_and_set_check import GUARDED, SECRET, a_set, guarded, link, move, without  # noqa: E402
 
-from lib import amend_set, connect_meta, connect_set, note_meta, review_actions, set_check  # noqa: E402
+from lib import amend_set, note_meta, review_actions, set_check  # noqa: E402
 from lib.kado_client import KadoError  # noqa: E402
-from lib.staged_delivery import DeliveryStop, StagedDelivery  # noqa: E402
 
 VENDORED = json.loads((REPO / "tomo" / "schemas" / "hashi-instructions.schema.json").read_text(encoding="utf-8"))
 MESSAGE = "this is not a valid instruction set for Hashi; it was not delivered:\n"
@@ -285,7 +284,7 @@ def test_an_example_is_accepted_where_hashi_accepts_it(name, version):
     assert bool(set_check.set_failures(doc)) == bool(by_hashis_schema(doc)), set_check.set_failures(doc)
 
 
-# ── The four scripts that deliver a set ──────────────────────────────────────
+# ── The five scripts that deliver a set ──────────────────────────────────────
 
 
 def spoil(monkeypatch, module, name):
@@ -538,38 +537,67 @@ def test_review_finishes_a_set_that_landed(script, inst, ins, monkeypatch, capsy
     assert out["status"] == "resumed" and SET_MD in fake.files and asked == []
 
 
-# `/connect` has no `deliver` yet: until spec 053 T3.4 its set goes through the loop that command will use.
+@pytest.fixture
+def in_connect(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    connect.write_instance(tmp_path)
+    fake, script_ = connect.Vault(connect.files()), connect.load_script()
+    monkeypatch.setattr(script_, "KadoClient", fake)
+    return connect.Run(connect.Command(script_, fake, capsys), tmp_path).shown(), fake
 
 
-def connect_delivery(fake):
-    """The loop over the files of a /connect run, and the texts for it."""
-    bench = connect_run()
-    assert bench.propose().status == "ok"
-    answer = bench.deliver()
-    assert answer.status == "ready"
-    meta_ = connect_meta.ConnectMeta(
-        stem="2027-01-02_101500", run_id="run-1", created="2027-01-02T10:15:00Z", generated="2027-01-02T10:15:00Z",
-        inbox="100 Inbox/", target="Recipes/Okonomiyaki.md", profile="miyo")
-    loop = StagedDelivery(fake, connect_meta.STEPS, connect_meta.step_targets(meta_), meta_, lambda: None,
-                          script="connect-instructions")
-    return loop, meta_, connect_set.payloads(meta_, answer.actions)
+def connect_call(run):
+    code, out, err = run.cli.run("deliver", "--stem", run.stem)
+    return code, json.loads(out), err
 
 
-def test_connect_delivers_nothing_hashi_refuses(monkeypatch, capsys):
-    fake = NoteFakeVault({})
+def connect_refused(run):
+    return {"status": "failed", "step": "instructions_json", "stem": run.stem}
+
+
+def test_connect_delivers_nothing_hashi_refuses(in_connect, monkeypatch):
+    """The set is not stored either: a stored one is delivered later without being built again."""
+    run, fake = in_connect
+    before = run.files()
     with monkeypatch.context() as patched:
-        spoil(patched, connect_set.amend_set, "set_document")
-        loop, meta_, texts = connect_delivery(fake)
-    with pytest.raises(DeliveryStop) as stopped:
-        loop.deliver_step("instructions_json", texts["instructions_json"])
-    assert (stopped.value.status, stopped.value.step, stopped.value.code) == ("failed", "instructions_json", 1)
-    assert_named(capsys.readouterr().err, "connect-instructions", "add_relationship")
-    assert fake.writes == [] and not meta_.frozen()
+        spoil(patched, amend_set, "set_document")
+        code, answer, err = connect_call(run)
+    assert (code, answer) == (1, connect_refused(run))
+    assert_named(err, "connect-instructions", "add_relationship")
+    assert fake.writes == [] and run.files() == before
+    assert run.deliver()["status"] == "delivered", "with a Tomo that is repaired the same list is delivered"
 
 
-def test_connect_delivers_a_set_hashi_accepts(capsys):
-    fake = NoteFakeVault({})
-    loop, meta_, texts = connect_delivery(fake)
-    for step in connect_meta.STEPS:
-        loop.deliver_step(step, texts[step])
-    assert sorted(fake.files) == sorted(connect_meta.landed(meta_)) and capsys.readouterr().err == ""
+@pytest.mark.parametrize("worked_on", [{}, {"applied": True}, {"dropped": True}], ids=["untouched", "applied", "dropped"])
+def test_connect_finishes_a_set_that_landed(in_connect, monkeypatch, worked_on):
+    run, fake = in_connect
+    js, md = run.inbox()
+    fake.fail[("write_note", md)] = KadoError("503")
+    assert connect_call(run)[0] == 1
+    fake.fail.clear()
+    doc = json.loads(fake.text(js))
+    doc["actions"][0].update(worked_on)
+    fake.files[js] = json.dumps(doc).encode("utf-8")
+    asked = refusing(monkeypatch)
+    assert run.deliver()["status"] == "delivered" and md in fake.files and asked == []
+
+
+def test_connect_never_writes_a_recorded_set_again(in_connect):
+    """So its check before the first write covers every upload."""
+    run, fake = in_connect
+    js, md = run.inbox()
+    fake.fail[("write_note", md)] = KadoError("503")
+    assert connect_call(run)[0] == 1
+    fake.fail.clear()
+    del fake.files[js]
+    assert run.deliver() == {"status": "set-gone"} and js not in fake.files and md not in fake.files
+
+
+def test_connect_checks_a_set_that_has_not_landed_again(in_connect, monkeypatch):
+    run, fake = in_connect
+    fake.fail[("write_file", run.inbox()[0])] = KadoError("503")
+    assert connect_call(run)[0] == 1
+    fake.fail.clear()
+    asked = refusing(monkeypatch)
+    assert connect_call(run)[:2] == (1, connect_refused(run))
+    assert asked == ["connect-instructions"] and fake.writes == []

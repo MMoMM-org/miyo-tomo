@@ -1,11 +1,12 @@
-# version: 0.2.0
-"""connect_vault_kit.py — an instance and a fake vault for the tests of connect-instructions.py (spec 053 T3.2, T3.3).
+# version: 0.3.0
+"""connect_vault_kit.py — an instance and a fake vault for the tests of connect-instructions.py (spec 053 T3.2 to T3.4).
 
 ``Vault`` answers what Kado answers: name and tag search, the tag list, and the graph, which follows the links in the
 text as Obsidian does. Every call is counted, so a test can hold the budget. All data is synthetic.
 """
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import subprocess
@@ -18,7 +19,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "tomo" / "scripts"
 sys.path[:0] = [str(SCRIPTS), str(ROOT / "tests")]
 
-from connect_items_kit import COOKING, DASHI, FOOD, JAPAN, MOCS, NOTE, PATH, PIZZA, RAMEN, UDON  # noqa: E402,F401
+from connect_items_kit import COOKING, DASHI, FOOD, JAPAN, MOCS, NOTE, PATH, PICKS, PIZZA, RAMEN, UDON  # noqa: E402,F401
+from lib import connect_meta as cm  # noqa: E402
 from lib.relationship_lines import links_on  # noqa: E402
 from lib.vault_paths import nfc_lower  # noqa: E402
 from note_fake_vault import NoteFakeVault, split_frontmatter  # noqa: E402
@@ -133,6 +135,53 @@ class Command:
         return answer, self.vault.call_count - before
 
 
+class Run:
+    """One run up to the picks, with the commands of the skill. ``cli``: a Command or a Process."""
+
+    def __init__(self, cli, root, **changes):
+        self.cli, self.root = cli, root
+        self.stem = cli.ok("new", "--target", PATH)["stem"]
+        self.stage = cm.stage_dir(root, self.stem)
+        cli.ok("look", "--stem", self.stem, "--moc", "Cooking (MOC)")
+        cli.ok("candidates", "--stem", self.stem, "--moc", "Cooking (MOC)", "--section", "Japan")
+        self.pick(**changes)
+
+    def pick(self, **changes):
+        self.write(json.dumps({**copy.deepcopy(PICKS), **changes}, ensure_ascii=False))
+
+    def write(self, text):
+        (self.stage / "picks.json").write_text(text, encoding="utf-8")
+
+    def propose(self):
+        return self.cli.ok("propose", "--stem", self.stem)
+
+    def choose(self, *words):
+        return self.cli.ok("choose", "--stem", self.stem, *words)
+
+    def deliver(self, *flags):
+        return self.cli.ok("deliver", "--stem", self.stem, *flags)
+
+    def drop(self):
+        return self.cli.ok("drop", "--stem", self.stem)
+
+    def inbox(self, stem=None):
+        """The paths of both files for the inbox."""
+        return tuple(f"{INBOX}{stem or self.stem}_instructions.{end}" for end in ("json", "md"))
+
+    def shown(self):
+        assert self.propose()["status"] == "ok"
+        return self
+
+    def doc(self):
+        return cm.read_items(self.stage)
+
+    def choices(self):
+        return {item["number"]: item["choice"] for item in self.doc()["items"]}
+
+    def files(self):
+        return {path.name: path.read_bytes() for path in self.stage.iterdir()}
+
+
 # Runs the script as its own process, with the fake vault of a file in place of Kado.
 SHIM = """
 import json, runpy, sys
@@ -148,7 +197,7 @@ try:
     runpy.run_path(script, run_name="__main__")
 finally:
     with open(state_path, "w", encoding="utf-8") as file:
-        json.dump(vault.files, file)
+        json.dump(vault.files, file, default=bytes.decode)
 """
 
 

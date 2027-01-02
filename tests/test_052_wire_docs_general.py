@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_052_wire_docs_general.py — the general parts of the wire reference against what Tomo delivers (T4.3, PRD F7-AC5).
 
 What all kinds share: the two files and their names, the envelope, the state of an action, the readable file, the
@@ -32,7 +32,7 @@ from lib.tracker_values import current_value
 
 FILES, ENVELOPE, PATHS, SOURCES = ("Two files, one contract", "Top-level structure", "Path Shape Contract",
                                    "The MD peer's `tomo.sources`")
-OWN_SCRIPTS = ("/note", "/review", "/amend")       # every other case of the kit goes through instruction-render.py
+OWN_SCRIPTS = ("/note", "/review", "/amend", "/connect")       # every other case of the kit goes through instruction-render.py
 SCRIPTS = REPO / "tomo" / "scripts"
 DEMO = REPO / "tests" / "fixtures" / "048-docs-shots" / "expected"
 

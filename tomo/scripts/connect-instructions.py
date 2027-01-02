@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.2
+# version: 0.4.0
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -53,8 +53,26 @@ Subcommands:
         Output: as propose. When it is needs-place, or refused for something in picks.json, the choices are kept for the
                  next propose
              or {status: refused, problem: picks-changed}: picks.json is not the one of the last list; propose first
+  deliver --stem S [--restem]
+        Reads the note, the MOCs and the related notes again. When every item still fits what was shown, writes the set,
+        then the readable file, and removes the run. A run of which a file landed is finished as it was built.
+        --restem: under a new name, for exists; only while nothing landed.
+        Output: {status: delivered, instructions_json, instructions_md, target, moc, changes: [{number, kind, choice, value,
+                 replaces?}], old_moc_lists?, already_applied?}      lib/connect_delivery says what each field holds
+             or {status: changed, numbers, deliverable}: these items no longer fit; the view shows the list as it is now, ask
+                 again. numbers is empty when choices were never shown, or when nothing changes anything
+             or {status: nothing, reasons}: as propose
+             or {status: refused, problem: picks-changed | unreadable} or {status: refused, findings}: as propose
+             or {status: set-gone}: the set was in the inbox and is not there any more; only drop is left
+             or {status: failed, step, stem}: exit 1; deliver again writes only what is missing
+             or {status: exists, exists_path, frozen, step, stem}: exit 3, the name is taken, nothing was overwritten
+        stem: that of the run from now on; --restem changes it.
+  drop --stem S
+        Removes the run, also a stale one. Takes nothing out of the inbox.
+        Output: {status: ok, removed, landed: [path]}      landed: the files that reached the inbox; for a stale run unknown
 
-Exit: 0 answered; 1 Kado failed or is not configured; 2 bad invocation, configuration, stage or local I/O (no JSON).
+Exit: 0 answered; 1 Kado failed or is not configured; 2 bad invocation, configuration, stage or local I/O (no JSON); 3 the
+inbox name is taken. With 1 there is JSON only for failed.
 A run of which a file may be in the inbox is frozen: look, candidates, propose and choose answer exit 2.
 
 stdout carries one JSON object; stderr carries the class of a problem, never note text.
@@ -73,22 +91,25 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from lib import (  # noqa: E402
-    connect_check, connect_items, connect_moc, connect_now, connect_place, connect_read, connect_related, connect_set,
-    connect_tags,
+    connect_check, connect_delivery, connect_items, connect_moc, connect_now, connect_place, connect_read, connect_related,
+    connect_set, connect_tags,
 )
 from lib import run_id as run_id_lib  # noqa: E402
 from lib.amend_meta import remove_view  # noqa: E402
 from lib.connect_read import NAME, PATH  # noqa: E402
 from lib.connect_build import LINKS_UNKNOWN, is_moc, numbered_parents  # noqa: E402
 from lib.connect_meta import (  # noqa: E402
-    INVENTORY_FILE, ITEMS_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, create_stage, fill_stage, list_stages,
-    mark_proposed, picks_proposed, read_items, read_meta, read_view, stage_dir, utc_now, write_file, write_view,
+    INVENTORY_FILE, ITEMS_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, MetaError, create_stage, fill_stage, list_stages,
+    mark_proposed, picks_proposed, read_items, read_meta, read_view, remove_stage, restem_stage, stage_dir, utc_now,
+    write_file, write_view,
 )
 from lib.ctx_inventory import TagPrefixesError  # noqa: E402
 from lib.kado_client import KadoClient  # noqa: E402
-from lib.stage_cli import UsageError, emit, existing, exit_code, note_arg, refuse_frozen  # noqa: E402
+from lib.stage_cli import UsageError, emit, existing, exit_code, note_arg, refuse_frozen, stage_arg  # noqa: E402
+from lib.staged_delivery import DeliveryStop  # noqa: E402
 
-SCRIPT = "connect-instructions"
+SCRIPT = connect_delivery.SCRIPT
+EXIT_CODES = {"failed": 1, "exists": 3}               # by status; every other answer is 0
 KADO_INTERVAL_S = 0.3                                # Kado takes 20 calls in 5 seconds from one address
 MAX_LOOKED = 6
 NO_PROPOSABLE = "no-proposable-prefix"
@@ -300,6 +321,68 @@ def cmd_choose(args: argparse.Namespace) -> dict:
     return _list(run_parts, picks, partial(connect_items.choose, args.choices), mark=False)
 
 
+# ── deliver and drop ─────────────────────────────────────────────────────────
+
+
+def _deliver_new(client: Callable[[], KadoClient], stage: Path, meta: ConnectMeta, restem: bool) -> dict:
+    """Compares the approved list with what is there now, then writes it."""
+    picks = connect_now.read_picks(stage)
+    if not picks_proposed(meta, picks.sha256):
+        return _refused(PICKS_CHANGED)
+    setup = connect_read.load_setup(Path.cwd())
+    run, doc = connect_read.load_run(stage, meta, setup), read_items(stage)
+    now = connect_now.read_now(client(), run, setup, picks.raw, doc.get("from_moc", {}), delivery=True)
+    if now is None:
+        return _refused(connect_check.UNREADABLE)
+    answer = connect_items.deliver(picks.raw, now.offer, now.note, doc)
+    if answer.status == connect_items.READY:
+        report = connect_delivery.report_of(meta, answer.doc, now.offer.mocs)
+        if restem:
+            _, stage = restem_stage(Path.cwd(), meta)
+        stored = connect_delivery.store(stage, meta, answer.actions, report)
+        return connect_delivery.write_new(client(), stage, meta, stored)
+    if answer.status == connect_items.CHANGED:
+        connect_read.remember_count(stage, run, now.offer.known)
+        _show(stage, meta, answer.doc, now.note.text)
+        return {"status": answer.status, "numbers": answer.numbers, "deliverable": answer.deliverable}
+    if answer.doc is not None:
+        write_file(stage, ITEMS_FILE, answer.doc)
+    return _listed(answer)
+
+
+def _stopped(stop: DeliveryStop, meta: ConnectMeta) -> dict:
+    taken = {"exists_path": stop.exists_path, "frozen": meta.frozen()} if stop.status == "exists" else {}
+    return {"status": stop.status, **taken, "step": stop.step, "stem": meta.stem}
+
+
+def cmd_deliver(args: argparse.Namespace) -> dict:
+    stage, meta = existing(stage_dir, read_meta, args.stem)
+    client = cache(_client)                          # made when Kado is asked
+    if args.restem and connect_delivery.reached(client, meta):
+        refuse_frozen(meta, "--restem")
+    try:
+        answer = connect_delivery.resume(client(), stage, meta) if meta.frozen() else None
+        answer = answer or _deliver_new(client, stage, meta, args.restem)
+    except DeliveryStop as stop:
+        return _stopped(stop, meta)
+    if answer["status"] == "delivered":
+        try:
+            remove_stage(Path.cwd(), meta.stem)
+        except OSError as exc:
+            print(f"{SCRIPT}: delivered; stage not removed ({type(exc).__name__})", file=sys.stderr)
+    return answer
+
+
+def cmd_drop(args: argparse.Namespace) -> dict:
+    stage = stage_arg(stage_dir, args.stem)
+    try:
+        meta = read_meta(stage) if stage.is_dir() else None
+    except MetaError:
+        meta = None                                  # a stale run: nobody knows whether anything landed
+    landed = connect_delivery.reached(_client, meta) if meta else []
+    return {"status": "ok", "removed": remove_stage(Path.cwd(), args.stem), "landed": landed}
+
+
 # ── entry point ──────────────────────────────────────────────────────────────
 
 
@@ -326,11 +409,16 @@ def _parser() -> argparse.ArgumentParser:
     choose = sub.add_parser("choose", help="Change choices in the list.")
     choose.add_argument("--stem", required=True)
     choose.add_argument("choices", nargs="+", metavar="<number>=<choice>", help="For example 1=replace:1 4=drop.")
+    deliver = sub.add_parser("deliver", help="Compare the approved list again; write both files into the inbox.")
+    deliver.add_argument("--stem", required=True)
+    deliver.add_argument("--restem", action="store_true", help="Under a new name; only while nothing landed.")
+    drop = sub.add_parser("drop", help="Remove the run; name what reached the inbox.")
+    drop.add_argument("--stem", required=True)
     return p
 
 
 COMMANDS = {"drafts": cmd_drafts, "find": cmd_find, "new": cmd_new, "look": cmd_look, "candidates": cmd_candidates,
-            "propose": cmd_propose, "choose": cmd_choose}
+            "propose": cmd_propose, "choose": cmd_choose, "deliver": cmd_deliver, "drop": cmd_drop}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -339,8 +427,9 @@ def main(argv: list[str] | None = None) -> int:
     def answer() -> int:
         args.view = read_view(Path.cwd())
         remove_view(Path.cwd())
-        emit(COMMANDS[args.command](args))
-        return 0
+        result = COMMANDS[args.command](args)
+        emit(result)
+        return EXIT_CODES.get(result["status"], 0)
     return exit_code(SCRIPT, answer)
 
 

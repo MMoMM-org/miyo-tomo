@@ -19,6 +19,11 @@ the model judged by; it is not used here.
 It decides whether the entry needs the path of the note. `new` has asked for it, and the limit of 40 calls until the list
 leaves no room to ask twice.
 
+`deliver` asks again. A note of the same name may have been created since, and then `[[Name]]` in the MOC could lead to
+that one. The limit is for the calls until the list, so there is room. The new count is stored when the list is shown again
+(`connect_read.remember_count`): with the old one the next `choose` would show the short link, and `deliver` would stop at it
+once more.
+
 ## WHY a Broken `picks.json` Is a Finding
 
 The model writes this file, so the model can correct it. Exit 2 would end the run for a missing comma. The three

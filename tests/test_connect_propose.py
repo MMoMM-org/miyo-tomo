@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.2.0
 """tests/test_connect_propose.py — propose and choose of connect-instructions.py on a fake vault (spec 053 T3.3).
 
 F7-AC3, F7-AC4, F7-AC5, and through the command F2-AC8, F4-AC2, F5-AC3, F5-AC4, F6-AC3, F6-AC4. Each answer, what a call
@@ -7,14 +7,13 @@ stores, and the number of Kado calls until the list. The rules of the list itsel
 """
 from __future__ import annotations
 
-import copy
 import json
 
 import pytest
 
 import connect_vault_kit as kit
 from connect_items_kit import PICKS, PLAIN
-from connect_vault_kit import CONFIG, COOKING, DASHI, FOOD, INBOX, JAPAN, NOTE, PATH, PIZZA, RAMEN, UDON
+from connect_vault_kit import CONFIG, COOKING, DASHI, FOOD, INBOX, JAPAN, NOTE, PATH, PIZZA, RAMEN, UDON, Run
 
 from kado_conflict_payloads import conflict_error  # noqa: E402
 from lib import connect_meta as cm  # noqa: E402
@@ -49,43 +48,6 @@ def cli(root, vault, monkeypatch, capsys):
     module = kit.load_script()
     monkeypatch.setattr(module, "KadoClient", vault)
     return kit.Command(module, vault, capsys)
-
-
-class Run:
-    """One run up to the picks, with the commands of the skill."""
-
-    def __init__(self, cli, root, **changes):
-        self.cli, self.root = cli, root
-        self.stem = cli.ok("new", "--target", PATH)["stem"]
-        self.stage = cm.stage_dir(root, self.stem)
-        cli.ok("look", "--stem", self.stem, "--moc", "Cooking (MOC)")
-        cli.ok("candidates", "--stem", self.stem, "--moc", "Cooking (MOC)", "--section", "Japan")
-        self.pick(**changes)
-
-    def pick(self, **changes):
-        self.write(json.dumps({**copy.deepcopy(PICKS), **changes}, ensure_ascii=False))
-
-    def write(self, text):
-        (self.stage / "picks.json").write_text(text, encoding="utf-8")
-
-    def propose(self):
-        return self.cli.ok("propose", "--stem", self.stem)
-
-    def choose(self, *words):
-        return self.cli.ok("choose", "--stem", self.stem, *words)
-
-    def shown(self):
-        assert self.propose()["status"] == "ok"
-        return self
-
-    def doc(self):
-        return cm.read_items(self.stage)
-
-    def choices(self):
-        return {item["number"]: item["choice"] for item in self.doc()["items"]}
-
-    def files(self):
-        return {path.name: path.read_bytes() for path in self.stage.iterdir()}
 
 
 @pytest.fixture

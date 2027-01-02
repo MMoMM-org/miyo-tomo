@@ -32,6 +32,8 @@ operation="file"`, because `operation="note"` only accepts `.md`.
 
 `/note` (a note written from a vault template) produces instruction sets of the same shape, so Tomo Hashi applies them exactly like those from `/inbox`.
 `/review` and `/amend` (a change to an existing note) do too: `/review` with `insert_under_marker`, `replace_section`, `replace_between_markers` and `move_note`, `/amend` with `insert_under_marker` and `replace_section`.
+`/connect` gives a note its parent, its related notes, its tags and its entry in a MOC, with `add_relationship`,
+`insert_under_marker`, `edit_frontmatter` and `link_to_moc`.
 `/inbox` sends `insert_under_marker` as well: for the block of a tag-handler group, and for an `up::` or `related::` line a note does not have yet.
 
 ## Two files, one contract
@@ -46,7 +48,7 @@ An instruction set is a pair of files with the same name, directly in the inbox 
 | Set from | `<name>` |
 |---|---|
 | `/inbox` | `YYYY-MM-DD_HHMM`, local time |
-| `/note`, `/amend` | `YYYY-MM-DD_HHMMSS`, local time |
+| `/note`, `/amend`, `/connect` | `YYYY-MM-DD_HHMMSS`, local time |
 | `/review` | the period and `_review`, for example `2026-W13_review` |
 
 Hashi finds a set by its file name. A run over the whole inbox takes every file
@@ -124,7 +126,7 @@ action that the user carried out by hand:
    finds the changes in place, except for an `edit_frontmatter`, which it
    refuses (see [below](#an-action-done-by-hand)).
 5. A missing `applied` counts as `false`. `/inbox` writes `false` on every
-   action; `/note`, `/review` and `/amend` leave the field out.
+   action; `/note`, `/review`, `/amend` and `/connect` leave the field out.
 6. **`dropped: true`** (spec 052) is the other end state. Hashi writes it when
    the user drops a change it refused. The action is never attempted again,
    and what depends on it is withheld in every later run. Tomo never emits it.
@@ -291,7 +293,7 @@ The `checksum` is for Tomo: it shows that the document was edited after the set 
 | `/inbox` | the document the set was rendered from (`path` + `checksum`): the suggestions document, the proposal or the report. Its `.json` and a Force Atomic companion merged into it are not named, so the cleanup leaves them in the inbox. |
 | `/review` | the review document `<inbox>/<period> Review.md`, then — for a new-note delivery — the new note's inbox copy (`<inbox>/<period>.md`, gone after the move). **Never** the week, month or quarter note itself. |
 | `/review` withdrawn set (`drop`) | `[]`: the cleanup removes only the set pair; the document stays |
-| `/note`, `/amend` | `[]`: the cleanup removes only the set pair |
+| `/note`, `/amend`, `/connect` | `[]`: the cleanup removes only the set pair |
 
 ---
 

@@ -2,7 +2,7 @@
 
 > Rationale for decisions in `tomo/scripts/connect-instructions.py` (spec 053, #300).
 > The script owns the lifecycle of one `/connect` run: `drafts`, `find`, `new`, `look`, `candidates`, `propose`,
-> `choose`.
+> `choose`, `deliver`, `drop`.
 
 ## WHY a Script of Its Own (ADR-1)
 
@@ -133,6 +133,41 @@ edit would count as shown.
 The run can be days old. The note may have been moved or deleted since, and the user has to hear that in the same words as
 in `new`.
 
+## WHY `deliver` Reads Everything Again
+
+Hours can pass between the list and the approval. Every item is built again from the same readings as the list and compared
+with what was shown, before the first write. Only an item that no longer fits is asked about again; text elsewhere
+stops nothing. The comparison stands in `lib/connect_items.py`, the writing in `lib/connect_delivery.py`.
+
+Two questions are asked only here: whether the related notes Tomo picked are still there, and how many notes have the name
+of the note by now. Both can change what the links lead to.
+
+## WHY `changed` Names Numbers Only
+
+The list is in the view again, with every item. The model says which numbers are new, and the user approves the view.
+A blocked item has its cause there.
+
+## WHY `deliver` Asks Nothing New of a Frozen Run
+
+Once a file of the set is in the inbox, Hashi may apply it at any time. So the set is finished as it was approved and
+built, even if the note, the picks or the configuration have changed (ADR-11). Hashi compares each place itself.
+
+## WHY `--restem` Comes After the Comparison
+
+A new name is needed only when something is delivered. When the list has changed, the run keeps the name the model knows.
+From the move on, every answer carries `stem`, because the old one leads nowhere.
+
+It is refused once a file may be in the inbox: a second set with another name would stand next to the first one.
+
+## WHY `nothing` and `set-gone` Keep the Run
+
+The user has to hear it first. Then the model calls `drop`, which is also where files that landed are named.
+
+## WHY `drop` of a Stale Run Names No File
+
+Without a usable `meta.json` nobody knows whether anything was delivered. Such a run is mostly the rest of a delivery
+that ended well and could not be cleaned up; its files were named then.
+
 ## WHY 0.3 Seconds Between Two Calls
 
 Kado takes 20 calls in 5 seconds from one address. One reading run makes more than that. The client would wait and try
@@ -150,6 +185,9 @@ For a note with one parent and plain ASCII names (another name costs one more se
 | `look` | 2 per MOC: each one named and each parent that is a MOC |
 | `candidates` | 2 for the MOC, 1 for the tag list, 1 per tag that is searched, 1 per note read (12 are kept) |
 | `propose`, `choose` | 3 for the note, 2 per MOC (the chosen one and each parent that is one), 1 per name written, 1 per note the user named |
+| `deliver` | as `propose`, and 1 for the name of the note, 1 per related note Tomo picked, 2 for the names of the files, 2 writes |
+| `deliver` of a frozen run | 2 to find the set, 2 or 3 for the readable file |
+| `drop` | 0; 1 when a file may have landed |
 
 With two MOCs in one `look`, one tag and twelve candidates that is 28. `propose` takes 11 more with three related notes, so
 39 of 40 are used. A name with an umlaut costs one search more each time it is looked up: 43 when only the note has one,

@@ -3,8 +3,8 @@
 
 `CASES` maps a name to a function that drives one producer through the scripts the runtime calls, with their real
 arguments, and returns every set that then stands in the vault. Only Kado is a fake. Pass 2 cases run the parser where
-it decides something (`/garden-audit`), then `instruction-render.py` and `upload-rendered.py`; `/note`, `/amend` and
-`/review` run their own scripts.
+it decides something (`/garden-audit`), then `instruction-render.py` and `upload-rendered.py`; `/note`, `/amend`,
+`/review` and `/connect` run their own scripts.
 
 A new producer needs a case here: the scan in the test fails until one runs the line that builds its action.
 Not named `test_*`: pytest does not collect it. All data is synthetic.
@@ -22,6 +22,7 @@ TESTS_DIR = Path(__file__).resolve().parent
 SCRIPTS = TESTS_DIR.parent / "tomo" / "scripts"
 sys.path[:0] = [str(SCRIPTS), str(TESTS_DIR)]
 
+import connect_vault_kit as connect  # noqa: E402
 import test_amend_instructions as amend  # noqa: E402
 import test_note_instructions as note  # noqa: E402
 from e2e_046_sections_walk import KINDS, SectionWalk, proposals  # noqa: E402
@@ -49,6 +50,7 @@ def _load(name: str):
 
 render, upload, garden_parser, garden_render = map(
     _load, ("instruction-render", "upload-rendered", "garden-audit-parser", "garden-audit-render"))
+connect_script = _load("connect-instructions")
 _spec = importlib.util.spec_from_file_location(
     "sweep_garden_example", TESTS_DIR.parent / "scripts" / "gen-garden-audit-hashi-example.py")
 example = importlib.util.module_from_spec(_spec)
@@ -320,6 +322,26 @@ def _amend(bench, flags):
     return sets_in(fake)
 
 
+# A heading has to be named for the new lines, and a tag changes the properties.
+NO_PLACE = "---\ntags: [recipe]\n---\n# Okonomiyaki\n\nA pancake.\n\n## Steps\n\nFry it.\n"
+HEADINGS = {"parent": "Okonomiyaki", "peer": "Steps"}
+
+
+def connections(bench):
+    """A note whose parent line stands there, and one without any place for its lines."""
+    return _connect(bench, {}) + _connect(bench, {connect.PATH: NO_PLACE}, place_heading=HEADINGS)
+
+
+def _connect(bench, files, **picks):
+    root = bench.root()
+    connect.write_instance(root)
+    fake = connect.Vault(connect.files(**files))
+    bench.monkeypatch.setattr(connect_script, "KadoClient", fake)
+    run = connect.Run(connect.Command(connect_script, fake, bench.capsys), root, **picks).shown()
+    assert run.deliver()["status"] == "delivered"
+    return sets_in(fake)
+
+
 # Per case: what drives it, how many sets it delivers, and the kinds of action that must be in them.
 CASES = {
     "/inbox with sources": (inbox_sources, 1, {
@@ -340,4 +362,5 @@ CASES = {
     "/review new note": (review_new_note, 1, {"move_note"}),
     "/note": (note_drafts, 3, {"move_note", "delete_source"}),
     "/amend": (amendments, 3, {"insert_under_marker", "replace_section"}),
+    "/connect": (connections, 2, {"link_to_moc", "add_relationship", "insert_under_marker", "edit_frontmatter"}),
 }

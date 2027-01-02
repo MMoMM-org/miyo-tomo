@@ -119,7 +119,7 @@ defensively so a still-dirty cache renders clean until re-explored.
 
 `up:` with `  - [[X]]` and no quotes is a link for the user. YAML reads it as a list in a list in a list. Turned into
 text that was `[['X']]`, and the parent came out as `'X'`, with quotes. No note has that name, so the note counted as
-`broken`, and a chain of parents ended there. `_first_text` opens the lists instead. It stops after four levels, because
+`broken`, and a chain of parents ended there. `_texts` opens the lists instead. It stops after four levels, because
 a YAML list can contain itself.
 
 `"[[A]], [[B]]"` is one text with two links. The parent came out as `A]], [[B`. Now the first link counts, as on an

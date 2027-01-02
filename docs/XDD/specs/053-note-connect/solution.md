@@ -328,8 +328,9 @@ tomo-tmp/connect/<stem>/
   moc-names.txt    # the model's nominations, one name per line
   candidates.md    # per related candidate: path, where it comes from, its first 1,500 characters
   picks.json       # the model's choice
-  items.json       # {items, notes, runners_up, numbers, from_moc}: the list as last shown, every number given
-                   # in this run, and the MOC each related pick from a section came from
+  items.json       # {items, notes, runners_up, numbers, from_moc, comment_lost}: the list as last shown, every
+                   # number given in this run, the MOC each related pick from a section came from, and
+                   # whether the list said that a comment in the frontmatter will be lost
   payloads.json    # both inbox texts, from the first write on; also what the answer says, for a frozen run
 tomo-tmp/connect/view.md   # the list for the approval
 ```
@@ -347,7 +348,7 @@ tomo-tmp/connect/view.md   # the list for the approval
 | `candidates` | `--stem S` `[--moc <name> --section <heading>]` | `ok`: `count`, `notices?[{notice: links-unknown, path}]` when the graph gave no answer for the MOC; the text is in `candidates.md`. Without a section only the shared tags count; `refused`: the problems of `look`, or `heading-unknown` |
 | `propose` | `--stem S` | `ok`: `items[{number, kind, choice, choices}]`, `notes[{note, item, links?}]`, `runners_up[]`, `deliverable`, view written; `needs-place`: `relationship, headings[]`; `refused`: `findings[{check, item, detail}]`, or `problem: unreadable` when the note is gone; `nothing`: `reasons[{note, item, links?}]` |
 | `choose` | `--stem S` `<number>=<choice>…` | as `propose`; `refused` when a number or choice does not exist, then nothing changed; `refused` `picks-changed` when `picks.json` differs from the one proposed, or no list was shown yet. After a wrong number or choice the view stays as it was, and Kado is not asked; after any other refusal it is gone until the next `propose` |
-| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[{number, kind, choice, value, replaces?}], old_moc_lists?, already_applied?`; `changed`: `numbers[]` (empty when choices were never shown), `deliverable`, view written again; `refused`: `problem` ∈ `picks-changed, unreadable`, or `findings[]`; `nothing`: everything is there by now, `reasons[]`; `set-gone`; `failed`: `step, stem`; `exists`: `exists_path, frozen, step, stem` |
+| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[{number, kind, choice, value, replaces?}], old_moc_lists?, already_applied?`; `changed`: `numbers[]` (empty when choices were never shown, or when a comment in the frontmatter came since that the change would drop), `deliverable`, view written again; `refused`: `problem` ∈ `picks-changed, unreadable`, or `findings[]`; `nothing`: everything is there by now, `reasons[]`; `set-gone`; `failed`: `step, stem`; `exists`: `exists_path, frozen, step, stem` |
 | `drop` | `--stem S` | `ok`: `removed, landed[]`, and `landed_unknown` when nobody can tell: a stale run, or Kado gave no answer about a file that may have landed. The run goes in both cases |
 
 `propose` keeps the choices of every item that is still the same item. So the model changes content by rewriting `picks.json` and running `propose`, and changes choices with `choose`.

@@ -24,6 +24,13 @@ new value are compared too. Section and neighbours of the entry are not, because
 Only items that change something count, before or now. A dropped item is not asked about again. An item that is gone is
 named too, as long as it was approved.
 
+## WHY a New Comment in the Frontmatter Asks Again (v0.5.0)
+
+Obsidian drops comments there when Hashi changes a property, and the view says so (F5-AC7). A comment written after the list
+was shown would be lost without a word. It belongs to no item, so the answer is `changed` without numbers, and the view has
+the notice. The stored list says whether the notice was there, so it is told once. Without a property change no comment
+is lost, and nothing is asked.
+
 ## WHY `changed` Carries No Actions
 
 Nobody can deliver by mistake what was not approved.

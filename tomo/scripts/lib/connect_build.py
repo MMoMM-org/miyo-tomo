@@ -1,5 +1,5 @@
 # connect_build.py — makes the items of one /connect list, and their actions, from the picks and fresh readings.
-# version: 0.4.0
+# version: 0.4.1
 """What can be done for one note, item by item (spec 053 T2.4, ADR-3, ADR-5, ADR-6).
 
     built = build(picks, offer, note, former)        # picks, offer: lib/connect_picks; former: {key: item} as last shown
@@ -44,7 +44,7 @@ of everything taken that is possible, each with an empty ``id``, in the order th
                                     links that stand there
     a problem of connect_moc.look   a current parent cannot get the entry; item: its path
 
-``effective(item)`` tells whether an item changes something. ``numbered_parents(links, known)`` makes the rows of
+``effective(item)`` tells whether an item changes something, ``changes_property(item)`` whether that is in the frontmatter. ``numbered_parents(links, known)`` makes the rows of
 ``parents``, for every caller that shows their numbers; ``is_moc(path, known)`` is the rule in them.
 Causes come from connect_place, connect_moc, connect_tags and property_edit; here there are ``already-there`` and
 ``related-not-found`` too. No Kado except through the lookups, no clock, no file I/O.
@@ -101,6 +101,11 @@ class Built:
 def effective(item: Mapping[str, Any]) -> bool:
     """Whether the item changes something as it stands."""
     return item["state"] == OPEN and (item["choice"] in (ADD, TAKE) or item["choice"].startswith(REPLACE))
+
+
+def changes_property(item: Mapping[str, Any]) -> bool:
+    """Whether the item changes the frontmatter as it stands."""
+    return effective(item) and item["basis"]["place"] == cp.PROPERTY
 
 
 def is_moc(path: Optional[str], known: cm.Known) -> bool:

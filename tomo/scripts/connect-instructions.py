@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.2
+# version: 0.4.3
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -61,7 +61,8 @@ Subcommands:
                  replaces?}], old_moc_lists?, already_applied?}      lib/connect_delivery says what each field holds;
                  without old_moc_lists the old MOC may still list the note, Kado could not always tell
              or {status: changed, numbers, deliverable}: these items no longer fit; the view shows the list as it is now, ask
-                 again. numbers is empty when choices were never shown, or when nothing changes anything
+                 again. numbers is empty when choices were never shown, when a comment in the frontmatter would be
+                 lost and the list did not say so, or when nothing changes anything
              or {status: nothing, reasons}: as propose
              or {status: refused, problem: picks-changed | unreadable} or {status: refused, findings}: as propose
              or {status: set-gone}: the set was in the inbox and is not there any more; only drop is left

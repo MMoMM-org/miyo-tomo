@@ -1,5 +1,5 @@
 # connect_items.py — the list the user approves: numbers, choices, and whether it still holds at delivery.
-# version: 0.4.0
+# version: 0.5.0
 """The items of one /connect run, decided without reading Kado (spec 053 T2.4, ADR-2, ADR-6).
 
     answer = propose(raw, offer, note, doc)          # raw: picks.json; doc: items.json as last shown, {"items": []} first
@@ -22,9 +22,11 @@ the list anew on one path, keep number and choice of every item that is still th
 ``doc`` is what to store as items.json; None: keep the old one. ``refused`` and ``needs-place`` have one only from
 ``choose``, when its words were right but the picks need something first: it holds the choices, and the next ``propose``
 goes on with them. Until then ``deliver`` answers ``changed``, because nobody has seen that list. ``doc`` holds
-``items`` by number, ``notes``, ``runners_up`` [{name, reason}], and for the next call ``numbers`` and ``from_moc``.
+``items`` by number, ``notes``, ``runners_up`` [{name, reason}], and for the next call ``numbers``, ``from_moc`` and
+``comment_lost``: a comment in the frontmatter goes with this list, and the view says so.
 ``deliverable``: some item changes something. ``numbers``: the items that changed something before or do now, and are not
-as last shown; one that is gone from the list is among them.
+as last shown; one that is gone from the list is among them. ``changed`` without any: choices or a lost comment were not
+shown yet, or nothing changes anything.
 
 A ``doc`` of another shape raises the MetaError of lib/connect_meta, which names the problem and never the content.
 
@@ -40,10 +42,12 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from lib.connect_build import (
-    BLOCKED, DONE, DROP, ENTRY, NAMED, OPEN, PARENT, RELATED, TAG, TAKE, Built, Note, build, effective,
+    BLOCKED, DONE, DROP, ENTRY, NAMED, OPEN, PARENT, RELATED, TAG, TAKE, Built, Note, build, changes_property,
+    effective,
 )
 from lib.connect_meta import ITEMS_FILE, MetaError
 from lib.connect_picks import MAY_CHANGE, RELATED_NOT_FOUND, Offer, Picks, check, finding, related_key
+from lib.property_edit import has_comment
 
 REFUSED, NEEDS_PLACE, NOTHING, OK = "refused", "needs-place", "nothing", "ok"
 CHANGED, READY = "changed", "ready"
@@ -52,6 +56,7 @@ _CHOICE_RE = re.compile(r"\s*([0-9]{1,6})\s*=\s*(\S+)\s*")
 # What the user approved. Section and neighbours of the entry may move on (F8-AC3).
 _SHOWN = ("state", "cause", "choice", "new", "moc", "basis")
 _UNSHOWN = "unshown"                            # in items.json: choices were given that no list has shown yet
+_COMMENT_LOST = "comment_lost"                  # in items.json: the list came with the notice on comments
 
 
 @dataclass(frozen=True)
@@ -136,7 +141,7 @@ def _by_key(doc: Mapping[str, Any]) -> Dict[str, dict]:
     return {item["key"]: item for item in doc["items"]}
 
 
-def _document(built: Built, picks: Picks, doc: Mapping[str, Any]) -> dict:
+def _document(built: Built, picks: Picks, note: Note, doc: Mapping[str, Any]) -> dict:
     """items.json for what was built. A key keeps its number for the whole run."""
     numbers = dict(doc.get("numbers", {}))
     items = []
@@ -145,7 +150,8 @@ def _document(built: Built, picks: Picks, doc: Mapping[str, Any]) -> dict:
         items.append({**item, "number": number})
     return {"items": sorted(items, key=lambda item: item["number"]), "notes": built.notes,
             "runners_up": list(picks.runners_up), "numbers": numbers,
-            "from_moc": {**doc.get("from_moc", {}), **built.from_moc}}
+            "from_moc": {**doc.get("from_moc", {}), **built.from_moc},
+            _COMMENT_LOST: any(map(changes_property, items)) and has_comment(note.text)}
 
 
 def _changed(before: Mapping[str, Any], now: Mapping[str, Any]) -> List[int]:
@@ -201,7 +207,7 @@ def _proposed(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any], known_
         return Proposal(REFUSED, findings=[*findings, *built.findings])
     if built.needs:
         return Proposal(NEEDS_PLACE, relationship=built.needs[0], headings=built.needs[1])
-    answer = _offered(built, _document(built, picks, doc), doc)
+    answer = _offered(built, _document(built, picks, note, doc), doc)
     return _without_actions(answer, answer.status)
 
 
@@ -256,9 +262,10 @@ def deliver(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Propo
     wrong = [found for found in findings if found["check"] not in MAY_CHANGE]
     if wrong:
         return Proposal(REFUSED, findings=wrong)
-    answer = _offered(built, _document(built, picks, doc), doc)
+    answer = _offered(built, _document(built, picks, note, doc), doc)
     if answer.status == NOTHING:
         return _without_actions(answer, NOTHING)
-    if answer.numbers or not answer.deliverable or doc.get(_UNSHOWN):
+    untold = answer.doc[_COMMENT_LOST] and doc.get(_COMMENT_LOST) is not True
+    if answer.numbers or not answer.deliverable or doc.get(_UNSHOWN) or untold:
         return _without_actions(answer, CHANGED)
     return Proposal(READY, doc=answer.doc, deliverable=True, actions=answer.actions)

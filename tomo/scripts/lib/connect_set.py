@@ -1,5 +1,5 @@
 # connect_set.py — the instruction set, its readable file and the approval list of one /connect run.
-# version: 0.4.0
+# version: 0.4.1
 """Turn a ``Proposal`` of lib/connect_items into what is delivered and what is shown (spec 053 T3.1).
 
     texts = payloads(meta, proposal.actions)         # on ready: {step: text} of both inbox files, for write_payloads
@@ -24,7 +24,8 @@ from typing import Any, Dict, Mapping, Sequence, Tuple
 
 from lib import amend_set
 from lib.connect_build import (
-    BLOCKED, DONE, DROP, ENTRY, KEEP, LINKS_UNKNOWN, OPEN, PARENT, RELATED, REPLACE, TAG, effective,
+    BLOCKED, DONE, DROP, ENTRY, KEEP, LINKS_UNKNOWN, OPEN, PARENT, RELATED, REPLACE, TAG, changes_property,
+    effective,
 )
 from lib.connect_meta import STEPS, ConnectMeta
 from lib.connect_place import CALLOUT, HEADING, LINE, PROPERTY
@@ -257,10 +258,6 @@ def _head(target: str, items: Sequence[Mapping[str, Any]]) -> str:
     return f"Note: {_span(target)}" + (f" · MOC: {_span(moc)}" if moc else "")
 
 
-def _changes_property(item: Mapping[str, Any]) -> bool:
-    return effective(item) and item["basis"]["place"] == PROPERTY
-
-
 def render_view(target: str, doc: Mapping[str, Any], note_text: str) -> str:
     """The list for the approval: every item, what has no item, and what the user has to know."""
     items, runners_up = doc["items"], doc["runners_up"]
@@ -273,7 +270,7 @@ def render_view(target: str, doc: Mapping[str, Any], note_text: str) -> str:
         parts.append("\n".join(["**Without a number**", *rest]))
     if not any(map(effective, items)):
         parts.append(NO_CHANGE_NOTICE)
-    if any(map(_changes_property, items)) and has_comment(note_text):
+    if any(map(changes_property, items)) and has_comment(note_text):
         parts.append(COMMENT_NOTICE)
     return "\n\n".join(parts) + "\n"
 

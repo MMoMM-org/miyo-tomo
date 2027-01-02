@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.6.0
 """test_connect_docs.py — what the user pages say about /connect (spec 053 T4.3, PRD F11-AC1 to F11-AC3).
 
 The list on the page is the one the script shows, the numbers are those of the code, and what the pages say of choices, places
@@ -51,48 +51,47 @@ APPLY = "Apply the set in Hashi"
 DISCARD, RELEASE = "Discard a delivered set", "January 2027: connect a note you already filed"
 SENT, SENT_INBOX, RESTS = "`/connect`", "`/inbox`", "Where read content rests"
 
-# What has to be on the pages: a fact or a refusal in its words, of the way to a page or of a description only the part that counts.
+# What has to be on the pages. A pin keeps the verb and the condition of its fact: without them the opposite passes. Of a link only the
+# target counts.
 PINS = [
     # F11-AC2, and what has to be there
     (GUIDE, START, "**Let Obsidian save the note.** Tomo cannot see text that is not saved yet."),
-    (GUIDE, START, "**Update Tomo Hashi to 0.36.0 or later**"),
-    (GUIDE, START, "**Run `/explore-vault` once**"),
-    (GUIDE, START, "you can ask for a newer one by name"),
+    (GUIDE, START, "**Update Tomo Hashi to 0.36.0 or later**, before you update Tomo."),
+    (GUIDE, START, "**Run `/explore-vault` once**, and again when you have added MOCs. Tomo picks the parent from the MOCs it found then; you can ask for a newer one by name."),
     (GUIDE, NAME, "One run connects one note."),
-    (GUIDE, NAME, "waits until you pick one"),
-    (GUIDE, NAME, "no parent that lies below it"),
+    (GUIDE, NAME, "When several notes have that name, or none has exactly that name, Tomo lists at most 20 that may be meant, with their paths, and waits until you pick one."),
+    (GUIDE, NAME, "The note may be a MOC itself. Tomo then proposes no parent that lies below it, as far as it knows."),
     # the list and its choices, F11-AC1
-    (GUIDE, LIST, "Every item keeps its number"),
-    (GUIDE, LIST, "or that nothing changes"),
-    (GUIDE, LIST, "**new** is the whole line or property"),
-    (GUIDE, LIST, "because you dropped it or it is not possible"),
-    (GUIDE, LIST, "For the MOC you also see what stands above and below it."),
-    (GUIDE, LIST, "**Without a number** names what has none"),
-    (GUIDE, LIST, "in the language of your request"),
+    (GUIDE, LIST, "Every item keeps its number for the whole run. After the title stands the current choice, here `add` and `take`, or that nothing changes."),
+    (GUIDE, LIST, "- **now** and **new**: what is there, and what comes in. For a parent, **new** is the whole line or property as it will read."),
+    (GUIDE, LIST, "- **proposed**: a change that is not made, because you dropped it or it is not possible. **because** says why it is not possible."),
+    (GUIDE, LIST, "- **where**: where something new goes. For the MOC you also see what stands above and below it."),
+    (GUIDE, LIST, "Below the items, **Without a number** names what has none, and why, for example that your current parent fits."),
+    (GUIDE, LIST, "Tomo writes **why**, its questions and its answers in the language of your request."),
     (GUIDE, CHOICES, "| `take` | The change is made. |"),
     (GUIDE, CHOICES, "| `drop` | The change is not made. You can take it again. |"),
     (GUIDE, CHOICES, "| `add` | The new parent comes in beside the ones you have. |"),
     (GUIDE, CHOICES, "| `replace` | The new parent comes in, and only the one you name goes out. |"),
     (GUIDE, CHOICES, "| `keep` | Your parents stay as they are. |"),
     (GUIDE, CHOICES, "If the note has a parent already, a new parent offers `replace` and `keep`, and `add` where your settings allow several parents. Preset is `add`; where only one is allowed it is `keep`, or `replace` if you asked for that MOC yourself. Everything else you take or drop."),
-    (GUIDE, CHOICES, "When that is not clear, Tomo asks."),
-    (GUIDE, CHOICES, "**The MOC of a replaced parent still lists the note, if it did before.**"),
-    (GUIDE, ENTRY, "as a rule below the last entry of the section that fits, and never into a callout"),
+    (GUIDE, CHOICES, "With several parents, `replace:1`, `replace:2` and so on say which one goes out. When that is not clear, Tomo asks."),
+    (GUIDE, CHOICES, "**The MOC of a replaced parent still lists the note, if it did before.** Take the old entry out yourself if you want it gone."),
+    (GUIDE, ENTRY, "The entry goes into the MOC you choose as the parent, as a rule below the last entry of the section that fits, and never into a callout."),
     (GUIDE, ENTRY, "If no section fits, Tomo can propose a new one."),
     (GUIDE, ENTRY, "When the MOC links to the note already, nothing is added there."),
     (GUIDE, ENTRY, "With `keep`, the entry goes into the MOC of a parent you have instead, if that MOC does not list the note yet."),
     (GUIDE, ENTRY, "Dropping the entry leaves the parent, and dropping a first parent leaves the entry."),
-    (GUIDE, LINKS, "only tags with a prefix Tomo may propose count"),
+    (GUIDE, LINKS, "They come from the section of the MOC that fits, or share a tag with your note; only tags with a prefix Tomo may propose count."),
     (GUIDE, LINKS, "without such a prefix it proposes none. You can type other tags yourself."),
     (GUIDE, LINKS, "Tomo removes no related note and no tag."),
-    (GUIDE, LINKS, "**comments in the frontmatter are lost** when Hashi changes a property there"),
-    (GUIDE, PLACE, "Tomo uses the place where the note keeps its parents or related notes already"),
+    (GUIDE, LINKS, "**comments in the frontmatter are lost** when Hashi changes a property there; the list then says so."),
+    (GUIDE, PLACE, "Tomo uses the place where the note keeps its parents or related notes already, in the text or in the frontmatter. If it has none, your settings decide: a new property in the frontmatter, or the callout for links."),
     (GUIDE, PLACE, "When the note has no such callout, Tomo asks under which heading the new line should go; a note without headings has no place for it."),
     (GUIDE, APPROVAL, "`/note-draft` opens that pane too"),
     (GUIDE, APPROVAL, "- **Deliver** writes two files into your inbox: the instruction set and its readable file."),
-    (GUIDE, APPROVAL, "- **Change something** takes corrections in plain words"),
+    (GUIDE, APPROVAL, "- **Change something** takes corrections in plain words, for example `1 replace, 4 drop`, or another MOC, section, related note or tag."),
     (GUIDE, APPROVAL, "- **Abort** discards the list."),
-    (GUIDE, APPROVAL, "the next `/connect` as a rule offers to resume it with your choices, or to drop it"),
+    (GUIDE, APPROVAL, "If a run was interrupted, the next `/connect` as a rule offers to resume it with your choices, or to drop it"),
     (GUIDE, APPROVAL, "Once a file of it may be in your inbox, you can only finish or drop it."),
     # refusals that come after the approval
     (GUIDE, DELIVERY, "- **An item no longer fits**, for example because you changed its place in the meantime: nothing is written. Tomo shows the list as it is now and asks again. The other items keep your choice."),
@@ -112,7 +111,7 @@ PINS = [
     (GUIDE, BY_HAND, "- **You added it in another place**: Hashi may not notice it. A tag you wrote into the text, for example, comes into the frontmatter as well."),
     (GUIDE, BY_HAND, "When Tomo was going to add a new line for parents or related notes and the note has such a line by then, Hashi refuses."),
     (GUIDE, BY_HAND, "- **You added the entry to the MOC yourself**: Hashi notices it for certain only when the same line stands in the same section. Otherwise the MOC may list the note twice, and you delete one of the two lines."),
-    (GUIDE, DISCARD, "delete both files from the inbox"),
+    (GUIDE, DISCARD, "Before you apply it, delete both files from the inbox."),
     # F11-AC3: what reaches the model
     (PRIVACY, SENT, "- **The whole note you connect**, with its frontmatter."),
     (PRIVACY, SENT, "- **The names of all your MOCs** that the last `/explore-vault` found, except those with the exclude tag below."),
@@ -128,7 +127,7 @@ PINS = [
     (PRIVACY, SENT, "Its name and what Tomo has stored about it are left out only after the next `/explore-vault`: until then both can be sent. A link to it is always sent when one of the texts above holds it."),
     (PRIVACY, SENT_INBOX, "- **`MiYo/Tomo/exclude/moc`** removes a MOC from the MOCs `/inbox` considers, but only from the next `/explore-vault` on. Then neither its name nor its structure is sent for inbox items; until then both can be."),
     (PRIVACY, RESTS, "a `/connect` run read and the list it showed."),
-    (PRIVACY, RESTS, "`connect/` holds the whole note, the beginnings of the notes that may be related,"),
+    (PRIVACY, RESTS, "- **`/connect`** — `connect/` holds the whole note, the beginnings of the notes that may be related, your tag prefixes with their known values,"),
     (PRIVACY, RESTS, "Tomo deletes this once both files are in your inbox, and when you abort or drop the run."),
     (PRIVACY, RESTS, "An interrupted or failed run keeps it, and the next `/connect` offers to resume or drop it. A run whose state could not be read is dropped without asking."),
     (PRIVACY, RESTS, "A `/connect` instruction set and its readable file hold the links, tags and the entry you approved, not the reasons."),
@@ -136,18 +135,18 @@ PINS = [
     (PRIVACY, RESTS, "among them the drafts of `/note`, `/amend` and `/connect`,"),
     # the tag that keeps a MOC out
     (PROPOSE, EXCLUDE, "`/connect` does not propose it either, and does not use it when you ask for it."),
-    (PROPOSE, EXCLUDE, "After adding or removing an exclude tag, re-run **`/explore-vault`**"),
-    (PROPOSE, EXCLUDE, "from the frontmatter `tags:` list and from the text of the note, not from code blocks"),
+    (PROPOSE, EXCLUDE, "After adding or removing an exclude tag, re-run **`/explore-vault`** so the rebuilt cache picks it up."),
+    (PROPOSE, EXCLUDE, "> **Frontmatter or text.** Tomo reads these tags from the frontmatter `tags:` list and from the text of the note, not from code blocks."),
     # the way to the page
     (INDEX, "Documentation map", "](workflows/connect.md)"),
     (USAGE, "Common workflows", "- [Connect a note you already filed](workflows/connect.md)"),
-    (USAGE, "Slash commands inside the session", "| `/connect` |"),
-    (USAGE, "What Tomo writes itself", "open drafts of `/note`, `/amend`, `/connect`"),
-    (README, None, "- **`/connect`** —"),
+    (USAGE, "Slash commands inside the session", "| `/connect` | Give a note you already filed its parent, an entry in the MOC, related notes and tags. See [Connect a note you already filed](workflows/connect.md). |"),
+    (USAGE, "What Tomo writes itself", "and open drafts of `/note`, `/amend`, `/connect` and `/review`."),
+    (README, None, "- **`/connect`** — Connects one note you already filed"),
     (README, None, "](docs/workflows/connect.md)"),
     # the release notes
     (NOTES, RELEASE, "`/connect` needs Tomo Hashi 0.36.0 or later. Update Hashi first, then Tomo."),
-    (NOTES, RELEASE, "A parent goes only with `replace`. Related notes and tags are only added."),
+    (NOTES, RELEASE, "- **You approve one list.** It shows what changes, where and why, and you can correct it first. A parent goes only with `replace`. Related notes and tags are only added."),
     (NOTES, RELEASE, "](workflows/connect.md)"),
 ]
 
@@ -283,6 +282,7 @@ def test_every_refusal_of_the_code_is_on_the_page():
     del checks["SET_SUFFIX"]
     assert {*checks.values()} == {*REFUSED, *ONLY_TOLD}
     assert {value for name, value in mocs.items() if not name.startswith("CAUSE_")} == {*NO_MOC_OF_YOURS}
+    assert {v for n, v in mocs.items() if n.startswith("CAUSE_")} <= set(connect_set.WORDS)
     assert sorted([*OF_THE_USER, *OF_THE_MODEL, *SAME_AS]) == sorted(connect_picks.DETAILS)
     named = [cause for causes in CAUSES.values() for cause in causes]
     assert sorted([*named, *NOTHING_TO_DO]) == sorted(connect_set.WORDS)

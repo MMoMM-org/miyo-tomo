@@ -43,7 +43,7 @@ This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F7-AC1, F8-AC1, F8-AC8]`; comments are announced `[ref: PRD/F5-AC7]`
 
-- [ ] **T3.2 drafts, find, new, look, candidates** `[activity: backend-api]`
+- [x] **T3.2 drafts, find, new, look, candidates** `[activity: backend-api]`
 
   1. **Prime:** `amend-instructions.py`; T2.1, T2.2, T2.3, T2.5. `[ref: SDD/Internal API Changes]`
   2. **Test:** `tests/test_connect_instructions.py`:

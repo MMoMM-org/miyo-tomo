@@ -55,6 +55,7 @@
 | 2027-01-02 | Model escalation: T4.3 opus → opus@max | Trigger: second review FAIL |
 | 2027-01-02 | Model escalation: T4.2 opus → opus@max | Trigger: second review FAIL |
 | 2027-01-02 | Fable declined: T4.3 | Asked at escalation after the second review FAIL at opus@max; the owner chose opus once more, since three exact lines of one test were left |
+| 2027-01-02 | Fable declined: T4.2 | Asked at escalation after the second review FAIL at opus@max; the owner chose opus once more, since one known clause was left |
 
 ## Context
 

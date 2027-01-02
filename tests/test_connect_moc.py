@@ -18,6 +18,7 @@ from lib.kado_client import (  # noqa: E402
     _ENDPOINT_NOT_FOUND, KadoAuthError, KadoConnectionError, KadoNotFoundError, KadoRateLimitError, KadoToolError,
 )
 from lib.link_members import NodeEligibility  # noqa: E402
+from kado_conflict_payloads import conflict_error  # noqa: E402
 from note_fake_vault import NoteFakeVault  # noqa: E402
 
 NOTE = "Recipes/Okonomiyaki.md"
@@ -170,12 +171,106 @@ def test_moc_kado_does_not_show_is_unreadable(error):
 
 @pytest.mark.parametrize("method", ["read_note", "graph"])
 @pytest.mark.parametrize("error", [
-    KadoConnectionError("x"), KadoAuthError("x"), KadoRateLimitError("x", 429), KadoNotFoundError(_ENDPOINT_NOT_FOUND)])
+    KadoConnectionError("x"), KadoAuthError("x"), KadoRateLimitError("x", 429), KadoNotFoundError(_ENDPOINT_NOT_FOUND),
+    conflict_error("editor-unsaved")])
 def test_kado_that_does_not_answer_is_raised(method, error):
     vault = Vault({MOC: TEXT})
     vault.fail[method, MOC] = error
     with pytest.raises(type(error)):
         cm.look(vault, known(), name=NAME)
+
+
+# ── `Maße` and `Masse` are two notes ─────────────────────────────────────────
+
+TWO = ("Maße", "Masse")
+ORDERS = pytest.mark.parametrize("one, other", [TWO, TWO[::-1]])
+FIRST = pytest.mark.parametrize("first", [0, 1])
+
+
+def two(first, *, note=NOTE, listed=TWO, named=(), up=None, excluded=()) -> cm.Known:
+    """Both notes as MOCs; ``first`` tells which one stands first."""
+    def ordered(names):
+        return list(names)[::-1] if first else list(names)
+    return cm.Known(note=note, count=1, named=[f"Maps/{name}.md" for name in ordered(named)],
+                    mocs=[{"name": name, "path": f"Maps/{name}.md"} for name in ordered(listed)],
+                    inventory={f"Maps/{name}.md": {"up_target": (up or {}).get(name), "excluded": name in excluded}
+                               for name in ordered(TWO)})
+
+
+def both() -> Vault:
+    return Vault({f"Maps/{name}.md": "" for name in TWO})
+
+
+@ORDERS
+@FIRST
+@pytest.mark.parametrize("held", ["listed", "named"])
+def test_similar_moc_is_not_taken_for_the_one_asked_for(one, other, first, held):
+    of = two(first) if held == "listed" else two(first, listed=(), named=TWO)
+    for asked in ({"name": one}, {"path": f"Maps/{one}.md"}, {"name": one.lower()}):
+        found = cm.look(both(), of, **asked)[0]
+        assert (found.path, found.name) == (f"Maps/{one}.md", one)
+
+
+@ORDERS
+@FIRST
+def test_similar_listed_moc_does_not_take_the_name(one, other, first):
+    found = cm.look(both(), two(first, listed=[other], named=[one]), path=f"Maps/{one}.md")[0]
+    assert (found.path, found.name) == (f"Maps/{one}.md", one)
+
+
+@ORDERS
+def test_similar_moc_named_before_does_not_hide_a_namesake(one, other):
+    of = cm.Known(note=NOTE, count=1, mocs=[], inventory={},
+                  named=[f"Maps/{other}.md", f"Else/{one}.md", f"Maps/{one}.md"])
+    assert cm.look(both(), of, path=f"Maps/{one}.md")[0].name == f"Maps/{one}.md"
+
+
+@ORDERS
+@FIRST
+def test_similar_moc_is_not_the_note_itself(one, other, first):
+    of = two(first, note=f"Maps/{other}.md")
+    assert cm.look(both(), of, name=one)[1] is None
+    assert cm.look(both(), of, name=other)[1] == "moc-is-note"
+
+
+@ORDERS
+@FIRST
+def test_similar_moc_is_not_excluded_with_the_other(one, other, first):
+    of = two(first, listed=[one], excluded=[other])
+    assert cm.look(both(), of, path=f"Maps/{one}.md")[1] is None
+    assert cm.look(both(), of, path=f"Maps/{other}.md")[1] == "moc-excluded"
+
+
+@ORDERS
+@FIRST
+def test_chain_of_parents_keeps_similar_mocs_apart(one, other, first):
+    for parent, problem in ((one, "moc-below-note"), (other, None)):
+        text = f"up:: [[{parent}]]\n"
+        assert look(text, of=two(first, up={one: "Okonomiyaki", other: "Home"}), path=MOC)[1] == problem
+        assert look(text, of=two(first, note=f"Maps/{one}.md"), path=MOC)[1] == problem
+
+
+@ORDERS
+def test_link_to_a_similar_note_does_not_list_this_one(one, other):
+    of = known(note=f"Maps/{one}.md")
+    assert moc("", f"Maps/{other}.md", of=of).listed is False
+    assert moc(f"- [[{other}]]\n", of=of).listed is False
+    assert moc(f"- [[{one}]]\n", f"Maps/{other}.md", of=of).listed is True
+    whole = known(note=f"Maps/{one}.md", count=2)
+    assert moc(f"- [[Maps/{other}]]\n", of=whole).listed is False
+
+
+@ORDERS
+def test_similar_mocs_have_two_bases(one, other):
+    found = [cm.look(both(), two(0), name=name)[0] for name in (one, other)]
+    assert len({cm.entry(m, two(0), {"auto": True}, editable=EDITABLE, next_id=lambda: "I01").basis for m in found}) == 2
+
+
+def test_both_unicode_forms_are_one_moc():
+    path = "Maps/Ku\u0308che.md"
+    of = cm.Known(note=NOTE, count=1, mocs=[{"name": "Ku\u0308che", "path": path}], inventory={})
+    vault = Vault({path: ""})
+    assert cm.look(vault, of, path="Maps/K\u00fcche.md")[0].path == cm.look(vault, of, name="k\u00fcche")[0].path == path
 
 
 # ── Below the note ───────────────────────────────────────────────────────────
@@ -198,6 +293,11 @@ def test_moc_below_the_note_over_several_steps():
 def test_note_that_is_a_moc_is_found_by_its_path():
     of = known(note="Maps/Food.md", up={"Maps/Asia.md": "Food", "Maps/Food.md": None})
     assert look("up:: [[Maps/Asia]]\n", of=of) == (None, "moc-below-note")
+
+
+@pytest.mark.parametrize("date", ["created: 2024-02-30", "due: 2026-13-01"])
+def test_impossible_date_in_the_properties_keeps_the_parent(date):
+    assert look(f"---\n{date}\nup: \"[[Okonomiyaki]]\"\n---\n") == (None, "moc-below-note")
 
 
 def test_chain_goes_through_an_excluded_moc():
@@ -274,6 +374,10 @@ def test_with_a_namesake_only_the_whole_path_counts(count):
     assert moc("- [[Recipes/Okonomiyaki]]\n", of=known(count=count)).listed is True
     deep = known(note="Food/Recipes/Okonomiyaki.md", count=count)
     assert moc("- [[Recipes/Okonomiyaki]]\n", of=deep).listed is False
+
+
+def test_whole_path_in_a_table_counts_with_a_namesake():
+    assert moc("| [[Recipes/Okonomiyaki\\|o]] |\n", of=known(count=2)).listed is True
 
 
 @pytest.mark.parametrize("error", [KadoNotFoundError("NOT_FOUND"), KadoToolError("x", code="INTERNAL_ERROR")])

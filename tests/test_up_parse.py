@@ -408,3 +408,26 @@ def test_all_parents_with_another_marker():
 def test_all_parents_with_a_marker_without_a_colon():
     text = "---\nup: A\n---\nupdate [[X]]\n- upcoming: [[Y]]\nup:: [[B]]\n"
     assert up_parse.all_parents(text, "up") == ["B", "A"]
+
+
+# ── A date that does not exist (spec 053) ─────────────────────────────────────
+
+
+@pytest.mark.parametrize("date", ["created: 2024-02-30", "due: 2026-13-01"])
+@pytest.mark.parametrize("value, parents", [
+    ('"[[A]]"', ["A"]), ("\n  - [[A]]\n  - B", ["A", "B"]), ("A", ["A"]), ("", []), ("null", []), ("~", [])])
+def test_impossible_date_elsewhere_keeps_the_parent(date, value, parents):
+    text = f"---\n{date}\nup: {value}\n---\nText.\n"
+    result = up_parse.parse_up_from_content(text)
+    assert result == up_parse.parse_up_from_content(text.replace(date, "created: 2024-02-28"))
+    assert (result.target, result.source) == ((parents[0], "frontmatter") if parents else (None, None))
+    assert up_parse.all_parents(text) == parents
+
+
+def test_impossible_date_as_the_parent_is_its_text():
+    assert _raw("up:\n  - [[2024-02-30]]").target == "2024-02-30"
+    assert _raw("up: \"[2024-02-30]\"").target == "2024-02-30"
+
+
+def test_broken_yaml_with_an_impossible_date_gives_no_property():
+    assert _raw("created: 2024-02-30\nup: [A").target is None

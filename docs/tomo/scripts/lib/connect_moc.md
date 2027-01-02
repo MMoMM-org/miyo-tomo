@@ -12,6 +12,11 @@ about a MOC that is there.
 `picks.json` names a MOC by the name `look` gave it, so that name must lead back to the same MOC. A MOC the user named by
 path can share its file name with one in the list, or with one the user named before. It then goes by its path.
 
+## WHY `Maße` and `Masse` Stay Apart
+
+Names and paths are compared with `nfc_lower`, not with `path_key`. `path_key` turns `ß` into `ss`, so the entry could go
+into the MOC of the other name, and a link to one note would count as a link to the other.
+
 ## WHY a MOC Below the Note Is Refused
 
 With it as the parent, the note would be its own ancestor. The chain of parents is followed in the inventory, because
@@ -37,8 +42,8 @@ With a second note of the same name only the whole path is certain. An unknown n
 
 Links in the properties and in callouts count, as they do in the graph. Code, also indented code, and comments do not.
 
-A link written as `[x](path.md)` is not read in the text. It counts once the graph knows it. Until then, a few seconds
-after it was typed, a second entry can be proposed.
+A link written as `[x](path.md)` and an embed (`![[…]]`) are not read in the text. They count once the graph knows them.
+Until then, a few seconds after they were typed, a second entry can be proposed.
 
 `outgoing` is `None` when the graph gave no answer, and `()` when the MOC links to nothing. Without an answer nobody knows
 whether the entry would be a second one, so none is made (`listing-unknown`). A server that cannot be reached is another

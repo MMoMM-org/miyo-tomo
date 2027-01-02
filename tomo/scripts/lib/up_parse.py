@@ -1,4 +1,4 @@
-# version: 0.4.1
+# version: 0.4.2
 """up_parse.py — SSoT for "does this note declare a parent?"
 
 Parses both inline `up::` (Dataview-style) and frontmatter `up:` values
@@ -82,12 +82,29 @@ _WIKILINK_RE = re.compile(r"^\[\[(.+?)\]\]")
 _ANY_WIKILINK_RE = re.compile(r"\[\[(.+?)\]\]")
 # YAML reads an unquoted `- [[X]]` as a list in a list in a list.
 _LIST_DEPTH = 4
+_NULL_TAG = "tag:yaml.org,2002:null"
 
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Private helpers  (reuse parse_frontmatter / get_body pattern from
 # moc-tree-builder.py — same logic, local copy keeps this module dependency-free)
 # ──────────────────────────────────────────────────────────────────────────────
+
+
+class _TextLoader(yaml.BaseLoader):
+    """Every value as it is written, except that an empty one and `null` stay empty."""
+
+
+_TextLoader.add_implicit_resolver(_NULL_TAG, re.compile(r"^(?:~|null|Null|NULL|)$"), ["~", "n", "N", ""])
+_TextLoader.add_constructor(_NULL_TAG, lambda _loader, _node: None)
+
+
+def _load(text: str) -> object:
+    """`text` as YAML. A value PyYAML cannot build, such as the date 2024-02-30, leaves all values as text."""
+    try:
+        return yaml.safe_load(text)
+    except ValueError:
+        return yaml.load(text, Loader=_TextLoader)
 
 
 def _split_frontmatter(raw_content: str) -> tuple[dict, str]:
@@ -106,7 +123,7 @@ def _split_frontmatter(raw_content: str) -> tuple[dict, str]:
     if not match:
         return {}, raw_content
     try:
-        fm = yaml.safe_load(match.group(1))
+        fm = _load(match.group(1))
         fm_dict = fm if isinstance(fm, dict) else {}
     except yaml.YAMLError:
         fm_dict = {}
@@ -141,7 +158,7 @@ def _texts(value: object, depth: int = _LIST_DEPTH) -> Iterator[str]:
 def _unwrapped(text: str) -> object:
     """The list a stringified list-repr holds; any other text as it is."""
     try:
-        parsed = yaml.safe_load(text) if text.startswith("[") else None
+        parsed = _load(text) if text.startswith("[") else None
     except yaml.YAMLError:
         parsed = None
     return parsed if isinstance(parsed, list) else text

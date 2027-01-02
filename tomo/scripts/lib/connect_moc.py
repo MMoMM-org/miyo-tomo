@@ -1,5 +1,5 @@
 # connect_moc.py — one MOC for one note: may it be the parent, does it list the note, where does the entry go.
-# version: 0.1.1
+# version: 0.1.2
 """Reads one MOC and builds the entry of one note in it (spec 053 T2.2, ADR-9).
 
     known = Known(note=path, count=count, mocs=shared_ctx["mocs"], inventory=inventory["mocs"])
@@ -26,7 +26,8 @@ Hashi makes of this text:
               no-change (the same line stands there already)
 
 Kado calls of ``look``: one read, one graph. One that does not answer, refuses the sign-in or limits the rate raises.
-``entry`` makes none. No clock, no file I/O. A cause or problem is a fixed identifier, never note text.
+``entry`` makes none. Paths and names are compared with ``nfc_lower``: `Maße` and `Masse` are two notes.
+No clock, no file I/O. A cause or problem is a fixed identifier, never note text.
 
 Design notes: docs/tomo/scripts/lib/connect_moc.md
 """
@@ -49,7 +50,7 @@ from lib.relationship_lines import links_on, same_target
 from lib.render_moc_actions import _section_text
 from lib.render_resolve import FOOTER_CALLOUTS
 from lib.review_hashi_text import fenced_mask
-from lib.vault_paths import path_key, path_named
+from lib.vault_paths import nfc_lower, path_named
 
 MOC_UNKNOWN = "moc-unknown"
 MOC_IS_NOTE = "moc-is-note"
@@ -132,12 +133,12 @@ def _path_of(known: Known, name: str) -> Optional[str]:
 def _listed_as(known: Known, path: str) -> Tuple[str, str]:
     """``(path, name)`` as the list has them. Another MOC goes by its file name, by its path when that name is taken
     by the list or by a MOC the user named before. ``_path_of`` finds the same MOC by that name."""
-    names = {path_key(moc["path"]): (moc["path"], moc["name"]) for moc in known.mocs}
-    if path_key(path) in names:
-        return names[path_key(path)]
-    before = takewhile(lambda other: path_key(other) != path_key(path), known.named)
-    taken = {path_key(name) for name in [*(name for _, name in names.values()), *map(_stem, before)]}
-    return path, path if path_key(_stem(path)) in taken else _stem(path)
+    names = {nfc_lower(moc["path"]): (moc["path"], moc["name"]) for moc in known.mocs}
+    if nfc_lower(path) in names:
+        return names[nfc_lower(path)]
+    before = takewhile(lambda other: nfc_lower(other) != nfc_lower(path), known.named)
+    taken = {nfc_lower(name) for name in [*(name for _, name in names.values()), *map(_stem, before)]}
+    return path, path if nfc_lower(_stem(path)) in taken else _stem(path)
 
 
 # ── Below the note ───────────────────────────────────────────────────────────
@@ -146,25 +147,25 @@ def _listed_as(known: Known, path: str) -> Tuple[str, str]:
 def _index(paths: Iterable[str]) -> Dict[str, List[str]]:
     """The keys of ``paths`` by file name, as ``narrow_candidates`` looks them up."""
     found: Dict[str, List[str]] = {}
-    for key in dict.fromkeys(path_key(path) for path in paths):
+    for key in dict.fromkeys(nfc_lower(path) for path in paths):
         found.setdefault(key.rsplit("/", 1)[-1], []).append(key)
     return found
 
 
 def _meant(link: str, index: Mapping[str, List[str]]) -> List[str]:
     """The keys in ``index`` the link can mean. In a table its bar is escaped."""
-    return narrow_candidates(path_key(link.replace("\\|", "|")), index, default_extension=".md")
+    return narrow_candidates(nfc_lower(link.replace("\\|", "|")), index, default_extension=".md")
 
 
 def _is_below(known: Known, text: str) -> bool:
     """Whether the chain of parents from a MOC with this ``text`` reaches the note."""
-    parents = {path_key(path): moc["up_target"] for path, moc in known.inventory.items()}
+    parents = {nfc_lower(path): moc["up_target"] for path, moc in known.inventory.items()}
     mocs, note = _index(known.inventory), _index([known.note])
     waiting, seen = up_parse.all_parents(text, known.parent_marker), set()
     while waiting:
         link = waiting.pop()
         for key in _meant(link, mocs) or _meant(link, note):
-            if key == path_key(known.note):
+            if key == nfc_lower(known.note):
                 return True
             if key not in seen and parents[key]:
                 waiting.append(parents[key])
@@ -186,13 +187,13 @@ def _links(text: str) -> Iterator[str]:
 
 def _lists(known: Known, text: str, outgoing: Sequence[str]) -> bool:
     """ADR-9: the graph first; a link in the text only when the graph knows no note it could mean."""
-    if path_key(known.note) in {path_key(path) for path in outgoing}:
+    if nfc_lower(known.note) in {nfc_lower(path) for path in outgoing}:
         return True
     others, note = _index(outgoing), _index([known.note])
     for link in _links(text):
         if _meant(link, others) or not _meant(link, note):
             continue
-        if known.count == 1 or same_target(path_key(link.replace("\\|", "|")), path_key(known.note)):
+        if known.count == 1 or same_target(nfc_lower(link.replace("\\|", "|")), nfc_lower(known.note)):
             return True
     return False
 
@@ -249,9 +250,9 @@ def look(client, known: Known, *, name: Optional[str] = None,
     if path is None:
         return None, MOC_UNKNOWN
     path, name = _listed_as(known, path)
-    if path_key(path) == path_key(known.note):
+    if nfc_lower(path) == nfc_lower(known.note):
         return None, MOC_IS_NOTE
-    if any(moc["excluded"] and path_key(other) == path_key(path) for other, moc in known.inventory.items()):
+    if any(moc["excluded"] and nfc_lower(other) == nfc_lower(path) for other, moc in known.inventory.items()):
         return None, MOC_EXCLUDED
     read = _shown(lambda: client.read_note(path))
     if read is None:
@@ -314,7 +315,7 @@ def entry(moc: Moc, known: Known, pick: Mapping, *, editable: Collection[str], n
 
     def answer(cause: Optional[str], **fields) -> Entry:
         place = _AUTO if kind == _AUTO else comparable(heading)
-        basis = json.dumps([path_key(moc.path), kind == _AUTO, place, is_there, cause], ensure_ascii=False)
+        basis = json.dumps([nfc_lower(moc.path), kind == _AUTO, place, is_there, cause], ensure_ascii=False)
         return Entry(basis=basis, line=line, cause=cause, **fields)
 
     if moc.listed is not False:

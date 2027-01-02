@@ -133,3 +133,9 @@ One link too many refuses a MOC at worst; one too few makes a circle.
 
 A frontmatter configuration gives the marker as `up`. In the text it is looked for as `up::`, as `connect_place` does.
 Otherwise "update the sauce in [[X]]" would name a parent.
+
+## WHY an impossible date does not end the reading (spec 053)
+
+`created: 2024-02-30` is readable YAML, but PyYAML cannot build the date and raises `ValueError`. One such property would
+stop the command for the whole note. The block is then read again with all values as text, so the parent is still found.
+`BaseLoader` alone would read `up: null` as a parent called `null`; `_TextLoader` keeps it empty.

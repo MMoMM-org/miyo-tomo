@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: Skill, command, side pane, documentation"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 4
 ---

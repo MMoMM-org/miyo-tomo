@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """tests/test_cli_parser.py — a bad call of a script of /amend, /note or /review repeats nothing that was typed.
 
 A note name or a heading without quotes reaches argparse as words it does not know. Its own errors print them, and stderr
@@ -63,6 +63,10 @@ BAD_CALLS = [
     ("template-outline", ("--template", "X/My", M, "t.md"), "unrecognized arguments"),
     ("template-outline", ("--template", M), "--template must be a vault path ending in .md"),
     ("template-outline", ("--template", "X/t.md", "--stage", M), "--stage: malformed stem (want YYYY-MM-DD_HHMMSS)"),
+    ("template-outline", ("--out", M), "one of the arguments --template --local is required"),
+    ("template-outline", ("--template", f"{M}.md", "--local", M), "argument --local: not allowed with argument --template"),
+    ("review-doc", ("replace", "--stem", "2026-W13_review", "--doc-path", M, "--confirm", "--abort"),
+     "argument --abort: not allowed with argument --confirm"),
 ]
 
 
@@ -125,6 +129,27 @@ def test_no_parser_of_a_script_repeats_what_was_typed(name, tmp_path, monkeypatc
             parser.error(f"unrecognized arguments: {M}")
         err = capsys.readouterr().err
         assert M not in err and err.endswith("error: unrecognized arguments\n"), parser.prog
+
+
+@pytest.mark.parametrize("argv, said", [
+    ((), "one of the arguments -t/--template --local NAME is required"),
+    (("--temp", M, "--loc", M), "argument --local: not allowed with argument -t/--template"),
+    ((f"-t{M}", f"--local={M}"), "argument --local: not allowed with argument -t/--template"),
+    (("--local", M, M), "argument NAME: not allowed with argument --local"),
+])
+def test_an_either_or_names_the_flags_as_the_script_spells_them(argv, said, capsys):
+    """An alias, a short form and a positional: the names come from the script, whatever the call looked like."""
+    from lib.cli_parser import Parser
+
+    parser = Parser(prog="x")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("-t", "--template")
+    group.add_argument("--local")
+    group.add_argument("name", nargs="?", metavar="NAME")
+    with pytest.raises(SystemExit):
+        parser.parse_args(argv)
+    err = capsys.readouterr().err
+    assert M not in err and err.splitlines()[-1] == f"x: error: {said}"
 
 
 def test_a_message_of_an_unknown_form_is_not_printed(capsys):

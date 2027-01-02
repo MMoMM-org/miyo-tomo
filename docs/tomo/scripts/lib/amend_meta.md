@@ -86,17 +86,24 @@ create is the draft's. The loop sits next to `stage_dir`, not in the script, so
 the stem rule and the stage root have one owner. It stops after a minute of
 taken stems and raises `FileExistsError`, which is local I/O and exits 2.
 
-## WHY restem_stage Copies Before It Removes
+## WHY restem_stage Renames the Stage
 
-`deliver --restem` moves an unfrozen draft to a new stem when its inbox name
-is taken. `restem_stage` reserves the new stem with `create_stage`, writes the
-updated `meta.json` there first, copies `section.md` and `draft.md`, and only
-then removes the old stage. A crash midway leaves the old draft complete and
-at worst a second one; it never leaves a stage whose `meta.json` names
-another stem. `payloads.json` is not copied: an unfrozen draft rebuilds it.
-If writing the new `meta.json` or copying a file fails, the new stage is
-removed and `meta.stem` is set back before the error propagates (exit 2): the
-old stage is the only draft, and the failed run leaves no second one behind.
+`deliver --restem` moves an unfrozen draft to a new stem when its inbox name is taken. Up to 0.2.5 it wrote the new
+`meta.json`, copied the files and then removed the old stage. A process killed in between left two drafts that `drafts`
+listed, and both could be delivered: two sets for one change, and a set is delivered once.
+
+Now there is one folder all the time. `restem_stage` reserves the new stem with `create_stage`, writes the new stem into
+the draft's own `meta.json` and renames the folder onto the reserved, empty one. The first write ends the old draft (its
+`meta.json` names another stem, so `read_meta` refuses it), the rename starts the new one.
+
+Two names cannot change in one move. A process killed exactly between the write and the rename leaves no draft, only a
+stale stage that still holds `draft.md`. That is the better half: the user starts the draft again, while two drafts could
+change the note twice without anybody noticing.
+
+When the write or the rename fails or is interrupted, the reserved stage goes, the old stem goes back into `meta.json`
+and the error propagates (exit 2). `payloads.json` is removed first: an unfrozen draft rebuilds it.
+
+Guard: `tests/test_restem_cut.py` ends the process before each change on disk.
 
 ## WHY step_targets Lives Here
 

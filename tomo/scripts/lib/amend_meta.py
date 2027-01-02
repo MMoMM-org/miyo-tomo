@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.2.5
+# version: 0.2.6
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -17,10 +17,9 @@ one whose meta.json is missing or unusable is stale. Names that are not stems
 
 ``create_stage`` makes the stage directory of the first free stem from the
 clock, trying one second later each time for up to a minute. ``restem_stage``
-moves an unfrozen draft to a new stem: it writes the new meta.json first,
-copies section.md and draft.md, then removes the old stage; payloads.json is
-not carried over. If writing or copying fails, the new stage is removed and
-the old one is left as it was. ``step_targets`` names the two inbox files of a
+moves an unfrozen draft to a new stem: it writes the new stem into meta.json
+and renames the stage, so there are never two drafts; payloads.json is not
+carried over. If either fails, the draft keeps its old stem. ``step_targets`` names the two inbox files of a
 draft: ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
 ``read_payloads`` keep the two inbox texts of a delivery in payloads.json;
 ``read_payloads`` raises MetaError when the file is missing or unusable.
@@ -40,6 +39,7 @@ Design notes: docs/tomo/scripts/lib/amend_meta.md
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from dataclasses import asdict, dataclass, field
@@ -55,7 +55,6 @@ META_FILE = "meta.json"
 SECTION_FILE = "section.md"
 DRAFT_FILE = "draft.md"
 PAYLOADS_FILE = "payloads.json"
-CARRIED_FILES = (SECTION_FILE, DRAFT_FILE)
 STEP_SUFFIXES = {"instructions_json": "_instructions.json", "instructions_md": "_instructions.md"}
 AMEND_STEPS = ("instructions_json", "instructions_md")
 FAILED_STEPS = (KADO_CONFIG, *AMEND_STEPS)
@@ -156,20 +155,20 @@ def remove_view(base: Path) -> None:
 
 
 def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
-    """Move ``meta``'s stage to a new stem: new meta.json first, then the drafting files, then remove the old."""
+    """Move ``meta``'s stage to a new stem; cut short, it leaves one draft or a stale stage, never two drafts."""
     old = stage_dir(base, meta.stem)
     stem, stage = create_stage(base)
     old_stem, meta.stem = meta.stem, stem
     try:
-        write_meta(stage, meta)
-        for name in CARRIED_FILES:
-            if (old / name).is_file():
-                shutil.copyfile(old / name, stage / name)
-    except OSError:
-        meta.stem = old_stem
-        shutil.rmtree(stage, ignore_errors=True)
+        (old / PAYLOADS_FILE).unlink(missing_ok=True)
+        write_meta(old, meta)                        # from here on the old stem is no draft any more
+        os.rename(old, stage)                        # onto the empty folder create_stage reserved
+    except BaseException:
+        if old.is_dir():                             # not moved
+            meta.stem = old_stem
+            shutil.rmtree(stage, ignore_errors=True)
+            write_meta(old, meta)
         raise
-    shutil.rmtree(old)
     return stem, stage
 
 

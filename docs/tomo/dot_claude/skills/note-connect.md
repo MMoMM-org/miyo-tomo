@@ -65,10 +65,14 @@ WHY: Only the user can decide about an unfinished run (F9-AC1). What can be offe
   again and delivers the approved list at once. The user has to know that before they choose, because there is no further
   question. Who wants to change something has to drop it.
 
+Start again drops a run on the way to a new one. So the text says when an entry is done, and not that a dropped run ends
+it: read that way, the new run would never start.
+
 ## Why a Wish Counts Only for Its Note
 
 WHY: Unfinished runs come before the request. "Replace the parent" of `/connect Ramen, replace the parent` must not reach
-the list of another note that is resumed first. So a wish in the request counts only for the note named there.
+the list of another note that is resumed first. So a wish in the request counts only for the note of the request. The
+user may name that note only in step 2, as with "connect and tag it topic/japan".
 
 For an unfinished run of that note it does count. Otherwise the tag or the MOC the user has just asked for would be
 missing in the resumed list, without a word.
@@ -123,7 +127,11 @@ for what stands in the list, because the item then stays there as dropped and ca
 
 When the user asks for the MOC that is in the list already with `keep`, rewriting `moc_by` would change nothing,
 because the choice belongs to the MOC. `choose` is the way then. The view says of such a MOC that it is not taken as parent,
-so the rule names the item and not "the new parent".
+so the rule asks for which MOC the item is, and not which one is "the new parent". Its first line is no sign either: with a
+replacement it names the old parent too.
+
+Another MOC takes the related notes of the old one out of the list. "Take Japan (MOC), drop 3 and 5" then has a number
+without an item, and `choose` refuses a call with one wrong number as a whole. So that number is left out.
 
 A MOC Tomo picks because a parent has to go is entered like one of the user: its section, the candidates and the related
 notes follow it (F2-AC9). Only the preset differs.

@@ -4,7 +4,7 @@ description: Frontmatter field handling, relationship marker parsing, callout cl
 user-invocable: false
 ---
 # Obsidian Fields
-# version: 0.1.3
+# version: 0.1.4
 
 Knowledge patterns for handling Obsidian frontmatter, relationships, callouts, and tags.
 
@@ -110,7 +110,7 @@ When `callouts.enabled: true`, every callout (`> [!name]`) is classified as one 
 3. Append or replace within the callout, preserving `> ` line prefixes
 4. Preserve foldable state: keep `[!name]-` (collapsed) or `[!name]+` (expanded) suffix
 
-**Creating an editable callout (when it doesn't exist):**
+**Creating an editable callout (only when you render a new note that has none):**
 1. Insert at the target position (based on relationship config or template)
 2. Write callout header: `> [!<name>] <optional title>`
 3. Add content lines with `> ` prefix

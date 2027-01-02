@@ -1,10 +1,12 @@
-// version: 0.1.5
+// version: 0.1.6
 // Tests for the tomo-note-view mod under `claude plugin test`: the draft
-// pane opens at an AskUserQuestion call while tomo-tmp/note/view.md or
-// tomo-tmp/amend/view.md exists, not without them, only for the approval
-// dialog (an option labelled deliver, or a preview holding the note's title
-// or the amend target or heading, in any language), /note-draft opens it,
-// the pane draws the file's text, and the amend view wins over the note view.
+// pane opens at an AskUserQuestion call while tomo-tmp/note/view.md,
+// tomo-tmp/amend/view.md or tomo-tmp/connect/view.md exists, not without
+// them, only for the approval dialog (an option labelled deliver, or a preview
+// holding the note's title, the amend target or heading, or the path of the
+// note to connect, in any language), /note-draft opens it, the pane draws the
+// file's text, changes between the three views, and the amend view wins over
+// the note view, both over the connect view.
 import { expect, test } from 'claude-code/testing'
 
 const VIEW = 'tomo-tmp/note/view.md'
@@ -163,7 +165,7 @@ test('/note-draft without a staged draft says so and opens nothing', async ($, o
   const seen = engine(on, {})
   await start($)
   const ran = await $.command.run(NOTE_DRAFT)
-  expect(ran.text).toBe('No staged /amend or /note draft.')
+  expect(ran.text).toBe('No staged /amend, /note or /connect draft.')
   expect(seen.opened).not.toContain('note-draft')
 })
 
@@ -402,4 +404,101 @@ test('a Bash call that keeps the shown view does not reopen the pane', async ($,
   const opens = seen.opened.length
   await $.tool.call({ tool: 'Bash', command: 'python3 scripts/amend-instructions.py stage --stem x' })
   expect(seen.opened.length).toBe(opens)
+})
+
+// ── the /connect view (tomo-tmp/connect/view.md, written by connect-instructions.py) ──
+
+const CONNECT_VIEW = 'tomo-tmp/connect/view.md'
+const CONNECT_NOTE = 'Recipes/Okonomiyaki.md'
+const CONNECT_LIST =
+  '\n\n**1.** Parent `Cooking (MOC)` · add\n- now: `up:: [[Food (MOC)]]`\n' +
+  '- new: `up:: [[Food (MOC)]], [[Cooking (MOC)]]`\n'
+const CONNECT_TEXT = 'Note: `' + CONNECT_NOTE + '` · MOC: `Maps/Cooking (MOC).md`' + CONNECT_LIST
+
+test('the connect view opens the pane titled "Connect list" at a Deliver question', async ($, on) => {
+  const seen = engine(on, { [CONNECT_VIEW]: CONNECT_TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  expect(seen.opened).toContain('note-draft')
+  expect(lastTitle(seen)).toBe('Connect list')
+  expect(await drawn($)).toBe(CONNECT_TEXT)
+})
+
+test('a German preview naming only the path of the note to connect opens the pane', async ($, on) => {
+  const seen = engine(on, { [CONNECT_VIEW]: CONNECT_TEXT })
+  await start($)
+  await $.tool.call(german(`Notiz: ${CONNECT_NOTE}`))
+  expect(lastTitle(seen)).toBe('Connect list')
+})
+
+test('a German preview without the path of the note opens no pane, even with the MOC', async ($, on) => {
+  const seen = engine(on, { [CONNECT_VIEW]: CONNECT_TEXT })
+  await start($)
+  await $.tool.call(german('MOC: Maps/Cooking (MOC).md'))
+  expect(seen.opened).not.toContain('note-draft')
+})
+
+test('the path is found in a header without a MOC', async ($, on) => {
+  const seen = engine(on, { [CONNECT_VIEW]: 'Note: `' + CONNECT_NOTE + '`' + CONNECT_LIST })
+  await start($)
+  await $.tool.call(german(`Notiz: ${CONNECT_NOTE}`))
+  expect(seen.opened).toContain('note-draft')
+})
+
+test('the path is found in a header whose code span is padded', async ($, on) => {
+  const seen = engine(on, { [CONNECT_VIEW]: 'Note: `` `Odd` note.md `` · MOC: `Maps/Food.md`' + CONNECT_LIST })
+  await start($)
+  await $.tool.call(german('Notiz: `Odd` note.md'))
+  expect(seen.opened).toContain('note-draft')
+})
+
+test('/note-draft with only the connect view opens the "Connect list" pane', async ($, on) => {
+  const seen = engine(on, { [CONNECT_VIEW]: CONNECT_TEXT })
+  await start($)
+  const ran = await $.command.run(NOTE_DRAFT)
+  expect(lastTitle(seen)).toBe('Connect list')
+  expect(ran.text).toBe('Draft pane opened.')
+})
+
+test('the pane changes between the three views after a Bash call and closes without one', async ($, on) => {
+  const seen = engine(on, { [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  const swap = async (gone: string, next?: [string, string]) => {
+    delete seen.files[gone]
+    if (next) seen.files[next[0]] = next[1]
+    await $.tool.call({ tool: 'Bash', command: 'python3 scripts/connect-instructions.py propose --stem x' })
+  }
+  await swap(AMEND_VIEW, [CONNECT_VIEW, CONNECT_TEXT])
+  expect(lastTitle(seen)).toBe('Connect list')
+  expect(await drawn($)).toBe(CONNECT_TEXT)
+  await swap(CONNECT_VIEW, [VIEW, TEXT])
+  expect(lastTitle(seen)).toBe('Note draft')
+  expect(await drawn($)).toBe(TEXT)
+  await swap(VIEW, [CONNECT_VIEW, CONNECT_TEXT])
+  expect(lastTitle(seen)).toBe('Connect list')
+  expect(seen.closed).not.toContain('note-draft')
+  await swap(CONNECT_VIEW)
+  expect(seen.closed).toContain('note-draft')
+})
+
+test('a changed list is drawn in the open pane without reopening it', async ($, on) => {
+  const seen = engine(on, { [CONNECT_VIEW]: CONNECT_TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  const opens = seen.opened.length
+  seen.files[CONNECT_VIEW] = CONNECT_TEXT.replace('· add', '· keep')
+  await $.tool.call({ tool: 'Bash', command: 'python3 scripts/connect-instructions.py choose --stem x' })
+  expect(await drawn($)).toBe(CONNECT_TEXT.replace('· add', '· keep'))
+  expect(seen.opened.length).toBe(opens)
+})
+
+test('the amend and the note view win over a connect view', async ($, on) => {
+  const seen = engine(on, { [CONNECT_VIEW]: CONNECT_TEXT, [VIEW]: TEXT, [AMEND_VIEW]: AMEND_TEXT })
+  await start($)
+  await $.tool.call(QUESTION)
+  expect(lastTitle(seen)).toBe('Amend draft')
+  delete seen.files[AMEND_VIEW]
+  await $.tool.call(QUESTION)
+  expect(lastTitle(seen)).toBe('Note draft')
 })

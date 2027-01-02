@@ -264,13 +264,14 @@ scripts (see `docs/tomo/scripts/lib/note_io.md`).
 
 ## WHY VIEW_FILE Is Defined Here
 
-`VIEW_FILE` (`view.md`) is the name of the approval view under both stage roots,
-`tomo-tmp/note/` and `tomo-tmp/amend/`. `note-instructions.py` and
-`lib/amend_meta.py` import it from here, and `lib/amend_meta.remove_view` removes
-both views with it, so the two views never coexist (spec 051, #299; see
-`docs/tomo/scripts/lib/amend_meta.md`). This module is the one both already
-import: `amend_meta` imports `note_meta`, never the reverse, so the constant adds
-no cycle.
+`VIEW_FILE` (`view.md`) is the name of the approval view under all three stage
+roots, `tomo-tmp/note/`, `tomo-tmp/amend/` and `tomo-tmp/connect/`.
+`note-instructions.py` and `lib/amend_meta.py` import it from here
+(`lib/connect_meta.py` takes it from `amend_meta`), and
+`lib/amend_meta.remove_view` removes all three views with it, so they never
+coexist (spec 051, #299; spec 053; see `docs/tomo/scripts/lib/amend_meta.md`).
+This module is the one the others already build on: `amend_meta` imports
+`note_meta`, never the reverse, so the constant adds no cycle.
 
 ## `source_stays_reason` (spec 052 T5.5)
 

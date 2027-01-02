@@ -1,5 +1,5 @@
 # note_meta.py — draft state of one /note draft and the stage directory listing.
-# version: 0.5.0
+# version: 0.5.1
 """Own ``tomo-tmp/note/<stem>/meta.json`` and the listing of stage directories.
 
 ``note-instructions.py`` writes the draft state (new, stage, deliver, drop);
@@ -27,8 +27,8 @@ checked; ``staged_matches`` compares a draft with it ("" matches nothing).
 it the source is never deleted (``deletes_source``, ``source_stays``). ``source_stays_reason`` is ``text-at-top`` when
 that is why, "" when it is not known. ``keep_uncovered`` takes the hash away when the source is looked at again.
 
-``VIEW_FILE`` is the file name of the approval view under ``tomo-tmp/note/``
-and ``tomo-tmp/amend/`` alike.
+``VIEW_FILE`` is the file name of the approval view under ``tomo-tmp/note/``,
+``tomo-tmp/amend/`` and ``tomo-tmp/connect/`` alike.
 
 Stdlib only.
 

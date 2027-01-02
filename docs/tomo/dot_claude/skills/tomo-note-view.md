@@ -5,12 +5,15 @@
 > Spec 044 (issue #169) ADR-9, PRD/SDD F4-AC5, SDD "Draft view pane"; answers
 > issue #182 ("Look if Claude Mods could be useful").
 > Spec 051 (issue #299) adds the `/amend` view (see "Why the Amend View").
+> Spec 053 (issue #300) adds the `/connect` view (see "Why the Connect View").
 > Producers of the files it draws:
 > [amend-instructions.py](../../scripts/amend-instructions.md)
-> (`tomo-tmp/amend/view.md`) and
+> (`tomo-tmp/amend/view.md`),
 > [note-instructions.py](../../scripts/note-instructions.md)
-> (`tomo-tmp/note/view.md`).
-> Version: 0.2.2 (`dot_claude-plugin/plugin.json` `version` and the
+> (`tomo-tmp/note/view.md`) and
+> [connect-instructions.py](../../scripts/connect-instructions.md)
+> (`tomo-tmp/connect/view.md`).
+> Version: 0.3.0 (`dot_claude-plugin/plugin.json` `version` and the
 > `// version:` line of `hooks/register.tsx` move together).
 
 ## Why a Mod
@@ -119,19 +122,20 @@ stage` writes `tomo-tmp/amend/view.md` through `lib/amend_set.render_view` (a
 first line `Target: … · Heading: … · Placement: … · Inbox files: …`, then a
 `diff` fence), and the mod draws it as it draws `/note`'s view.
 
-- `VIEW_PATHS` lists `tomo-tmp/amend/view.md`, then `tomo-tmp/note/view.md`;
-  only the first existing file is shown. The one-fixed-path rule above holds
+- `VIEW_PATHS` lists `tomo-tmp/amend/view.md`, then `tomo-tmp/note/view.md`,
+  then `tomo-tmp/connect/view.md`; only the first existing file is shown. The one-fixed-path rule above holds
   per workflow: the mod still never decides which draft of one workflow is
   current.
-- The two views never coexist: every subcommand of `note-instructions.py`
-  and `amend-instructions.py` that removes its own view also removes the other
-  one (`lib/amend_meta.remove_view`), so a view left by an interrupted
-  `/amend` or `/note` never wins over the next run's draft; amend-first in
-  `VIEW_PATHS` is only a fallback order. This was needed because a session may
+- The three views never coexist: every subcommand of `note-instructions.py`,
+  `amend-instructions.py` and `connect-instructions.py` that removes its own
+  view also removes the other two (`lib/amend_meta.remove_view`), so a view left
+  by an interrupted `/amend`, `/note` or `/connect` never wins over the next
+  run's draft; the order in `VIEW_PATHS` is only a fallback order. This was needed because a session may
   end while an `/amend` draft waits for approval (PRD secondary journey 4,
   interrupted delivery), which would otherwise leave a stale view beside the
   next `/note` draft.
-- The pane title follows the view shown: "Amend draft" or "Note draft". It
+- The pane title follows the view shown: "Amend draft", "Note draft" or
+  "Connect list". It
   follows after a Bash refresh too: when an open pane's title differs from the
   view now shown (an amend view appeared or went away), the pane is reopened
   with the new title instead of only redrawing its text. The pane id stays
@@ -151,11 +155,35 @@ first line `Target: … · Heading: … · Placement: … · Inbox files: …`, 
   the pane (a narrow terminal, `claude -p`, an eval run) the approval still
   shows it; "show me the draft" in plain text stays the fallback.
 - `/note-draft` keeps its name and opens whichever view `VIEW_PATHS` finds
-  first; its description reads "Show the staged /amend or /note draft in a
-  side pane".
+  first; its description reads "Show the staged /amend, /note or /connect
+  draft in a side pane".
 - The mod has no `package.json` and no npm test: its tests run through
   `claude plugin test` on an installed-layout copy, wrapped by
   `tests/test_tomo_note_view_mod.py`.
+
+## Why the Connect View (Spec 053)
+
+WHY: `/connect` asks for one approval of a whole list (parent, entry in the
+MOC, related notes, tags), and the full list must be visible beside the question
+(PRD F7-AC2). A terminal preview cuts a list of ten items as it cuts a long note.
+`connect-instructions.py` writes `tomo-tmp/connect/view.md` through
+`lib/connect_set.render_view`, and the mod draws it like the other two.
+
+- The approval dialog is recognised as for `/note` and `/amend`: by the
+  `deliver` label, or by a mark of the view in an option's `preview`.
+- The mark is the path of the note, from the view's first line
+  (``Note: `<path>` · MOC: `<path>` ``; the MOC part is missing when no item has
+  one). The MOC is not a mark: a question about the MOC could name it before the
+  list is up for approval, and many notes share one MOC.
+- The path stands in a code span whose delimiter grows with the backticks in the
+  path and which may be padded with a space (`lib/render_helpers.code_span`). The
+  regex in `connectMarks` reads both forms, so the mark is the bare path.
+  `tests/test_tomo_note_view_mod.py` matches that regex against the header the
+  script writes.
+- It is the last entry of `VIEW_PATHS`, so the order of the other two is as it
+  was.
+- The title is "Connect list", not "draft": the user approves a list of changes,
+  and no new text is written.
 
 ## Limits
 

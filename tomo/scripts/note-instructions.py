@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.8.0
+# version: 0.8.1
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -13,7 +13,7 @@ Subcommands:
         config/vault-config.yaml and the destination of
         config/note-processes/<template-stem>.md; stages source.md (read via
         Kado) and writes meta.json (profile and the hash of the source's body
-        included); removes both views.
+        included); removes all three views.
         Every vault path must
         be relative (lib/note_paths: vault_note, vault_folder); --source must
         lie inside concepts.inbox.
@@ -24,7 +24,7 @@ Subcommands:
         which is draft.md with every {{source_link}} resolved from keep_source
         ([[<source stem>]] when kept, empty otherwise; draft.md is never
         changed); runs the filled-note check on note.md; records draft.md's
-        SHA-256 in meta.json unless the update was refused. Removes both views
+        SHA-256 in meta.json unless the update was refused. Removes all three views
         first, and writes tomo-tmp/note/view.md again (the approval header
         and note.md in a fence) only when a title is staged and the check
         passes; a refused stage leaves none.
@@ -50,7 +50,7 @@ Subcommands:
         stops with set-gone. meta.json records every step, and
         names a step as failed_step before uploading it.
         A source gone before the mark counts as delivered, source_marked false.
-        Removes both views at its start and the stage directory on success.
+        Removes all three views at its start and the stage directory on success.
         No Kado URL or token: failed at step kado_config, recorded as
         failed_step, nothing written. Kado down: failed at step note.
         A failing check or stamp: failed with step "", nothing recorded.
@@ -84,13 +84,13 @@ Subcommands:
               unknown stem or meta.json write failure (no JSON on stdout);
               3 name taken (nothing more written)
   drop  --stem <stem>
-        Removes the stage directory and both views.
+        Removes the stage directory and all three views.
         Output: {stem, removed}
         Exit: 0; 2 malformed stem
 
-Both views: the approval views tomo-tmp/note/view.md and
-tomo-tmp/amend/view.md (lib/amend_meta.remove_view), so a view left by an
-interrupted /amend never stands beside this draft.
+All three views: the approval views tomo-tmp/note/view.md,
+tomo-tmp/amend/view.md and tomo-tmp/connect/view.md (lib/amend_meta.remove_view),
+so a view left by an interrupted /amend or /connect never stands beside this draft.
 
 stdout carries one JSON object; stderr carries diagnostics that name the
 problem class only, never a title, a path or note text.

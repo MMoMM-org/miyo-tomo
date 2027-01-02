@@ -438,7 +438,7 @@ def test_note_view_header_names_spec_051():
         ("trigger", ["render_view", "first line", "target", "heading", "any language",
                      "deliver", "only the winning view's marks", "MIN_TITLE"]),
         ("question", ["never changes the question", "every option", "fallback"]),
-        ("command", ["/note-draft", "Show the staged /amend or /note draft in a side pane"]),
+        ("command", ["/note-draft", "Show the staged /amend, /note or /connect draft in a side pane"]),
         ("tests", ["claude plugin test", "no npm test", "test_tomo_note_view_mod.py"]),
     ],
 )
@@ -448,12 +448,12 @@ def test_note_view_page_names_amend_view(decision, needles):
 
 
 def test_note_view_page_says_the_views_are_exclusive():
-    """impl-t43 37e6648e: lib/amend_meta.remove_view removes both views; the old reason is gone."""
-    _pinned(VIEW_DOC, "Amend View", "The two views never coexist: every subcommand of `note-instructions.py` and "
-                                    "`amend-instructions.py` that removes its own view also removes the other one "
-                                    "(`lib/amend_meta.remove_view`), so a view left by an interrupted `/amend` or "
-                                    "`/note` never wins over the next run's draft; amend-first in `VIEW_PATHS` is "
-                                    "only a fallback order.")
+    """lib/amend_meta.remove_view removes every view; the old reason is gone."""
+    _pinned(VIEW_DOC, "Amend View", "The three views never coexist: every subcommand of `note-instructions.py`, "
+                                    "`amend-instructions.py` and `connect-instructions.py` that removes its own view "
+                                    "also removes the other two (`lib/amend_meta.remove_view`), so a view left by an "
+                                    "interrupted `/amend`, `/note` or `/connect` never wins over the next run's "
+                                    "draft; the order in `VIEW_PATHS` is only a fallback order.")
     page = _text(VIEW_DOC)
     for stale in ("removes only `/note`'s file", "therefore current", "No staged /note draft.",
                   "Note draft pane opened."):

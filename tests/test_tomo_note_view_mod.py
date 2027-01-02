@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.2.0
 """test_tomo_note_view_mod.py — the tomo-note-view mod ships whole (spec 044 T4.5, F4-AC5).
 
 Verifies:
@@ -7,10 +7,12 @@ Verifies:
   dot_claude-plugin/ and no generated .claude-plugin/ or types/ tracked
 - plugin.json names the mod, and its version agrees with the `// version:`
   line of register.tsx and the Version line of the WHY doc
-- the hooks module reads the view files note-instructions.py and
-  amend-instructions.py write and registers /note-draft
+- the hooks module reads the view files note-instructions.py,
+  amend-instructions.py and connect-instructions.py write and registers /note-draft
 - the amend view header lib/amend_set writes matches amendMarks' regex in
   register.tsx, target and heading as groups 1 and 2 (T4.6)
+- the connect view header lib/connect_set writes matches connectMarks' regex, the
+  path of the note as group 3, with and without a MOC (spec 053 T4.1, F7-AC2)
 - `claude plugin validate` and `claude plugin test` pass on an
   installed-layout copy (skipped when ~/.local/bin/claude is absent or the
   environment refuses it; a failing plugin test fails)
@@ -47,7 +49,7 @@ INSTALLED = [".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/register.t
              "types/index.d.ts"]
 
 sys.path.insert(0, str(REPO_ROOT / "tomo" / "scripts"))
-from lib import amend_meta, note_meta  # noqa: E402
+from lib import amend_meta, connect_meta, connect_set, note_meta  # noqa: E402
 
 
 def _manifest() -> dict:
@@ -85,6 +87,8 @@ def test_hooks_read_the_view_file_the_script_writes():
     assert f"'{view}'" in register
     amend_view = (amend_meta.STAGE_ROOT / amend_meta.VIEW_FILE).as_posix()
     assert f"'{amend_view}'" in register
+    connect_view = (connect_meta.CONNECT_ROOT / connect_meta.VIEW_FILE).as_posix()
+    assert f"'{connect_view}'" in register
     assert "'note-draft'" in register and "'AskUserQuestion'" in register
 
 
@@ -259,13 +263,13 @@ def test_claude_plugin_test_passes(tmp_path):
 AMEND_NOTE = "# Ikigai\n\n## Hintergrund: Ikigai · Kern\nBackground body.\n\n## Kritik\nCritique.\n"
 
 
-def _amend_marks_regex() -> re.Pattern:
-    """The header regex of amendMarks in register.tsx, compiled as Python re."""
+def _marks_regex(function: str) -> re.Pattern:
+    """The header regex of a marks function in register.tsx, compiled as Python re."""
     register = (MOD / "hooks" / "register.tsx").read_text(encoding="utf-8")
-    body = re.findall(r"function amendMarks\(.*?\n\}", register, re.S)
-    assert len(body) == 1, "amendMarks not found exactly once"
+    body = re.findall(rf"function {function}\(.*?\n\}}", register, re.S)
+    assert len(body) == 1, f"{function} not found exactly once"
     literal = re.findall(r"const header = /(.+?)/\.exec\(view\)", body[0])
-    assert len(literal) == 1, "amendMarks header regex not found exactly once"
+    assert len(literal) == 1, f"{function} header regex not found exactly once"
     return re.compile(literal[0])
 
 
@@ -284,6 +288,20 @@ def test_amend_view_header_matches_the_mod_regex(kind, placement):
         kind=kind, placement=placement, note_sha256=sha,
         section_sha256=hashi_anchor.section_fingerprint(AMEND_NOTE, heading))
     view = amend_set.render_view(meta, "New text.\n", AMEND_NOTE)
-    match = _amend_marks_regex().match(view)
+    match = _marks_regex("amendMarks").match(view)
     assert match, view.splitlines()[0]
     assert (match.group(1), match.group(2)) == (meta.target, meta.anchor)
+
+
+# ── spec 053 T4.1: the same for the header of the connect list ───────────
+
+@pytest.mark.parametrize("moc", ["Maps/Cooking (MOC).md", None])
+@pytest.mark.parametrize("target", ["Recipes/Okonomiyaki.md", "`Odd` note.md", "Recipes/A `b` · MOC: c.md"])
+def test_connect_view_header_matches_the_mod_regex(target, moc):
+    """The header connect_set writes matches connectMarks; the path of the note is group 3."""
+    item = {"number": 1, "kind": "entry", "moc": moc, "choice": "drop", "state": "blocked", "cause": "no-moc"}
+    head = connect_set._head(target, [item])
+    assert (" · MOC: `Maps/" in head) == (moc is not None)
+    match = _marks_regex("connectMarks").match(head + "\n\n**1.** Entry\n")
+    assert match, head
+    assert match.group(3) == target

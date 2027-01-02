@@ -134,12 +134,12 @@ two approval views never coexist (spec 051, #299; spec 053). An `/amend` interru
 the mod shows the amend view first, so without this the next `/note` approval
 would open no pane in another language, or show the old diff under "Amend draft"
 in English. Each workflow writes its own view again before its approval
-question, so removing the other one costs no resume.
+question, so removing the others costs no resume.
 
 The function lives here because this module already imports `note_meta` and
 `note-instructions.py` can import this module without a cycle; the script itself
 has a hyphen in its name and cannot be imported. `VIEW_FILE` is defined once, in
-`note_meta`, and re-exported here, so both stage roots use one file name and
+`note_meta`, and re-exported here, so all three stage roots use one file name and
 `remove_view` cannot miss a view whose name drifted.
 
 It also removes the temp file a killed write of a view leaves beside it: that

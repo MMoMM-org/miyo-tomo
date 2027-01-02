@@ -1,6 +1,6 @@
-// version: 0.2.2
-// tomo-note-view: draws the staged /amend or /note draft in a side pane so
-// the user sees it whole at the approval question, whatever the model wrote.
+// version: 0.3.0
+// tomo-note-view: draws the staged /amend, /note or /connect draft in a side
+// pane so the user sees it whole at the approval question, whatever the model wrote.
 // WHY: docs/tomo/dot_claude/skills/tomo-note-view.md
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
@@ -8,7 +8,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { NoteDraftView } from '../types'
 
 const PANE = 'note-draft'
-const NO_DRAFT = 'No staged /amend or /note draft.'
+const NO_DRAFT = 'No staged /amend, /note or /connect draft.'
 // The approval dialog: an option labelled Deliver, or, in any language, a
 // preview holding one of the shown view's marks.
 const APPROVAL_LABEL = /deliver/i
@@ -51,12 +51,20 @@ function amendMarks(view: string): string[] {
     (mark): mark is string => (mark ?? '').length >= MIN_TITLE)
 }
 
+// The path of the note from the connect view's first line, without its code span.
+function connectMarks(view: string): string[] {
+  const header = /^Note: (`+)( ?)(.+?)\2\1(?: · MOC: |\n)/.exec(view)
+  const path = header?.[3] ?? ''
+  return path.length >= MIN_TITLE ? [path] : []
+}
+
 type ViewSource = { path: string; title: string; marks: (view: string) => string[] }
 
-// The first existing file is shown: an /amend draft wins over a /note draft.
+// The first existing file is shown: /amend wins over /note, both over /connect.
 const VIEW_PATHS: readonly ViewSource[] = [
   { path: 'tomo-tmp/amend/view.md', title: 'Amend draft', marks: amendMarks },
   { path: 'tomo-tmp/note/view.md', title: 'Note draft', marks: noteMarks },
+  { path: 'tomo-tmp/connect/view.md', title: 'Connect list', marks: connectMarks },
 ]
 
 type Shown = { text: string; title: string; marks: string[] }
@@ -119,7 +127,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'note-draft',
-      description: 'Show the staged /amend or /note draft in a side pane',
+      description: 'Show the staged /amend, /note or /connect draft in a side pane',
     })
     return next(e)
   })

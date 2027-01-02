@@ -78,14 +78,16 @@ should not ask for the placement again.
 means a view on screen always belongs to the latest successful `stage`, never to
 a draft that a later command refused or replaced.
 
-The removal also covers `/note`'s `tomo-tmp/note/view.md`
-(`lib/amend_meta.remove_view`, which `note-instructions.py` calls too), so the
-two views never coexist. The mod shows the amend view first, so a view left by
+The removal also covers `tomo-tmp/note/view.md` of `/note` and
+`tomo-tmp/connect/view.md` of `/connect` (`lib/amend_meta.remove_view`, which
+`note-instructions.py` and `connect-instructions.py` call too), so the three
+views never coexist. The mod shows the amend view first, so a view left by
 an `/amend` interrupted at its approval question (PRD Secondary User Journey 4,
 Interrupted delivery) would win over the next `/note` draft, and a view left by
-an interrupted `/note` would wait behind this one. Each workflow writes its own
-view again before its approval question (`stage` here, `stage` at a `/note`
-Continue), so removing the other one costs no resume.
+an interrupted `/note` or `/connect` would wait behind this one. Each workflow
+writes its own view again before its approval question (`stage` here, `stage` at
+a `/note` Continue, `propose` in `/connect`), so removing the others costs no
+resume.
 
 ## WHY stage Makes No Kado Call
 

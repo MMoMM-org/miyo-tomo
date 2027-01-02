@@ -324,13 +324,16 @@ tomo-tmp/connect/<stem>/
   inventory.json   # for the script only: parent name per MOC path, excluded MOCs, every configured
                    # tag prefix with proposable, wildcard and known values, MOCs the user named by path
                    # (in that order), the candidates {path, origin, via} and the MOC whose section they
-                   # come from, what `new` read of the note (name count, links of parents and related, tags)
+                   # come from, what `new` read of the note (name count, links of parents and related, tags),
+                   # and links_unknown: the graph gave no answer for the note
   moc-names.txt    # the model's nominations, one name per line
   candidates.md    # per related candidate: path, where it comes from, its first 1,500 characters
   picks.json       # the model's choice
-  items.json       # {items, notes, runners_up, numbers, from_moc, comment_lost}: the list as last shown, every
+  items.json       # {items, notes, runners_up, numbers, from_moc, comment_lost, unshown}: the list as last shown, every
                    # number given in this run, the MOC each related pick from a section came from, and
-                   # whether the list said that a comment in the frontmatter will be lost
+                   # whether the list said that a comment in the frontmatter will be lost;
+                   # `unshown`: choices wait that no list has shown yet, and an entry such a
+                   # choice moves carries `named`, the MOC it was given for ("" for the one of a kept parent)
   payloads.json    # both inbox texts, from the first write on; also what the answer says, for a frozen run
 tomo-tmp/connect/view.md   # the list for the approval
 ```
@@ -348,7 +351,7 @@ tomo-tmp/connect/view.md   # the list for the approval
 | `candidates` | `--stem S` `[--moc <name> --section <heading>]` | `ok`: `count`, `notices?[{notice: links-unknown, path}]` when the graph gave no answer for the MOC; the text is in `candidates.md`. Without a section only the shared tags count; `refused`: the problems of `look`, or `heading-unknown` |
 | `propose` | `--stem S` | `ok`: `items[{number, kind, choice, choices}]`, `notes[{note, item, links?}]`, `runners_up[]`, `deliverable`, view written; `needs-place`: `relationship, headings[]`; `refused`: `findings[{check, item, detail}]`, or `problem: unreadable` when the note is gone; `nothing`: `reasons[{note, item, links?}]` |
 | `choose` | `--stem S` `<number>=<choice>…` | as `propose`; `refused` when a number or choice does not exist, then nothing changed; `refused` `picks-changed` when `picks.json` differs from the one proposed, or no list was shown yet. After a wrong number or choice the view stays as it was, and Kado is not asked; after any other refusal it is gone until the next `propose` |
-| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[{number, kind, choice, value, replaces?}], old_moc_lists?, already_applied?`; `changed`: `numbers[]` (empty when choices were never shown, or when a comment in the frontmatter came since that the change would drop), `deliverable`, view written again; `refused`: `problem` ∈ `picks-changed, unreadable`, or `findings[]`; `nothing`: everything is there by now, `reasons[]`; `set-gone`; `failed`: `step, stem`; `exists`: `exists_path, frozen, step, stem` |
+| `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[{number, kind, choice, value, replaces?}], old_moc_lists?, already_applied?`; `changed`: `numbers[]` (empty when choices were never shown, or when a comment in the frontmatter came since that the change would drop), `deliverable`, view written again; `refused`: `problem` ∈ `picks-changed, unreadable`, or `findings[]`; `nothing`: everything is there by now, `reasons[]`; `set-gone`; `failed` (exit 1): `frozen, step, stem, problem?` (`set-invalid`: Hashi would refuse the set, nothing was written, and `deliver` fails again until Tomo is repaired); `exists`: `exists_path, frozen, step, stem` |
 | `drop` | `--stem S` | `ok`: `removed, landed[]`, and `landed_unknown` when nobody can tell: a stale run, or Kado gave no answer about a file that may have landed. The run goes in both cases |
 
 `propose` keeps the choices of every item that is still the same item. So the model changes content by rewriting `picks.json` and running `propose`, and changes choices with `choose`.
@@ -550,7 +553,7 @@ sequenceDiagram
 | One item no longer fits | `changed` with numbers | Only these are new; the others keep their choice |
 | Inbox name taken | `exists`, exit 3 | Rename while nothing landed |
 | Second file not written | `failed` with the step | The next run writes only what is missing |
-| Set fails a format check | `failed` at `instructions_json` | Nothing written |
+| Set fails a format check | `failed` at `instructions_json`, `problem: set-invalid`, `frozen: false` | Nothing written |
 
 ### Complex Logic
 

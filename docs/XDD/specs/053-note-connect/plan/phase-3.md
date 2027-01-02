@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: The command on a fake vault"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 3
 ---
@@ -91,7 +91,7 @@ This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F8-AC4, F8-AC5, F8-AC9]`
 
-- [ ] **T3.6 Phase Validation** `[activity: validate]`
+- [x] **T3.6 Phase Validation** `[activity: validate]`
 
   Run the phase tests and the full suite; ruff clean. Check every criterion of this phase against its test. Drift check against the design.
 

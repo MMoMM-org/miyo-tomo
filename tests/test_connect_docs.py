@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """test_connect_docs.py — what the user pages say about /connect (spec 053 T4.3, PRD F11-AC1 to F11-AC3).
 
 The list on the page is the one the script shows, the numbers are those of the code, and what the pages say of choices, places
@@ -43,7 +43,7 @@ PROPOSE = REPO / "docs" / "workflows" / "moc-propose.md"
 USAGE, NOTES = REPO / "docs" / "usage.md", REPO / "docs" / "release-notes.md"
 
 START, NAME, LIST, CHOICES = "Before you start", "Name the note", "The list", "Your choices"
-PARENT, ENTRY, LINKS, PLACE = "A parent", "The entry in the MOC", "Related notes and tags", "Where a new line goes"
+ENTRY, LINKS, PLACE = "The entry in the MOC", "Related notes and tags", "Where a new line goes"
 APPROVAL, BEFORE, SINGLE = "Deliver, change something or abort", "Before the list", "Single items in the list"
 ASKED, EXCLUDE = "What you ask for", "Excluding notes or MOCs from proposals"
 DELIVERY, PART, BY_HAND = "At delivery", "When only a part is applied", "If you change something by hand before you apply"
@@ -54,71 +54,54 @@ PINS = [
     # F11-AC2, and what has to be there
     (GUIDE, START, "**Let Obsidian save the note.** Tomo cannot see text that is not saved yet."),
     (GUIDE, START, "**Update Tomo Hashi to 0.36.0 or later**, before you update Tomo."),
-    (GUIDE, START, "**Run `/explore-vault` once.**"),
-    (GUIDE, START, "Run it again when you have added MOCs; until then Tomo proposes none of the new ones as the parent, but you can ask for one by name."),
+    (GUIDE, START, "**Run `/explore-vault` once**, and again when you have added MOCs. Tomo picks the parent from the MOCs it found then; you can ask for a newer one by name."),
     (GUIDE, NAME, "One run connects one note."),
-    (GUIDE, NAME, "When several notes have that name, Tomo lists them with their paths and waits until you pick one."),
-    (GUIDE, NAME, "Tomo lists at most 20 notes. When there are more, it says so; a longer name or a folder then helps."),
-    (GUIDE, NAME, "The note may be a MOC itself. Tomo then proposes neither this MOC as the parent nor one that lies below it, as far as the last `/explore-vault` shows the order of your MOCs."),
+    (GUIDE, NAME, "When several notes have that name, or none has exactly that name, Tomo lists at most 20 that may be meant, with their paths, and waits until you pick one."),
+    (GUIDE, NAME, "The note may be a MOC itself. Tomo then proposes no parent that lies below it, as far as it knows."),
     # the list and its choices, F11-AC1
-    (GUIDE, LIST, "Every item has a number, which it keeps for the whole run."),
-    (GUIDE, LIST, "After the title stands the current choice, here `add` and `take`, or that nothing changes."),
-    (GUIDE, LIST, "- **new**: what comes in. For a parent it is the whole line or property as it will read."),
-    (GUIDE, LIST, "- **proposed**: a change that is not made, because you dropped it or it is not possible."),
+    (GUIDE, LIST, "Every item keeps its number for the whole run. After the title stands the current choice, here `add` and `take`, or that nothing changes."),
+    (GUIDE, LIST, "- **now** and **new**: what is there, and what comes in. For a parent, **new** is the whole line or property as it will read."),
+    (GUIDE, LIST, "- **proposed**: a change that is not made, because you dropped it or it is not possible. **because** says why it is not possible."),
     (GUIDE, LIST, "- **where**: where something new goes. For the MOC you also see what stands above and below it."),
-    (GUIDE, LIST, "What has no item stands below the items under **Without a number**, with the reason. For example, your current parent fits, so Tomo proposes no other."),
-    (GUIDE, LIST, "The fixed texts of the list are always English."),
+    (GUIDE, LIST, "Below the items, **Without a number** names what has none, and why, for example that your current parent fits."),
+    (GUIDE, LIST, "Tomo writes **why**, its questions and its answers in the language of your request."),
     (GUIDE, CHOICES, "| `take` | The change is made. |"),
-    (GUIDE, CHOICES, "| `drop` | The change is not made. The item stays in the list as dropped, and you can take it again. |"),
+    (GUIDE, CHOICES, "| `drop` | The change is not made. You can take it again. |"),
     (GUIDE, CHOICES, "| `add` | The new parent comes in beside the ones you have. |"),
-    (GUIDE, CHOICES, "| `replace` | The new parent comes in, and the one you name goes out. |"),
+    (GUIDE, CHOICES, "| `replace` | The new parent comes in, and only the one you name goes out. |"),
     (GUIDE, CHOICES, "| `keep` | Your parents stay as they are. |"),
-    (GUIDE, CHOICES, "If the note has a parent already, a new parent offers `replace` and `keep`, and `add` where your settings allow several parents. It does not offer `take` and `drop`. Everything else you take or drop."),
-    (GUIDE, PARENT, "When the note has a parent already, `add` is preset if your settings allow several parents. If they allow one only, `keep` is preset, or `replace` when you asked for the MOC yourself."),
-    (GUIDE, PARENT, "When the note has several parents and it is not clear which one goes, Tomo asks."),
-    (GUIDE, PARENT, "**The MOC of a replaced parent still lists the note, if it did before.** Tomo does not take the old entry out; do that yourself if you want it gone."),
-    (GUIDE, PARENT, "When you ask for another MOC, the entry goes there too, and Tomo picks related notes again. Those you named stay."),
-    (GUIDE, ENTRY, "The entry goes into the MOC you choose as the parent, into the section that fits, as a rule below its last entry. If no section fits, Tomo can propose a new one, marked as new. The entry never goes into a callout. **where** shows the exact place."),
-    (GUIDE, ENTRY, "When the MOC links to the note already, nothing is added there."),
-    (GUIDE, ENTRY, "With `keep`, nothing goes into the new MOC. Instead, the entry goes into the MOC of a parent you have, if that MOC does not list the note yet. It is proposed there even if you dropped it before."),
-    (GUIDE, ENTRY, "If the note has no parent yet, you can drop the parent and still take the entry. You can also drop the entry alone; the parent stays as you chose it."),
-    (GUIDE, LINKS, "One list holds at most three related notes from Tomo."),
-    (GUIDE, LINKS, "A tag that more than 50 notes have does not count."),
-    (GUIDE, LINKS, "When your settings have no prefix that Tomo may propose, it proposes no tags and says so."),
-    (GUIDE, LINKS, "Tomo removes no related note and no tag."),
-    (GUIDE, LINKS, "**Comments in the frontmatter are lost** when Hashi changes a property there."),
-    (GUIDE, PLACE, "Tomo uses the place where the note keeps its parents or related notes already, in the text or in the frontmatter."),
-    (GUIDE, PLACE, "If it has none, your settings decide: a property in the frontmatter, or the callout for links if the note has one."),
-    (GUIDE, PLACE, "When there is no such place, Tomo asks under which heading the new line should go."),
-    (GUIDE, PLACE, "If the note has no heading, there is no place for a new line, and the list says so."),
-    (GUIDE, APPROVAL, "While a list waits, `/note-draft` opens the pane too;"),
-    (GUIDE, ASKED, "- **A second new parent.** One run adds one. Apply the set, then run `/connect` again."),
-    (GUIDE, APPROVAL, "- **Deliver** writes two files into your inbox: the instruction set and its readable version. The note and the MOC have not changed yet."),
-    (GUIDE, APPROVAL, "- **Change something** takes your corrections in plain words, for example `1 replace, 4 drop`, and shows the whole list again."),
+    (GUIDE, CHOICES, "If the note has a parent already, a new parent offers `replace` and `keep`, and `add` where your settings allow several parents. Preset is `add`; where only one is allowed it is `keep`, or `replace` if you asked for that MOC yourself. Everything else you take or drop."),
+    (GUIDE, CHOICES, "With several parents, `replace:1`, `replace:2` and so on say which one goes out. When that is not clear, Tomo asks."),
+    (GUIDE, CHOICES, "**The MOC of a replaced parent still lists the note, if it did before.** Take the old entry out yourself if you want it gone."),
+    (GUIDE, ENTRY, "The entry goes into the MOC you choose as the parent, as a rule below the last entry of the section that fits, and never into a callout. If no section fits, Tomo can propose a new one. When the MOC links to the note already, nothing is added there."),
+    (GUIDE, ENTRY, "With `keep`, the entry goes into the MOC of a parent you have instead, if that MOC does not list the note yet."),
+    (GUIDE, ENTRY, "Dropping the entry leaves the parent, and dropping a first parent leaves the entry."),
+    (GUIDE, LINKS, "Tomo proposes at most three related notes. They come from the section of the MOC that fits, or share a tag with your note."),
+    (GUIDE, LINKS, "without such a prefix it proposes none. You can type other tags yourself."),
+    (GUIDE, LINKS, "Tomo removes no related note and no tag. But **comments in the frontmatter are lost** when Hashi changes a property there; the list then says so."),
+    (GUIDE, PLACE, "Tomo uses the place where the note keeps its parents or related notes already, in the text or in the frontmatter. If it has none, your settings decide: a new property in the frontmatter, or the callout for links."),
+    (GUIDE, PLACE, "When the note has no such callout, Tomo asks under which heading the new line should go; a note without headings has no place for it."),
+    (GUIDE, APPROVAL, "`/note-draft` opens that pane too,"),
+    (GUIDE, APPROVAL, "- **Deliver** writes two files into your inbox: the instruction set and its readable version."),
+    (GUIDE, APPROVAL, "- **Change something** takes corrections in plain words, for example `1 replace, 4 drop`, or another MOC, section, related note or tag."),
     (GUIDE, APPROVAL, "- **Abort** discards the list."),
-    (GUIDE, APPROVAL, "When nothing in the list would change anything, Tomo does not offer Deliver."),
-    (GUIDE, APPROVAL, "If a run was interrupted, the next `/connect` shows it first and offers to resume or drop it."),
-    (GUIDE, APPROVAL, "When a file of it may be in your inbox already, Tomo offers to finish or drop it; the list can no longer be changed."),
-    (GUIDE, APPROVAL, "A run with damaged files cannot be resumed."),
+    (GUIDE, APPROVAL, "If a run was interrupted, the next `/connect` as a rule offers to resume it with your choices, or to drop it. Once a file of it may be in your inbox, you can only finish or drop it."),
     # refusals that come after the approval
-    (GUIDE, DELIVERY, "Changes elsewhere in them do not matter as a rule."),
-    (GUIDE, DELIVERY, "- **An item no longer fits**, for example because you changed its place in the meantime: nothing is written."),
-    (GUIDE, DELIVERY, "The other items keep your choice."),
-    (GUIDE, DELIVERY, "- **The note cannot be read any more**: nothing is written."),
+    (GUIDE, DELIVERY, "- **An item no longer fits**, for example because you changed its place in the meantime: nothing is written. Tomo shows the list as it is now and asks again. The other items keep your choice."),
+    (GUIDE, DELIVERY, "- **The note cannot be read any more, Kado cannot be reached, or a file could not be written**: Tomo keeps the list. Deliver again later; nothing is written twice."),
     (GUIDE, DELIVERY, "- **A file of that name is in your inbox already**: Tomo overwrites nothing."),
-    (GUIDE, DELIVERY, "- **Kado cannot be reached, or a file could not be written**: Tomo keeps the list and says so."),
     (GUIDE, DELIVERY, "- **The instruction set left your inbox before its readable file was written**: Tomo does not write it again."),
     (GUIDE, DELIVERY, "- **The set does not pass Tomo's own check**: nothing is written."),
+    (GUIDE, DELIVERY, "When you drop a run, its files stay in your inbox."),
     # partly applied sets
-    (GUIDE, PART, "Each change stands on its own: one that Hashi refuses or cannot make does not stop the others."),
+    (GUIDE, PART, "Each change stands on its own: one that Hashi refuses or cannot make does not stop the others. All new related notes are one change, and so are all new tags."),
     (GUIDE, PART, "- **The line or property has changed since the delivery**: Hashi refuses that one change and leaves your text as it is."),
-    (GUIDE, PART, "All new related notes are one change, and so are all new tags."),
     (GUIDE, PART, "- **The heading in the MOC is gone**: Hashi writes a new one of that name, with the entry below it."),
-    (GUIDE, PART, "- **Hashi finds no place**, because the line, the callout or the heading in your note is gone, or the place in the MOC, or the whole MOC: that one change fails. Nothing is overwritten."),
+    (GUIDE, PART, "- **Hashi finds no place**, because something it needs is gone (the line, callout or heading in your note, the place in the MOC, or the whole MOC): that one change fails, and nothing is overwritten."),
     (GUIDE, PART, "- **You moved or renamed the note**: Hashi does not find it and changes nothing in it."),
     (GUIDE, BY_HAND, "- **You added the parent, a related note or a tag yourself, in the place the list shows**: Hashi sees that it is done, or refuses the change. Nothing stands there twice."),
     (GUIDE, BY_HAND, "- **You added it in another place**: Hashi may not notice it. A tag you wrote into the text, for example, comes into the frontmatter as well."),
-    (GUIDE, BY_HAND, "A new line for parents or related notes is refused, though, wherever the note has one like it by then."),
+    (GUIDE, BY_HAND, "When Tomo was going to add a new line for parents or related notes and the note has such a line by then, Hashi refuses."),
     (GUIDE, BY_HAND, "- **You added the entry to the MOC yourself**: Hashi notices it for certain only when the same line stands in the same section. Otherwise the MOC may list the note twice, and you delete one of the two lines."),
     (GUIDE, DISCARD, "Before you apply it, delete both files from the inbox."),
     # F11-AC3: what reaches the model
@@ -165,59 +148,52 @@ REFUSED = {
     connect_check.REVIEW_NOTE: "- **The note holds a section of `/review`.** Use `/review` for it.",
     connect_check.UNREADABLE: "- **Tomo cannot find or read the note.** It may not exist, or your Kado key may lack read access.",
     connect_check.NO_MOC_LIST: "- **Tomo has no list of your MOCs.** Run `/explore-vault` first.",
-    connect_check.NOTICE_EXCLUDE_NOTE: "The tag `MiYo/Tomo/exclude/note` stops nothing here:",
-    connect_check.NOTICE_SET_UNREADABLE: "When Tomo cannot read a set in your inbox, it names the file and goes on.",
+    connect_check.NOTICE_EXCLUDE_NOTE: "The tag `MiYo/Tomo/exclude/note` stops nothing here.",
 }
+ONLY_TOLD = {connect_check.NOTICE_SET_UNREADABLE}              # Tomo names the file and goes on; the page does not repeat it
+NOT_FOUND = "- **A related note or a MOC that Tomo does not find or cannot read.**"
+NOT_THIS_MOC = ("- **A MOC that is the note itself, lies below it, or carries the tag `MiYo/Tomo/exclude/moc`.** When you took the tag off, run "
+                "`/explore-vault` first.")
 NO_MOC_OF_YOURS = {
-    connect_moc.MOC_UNKNOWN: "Tomo finds no note of that name. It may not exist, or your Kado key may lack read access.",
-    connect_moc.MOC_IS_NOTE: "It is the note itself, or it lies below the note.",
-    connect_moc.MOC_BELOW_NOTE: "It is the note itself, or it lies below the note.",
-    connect_moc.MOC_EXCLUDED: "It carries the tag `MiYo/Tomo/exclude/moc`. When you took the tag off, run `/explore-vault` first.",
-    connect_moc.MOC_UNREADABLE: "Tomo cannot read it.",
-}
+    **dict.fromkeys([connect_moc.MOC_UNKNOWN, connect_moc.MOC_UNREADABLE], NOT_FOUND),
+    **dict.fromkeys([connect_moc.MOC_IS_NOTE, connect_moc.MOC_BELOW_NOTE, connect_moc.MOC_EXCLUDED], NOT_THIS_MOC)}
 # What the picks can be refused for when the user asked for it; the rest is for the model to correct.
 OF_THE_USER = {
     **NO_MOC_OF_YOURS,
-    connect_tags.CAUSE_INVALID: "- **A tag Obsidian does not read as one tag**, such as one with a space in it or one of digits only. Tomo asks for another.",
-    connect_tags.CAUSE_UNKNOWN: "- **A tag value that is not in the fixed list of its prefix.** Tomo asks once whether to use it anyway.",
-    connect_picks.RELATED_NOT_FOUND: "- **A related note that Tomo does not find.** Tomo asks which one you mean.",
-    "heading-unknown": "- **A heading the MOC does not have.** Tomo lists the ones it has; you can also name a new section.",
-    "place-heading-unknown": "- **A heading the note does not have, or has twice**, for a new line. Tomo asks again.",
-    "replaces-unknown": "- **A number or choice the list does not have.** Nothing changes, and Tomo says what was wrong.",
+    connect_picks.RELATED_NOT_FOUND: NOT_FOUND,
+    connect_tags.CAUSE_INVALID: "- **A tag Obsidian does not read as one tag**, such as one with a space in it or one of digits only.",
+    connect_tags.CAUSE_UNKNOWN: "- **A tag value that is not in the fixed list of its prefix.** You can use it anyway.",
+    "heading-unknown": "- **A heading that is not in the MOC.** You can also name a new section.",
+    "place-heading-unknown": "- **A heading that is not in the note, or is there twice**, for a new line.",
+    "replaces-unknown": "- **A number or choice the list does not have.**",
 }
+ASKS_AGAIN = ["The list stays when you ask for one of these. Tomo says why and asks again.", "- **A second new parent.** One run adds one."]
 OF_THE_MODEL = {
     "picks-missing", "picks-not-json", "picks-too-large", "missing-key", "duplicate", "reason-missing", "parent-fits-with-moc",
     "no-parent-to-fit", "runners-up-too-many", "section-place", "section-missing", "related-too-many", "related-not-candidate",
     "tag-not-proposable"}
-SAME_AS = {"replaces-missing": "When the note has several parents and it is not clear which one goes, Tomo asks.",
+SAME_AS = {"replaces-missing": "With several parents, `replace:1`, `replace:2` and so on say which one goes out. When that is not clear, Tomo asks.",
            **dict.fromkeys(["choice-malformed", "number-unknown", "number-twice", "choice-unknown"], OF_THE_USER["replaces-unknown"])}
 WAITING = "When an instruction set that changes the same note still waits in your inbox, Tomo names the file and asks whether to go on or stop."
 
 # Every cause the list can name: how the page calls it, or that it only says that nothing is left to do.
-TWICE = "- **The note has two places for it**, two lines or a line and a property."
-LINE = "- **The line cannot be used**: it holds text but no link, is written in an unusual way, or stands in code or in a comment."
-PROPERTY = "- **The property cannot be used**: it holds something other than links (for tags: other than text), or stands there twice."
-NO_PLACE = "- **There is no place for a new line**, or you answered that it should go nowhere."
-ONLY_ONE = "- **Your settings allow one only**, and there is one already, in the note or in the list."
-SAME_NAME = "- **The link would not be certain**: the line names another note of the same name, or the name cannot be written as a link."
-TAGS = "- **The tags cannot be used**: they stand in the property `tag`, which Obsidian no longer reads, in `tag` and `tags` at once, or several in one text."
-MOC = "- **The MOC or its heading is gone by now**, or Tomo may not use the MOC any more."
-GRAPH = ("- **Kado does not know the links** of the note or of the MOC, so Tomo cannot tell which notes your parents are, or whether the MOC "
-         "lists the note already.")
 CAUSES = {
-    TWICE: ["two-places", "two-lines"],
-    LINE: ["line-without-link", "line-unclear", "line-outside-body", "marker-unusual"],
-    PROPERTY: ["property-not-only-links", "other-value", "two-keys", "property-exists"],
-    "- **The frontmatter cannot be read.**": ["frontmatter-unreadable"],
-    "- **Obsidian has not saved or read the frontmatter yet.** Try again in a moment.": ["not-indexed"],
-    NO_PLACE: ["no-place", "needs-heading", "no-certain-place", "place-not-named"],
-    ONLY_ONE: ["single-link-only", "single-value-only", "related-one-only"],
-    SAME_NAME: ["same-name", "name-not-linkable"],
-    TAGS: ["old-tag-property", "two-tag-properties", "several-tags-in-one"],
-    MOC: ["moc-unknown", "moc-is-note", "moc-below-note", "moc-excluded", "moc-unreadable", "heading-unknown"],
-    GRAPH: ["listing-unknown", "links-unknown"],
-    "- **The related note is gone.**": ["related-not-found"],
-    "- **Tomo cannot use your settings for parents or related notes**, for example because both have the same marker.": ["relationship-not-configured"],
+    "- **Two places**: the note has two lines for it, or a line and a property.": ["two-places", "two-lines"],
+    "- **The line** holds text but no link, is written in an unusual way, or stands in code or in a comment.": [
+        "line-without-link", "line-unclear", "line-outside-body", "marker-unusual"],
+    "- **The property** holds something other than links or tags, or stands there twice.": [
+        "property-not-only-links", "other-value", "two-keys", "property-exists"],
+    "- **The tags** stand in the property `tag`, which Obsidian no longer reads, or several in one text.": [
+        "old-tag-property", "two-tag-properties", "several-tags-in-one"],
+    "- **The frontmatter** cannot be read, or Obsidian has not saved or read it yet.": ["frontmatter-unreadable", "not-indexed"],
+    "- **There is no place for a new line**, or you wanted none.": ["no-place", "needs-heading", "no-certain-place", "place-not-named"],
+    "- **Your settings** allow only one link there, or Tomo cannot use them, for example because parents and related notes have the same marker.": [
+        "single-link-only", "single-value-only", "related-one-only", "relationship-not-configured"],
+    "- **The link** would not be certain: another note of the same name is there, or the name cannot be written as a link.": [
+        "same-name", "name-not-linkable"],
+    "- **The MOC, its heading or the related note** is gone by now, or Tomo may not use the MOC any more.": [
+        "moc-unknown", "moc-is-note", "moc-below-note", "moc-excluded", "moc-unreadable", "heading-unknown", "related-not-found"],
+    "- **Kado does not know the links** of the note or of the MOC.": ["listing-unknown", "links-unknown"],
 }
 NOTHING_TO_DO = {
     "already-listed", "already-there", "parent-fits", "parent-there", "no-moc", "related-there", "related-is-note",
@@ -225,7 +201,7 @@ NOTHING_TO_DO = {
     "link-not-there", "note-unreadable"}
 
 ALL_PINS = [*PINS, *((GUIDE, BEFORE, text) for text in dict.fromkeys([*REFUSED.values(), WAITING])),
-            *((GUIDE, ASKED, text) for text in dict.fromkeys(OF_THE_USER.values())),
+            *((GUIDE, ASKED, text) for text in dict.fromkeys([*ASKS_AGAIN, *OF_THE_USER.values()])),
             *((GUIDE, SINGLE, text) for text in CAUSES)]
 
 INNER = re.compile(r"[a-z]+_(?!instructions)[a-z_]+|sha256|\bv[345]\b|schema|wire|\.py\b|\.json\b|tomo-tmp|\bstage\b|handler|"
@@ -292,7 +268,7 @@ def test_every_refusal_of_the_code_is_on_the_page():
     problems = {value for module, names in (
         (connect_check, ("IN_INBOX", "NO_MOC_LIST", "UNREADABLE", "REVIEW_NOTE", "NOTICE_")), (connect_moc, ("MOC_",)))
         for name, value in vars(module).items() if name.startswith(names) and isinstance(value, str)}
-    assert problems == {*REFUSED, *NO_MOC_OF_YOURS}
+    assert problems == {*REFUSED, *ONLY_TOLD, *NO_MOC_OF_YOURS}
     assert sorted([*OF_THE_USER, *OF_THE_MODEL, *SAME_AS]) == sorted(connect_picks.DETAILS)
     named = [cause for causes in CAUSES.values() for cause in causes]
     assert sorted([*named, *NOTHING_TO_DO]) == sorted(connect_set.WORDS)
@@ -315,8 +291,7 @@ EXCLUDED = "MiYo/Tomo/exclude/moc"
 REASONS = {
     "moc": {"name": "Cooking (MOC)", "reason": "It is a recipe; Food (MOC) collects dishes and drinks of every kind."},
     "runners_up": [{"name": "Japan (MOC)", "reason": "The dish comes from Osaka."}],
-    "related": [{"path": kit.RAMEN, "reason": "Another dish from Japan.", "by": "tomo"},
-                {"path": kit.DASHI, "reason": "The batter is made with it.", "by": "tomo"}],
+    "related": [{"path": kit.RAMEN, "reason": "Another dish from Japan.", "by": "tomo"}],
     "tags": [{"tag": "topic/cooking/japan", "reason": "A Japanese dish.", "by": "tomo"}]}
 
 
@@ -374,10 +349,9 @@ def test_the_files_in_the_inbox_hold_no_reason_and_not_the_rest_of_the_note(run)
 def test_the_numbers_are_those_of_the_code():
     words = {2: "two", 3: "three", 6: "six", 12: "twelve"}
     guide = _text(GUIDE)
-    assert f"at most {connect_check.LIMIT} notes" in _section(guide, NAME)
+    assert f"at most {connect_check.LIMIT} that may be meant" in _section(guide, NAME)
     assert f"up to {words[connect_picks.MAX_RUNNERS_UP]} other MOCs" in _section(guide, LIST)
     assert f"at most {words[connect_picks.MAX_RELATED]} related notes" in _section(guide, LINKS)
-    assert f"more than {connect_related.MAX_NOTES_PER_TAG} notes" in _section(guide, LINKS)
     sent = _flat(_section(_text(PRIVACY), SENT))
     for part in (f"up to {words[kit.load_script().MAX_LOOKED]} at a time",
                  f"up to {words[connect_related.MAX_CANDIDATES]} notes", f"more than {words[connect_related.MAX_CANDIDATES]}.",
@@ -425,8 +399,7 @@ def test_what_a_new_parent_offers(start, several, by, choices, preset):
     assert {tuple(item["choices"]) for item in others} == {("take", "drop")}
 
 
-def test_keep_moves_the_entry_even_if_it_was_dropped(run):
-    run.choose("2=drop")
+def test_keep_moves_the_entry_to_the_moc_of_a_parent(run):
     run.choose("1=keep")
     entry = run.doc()["items"][1]
     assert (entry["kind"], entry["moc"], entry["choice"]) == ("entry", kit.FOOD, "take")

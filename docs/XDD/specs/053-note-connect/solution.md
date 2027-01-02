@@ -333,7 +333,8 @@ tomo-tmp/connect/<stem>/
                    # number given in this run, the MOC each related pick from a section came from, and
                    # whether the list said that a comment in the frontmatter will be lost;
                    # `unshown`: choices wait that no list has shown yet, and an entry such a
-                   # choice moves carries `named`, the MOC it was given for ("" for the one of a kept parent)
+                   # choice moves carries `named`, the path of the MOC it was given for ("" when
+                   # that list had no entry)
   payloads.json    # both inbox texts, from the first write on; also what the answer says, for a frozen run
 tomo-tmp/connect/view.md   # the list for the approval
 ```

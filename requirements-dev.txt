@@ -3,6 +3,6 @@
 # dependencies (PyYAML, jsonschema) ship in the Docker image; faster-whisper is
 # left out because the voice_model tests are opt-in.
 jsonschema==4.26.0
-pytest==9.0.3
+pytest==9.2.0
 PyYAML==6.0.5
 ruff==0.15.12

@@ -68,3 +68,4 @@ This phase makes the command usable in a session.
 - **T4.1 (from T2.5):** docstrings and WHY pages of `amend-instructions.py`, `note-instructions.py`, `note_meta` and `tomo-note-view` still speak of two views; there are three.
 - **T4.2 (from T2.4):** when Tomo's own MOC is in the list with `keep` and the user then asks for that MOC, run `choose` for the parent; `moc_by: user` alone changes nothing, because the choice belongs to the MOC. The list itself names a parent that is no MOC or does not exist (`connect_set`).
 - **T4.2 (from T2.4):** the skill has a sentence for every cause and note in the docstring of `connect_build`, also for `related-is-chosen-moc` and `related-is-parent`.
+- **T4.2 (from T3.3):** after a wrong number or choice the list is still there; say what was wrong and ask again. After any other refusal of `choose`, run `propose` before asking.

@@ -252,6 +252,7 @@ graph TD
 | `lib/connect_build.py` | One pass over picks and fresh readings: items with presets, causes and bases, and their actions |
 | `lib/connect_items.py` | The list across calls: numbers, choices, comparison at delivery, the answer |
 | `lib/connect_read.py` | What a step reads before it decides: configuration, links and name counts from Kado, the run from its stage |
+| `lib/connect_now.py` | What `picks.json` and Kado say right now, for every list: the one input of propose, choose and deliver |
 | `lib/connect_shape.py` | Have the cache and the settings the shape the run relies on |
 | `lib/stage_cli.py` | Arguments, output and exit codes shared with `/amend` |
 | `lib/connect_set.py` | Actions of the taken items, envelope, readable file, view |
@@ -274,7 +275,7 @@ tomo/scripts/
     ├── connect_picks.py             # NEW
     ├── connect_build.py             # NEW
     ├── connect_items.py             # NEW
-    ├── connect_read.py, connect_shape.py, stage_cli.py  # NEW
+    ├── connect_read.py, connect_now.py, connect_shape.py, stage_cli.py  # NEW
     ├── connect_set.py               # NEW
     ├── connect_apply.py             # NEW (step 2)
     ├── property_edit.py             # NEW
@@ -301,7 +302,7 @@ tests/
 ├── test_connect_picks.py, test_connect_build.py, test_connect_items.py (connect_items_kit.py)
 ├── test_connect_meta.py, test_connect_set.py
 ├── test_connect_end_to_end.py       # applied by the Hashi stand-in
-├── test_connect_instructions.py     # lifecycle on the fake vault
+├── test_connect_instructions.py, test_connect_propose.py (connect_vault_kit.py)  # lifecycle on the fake vault
 ├── test_connect_privacy.py          # allowlist walk
 ├── test_ctx_inventory.py            # same output before and after the move
 ├── test_note_connect_skill.py, test_connect_docs.py
@@ -342,9 +343,9 @@ tomo-tmp/connect/view.md   # the list for the approval
 | `find` | `--name <text>` | `ok`: `exact[]`, `contains[]` (paths, at most 20 each, `more` says how many are left out) |
 | `new` | `--target <path.md>` `[--despite-waiting]` | `ok`: `stem, target, is_moc, parents[{n, link, path, is_moc}]`, `notices[]` (`exclude-note`, `set-unreadable` with `path`, `links-unknown`: the graph gave no answer for the note, so no parent is recognised), `tags_left_out?` (`no-prefixes`, `no-proposable-prefix`); `waiting`: `sets[]`; `refused`: `problem` ∈ `in-inbox, review-note, unreadable, no-moc-list` |
 | `look` | `--stem S` `[--moc <name>]…` `[--moc-path <path.md>]…` (a MOC the user names that the list does not hold), at most 6 together; none: no MOC fits | `ok`: `mocs[{name, path, listed, sections[{text, entries}]}]`, those asked for first, then the current parents that are MOCs, each read once (`listed` is null when the graph gave no answer), and `left_out[{name or path, problem}]`; `refused` when none of those asked for can be used: `problem` for one, `problems[{name or path, problem}]` for several, each ∈ `moc-unknown, moc-is-note, moc-below-note, moc-excluded, moc-unreadable` |
-| `candidates` | `--stem S` `[--moc <name> --section <heading>]` | `ok`: `count`; the text is in `candidates.md`. Without a section only the shared tags count; `refused`: the problems of `look`, or `heading-unknown` |
-| `propose` | `--stem S` | `ok`: `items[{number, kind, choice, choices}]`, `notes[{note, item, links?}]`, `runners_up[]`, `deliverable`, view written; `needs-place`: `relationship, headings[]`; `refused`: `findings[{check, item, detail}]`; `nothing`: `reasons[]` |
-| `choose` | `--stem S` `<number>=<choice>…` | as `propose`; `refused` when a number or choice does not exist, then nothing changed; `refused` `picks-changed` when `picks.json` differs from the one proposed |
+| `candidates` | `--stem S` `[--moc <name> --section <heading>]` | `ok`: `count`, `notices?[{notice: links-unknown, path}]` when the graph gave no answer for the MOC; the text is in `candidates.md`. Without a section only the shared tags count; `refused`: the problems of `look`, or `heading-unknown` |
+| `propose` | `--stem S` | `ok`: `items[{number, kind, choice, choices}]`, `notes[{note, item, links?}]`, `runners_up[]`, `deliverable`, view written; `needs-place`: `relationship, headings[]`; `refused`: `findings[{check, item, detail}]`, or `problem: unreadable` when the note is gone; `nothing`: `reasons[{note, item, links?}]` |
+| `choose` | `--stem S` `<number>=<choice>…` | as `propose`; `refused` when a number or choice does not exist, then nothing changed; `refused` `picks-changed` when `picks.json` differs from the one proposed, or no list was shown yet. After a wrong number or choice the view stays as it was, and Kado is not asked; after any other refusal it is gone until the next `propose` |
 | `deliver` | `--stem S` `[--restem]` | `delivered`: `instructions_json, instructions_md, target, moc, changes[], old_moc_lists?`; `changed`: `numbers[]` (empty when choices were never shown), `deliverable`, view written again; `refused`: `picks-changed`, or `findings[]`; `nothing`: everything is there by now; `set-gone`; `failed`: `step`; `exists`: `exists_path, frozen` |
 | `drop` | `--stem S` | `ok`: `removed, landed[]` |
 
@@ -537,6 +538,8 @@ sequenceDiagram
 | Frontmatter unreadable (the block in the note text does not parse to a mapping; Kado reports that as "no properties"), or Kado's values and the text disagree | items that need it `blocked` | The rest is proposed (F6-AC5) |
 | Link graph gives no answer for a MOC | entry `blocked` `listing-unknown` | No entry without knowing whether it is there |
 | Picks name an unknown MOC, heading, candidate or tag, or lack a section for a MOC that may get the entry | `refused` with findings | The model corrects `picks.json`; nothing is shown |
+| `picks.json` missing, not JSON, or over 200,000 bytes | `refused` with a finding | `picks-missing`, `picks-not-json`, `picks-too-large` |
+| Link graph gives no answer for the note | notice `links-unknown` | The list says of each parent that it is unknown, not that it is no MOC |
 | A tag value a fixed list does not hold | finding `tag-unknown` | From Tomo: removed. From the user: asked once, then `confirmed` |
 | `picks.json` changed after `propose` | `deliver` answers `refused` `picks-changed` | `propose` again, new approval |
 | The chosen MOC can no longer be used at delivery | `changed` | Parent and entry `blocked` with the answer of `look`; the rest stays |
@@ -625,7 +628,7 @@ Sections of a MOC: `look` names each heading text once, because Hashi takes the 
 - **Configuration:** none new.
 - **Dependencies:** Hashi 0.36.0 or later, a filled MOC list from `/explore-vault`.
 - **Order:** PR 1 `/connect` (Features 1–9 and 11), PR 2 `/note` (Feature 10). Each can be reverted alone.
-- **Performance:** at most 40 Kado calls until the list for a note with one parent, two MOCs looked at and three related picks: note, frontmatter, waiting sets, 2–3 MOCs with graph, up to 12 candidates, the tag list and one search per tag, one name search per link written. Each further MOC looked at adds two, each further parent MOC about five, each set in the inbox one. A name with an umlaut costs one more at each lookup, because it is searched in both Unicode forms: 43 calls when only the note has one, 47 when every name has. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
+- **Performance:** at most 40 Kado calls until the list for a note with one parent, two MOCs looked at and three related picks: note, frontmatter, waiting sets, 2–3 MOCs with graph, up to 12 candidates, the tag list and one search per tag, one name search per link written. Measured: 39 (find 1, new 5, look 6, candidates 16, propose 11). Each further MOC looked at adds two, each further parent MOC about five, each note the user names two, each set in the inbox one. A name with an umlaut costs one more at each lookup, because it is searched in both Unicode forms: 43 calls when only the note has one, 47 when every name has. Kado allows 20 calls in 5 seconds per address, so candidates are read one after the other with the client's pacing.
 
 ## Cross-Cutting Concepts
 

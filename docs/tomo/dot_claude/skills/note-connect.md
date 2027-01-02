@@ -57,11 +57,31 @@ WHY: Only the user can decide about an unfinished run (F9-AC1). What can be offe
 
 - A run with a list goes on through `propose`, which keeps numbers and choices and compares every place again (F9-AC2).
 - A run with `items: 0` never showed a list. The numbered parents and the notices of `new` are told once and by no other
-  command, so the run is dropped and started again for the same note.
+  command, so the run is dropped and started again for the same note. What the user asked for then goes with it: its
+  `picks.json` is removed, and a wish such as "replace my parent" never stood there. So the skill says that it has to be
+  named again.
 - A run with `items: null` has a damaged list. Without a file in the inbox nothing but `drop` works on it.
 - A frozen run is finished as it was built (ADR-11). `deliver` asks Kado first; when no file is there, it opens the run
   again and delivers the approved list at once. The user has to know that before they choose, because there is no further
   question. Who wants to change something has to drop it.
+
+## Why a Wish Counts Only for Its Note
+
+WHY: Unfinished runs come before the request. "Replace the parent" of `/connect Ramen, replace the parent` must not reach
+the list of another note that is resumed first. So a wish in the request counts only for the note named there.
+
+For an unfinished run of that note it does count. Otherwise the tag or the MOC the user has just asked for would be
+missing in the resumed list, without a word.
+
+A run can end before a wish is in its list: Kado fails, or the run is frozen and Finish delivers what was approved then.
+The next `/connect` does not know that wish. So the skill names it at the end.
+
+## Why a Set That Waits Is Best Applied First
+
+WHY: Both sets were built from the note as it is now. Hashi compares each place before it changes it, so the second set
+fails wherever the first one was: a tag the user asked for in the second run would never arrive. For the same reason the
+skill does not start a second run for a wish that Finish could not take. "Go on" stays possible, because the two sets can
+change different places (F1-AC8).
 
 ## Why Name Lookup Never Picks (F1-AC3, F1-AC4)
 
@@ -98,10 +118,22 @@ WHY: `choose` changes what happens with an item that is there. New content, such
 `picks.json` that is not the one of the last list.
 
 When the user asks for the MOC that is in the list already with `keep`, rewriting `moc_by` would change nothing,
-because the choice belongs to the MOC. `choose` is the way then.
+because the choice belongs to the MOC. `choose` is the way then. The view says of such a MOC that it is not taken as parent,
+so the rule names the item and not "the new parent".
+
+A MOC Tomo picks because a parent has to go is entered like one of the user: its section, the candidates and the related
+notes follow it (F2-AC9). Only the preset differs.
+
+The entry has no MOC of its own in `picks.json`; it follows the parent. So "put the entry into Japan (MOC)" is a new MOC
+too, also when Japan (MOC) is a parent already. Dropping the entry of the first parent would leave no entry at all.
 
 Every call of the script removes the view, also `find` and `look`. So a change that is given up again needs `propose`
-before the next question, and step 6 runs it when the view is not there. The one exception is a wrong number or choice: the script leaves that list as it was.
+before the next question, and step 6 runs it when the view is not there. The one exception is a wrong number or choice:
+the script leaves that list as it was.
+
+## Why "nothing more was written"
+
+WHY: Before `waiting` or an Abort, the same session can have delivered an unfinished run of another note.
 
 ## Why the Report of a Drop Says "if it still exists"
 
@@ -114,16 +146,33 @@ WHY: `changed` names numbers but no items, and a refused `choose` says nothing a
 from the last answer that had `items`. The view shows number, current and other choices of every item whenever a question
 is asked. For the same reason the skill looks there, and not at `deliverable`, for a list that changes nothing.
 
-## Why a Choice in the Request Is Made Before the First Question
+## Why Open Wishes Are Settled Before the Question
 
-WHY: `picks.json` says what fits, not what happens: with several parents allowed the preset is `add`, also when
-`replaces` is set. "Replace my second parent with X" would be shown, and maybe approved, as an added parent. So the skill
-runs `choose` for it before it asks.
+WHY: `picks.json` says what fits, not what happens. With several parents allowed the preset is `add`, also for "replace my
+second parent with X"; with one allowed it is the replacement, also for "keep my parent and add X". And the script says
+nothing about a heading for a new line when the note or the settings have a place for it. So the skill compares the list
+with the open wishes before it asks. What the list does not show is made, or the user hears why not.
+
+`nothing` is no exception: everything in a resumed run can be there by now, while the request brings something new. It has
+no view. So what stands in `picks.json` counts as answered, and its `reasons` say why nothing changes. Otherwise "no tags"
+or "put it into Food (MOC)" would be entered again and again.
+
+A wish stays open while the list does not show it, not only until it was made once. With another MOC the choices start at
+the preset again, and "replace my parent" would be gone.
 
 ## Why One New Parent per Run
 
 WHY: `picks.json` and the list have one parent item. A second MOC the user asks for would become a runner-up, which looks
-like a suggestion and changes nothing. The skill says so and asks which one comes first.
+like a suggestion and changes nothing. The skill says so and asks which one comes first. Whether the next run can add a
+second parent depends on the settings. For a note without a parent no answer of the script tells them, so the sentence
+names the condition. It speaks of MOCs and not of parents, because one of them can be a parent already.
+
+## Why One Parent Only Is a Question
+
+WHY: Where the settings allow one parent, "keep my parent and add Cooking" cannot be met: the old one goes, or Cooking does
+not come. The preset for a MOC of the user is the replacement, so the parent they wanted to keep would go. The finding
+`replaces-missing` leads to the same question when the note has several parents. Both stand in one section, since only what
+is done with the answer differs. A missing `add` alone does not say it: a note without a parent offers `take` and `drop`.
 
 ## Why a Wish for New Content Can Be Left Out
 
@@ -144,10 +193,10 @@ the list would show another MOC with the same number, and the user could approve
 ## Why a Reference File Holds the Codes and New Content
 
 WHY: The view says every cause in words already. The codes are only needed when there is no view: for `nothing`, for a
-refused MOC and for findings. New content is needed only
-when the user asks for it. Keeping both out of `SKILL.md` keeps its last steps inside what survives a compaction. The
-sentences are those of the view (`WORDS` in `lib/connect_set.py`), and a test compares both, so the user reads the same
-words in both places.
+refused MOC and for findings. New content and the question about the one parent are needed only when the user asks for
+something, and a delivery seldom stops. Keeping all this out of `SKILL.md` keeps its last steps inside what survives a
+compaction. The sentences are those of the view (`WORDS` in `lib/connect_set.py`), and a test compares both, so the user
+reads the same words in both places.
 
 ## Why `nothing` Ends With a Drop
 
@@ -166,7 +215,8 @@ WHY: Each answer leaves the run in another state, and each offer is one that wor
 - `exists` with `frozen: true`: `--restem` is refused, since it would leave the landed file without its partner. The user
   makes the name free.
 - `set-gone`: an old set is never rebuilt (ADR-11), since a second one could follow an applied one.
-- `old_moc_lists` is only there when Kado knows it. Without it the old MOC may still list the note, so the report hedges.
+- `old_moc_lists` is only there when Kado knows it. Without it the old parent may still list the note, so the report
+  hedges. It says parent, because the one that was replaced need not be a MOC.
 - "Keep for later" exists because an Abort drops the run, and a landed file can only be named as long as the run is there.
 
 ## Why the Skill Has No kado-write Tool

@@ -1,5 +1,5 @@
 # Note Connect — Answers
-# version: 0.1.1
+# version: 0.1.2
 
 The Rules of `SKILL.md` apply here too.
 
@@ -22,24 +22,50 @@ These depend on who chose the value:
 
 Ask the user for these:
 - `place-heading-unknown`: say that the note does not have this heading, or has it twice. Take that answer out of `place_heading` and run `propose`; it asks for the heading again.
-- `replaces-missing`, `replaces-unknown`: print the current parents, numbered in the order in which they stand in the note, and ask which one is replaced, or `0 No new parent`. Write the number as `"replaces"`. No new parent: `"moc": null` and `"current_parent_fits": true`.
+- `replaces-missing`, `replaces-unknown`: when the user has said which parent goes, write its number as `"replaces"`. Otherwise do as "One parent only" below says.
 
 These are about the words of `choose`, answered in step 6:
 - `choice-malformed`, `number-unknown`, `number-twice`, `choice-unknown`
 
+## One parent only
+
+Say that the settings allow one parent only. Print the current parents, numbered in the order in which they stand in the note, and ask which one the new MOC replaces, or `0 No new parent`.
+- After the finding `replaces-missing` or `replaces-unknown`: write the number as `"replaces"`. No new parent: `"moc": null`, `"current_parent_fits": true`, and the related notes picked again as in step 4.
+- In a list: choose `replace:<n>` with this number. No new parent: `keep`.
+
 ## New content
 
-Change only what the user asked for in `picks.json` and keep every other row; Read the file first when it is there. Write `"by": "user"` in each row the user asked for; it needs no `reason`.
+Change only what the user asked for in `picks.json` and keep every other row. Read the file first when it is there, and `note.md` when you have not read it in this session. Write `"by": "user"` in each row of `related` and `tags` the user asked for; it needs no `reason`.
 
 To find a note the user names, run `find` and ask as in step 2, with two differences: the path goes into the row below, never to step 3, and the last option is `0 Leave it out` in place of Abort. When nothing was found, ask for another name or `0 Leave it out`. Leave it out: change nothing for this wish, keep the run and everything else, and go on; when a list was shown before, run `propose` and show it again.
 
-- A MOC that the list shows as the new parent already: use `choose` with `add`, `take` or `replace:<n>` instead.
-- Two or more new parents: say that one run adds one parent and that another `/connect` can add the next one once this set is applied. Ask which one to take now. Never put the others into `runners_up`.
-- Another MOC: `look` with its name. When it is `moc-unknown`, find the note, then run `python3 scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any other problem, say its sentence and ask for another MOC, or `0 Leave it out`. Then set `moc`, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`, add its row to `sections`, run `candidates` for it, and pick the related notes that are not by the user again, as in step 4.
+- An old parent is to stay or to go, and the note has none: keep a hint that says so, and choose as if this had not been asked.
+- The MOC in the first line of the item Parent, also as one that is not taken: only a choice of step 6.
+- Two or more MOCs the note is to go into: say that one run takes one of them, and that another `/connect` can take the next one once this set is applied, as a further parent only when the settings allow several. Ask which one to take now. Never put the others into `runners_up`.
+- Another MOC the user names: `look` with its name. When it is `moc-unknown`, find the note, then run `python3 scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any other problem, say its sentence and ask for another MOC, or `0 Leave it out`. Then set `moc`, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`, add its row to `sections`, run `candidates` for it, and pick the related notes that are not by the user again, as in step 4.
+- No MOC is named, but a new parent is needed, since the old one is to go or the one in the list does not suit: choose one as in step 4 that is no parent of the note, and enter it like one the user names, but with `"moc_by": "tomo"` and a `reason`.
+- No new parent, or the old one stays and no MOC is named: in a list a choice of step 6. Before there is a list, run `look` without `--moc` and write `"moc": null`, and `"current_parent_fits": true` when the note has a parent.
+- Which old parent stays beside a new one, or goes for it: a choice of step 6, made once the list is there.
+- The entry is to go into the MOC of another parent the note has: enter that MOC like one the user names. No parent changes.
+- An entry in a MOC that is no parent and is not to become one: when the note has no parent, take the entry and drop the parent in step 6. Otherwise this cannot be made: the entry goes into the MOC of a parent.
 - Another place in the MOC: change its row in `sections`; take the heading from `look`, or a new section with the name the user gives.
-- Another place for a new line in the note: change `place_heading`.
+- Another place for a new line in the note: write the heading into `place_heading` as `note.md` has it, without `#`. When the list shows another place all the same, the note or the settings have one for it already.
 - A related note: find it, then add its path to `related`.
 - A tag: add it to `tags` as the user typed it, without `#`.
+- No related notes, or no tags: `[]`.
+
+## Stopped deliveries
+
+- `set-gone`: say that the instruction set was in the inbox and is gone, probably applied or removed, and that this run cannot be completed. Ask `1 Drop · 2 Keep for later`.
+- `failed`: say which file failed (`step`: the instruction set or the readable file). First match wins:
+  - `problem` `set-invalid`: say that this is a fault in Tomo, that nothing was written and that trying again does not help. Ask `1 Drop · 2 Keep for later`.
+  - `frozen` false: say that nothing was written and that the list is kept as approved. Ask `1 Try again · 2 Keep for later · 3 Drop`.
+  - `frozen` true: say that a file is or may be in the inbox and that the run can no longer be changed. Say what Try again does, as for Finish in step 1. Ask `1 Try again · 2 Keep for later · 3 Drop`.
+- `exists`: say that `exists_path` is in the inbox already and that nothing was overwritten.
+  - `frozen` false: ask `1 Use another name · 2 Abort`. Use another name: run `python3 scripts/connect-instructions.py deliver --stem <stem> --restem` and answer it as step 7.
+  - `frozen` true: say that the user has to rename or remove that file first. Ask `1 Try again · 2 Keep for later · 3 Drop`.
+
+Try again: run `deliver` again.
 
 ## Sentences
 

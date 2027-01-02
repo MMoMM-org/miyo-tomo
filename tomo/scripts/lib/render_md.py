@@ -1,4 +1,4 @@
-# version: 0.44.0
+# version: 0.44.1
 """render_md.py — deterministic markdown rendering for the instruction set.
 
 Extracted from instruction-render.py (#42, D-07 Constitution L2 split). Turns the
@@ -23,6 +23,7 @@ from lib.refusal_sentences import (
     withheld_attachment_remedy,
 )
 from lib.left_out_notices import left_out_notices
+from lib.note_yaml import load_note_yaml
 from lib.render_changed_since import changed_since, relationship_steps
 from lib.render_helpers import (
     WITHDRAWAL_GUARDS,
@@ -512,7 +513,7 @@ def unwrap_list_repr(value):
         # A [[wikilink]] also starts with "[" — never treat it as a list-repr.
         if s.startswith("[") and not s.startswith("[["):
             try:
-                parsed = yaml.safe_load(s)
+                parsed = load_note_yaml(s)
             except yaml.YAMLError:
                 parsed = None
             if isinstance(parsed, list):

@@ -244,10 +244,12 @@ from the same label table as the rest of the document. The function is pure
 and idempotent (a marked text comes back unchanged), so the delivery can
 decide from its result whether a write is still needed and a resumed mark
 never stacks a second word. It parses the frontmatter the way
-`review_doc_parse` does (the first `---` block, `yaml.safe_load`) and
+`review_doc_parse` does (the first `---` block, `load_note_yaml`, so an
+impossible date does not stop the mark: [note_yaml](note_yaml.md)) and
 serialises it back with `yaml.safe_dump` — a round trip of Tomo's own
 frontmatter, never a regex edit; only the `tomo` block changes, the
-top-level `review_*` keys are rewritten as read. The run id stays the
+top-level `review_*` keys are rewritten as read. With an impossible date in
+it, the other values come back as text (`rating: 5` as `'5'`). The run id stays the
 document's: the mark is the same run's last step, not a new run. Why the
 whole text is written once with one guard rather than a frontmatter merge
 plus a title write: docs/tomo/scripts/review-instructions.md, "WHY the Mark

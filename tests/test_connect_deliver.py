@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.3.0
 """tests/test_connect_deliver.py — deliver and drop of connect-instructions.py on a fake vault (spec 053 T3.4).
 
 F8-AC1 to F8-AC3, F8-AC7, F8-AC8, F9-AC2 to F9-AC5, F2-AC5 and F7-AC5 through the command. Every Kado call and every
@@ -443,6 +443,18 @@ def test_restem_compares_before_it_moves(start, vault):
     edit(vault, PATH, "recipe", "recipe, dinner")
     assert run.deliver("--restem")["status"] == "changed"
     assert run.stage.exists() and len(list(cm.stage_root(run.root).iterdir())) == 2, "the stage and its view"
+
+
+def test_a_restem_that_leaves_the_old_stage_never_writes_two_sets(start, root, vault, monkeypatch):
+    run = start().shown()
+    with monkeypatch.context() as patched:
+        patched.setattr(cm.shutil, "rmtree", lambda *_, **__: (_ for _ in ()).throw(PermissionError("x")))
+        assert call(run, "--restem") == (2, None, "connect-instructions: local I/O failed (PermissionError)\n")
+    stems = [path.name for path in cm.stage_root(root).iterdir()]
+    assert len(stems) == 2 and run.stem in stems
+    for run.stem in stems:
+        call(run)
+    assert len(vault.writes) == 2, "one set and its readable file"
 
 
 @pytest.mark.parametrize("call_, landed", [("write_file", True), ("write_note", False), ("write_note", True)])

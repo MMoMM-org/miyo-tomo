@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """tests/test_connect_meta.py — the working files of one /connect run and the three approval views (spec 053 T2.5)."""
 from __future__ import annotations
 
@@ -359,6 +359,42 @@ def test_restem_writes_meta_when_the_files_are_there(tmp_path, monkeypatch):
     monkeypatch.setattr(note_io.os, "replace", replace)
     cm.restem_stage(tmp_path, cm.read_meta(old))
     assert seen == [set(FILES)]
+
+
+@pytest.mark.parametrize("error", [OSError, KeyboardInterrupt])
+def test_an_old_stage_that_cannot_be_removed_is_stale(tmp_path, monkeypatch, error):
+    """Two runs that can both be delivered would write two sets for the same changes."""
+    meta = cm.read_meta(_run(tmp_path, FILES))
+
+    def refuse(*_args, **_kw):
+        raise error("x")
+    monkeypatch.setattr(cm.shutil, "rmtree", refuse)
+    with pytest.raises(error):
+        cm.restem_stage(tmp_path, meta)
+    listing = cm.list_stages(tmp_path)
+    assert meta.stem != STEM and [draft["stem"] for draft in listing.drafts] == [meta.stem]
+    assert listing.stale == [STEM]
+
+
+@pytest.mark.parametrize("removed", [False, True], ids=["before", "after"])
+@pytest.mark.parametrize("error", [OSError, KeyboardInterrupt])
+def test_a_restem_that_stops_at_the_old_meta_leaves_one_run(tmp_path, monkeypatch, error, removed):
+    """Whichever run has its meta.json is the one that stays, with every file."""
+    meta = cm.read_meta(_run(tmp_path, FILES))
+    unlink = Path.unlink
+
+    def stop(path, *args, **kw):
+        if path.parent.name == STEM and path.name == "meta.json":
+            if removed:
+                unlink(path, *args, **kw)
+            raise error("x")
+        unlink(path, *args, **kw)
+    monkeypatch.setattr(Path, "unlink", stop)
+    with pytest.raises(error):
+        cm.restem_stage(tmp_path, meta)
+    (draft,) = cm.list_stages(tmp_path).drafts
+    assert draft["stem"] == meta.stem and (meta.stem == STEM) is not removed
+    assert {name: cm.read_file(cm.stage_dir(tmp_path, meta.stem), name) for name in FILES} == FILES
 
 
 # ── the three views ──────────────────────────────────────────────────────

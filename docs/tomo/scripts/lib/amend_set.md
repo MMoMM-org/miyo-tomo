@@ -113,3 +113,9 @@ The drafted block is trimmed by `hashi_anchor.block_lines`, and the note's
 lines come from `hashi_anchor.hashi_lines`, so the presence check (`block_present`)
 and the emitted `content` read the same lines with the same whitespace rule.
 See `hashi_anchor.md`, "WHY One Whitespace Rule for Blank".
+
+## WHY `/connect` Takes the Envelope and the Readable File From Here (v0.2.0)
+
+Both files of a `/connect` run are the same but for the actions and the line that says where to change things. A copy
+could start to differ from the schema or from what the delivery compares. So `set_document` and `render_readable` take
+any stage state with `stem`, `run_id`, `generated` and `profile`, and the line is a parameter.

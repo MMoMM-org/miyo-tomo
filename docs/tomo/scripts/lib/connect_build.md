@@ -86,3 +86,8 @@ although the parent line itself did not change. Both items are blocked with the 
 
 It is stored in the stage and holds lines and headings. Only whether it is the same matters. `place` names the kind of
 place, never its text.
+
+## WHY an Item Holds `by_user` and `heading` (v0.3.0)
+
+The list says "you asked for it" for a user's own pick, and where a new line goes. A reason alone does not tell who
+picked, because the model may give one for a user's pick too. And the basis names only the kind of place, never its text.

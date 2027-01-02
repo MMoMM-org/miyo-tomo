@@ -8,7 +8,7 @@
 - a new line that builds an action and that no case runs, or a case that no longer reaches one:
   `test_every_place_that_builds_an_action_is_in_the_sweep`;
 - a place that stays in `NO_SCRIPT_YET` although its script is there: `test_no_place_waits_for_a_script_that_exists`;
-- a new script that wraps actions in a set of its own: `test_a_set_is_built_in_four_places_only`;
+- a new script that wraps actions in a set of its own: `test_a_set_is_built_in_five_places_only`;
 - a time Hashi refuses: `test_a_time_is_one_hashi_accepts`.
 
 All data is synthetic; every file goes to tmp_path.
@@ -186,12 +186,14 @@ def test_no_place_waits_for_a_script_that_exists():
         f"{CONNECT.name} is there: add its cases to producer_sweep_kit.CASES and empty NO_SCRIPT_YET")
 
 
-def test_a_set_is_built_in_four_places_only():
-    """Each of them has its gate in test_052_set_gate.py, which runs the scripts."""
+def test_a_set_is_built_in_five_places_only():
+    """Each of them has its gate in test_052_set_gate.py. ``set_document`` is the envelope of amend_set; its users count too."""
     found = {str(m.relative_to(SCRIPTS)) for m in SCRIPTS.rglob("*.py")
              for node in ast.walk(ast.parse(m.read_text(encoding="utf-8")))
-             if isinstance(node, ast.Constant) and node.value == "tomo-instructions"}
-    assert found == {"instruction-render.py", "lib/note_actions.py", "lib/amend_set.py", "lib/review_actions.py"}, (
+             if isinstance(node, ast.Constant) and node.value == "tomo-instructions"
+             or getattr(node, "attr", getattr(node, "name", None)) == "set_document"}
+    assert found == {"instruction-render.py", "lib/note_actions.py", "lib/amend_set.py", "lib/review_actions.py",
+                     "lib/connect_set.py"}, (
         "a new file builds an instruction set: ask lib/set_check.require_deliverable before its first write, test that "
         "in test_052_set_gate.py, add a case to producer_sweep_kit.CASES, then name the file here")
 

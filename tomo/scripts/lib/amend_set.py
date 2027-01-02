@@ -1,5 +1,5 @@
 # amend_set.py — the instruction set, readable file and approval view of one /amend draft.
-# version: 0.1.2
+# version: 0.2.0
 """Build what one /amend draft delivers from its stage state, the drafted block and the note as read.
 
 ``build_action`` returns the one action ``I01``: ``insert_under_marker`` (placement ``inside`` or
@@ -9,7 +9,9 @@ from ``meta.section_sha256``. An insert's block ends in a blank line unless the 
 the insertion point (``needs_blank_after``). ``build_set`` wraps it in the wire envelope.
 ``render_readable`` returns the inbox ``.md`` (``tomo.sources`` empty, no old text, no
 fingerprint). ``render_view`` returns the stage-only approval view: a header line and a ``diff``
-fence longer than any backtick run in the diff. Lines and blank lines follow ``hashi_anchor``.
+fence longer than any backtick run in the diff. ``/connect`` takes ``set_document`` (the envelope around given
+actions) and ``render_readable`` from here, with its own stage state and ``view_line``.
+Lines and blank lines follow ``hashi_anchor``.
 
 No Kado, no clock, no file I/O.
 
@@ -84,26 +86,31 @@ def build_action(meta: AmendMeta, content: str, note_text: str) -> dict:
     return action
 
 
-def build_set(meta: AmendMeta, content: str, note_text: str) -> dict:
-    """Return the whole instruction set document; the schema version is read from the schema."""
+def set_document(meta, actions: list[dict]) -> dict:
+    """Return the instruction set with ``actions``; the schema version is read from the schema."""
     return {
         "schema_version": wire_schema_version(WIRE_SCHEMA),
         "type": WIRE_TYPE,
         "generated": meta.generated,
         "profile": meta.profile,
         "md_peer": f"{meta.stem}_instructions",
-        "actions": [build_action(meta, content, note_text)],
+        "actions": actions,
     }
 
 
-def render_readable(meta: AmendMeta, actions: list[dict]) -> str:
+def build_set(meta: AmendMeta, content: str, note_text: str) -> dict:
+    """Return the whole instruction set document of one amendment."""
+    return set_document(meta, [build_action(meta, content, note_text)])
+
+
+def render_readable(meta, actions: list[dict], *, view_line: str = VIEW_LINE) -> str:
     """Return the readable instructions file: a view line, ``tomo:`` with ``sources: []``."""
     md = render_instructions_md(actions, {"generated": meta.generated, "profile": meta.profile},
                                 {"templater_hint": False})
     head, sep, rest = md.partition(_TITLE)
     if not sep:
         raise ValueError("rendered instructions carry no title")
-    md = f"{head}{_TITLE}\n{VIEW_LINE}\n{rest}"
+    md = f"{head}{_TITLE}\n{view_line}\n{rest}"
     return merge_tomo_block_into_markdown(md, stable_block("instructions", "pending-apply", meta, sources=[]))
 
 

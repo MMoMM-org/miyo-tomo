@@ -1,5 +1,5 @@
 # connect_build.py — makes the items of one /connect list, and their actions, from the picks and fresh readings.
-# version: 0.2.2
+# version: 0.3.0
 """What can be done for one note, item by item (spec 053 T2.4, ADR-3, ADR-5, ADR-6).
 
     built = build(picks, offer, note, former)        # picks, offer: lib/connect_picks; former: {key: item} as last shown
@@ -19,7 +19,8 @@ An item is a dict:
                 when done. A blocked item has them too: another choice may work
     choice      one of them, None when done
     old, new    the place as it stands, and the line, link or tag to come. For keep both are the same
-    reason      from the picks, one line
+    reason      from the picks, one line; by_user: the user asked for it
+    heading     parent, related: the heading a new line goes below, else None
     basis       {place, sha256}: differs when the place of this item does
     moc, moc_name   parent and entry: the MOC the choice was made for; else None
     parents     parent: [{n, link, path, is_moc}], the current ones, ``path`` None when there is no such note; <n> of replace counts here, from 1, in the order of the place
@@ -180,7 +181,8 @@ class _List:
 
     def _item(self, kind: str, key: str, basis: dict, **fields) -> dict:
         item = {"kind": kind, "key": key, "state": OPEN, "cause": None, "choices": [TAKE, DROP], "choice": TAKE,
-                "old": "", "new": "", "reason": "", "basis": basis, "moc": None, "moc_name": None, **fields}
+                "old": "", "new": "", "reason": "", "by_user": False, "heading": None, "basis": basis, "moc": None,
+                "moc_name": None, **fields}
         if item["state"] == DONE:
             item.update(choices=[], choice=None)
         self.out.items.append(item)
@@ -225,7 +227,7 @@ class _List:
             return None
         moc, place = picks.moc, self.parent_place
         fields = {"moc": moc.path, "moc_name": moc.name, "parents": self.parents, "old": place.text,
-                  "reason": picks.reason}
+                  "reason": picks.reason, "by_user": picks.by_user, "heading": place.heading}
         basis = _basis(place.form, place.basis)
         if self.is_parent:
             if old is None or nfc_lower(old["moc"]) != nfc_lower(moc.path):
@@ -375,7 +377,8 @@ class _List:
                 continue
             key, link = related_key(pick.path), self._link(pick.path)
             old = self.former.get(key)
-            fields = {"old": place.text, "new": f"[[{link.inner}]]", "reason": pick.reason}
+            fields = {"old": place.text, "new": f"[[{link.inner}]]", "reason": pick.reason, "by_user": pick.by_user,
+                      "heading": place.heading}
             there = self._is_on(place, link)
             if old is None and (note := self._left_out(pick, link, there, room)):
                 self._say(note, pick.path)
@@ -415,7 +418,7 @@ class _List:
         for pick in self.picks.tags:
             key = f"tag:{ct.tag_key(pick.tag)}"
             old = self.former.get(key)
-            fields = {"old": shown, "new": pick.tag, "reason": pick.reason}
+            fields = {"old": shown, "new": pick.tag, "reason": pick.reason, "by_user": pick.by_user}
             # What a property holds that is not certain does not count: the cause has to be told.
             if ct.tag_key(pick.tag) in in_text or not (prop.cause or ct.missing([pick.tag], prop)):
                 if old is None:

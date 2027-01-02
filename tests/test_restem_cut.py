@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# version: 0.2.3
+# version: 0.3.0
 """tests/test_restem_cut.py — a new name for a draft that is cut short never leaves two drafts that can be delivered.
 
 `/amend` moves the draft to a new stem (`restem_stage`). The call runs in a process of its own that ends, without any
 cleanup, just before its n-th change on disk, for every n. The next `drafts` finishes the move, and is cut the same way.
 What is listed then is delivered as the user could do it: the change reaches the inbox once, never twice and never not at
-all. `/note` keeps the stem and changes the title; the same cut is made there.
+all. `/note` keeps the stem and changes the title; the same cut is made there. `/connect`: test_connect_restem_cut.py.
 """
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ import importlib.util
 import json
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -25,47 +24,16 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(TESTS_DIR))
 
 import note_fake_vault as nfv  # noqa: E402
+import restem_cut_kit as kit  # noqa: E402
 from lib import amend_meta, note_meta  # noqa: E402
 
-CUT = 9
 TARGET, ANCHOR, INBOX = "Atlas/A.md", "Kritik", "100 Inbox/"
 NOTE = "# A\n\n## Kritik\nOld text.\n"
 DRAFT = "New text.\n"
 CONFIG = 'profile: "miyo"\nconcepts:\n  inbox: "100 Inbox/"\n  atomic_note: "Atlas/"\n'
 
-# Ends the process before change number argv[1]; prints how many there were when it gets through.
-CUTTER = f"""
-import os, sys
-from pathlib import Path
-sys.path.insert(0, {str(SCRIPTS_DIR)!r})
-%s
-seen, limit = 0, int(sys.argv[1])
-def hook(event, args):
-    global seen
-    writes = event == "open" and isinstance(args[2], int) and args[2] & (os.O_WRONLY | os.O_RDWR)
-    if writes or event in ("os.mkdir", "os.rename", "os.remove", "os.rmdir"):
-        seen += 1
-        if seen == limit:
-            os._exit({CUT})
-sys.addaudithook(hook)
-%s
-print(seen)
-"""
-# The new stem is fixed: one from the clock is taken or free by the second, and the number of changes would vary with it.
-RESTEM = CUTTER % ("from lib import amend_meta as am\nam.draw_stem = lambda _now: '2030-01-01_000000'\nmeta = am.read_meta(am.stage_dir(Path.cwd(), sys.argv[2]))",
-                   "am.restem_stage(Path.cwd(), meta)")
-
-
-def _cut_call(script: str, argv: str) -> str:
-    return CUTTER % ("import contextlib, importlib.util, io\n"
-                     f"spec = importlib.util.spec_from_file_location('script', {str(SCRIPTS_DIR / script)!r})\n"
-                     "script = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(script)",
-                     f"with contextlib.redirect_stdout(io.StringIO()):\n    script.main({argv})")
-
-
-DRAFTS = _cut_call("amend-instructions.py", "['drafts']")
-RETITLE = _cut_call("note-instructions.py", "['stage', '--stem', sys.argv[2], '--title', 'Second']")
-MAX_STEPS = 40
+DRAFTS = kit.call_code("amend-instructions.py", "['drafts']")
+RETITLE = kit.call_code("note-instructions.py", "['stage', '--stem', sys.argv[2], '--title', 'Second']")
 
 
 def _load(name: str):
@@ -85,13 +53,6 @@ def inst(tmp_path, monkeypatch):
         monkeypatch.chdir(root)
         return root
     return make
-
-
-def _cut(code: str, root: Path, stem: str, step: int) -> bool:
-    """Whether the call was cut before change number ``step``; False when it got through."""
-    done = subprocess.run([sys.executable, "-B", "-c", code, str(step), stem], cwd=root, capture_output=True, text=True, timeout=60)
-    assert done.returncode in (0, CUT), done.stderr
-    return done.returncode == CUT
 
 
 def _call(script, capsys, *argv):
@@ -117,26 +78,21 @@ def _deliver_what_is_left(script, vault, capsys) -> tuple:
     return texts, len([path for path in vault.writes if path.endswith("_instructions.json")])
 
 
-def test_a_cut_restem_of_amend_leaves_the_one_draft(inst, monkeypatch, capsys):
-    """Every cut of the move, and after it every cut of the next `drafts`, which finishes the move."""
-    script, wrong, steps = _load("amend-instructions"), [], []
-    for step in range(1, MAX_STEPS):
-        for again in range(1, MAX_STEPS):
-            root = inst(f"cut-{step}-{again}")
-            vault = nfv.NoteFakeVault({TARGET: NOTE})
-            monkeypatch.setattr(script, "KadoClient", vault)
-            stem = _amend_draft(script, capsys)
-            was_cut, cut_again = _cut(RESTEM, root, stem, step), _cut(DRAFTS, root, stem, again)
-            left = _deliver_what_is_left(script, vault, capsys)
-            if left != ([DRAFT], 1):
-                wrong.append((step, again, *left))
-            if not cut_again:
-                break
-        steps.append(again)
-        if not was_cut:
-            break
-    assert wrong == [], "(cut of the move, cut of drafts, drafts listed, sets delivered)"
-    assert steps == [steps[0]] * 4 + [steps[0] + 1, steps[0]], "the move was cut, and once drafts had a move to finish"
+@pytest.mark.parametrize("refused, unfinished", [(False, 1), (True, 2)], ids=["moved", "undone"])
+def test_a_cut_restem_of_amend_leaves_the_one_draft(inst, monkeypatch, capsys, refused, unfinished):
+    """Every cut of the move, or of its undoing when the rename fails, and after it every cut of the next `drafts`."""
+    script, vaults = _load("amend-instructions"), []
+
+    def start(name):
+        root = inst(name)
+        vaults.append(nfv.NoteFakeVault({TARGET: NOTE}))
+        monkeypatch.setattr(script, "KadoClient", vaults[-1])
+        return root, _amend_draft(script, capsys), ([DRAFT], 1)
+
+    wrong, finished = kit.every_cut(kit.move_code("amend_meta", refused=refused), DRAFTS, start,
+                                    lambda: _deliver_what_is_left(script, vaults[-1], capsys))
+    assert wrong == [], "(cut of the move, cut of drafts, (drafts listed, sets delivered))"
+    assert finished == unfinished
 
 
 def _fail(*_args, **_kwargs):
@@ -271,12 +227,12 @@ def test_a_cut_new_title_of_note_leaves_the_one_draft(inst, capsys):
     script, step = _load("note-instructions"), 0
     while True:
         step += 1
-        assert step < MAX_STEPS
+        assert step < kit.MAX_STEPS
         root = inst(f"cut-{step}")
         stem = _call(script, capsys, "new", "--template", "X/t_note.md")[1]["stem"]
         (note_meta.stage_dir(root, stem) / "draft.md").write_text("# First\n\nText.\n", encoding="utf-8")
         _call(script, capsys, "stage", "--stem", stem, "--title", "First")
-        was_cut = _cut(RETITLE, root, stem, step)
+        was_cut = kit.cut(RETITLE, root, stem, step)
         listing = note_meta.list_stages(root)
         assert [row["stem"] for row in listing.unfinished_drafts] == [stem], f"step {step}"
         assert listing.unfinished_drafts[0]["title"] in ("First", "Second")

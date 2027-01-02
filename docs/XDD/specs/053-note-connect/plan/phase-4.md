@@ -38,7 +38,7 @@ This phase makes the command usable in a session.
   4. **Validate:** Mod tests through `test_tomo_note_view_mod.py`; ruff clean.
   5. **Success:** The list is visible beside the question `[ref: PRD/F7-AC2]`.
 
-- [ ] **T4.2 Skill and command** `[activity: prompt-authoring]`
+- [x] **T4.2 Skill and command** `[activity: prompt-authoring]`
 
   1. **Prime:** `note-amend/SKILL.md`, `commands/amend.md`, `inbox-analyst.md` Step 4 (choice by meaning), `obsidian-fields/SKILL.md:74`. `[ref: SDD/Primary Flow]`
   2. **Test:** `tests/test_note_connect_skill.py`, each pin matching exactly once:

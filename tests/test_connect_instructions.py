@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.3
+# version: 0.3.0
 """tests/test_connect_instructions.py — drafts, find, new, look and candidates on a fake vault (spec 053 T3.2).
 
 F1-AC3 to F1-AC9, F2-AC6, F3-AC2, F4-AC2, F9-AC1. Each answer and each refusal of the command table, what a call leaves
@@ -845,3 +845,20 @@ def test_each_set_in_the_inbox_costs_one_call_more(cli, vault):
     assert cli.calls(*NEW)[1] == 5
     _waiting(vault, target=RAMEN)
     assert cli.calls(*NEW)[1] == 6
+
+
+BAD_CALLS = {                                    # the heading or name came without quotes, or behind a wrong flag
+    "unrecognized arguments": ("find", "--name", "My", MARKER),
+    "argument command: invalid choice": (MARKER,),
+    "argument --restem: ignored explicit argument": ("deliver", "--stem", NO_SUCH_STEM, f"--restem={MARKER}"),
+    "ambiguous option": ("look", f"--mo={MARKER}", "--stem", NO_SUCH_STEM),
+    "the following arguments are required: --name": ("find",),
+    "argument --name: expected one argument": ("find", "--name")}
+
+
+@pytest.mark.parametrize("problem", BAD_CALLS)
+def test_a_bad_call_is_named_without_its_words(cli, vault, problem):
+    """F8-AC9: what was typed can be a heading of the note."""
+    code, out, err = cli.run(*BAD_CALLS[problem])
+    assert (code, out) == (2, "") and vault.events == []
+    assert MARKER not in err and err.endswith(f"error: {problem}\n")

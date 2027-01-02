@@ -1,4 +1,4 @@
-# version: 0.1.0
+# version: 0.2.0
 """connect_scene_kit.py — one note, its two MOCs and its neighbours, for the end-to-end test of /connect (spec 053 T3.5).
 
 A ``Scene`` says where the note keeps its parents and its related notes before the run (a ``Spot`` each) and everything else
@@ -266,9 +266,11 @@ def blank_lines(text: str) -> int:
 
 
 class Delivered:
-    """One scene from ``new`` to ``deliver``. ``before`` is the vault as the run found it, ``doc`` the set."""
+    """One scene from ``new`` to ``deliver``. ``before`` is the vault as the run found it, ``doc`` the set. ``words`` are the
+    choices of the user; without any the parent is chosen as the scene says. The items are 1 parent, 2 entry, 3 and 4 related,
+    5 tag."""
 
-    def __init__(self, scene: Scene, cli: kit.Command, root: Path, **picks):
+    def __init__(self, scene: Scene, cli: kit.Command, root: Path, words: tuple = (), **picks):
         self.scene, self.cli, self.root, self.vault = scene, cli, root, cli.vault
         self.vault.files = scene.files()
         kit.write_instance(root, scene.config(), {"map_notes": [kit.map_note(path) for path in (scene.names.old, scene.names.moc)]})
@@ -277,8 +279,10 @@ class Delivered:
         self._look()
         self.picks = {**self._picks(), **picks}
         self.listed = self._proposed()
-        if scene.parent.how == REPLACE:
-            self.listed = cli.ok("choose", "--stem", self.stem, f"1={REPLACE}")
+        words = words or ((f"1={REPLACE}",) if scene.parent.how == REPLACE else ())
+        if words:
+            self.listed = cli.ok("choose", "--stem", self.stem, *words)
+            assert self.listed["status"] == "ok", self.listed
         self.answer = cli.ok("deliver", "--stem", self.stem)
         assert self.answer["status"] == "delivered", self.answer
         assert {path: self.vault.files[path] for path in self.before} == self.before, "Tomo changes no note itself"

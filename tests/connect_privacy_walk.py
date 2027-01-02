@@ -1,8 +1,8 @@
-# version: 0.1.0
+# version: 0.2.0
 """connect_privacy_walk.py — every answer and every exit of connect-instructions.py, with a marker in every text (spec 053 T3.5).
 
 ``walk(root)`` runs the commands as the skill does, on a fake vault in which each kind of text has a marker of its own, and keeps
-the output of each call and what lay in ``tomo-tmp/`` after it. ``test_connect_privacy.py`` judges the result. All data is
+the output of each call and what lay in the instance after it. ``test_connect_privacy.py`` judges the result. All data is
 synthetic.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import connect_vault_kit as kit  # noqa: E402
 from connect_vault_kit import INBOX  # noqa: E402
-from lib import connect_meta as cm, set_check  # noqa: E402
+from lib import connect_meta as cm, connect_set  # noqa: E402
 from lib.kado_client import KadoConnectionError, KadoToolError  # noqa: E402
 
 # kind: what carries the marker
@@ -137,11 +137,15 @@ class Walk:
         kit.write_instance(self.root, CONFIG, CACHE)
 
     def _files(self) -> dict:
-        """``{name: kinds}`` of every file below tomo-tmp."""
+        """``{name: kinds}`` of every file of the instance, without its configuration. One that is neither in a stage nor the
+        view goes by its whole path, which no list names."""
         found: dict = {}
-        for path in (self.root / "tomo-tmp").rglob("*"):
-            if path.is_file():
-                found.setdefault(path.name, set()).update(kinds(path.read_bytes().decode("utf-8", errors="replace")))
+        for path in self.root.rglob("*"):
+            place = path.relative_to(self.root)
+            if path.is_file() and place.parts[0] != "config":
+                ours = place.parts[:2] == ("tomo-tmp", "connect")
+                found.setdefault(path.name if ours else str(place), set()).update(
+                    kinds(path.read_bytes().decode("utf-8", errors="replace")))
         return found
 
     def __call__(self, *argv: str, code: int = 0) -> dict:
@@ -424,7 +428,12 @@ def _deliver(w: Walk) -> None:
     w.drop("a prefix that was taken back", stem)
     stem = w.shown()
     with w.patch.context() as patched:
-        patched.setattr(set_check, "require_deliverable", lambda *_: (_ for _ in ()).throw(set_check.SetRefused(M["exc"])))
+        build = connect_set.build_set
+
+        def wrong(*args):
+            doc = build(*args)
+            return {**doc, "actions": [{**action, "surplus": M["exc"]} for action in doc["actions"]]}
+        patched.setattr(connect_set, "build_set", wrong)
         w.told("failed", "deliver", "--stem", stem, code=1)
     w.drop("a set Hashi would refuse", stem)
 
@@ -454,7 +463,7 @@ def _drop(w: Walk) -> None:
 def _bad_calls(w: Walk) -> None:
     w.reset()
     arg, known = M["arg"], w.shown()
-    for argv in ((), (arg,), ("find", "--name", "a", arg), ("new", "--target", f"/{arg}.md"), ("new", "--target", arg),
+    for argv in ((), (arg,), ("drafts", arg), ("find", "--name", "a", arg), ("new", "--target", f"/{arg}.md"), ("new", "--target", arg),
                  ("look", "--stem", arg), ("look", "--stem", "2000-01-01_000000"), ("look", "--stem", known, "--moc-path", arg),
                  ("look", "--stem", known, *["--moc", arg] * 7), ("look", "--stem", known, f"--mo={arg}"),
                  ("candidates", "--stem", known, "--moc", arg), ("candidates", "--stem", known, "--section", "a", arg),
@@ -472,6 +481,12 @@ def _bad_calls(w: Walk) -> None:
         w.write(known, file, kept)
     w.told("ok", "propose", "--stem", known)
     stems = {command: known for command in of_run}
+
+    def no_list(_base):
+        raise PermissionError(13, M["exc"], M["exc"])
+    with w.patch.context() as patched:
+        patched.setattr(w.module, "list_stages", no_list)
+        w("drafts", code=2)
 
     def full(path, _text):
         raise OSError(28, f"No space left {M['exc']}", f"{path}/{M['exc']}")

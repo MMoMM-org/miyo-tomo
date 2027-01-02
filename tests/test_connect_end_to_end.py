@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tests/test_connect_end_to_end.py — /connect from `new` to the set that Hashi applied (spec 053 T3.5).
 
 The promises of PRD F6 and F8 on whole notes: nothing that was there is lost except a parent the user replaced, each relationship
@@ -11,6 +11,14 @@ What is combined: every place of the parent with every place of the related note
 empty and filled, add and replace). The profile with its markers and callouts, the names, the kind of the tag property, the kind
 of the entry, Windows line ends and a missing frontmatter are spread over those runs so that each pair of values meets once;
 ``test_the_runs_cover_every_pair`` holds that.
+
+What is left out, to stay below a minute:
+- The full product of those other values: 270 runs would become tens of thousands. None of them chooses the place, so pairs do.
+- Conflicts, changes made by hand and lost places run with one spot per form, in the MiYo setup, with plain names and Unix line
+  ends: what Hashi compares depends on the form of the place alone. Replacing has a conflict test of its own.
+- Keep, `replace:2` and dropped items run on single places: they choose among the actions whose places the full product has.
+- A note that has an empty line and an empty property for one relationship, and every further cause of a blocked place: those
+  only decide which place is used or that none is, without a new form of action. See test_connect_place.py.
 """
 from __future__ import annotations
 
@@ -28,6 +36,7 @@ from connect_scene_kit import (
 FORMS = (LINE, PROPERTY, NEW_PROPERTY, CALLOUT, HEADING)
 ITEMS = ("parent", "peer", "tag", "entry")
 MINE = "[[Mine]]"
+REPLACING = [spot for spot in PARENTS if spot.how == REPLACE]
 
 
 @pytest.fixture
@@ -138,6 +147,60 @@ def test_the_runs_cover_every_pair():
     assert sorted(map(str, wanted - met)) == []
 
 
+# ── Other choices of the user ──────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("parent", [spot for spot in PARENTS if spot.links], ids=str)
+def test_a_parent_that_is_kept_stays_and_its_moc_gets_the_entry(deliver, parent):
+    """F3-AC3: nothing changes at the parent, and the MOC of the picks gets nothing."""
+    done = deliver(Scene(parent, SPOTS["peer"][HEADING]), words=("1=keep",))
+    run, scene, n = done.apply(), done.scene, done.scene.names
+    assert done.outcomes(run) == dict.fromkeys({*ITEMS} - {"parent"}, "applied")
+    assert places(run.files[n.note], scene, "parent") == places(done.before[n.note], scene, "parent")
+    assert run.files[n.note].count("(mostly)") == done.before[n.note].count("(mostly)")
+    assert run.files[n.moc] == done.before[n.moc]
+    assert run.files[n.old] == done.before[n.old].replace("- [[Tea]]\n", "- [[Tea]]\n- [[Okonomiyaki]]\n")
+
+
+@pytest.mark.parametrize("parent", [spot for spot in REPLACING if spot.links == 2], ids=str)
+def test_the_second_parent_is_the_one_that_goes(deliver, parent):
+    """F2-AC5: `replace:2` takes out the link with that number and no other."""
+    done = deliver(Scene(parent, SPOTS["peer"][HEADING]), words=("1=replace:2",))
+    run, scene, note = done.apply(), done.scene, done.scene.names.note
+    assert done.outcomes(run) == dict.fromkeys(ITEMS, "applied")
+    assert list(places(run.files[note], scene, "parent").values()) == [["Food (MOC)|by hand", "Cooking (MOC)"]]
+    assert run.files[note].count("(mostly)") == done.before[note].count("(mostly)")
+    assert rest(run.files[note], scene) == rest(done.before[note], scene)
+    assert done.answer["changes"][0]["replaces"] == "Plain"
+
+
+DROPS = {"parent": ("1=drop",), "entry": ("2=drop",), "peer": ("3=drop", "4=drop"), "tag": ("5=drop",)}
+
+
+@pytest.mark.parametrize("item", DROPS)
+def test_a_dropped_item_changes_nothing_and_the_others_are_applied(deliver, item):
+    """F7-AC3, F8-AC1, F3-AC5: the place of the dropped item is as it was, every other one as without the drop."""
+    scene = two(CALLOUT, PROPERTY)
+    whole = deliver(scene).apply().files
+    done = deliver(scene, words=DROPS[item])
+    run, note, moc = done.apply(), scene.names.note, scene.names.moc
+    assert done.outcomes(run) == dict.fromkeys({*ITEMS} - {item}, "applied")
+    for role in ROLES:
+        assert places(run.files[note], scene, role) == places((done.before if item == role else whole)[note], scene, role)
+    tags = [hashi.properties(text[note])[0]["tags"] for text in (run.files, done.before if item == "tag" else whole)]
+    assert tags[0] == tags[1] and rest(run.files[note], scene) == rest(done.before[note], scene)
+    assert run.files[moc] == (done.before if item == "entry" else whole)[moc]
+
+
+@pytest.mark.parametrize("word, left", [("3=drop", "Dashi"), ("4=drop", "Ramen")])
+def test_one_of_two_related_notes_is_dropped(deliver, word, left):
+    """Both are one action; the one that is left keeps its place."""
+    done = deliver(two(LINE, PROPERTY), words=(word,))
+    run, scene, note = done.apply(), done.scene, done.scene.names.note
+    assert done.outcomes(run) == dict.fromkeys(ITEMS, "applied")
+    assert places(run.files[note], scene, "peer") == {"property": [*scene.before("peer"), left]}
+
+
 # ── Conflicts after the delivery ─────────────────────────────────────────────
 
 SPOTS = {"parent": {form: next(spot for spot in PARENTS if spot.form == form and spot.how in (ADD, TAKE)) for form in FORMS},
@@ -166,7 +229,7 @@ def clash(scene: Scene, files: dict, item: str) -> dict:
     if form == LINE:
         made = "\n".join(f"{line}, {MINE}" if marker in line else line for line in text.split("\n"))
     elif form in (PROPERTY, NEW_PROPERTY):
-        made = with_value(text, scene.key(item), lambda there: [*(there or []), MINE])
+        made = with_value(text, scene.key(item), lambda there: [*([there] if isinstance(there, str) else there or []), MINE])
     else:
         made = f"{text}\n{marker} {MINE}\n"
     assert made != text
@@ -213,18 +276,32 @@ def test_what_the_user_did_by_hand_is_not_there_twice(deliver, parent, peer):
             name: "applied" for name in ITEMS if name != item}
 
 
-GONE = {CALLOUT: ("> [!connect] Your way around\n> [[Home]]\n", ""), HEADING: ("## Way up\n", "## Way down\n")}
-
-
-@pytest.mark.parametrize("form", GONE)
-def test_a_place_in_the_note_that_is_gone_costs_only_its_line(deliver, form):
-    done = deliver(two(form, PROPERTY))
-    files, note = done.texts(), done.scene.names.note
-    assert files[note].count(GONE[form][0]) == 1
-    files[note] = files[note].replace(*GONE[form])
+@pytest.mark.parametrize("parent", REPLACING, ids=str)
+def test_a_conflict_on_a_replacement_refuses_only_that(deliver, parent):
+    """F8-AC4: the old parent stays, beside what the user wrote, and the new one is not there."""
+    done = deliver(Scene(parent, SPOTS["peer"][CALLOUT]))
+    scene, note = done.scene, done.scene.names.note
+    files = clash(scene, done.texts(), "parent")
     run = done.apply(files)
     assert done.outcomes(run) == {**dict.fromkeys(ITEMS, "applied"), "parent": "failed"}
-    assert places(run.files[note], done.scene, "parent") == {}
+    assert list(places(run.files[note], scene, "parent").values()) == [[*scene.before("parent"), "Mine"]]
+    assert places(run.files[note], scene, "peer") == places(done.apply().files[note], scene, "peer")
+
+
+GONE = {("parent", HEADING): ("## Way up\n", "## Way down\n"), ("peer", HEADING): ("## See also\n", "## More\n"),
+        **{(role, CALLOUT): ("> [!connect] Your way around\n> [[Home]]\n", "") for role in ROLES}}
+
+
+@pytest.mark.parametrize("role, form", GONE)
+def test_a_place_in_the_note_that_is_gone_costs_only_its_line(deliver, role, form):
+    done = deliver(two(form, PROPERTY) if role == "parent" else two(PROPERTY, form))
+    files, note = done.texts(), done.scene.names.note
+    assert files[note].count(GONE[role, form][0]) == 1
+    files[note] = files[note].replace(*GONE[role, form])
+    run = done.apply(files)
+    assert done.outcomes(run) == {**dict.fromkeys(ITEMS, "applied"), role: "failed"}
+    assert places(run.files[note], done.scene, role) == {}
+    assert rest(run.files[note], done.scene) == rest(files[note], done.scene)
 
 
 @pytest.mark.parametrize("entry", sk.ENTRIES)

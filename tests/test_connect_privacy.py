@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tests/test_connect_privacy.py — where the text of notes may appear in a run of /connect (spec 053 T3.5, F8-AC9, CON-5).
 
 connect_privacy_walk.py reaches every answer and every exit of every subcommand, with a marker of its own in each kind of text.
@@ -69,7 +69,7 @@ FILE_KINDS = {
 }
 MOC_PROBLEMS = ("moc-unknown", "moc-is-note", "moc-below-note", "moc-excluded", "moc-unreadable")
 ANSWERS = {
-    "drafts": {(0, "ok")},
+    "drafts": {(0, "ok"), (2,)},
     "find": {(0, "ok"), (1,), (2,)},
     "new": {(0, "ok"), (0, "waiting"), *((0, "refused", problem) for problem in ("in-inbox", "no-moc-list", "unreadable", "review-note")),
             (1,), (2,)},
@@ -183,8 +183,11 @@ def test_stderr_never_carries_a_marker(walk):
 
 
 def test_every_failure_is_named_on_stderr_and_has_no_half_answer(walk):
+    """A failing call says something there, and nothing that was typed. Exit 3 is an answer: it says all on stdout."""
     for call in walk.calls:
-        assert call["err"] or call["code"] in (0, 1, 3), call["argv"]
+        assert call["err"].strip() or call["code"] not in (1, 2), call["argv"]
+        typed = [word for word in call["argv"][1:] if not word.startswith("--") and len(word) > 2]
+        assert [word for word in typed if word in call["err"]] == [], call["argv"]
         assert not (call["code"] == 2 and call["out"]), call["argv"]
         assert call["out"].count("\n") == bool(call["out"]), "one object in one line"
 

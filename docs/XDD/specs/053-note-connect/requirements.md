@@ -209,7 +209,7 @@ Any note, new or filed long ago, gets its place in the vault with one request an
 - **Acceptance Criteria:**
   - [ ] **F11-AC1** Given the user documentation, When a user reads it, Then it explains the list, the choices for an existing parent, every refusal, what happens when only part of a set is applied, and that a replaced parent's MOC still lists the note
   - [ ] **F11-AC2** Given the same page, When a user reads it, Then it says to let Obsidian save the note first, because Tomo cannot see text that is not saved yet
-  - [ ] **F11-AC3** Given the privacy documentation, When a user reads it, Then it says that the text of the note, of the MOCs considered and of related notes is sent to the model
+  - [ ] **F11-AC3** Given the privacy documentation, When a user reads it, Then it says what is sent to the model: the whole note; of the MOCs considered their stored details, their headings with the number of entries, and the lines beside the new entry; of notes that may be related their first 1,500 characters
 
 ### Could Have Features
 

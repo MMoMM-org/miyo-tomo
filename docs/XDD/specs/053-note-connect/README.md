@@ -58,6 +58,7 @@
 | 2027-01-02 | Fable declined: T4.2 | Asked at escalation after the second review FAIL at opus@max; the owner chose opus once more, since one known clause was left |
 | 2027-01-02 | Reply language of a request without a language of its own: that of the session, else English; `/connect` and `/amend` | Owner's decision after the walks with a model. |
 | 2027-01-02 | Phase 5 gets T5.0: the walk runner has no kind `connect` and refuses a MOC list for `amend` | Drift check at the end of phase 4. Without it no live walk of `/connect` can start. |
+| 2027-01-02 | F11-AC3 reworded: it names exactly what is sent to the model | Owner's decision. Less is sent than the first wording said; the privacy page and the code are unchanged. |
 
 ## Context
 

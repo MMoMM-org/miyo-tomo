@@ -825,7 +825,7 @@ One owner per criterion. "Skill" rows are pinned in prose and walked live; the o
 | F10-AC6 | note_meta | keep the items in the draft's stage |
 | F11-AC1 | docs/workflows/connect.md | explain list, choices, refusals, partly applied sets and the old MOC |
 | F11-AC2 | docs/workflows/connect.md | say that unsaved text is not seen |
-| F11-AC3 | PRIVACY.md | name the note, the MOCs and the related notes as text sent to the model |
+| F11-AC3 | PRIVACY.md | name what is sent to the model: the whole note, details, headings and neighbour lines of the MOCs, the first 1,500 characters of notes that may be related |
 
 ¹ One rule, two forms of the same place: `connect_place` for lines, `property_edit` for properties.
 

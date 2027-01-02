@@ -1,5 +1,5 @@
 # connect_meta.py — the working files of one /connect run and the list of unfinished runs.
-# version: 0.3.0
+# version: 0.3.1
 """Own ``tomo-tmp/connect/<stem>/`` and ``tomo-tmp/connect/view.md`` (spec 053 T2.5).
 
     stem, stage = create_stage(base)                 # base: the instance root; stage: the folder of the run
@@ -115,7 +115,7 @@ def remove_stage(base: Path, stem: str) -> bool:
 
 
 def restem_stage(base: Path, meta: ConnectMeta) -> tuple[str, Path]:
-    """Move a run that is not frozen to a new stem, without payloads.json; the old stage goes last."""
+    """Move a run that is not frozen to a new stem, without payloads.json; the old stage goes last, and is stale before."""
     if meta.frozen():
         raise ValueError("a frozen run keeps its stem")
     old_stem, old = meta.stem, stage_dir(base, meta.stem)
@@ -126,9 +126,11 @@ def restem_stage(base: Path, meta: ConnectMeta) -> tuple[str, Path]:
                 shutil.copyfile(old / name, stage / name)
         meta.stem = stem
         write_meta(stage, meta)
+        (old / META_FILE).unlink()
     except BaseException:
-        meta.stem = old_stem
-        shutil.rmtree(stage, ignore_errors=True)
+        if (old / META_FILE).exists():               # the run has not moved
+            meta.stem = old_stem
+            shutil.rmtree(stage, ignore_errors=True)
         raise
     shutil.rmtree(old)
     return stem, stage

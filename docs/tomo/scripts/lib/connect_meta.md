@@ -26,9 +26,14 @@ A stage without a usable `meta.json` is listed as stale and can only be dropped.
 complete:
 
 - `fill_stage` writes the other files first. When one cannot be written, the whole stage is removed.
-- `restem_stage` copies the files first, then writes `meta.json`, then removes the old stage. A crash before the last
-  step leaves the old run complete. (`/amend` writes `meta.json` first: its new stage would look complete without
-  its files.)
+- `restem_stage` copies the files first, then writes `meta.json`, then removes the old `meta.json`, then the old stage. A
+  crash before the new `meta.json` leaves the old run complete. (`/amend` writes `meta.json` first: its new stage would
+  look complete without its files.)
+
+The old `meta.json` goes before the rest of the old stage. A folder that cannot be removed is then stale and can only be
+dropped. With its `meta.json` both runs could be delivered, and two sets would hold the same changes. When the old
+`meta.json` itself cannot be removed, the new stage goes instead. One gap is left: two files cannot change in one move, so
+a process that is killed between the new `meta.json` and the old one leaves both runs.
 
 Each single file is replaced in one move, so a reader sees the old or the new text, never a part.
 

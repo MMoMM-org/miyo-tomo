@@ -1,7 +1,7 @@
 # WHY: lib/cli_parser.py
 
 > Rationale for decisions in `tomo/scripts/lib/cli_parser.py`.
-> The argument parser of the scripts whose calls carry text of the user: `/amend`, `/note` and `/review` Pass 2.
+> The argument parser of every script of `/amend`, `/note` and `/review`: their calls carry text of the user.
 
 ## WHY an Own Parser for Bad Calls
 
@@ -21,7 +21,12 @@ After `argument <flag>: expected` the whole message is printed. `argparse` ends 
 types of `/review` (`lib/review_instructions_args.py`) use the same word for a fixed text. An argument type that puts the
 value into a message starting with "expected" would break the promise.
 
+`refuse` is for a check the script makes after the parsing, such as two flags that belong together. `error` would take
+its text for a message of an unknown form.
+
 ## WHY a Library of Its Own
 
-Three scripts need it and they share no other library for the command line. Subcommands need nothing extra: `argparse`
+Every script of the three commands needs it, also one that takes a stem or a file only: a caller can put words without
+quotes behind any call. `tests/test_cli_parser.py` reads from the commands which scripts there are, so a new one with
+plain `argparse` fails. The scripts share no other library for the command line. Subcommands need nothing extra: `argparse`
 builds their parsers from the class of the main one.

@@ -514,6 +514,13 @@ def test_a_bad_invocation_exits_2(mod, instance, monkeypatch, capsys, argv):
     assert exc.value.code == 2
 
 
+def test_a_period_that_does_not_fit_is_named_without_its_text(mod, instance, monkeypatch, capsys):
+    with pytest.raises(SystemExit):
+        _run(mod, monkeypatch, capsys, ["--period", "zzpriv-typed", "--kind", "week"], week_vault())
+    err = capsys.readouterr().err
+    assert err.endswith("error: --period does not name a period of this kind\n") and "zzpriv" not in err
+
+
 def test_an_unexpected_exception_prints_only_the_class_name(mod, instance, monkeypatch, capsys):
     def boom(*args, **kwargs):
         raise RuntimeError(MARKER)

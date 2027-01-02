@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.5.0
 """tests/test_connect_deliver.py — deliver and drop of connect-instructions.py on a fake vault (spec 053 T3.4).
 
 F8-AC1 to F8-AC3, F8-AC7, F8-AC8, F9-AC2 to F9-AC5, F2-AC5 and F7-AC5 through the command. Every Kado call and every
@@ -17,7 +17,7 @@ from connect_items_kit import PICKS, PLAIN
 from connect_vault_kit import COOKING, DASHI, FOOD, INBOX, JAPAN, NOTE, PATH, RAMEN, Run
 
 from kado_conflict_payloads import conflict_error  # noqa: E402
-from lib import connect_meta as cm, set_check  # noqa: E402
+from lib import connect_meta as cm, connect_set, set_check  # noqa: E402
 from lib.kado_client import (  # noqa: E402
     _ENDPOINT_NOT_FOUND, KadoAuthError, KadoConnectionError, KadoError, KadoNotFoundError, KadoRateLimitError, KadoToolError,
 )
@@ -367,6 +367,37 @@ def test_choices_nobody_was_shown_are_shown_first(start, root, vault):
     assert run.deliver() == {"status": "changed", "numbers": [], "deliverable": True}
     assert "**5.** Tag · dropped" in view(root) and vault.writes == []
     assert len(run.deliver()["changes"]) == 4
+
+
+COMMENTED = ("tags: [recipe]", "# mine\ntags: [recipe]")
+
+
+def test_a_comment_that_came_since_is_told_before_the_delivery(start, root, vault):
+    """F5-AC7: Obsidian drops it, and the list the user approved did not say so."""
+    run = start().shown()
+    edit(vault, PATH, *COMMENTED)
+    assert connect_set.COMMENT_NOTICE not in view(root)
+    assert run.deliver() == {"status": "changed", "numbers": [], "deliverable": True}
+    assert connect_set.COMMENT_NOTICE in view(root) and vault.writes == []
+    assert run.deliver() == delivered(run), "told once"
+
+
+@pytest.mark.parametrize("when", ["no property changes", "told by propose", "told by choose"])
+def test_a_comment_stops_nothing_else(start, vault, when):
+    if when == "told by propose":
+        edit(vault, PATH, *COMMENTED)
+    run = start().shown()
+    if when != "told by propose":
+        edit(vault, PATH, *COMMENTED)
+        run.choose("5=drop" if when == "no property changes" else "4=drop")
+    assert run.deliver()["status"] == "delivered"
+
+
+def test_a_comment_after_the_tag_was_dropped_stops_nothing(start, vault):
+    run = start().shown()
+    run.choose("5=drop")
+    edit(vault, PATH, *COMMENTED)
+    assert run.deliver()["status"] == "delivered"
 
 
 # ── Refused ──────────────────────────────────────────────────────────────────

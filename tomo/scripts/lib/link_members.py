@@ -1,4 +1,4 @@
-# version: 0.7.0
+# version: 0.7.1
 """link_members.py — MOC link members found through the link graph (spec 042).
 
 `/moc-propose` asks `kado-graph` for the neighbours of cluster members; this
@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 from lib.folder_homes import atomic_roots, folder_homes, home_of
 from lib.kado_client import KadoBudgetExhausted, KadoError
-from lib.moc_tags import EXCLUDE_NOTE_TAG
+from lib.moc_tags import is_excluded_note
 from lib.profile_conventions import moc_suffix
 
 OK = "ok"
@@ -46,8 +46,6 @@ DONE = "done"
 SAMPLED = "sampled"
 SKIPPED_BUDGET = "skipped_budget"
 FAILED = "failed"
-
-_EXCLUDE_NOTE_KEY = EXCLUDE_NOTE_TAG.casefold()
 
 
 def _prefix(value) -> str | None:
@@ -88,15 +86,6 @@ def _atomic_paths(node) -> list:
     paths += list(node.get("paths") or [])
     paths += [_dict(sd).get("path") for sd in node.get("subdirectories") or []]
     return paths
-
-
-def _has_exclude_note_tag(tags) -> bool:
-    for tag in tags or []:
-        if isinstance(tag, str):
-            bare = tag[1:] if tag.startswith("#") else tag
-            if bare.strip().casefold() == _EXCLUDE_NOTE_KEY:
-                return True
-    return False
 
 
 def _cache_entries(cache: dict) -> dict[str, dict]:
@@ -167,7 +156,7 @@ class NodeEligibility:
         if home_of(path, self._homes) is not None:
             return False, FOLDER_HOME
         entry = self._entries.get(path)
-        if entry is not None and _has_exclude_note_tag(entry.get("tags")):
+        if entry is not None and is_excluded_note(entry.get("tags")):
             return False, EXCLUDED_TAG
         if entry is None:
             return False, UNCACHED

@@ -1,5 +1,5 @@
 # amend_target.py — the target checks of `amend-instructions.py new`.
-# version: 0.1.0
+# version: 0.2.0
 """Decide whether one /amend target and heading may be drafted against (spec 051).
 
 ``check_new`` runs the checks in order:
@@ -29,7 +29,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, TypeVar
 
 from lib import hashi_anchor
 from lib.kado_client import KadoConflictError, KadoNotFoundError, KadoToolError
@@ -39,6 +39,8 @@ from lib.note_paths import is_inside, vault_folder
 CONFIG_PATH = Path("config") / "vault-config.yaml"
 WIRE_SCHEMA = "instructions.schema.json"
 FINGERPRINT_FIELD = "expected_section_sha256"
+
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -102,13 +104,20 @@ def pre_read_problems(target: str, anchor: str, kind: str, inbox: str) -> List[s
     return problems
 
 
-def read_target(client, target: str) -> Optional[TargetRead]:
-    """One full read of ``target``; None when Kado cannot show it (NOT_FOUND, non-conflict tool error)."""
+def visible(read: Callable[[str], T], path: str) -> Optional[T]:
+    """``read(path)``; None when Kado cannot show it (NOT_FOUND, non-conflict tool error)."""
     try:
-        result = client.read_note(target)
+        return read(path)
     except KadoConflictError:
         raise
     except (KadoNotFoundError, KadoToolError):
+        return None
+
+
+def read_target(client, target: str) -> Optional[TargetRead]:
+    """One full read of ``target``; None when Kado cannot show it."""
+    result = visible(client.read_note, target)
+    if result is None:
         return None
     modified = result.get("modified")
     return TargetRead(content=result.get("content") or "",

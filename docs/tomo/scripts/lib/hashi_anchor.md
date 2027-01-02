@@ -88,6 +88,8 @@ marker counts too: `/review`'s block can start above a sub-heading and end insid
 Fenced lines are not excluded: refusing one section too many is harmless, letting `/amend`
 delete or bury a `/review` marker is not.
 
+`has_marker` is the same test for any lines. `/connect` asks it for the whole note (spec 053).
+
 ## WHY the Draft Findings Look Like This
 
 `draft_findings` returns `template_syntax._finding`'s shape (`check`, `status: "FAIL"`,

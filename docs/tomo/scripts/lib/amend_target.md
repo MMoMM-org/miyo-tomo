@@ -49,6 +49,9 @@ rate-limit (`KadoRateLimitError`) and budget (`KadoBudgetExhausted`) errors.
 Mapping those to `unreadable` would tell the user to check the note when Kado
 itself is the problem.
 
+`visible` holds this rule for any read. `/connect` uses it for the note, its
+frontmatter and the waiting sets (spec 053).
+
 ## WHY One Full Read (CON-7)
 
 `new` hashes the note text (`note_sha256`) and `deliver` compares it later. Kado

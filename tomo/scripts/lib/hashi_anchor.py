@@ -1,5 +1,5 @@
 # hashi_anchor.py — a filed note's headings, sections and fingerprint as Hashi 0.34.4 reads them.
-# version: 0.3.2
+# version: 0.4.0
 """The Hashi mirror /amend checks a note and a draft through (spec 051).
 
 An /amend proposal names a heading anchor; Hashi resolves it later, so every check before Deliver
@@ -132,10 +132,15 @@ def section_fingerprint(text: str, heading: Heading) -> str:
     return guard_text.block_sha256(rht.split_lines(text)[0][start:end])
 
 
+def has_marker(lines: Sequence[str]) -> bool:
+    """Whether a line is a /review start or end marker at column 0 (fenced lines included)."""
+    return any(line.startswith(_MARKER_PREFIXES) for line in lines)
+
+
 def marked(text: str, heading: Heading) -> bool:
-    """Whether the section holds a /review start or end marker at column 0 (fenced lines included)."""
+    """``has_marker`` for the lines of ``heading``'s section."""
     start, end = section_span(text, heading)
-    return any(line.startswith(_MARKER_PREFIXES) for line in hashi_lines(text)[start:end])
+    return has_marker(hashi_lines(text)[start:end])
 
 
 def block_present(text: str, content: str) -> bool:

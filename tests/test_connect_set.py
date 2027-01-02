@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.5.0
 """tests/test_connect_set.py — the set, the readable file and the approval list of one /connect run (spec 053 T3.1)."""
 from __future__ import annotations
 
@@ -186,10 +186,37 @@ def test_replace_and_keep_say_what_happens():
     assert "\n- new: `up:: [[Cooking (MOC)]]`\n" in replaced and "\n- other choices: add, keep\n" in replaced
     text = view(run(), "1=keep")
     kept = part(text, 1)
-    assert kept.startswith("**1.** Parent `Cooking (MOC)` · keep, nothing changes\n")
+    assert kept.startswith("**1.** Parent · keep, nothing changes: the current parent stays, `Cooking (MOC)` is not "
+                           "taken as parent\n")
+    assert "\n- why: `A recipe.` (for `Cooking (MOC)`)\n" in kept
     assert "\n- now: `up:: [[Food (MOC)]]`\n- new: unchanged\n" in kept
     assert text.startswith("Note: `Recipes/Okonomiyaki.md` · MOC: `Maps/Food (MOC).md`\n")
     assert part(text, 2).startswith("**2.** Entry in `Food (MOC)` · take\n")
+
+
+def test_all_current_parents_stay():
+    bench = run(note=NOTE.replace("[[Food (MOC)]]", f"[[Food (MOC)]], [[{PLAIN[8:-3]}]]"))
+    assert "nothing changes: the current parents stay, `Cooking (MOC)` is not taken as parent\n" in part(view(bench, "1=keep"), 1)
+
+
+def test_a_kept_parent_that_cannot_be_changed_names_what_stays():
+    text = forged(1, state="blocked", cause="two-places", choice="keep", new=run_items()[0]["old"])
+    assert text.startswith("**1.** Parent · keep · not possible, nothing changes: the current parent stays, "
+                           "`Cooking (MOC)` is not taken as parent\n")
+
+
+@pytest.mark.parametrize("note, words, named", [
+    (NOTE, ("1=keep", "3=drop", "4=drop"), {1: False, 3: False, 4: False}),
+    (BARE, ("1=drop", "4=drop"), {1: False, 3: True, 4: False}),
+    (NOTE, ("1=replace:1",), {1: True, 3: True, 4: True}),
+], ids=["kept", "no parent", "taken"])
+def test_a_users_wish_is_no_reason_for_leaving_it(note, words, named):
+    bench = run(note=note, picks=picks(
+        moc_by="user", related=[{"path": RAMEN, "by": "user"}], tags=[{"tag": "own/tag", "by": "user"}],
+        place_heading={"parent": "Steps", "peer": "Steps"} if note == BARE else {}))
+    text = view(bench, *words)
+    assert {number: "- why: you asked for it" in part(text, number) for number in named} == named
+    assert all(("- why:" in part(text, number)) == is_named for number, is_named in named.items())
 
 
 def test_each_of_several_parents_has_its_number():

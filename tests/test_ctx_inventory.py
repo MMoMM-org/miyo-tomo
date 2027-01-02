@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """test_ctx_inventory.py — spec 053 T1.1: MOC list and tag prefixes in the library.
 
 Mechanisms falsified:
@@ -8,6 +8,8 @@ Mechanisms falsified:
   - a malformed block hidden as "no tags"                         → test_connect_context_lets_a_malformed_block_through
   - an excluded MOC in the model's list, or lost from the chain   → the excluded-MOC tests
   - a second way to merge known values                            → test_known_values_are_the_same_in_both_files
+  - a prefix without a text as name that reaches /connect, or is  → the two tests with "whose_name_is_no_text"
+    lost for /inbox too
 """
 from __future__ import annotations
 
@@ -143,6 +145,18 @@ def test_with_prefixes_nothing_is_left_out():
         {"name": "topic", "wildcard": True, "known_values": ["lyt", "docker"]},
         {"name": "type", "wildcard": False, "known_values": ["note/normal"]},
     ]
+
+
+@pytest.mark.parametrize("name", [True, False, None, 5])
+def test_connect_leaves_out_a_prefix_whose_name_is_no_text(name):
+    config = _config()
+    config["tags"]["prefixes"][name] = _prefix(["x"], True, True)
+    assert ci.connect_context(_cache(), config) == ci.connect_context(_cache(), _config())
+
+
+def test_the_builder_keeps_a_prefix_whose_name_is_no_text():
+    config = {"tags": {"prefixes": {True: _prefix(["x"], True, True)}}}
+    assert ci.build_tag_prefixes({}, config) == [{"name": True, "wildcard": True, "known_values": ["x"]}]
 
 
 def test_the_moc_folders_of_the_configuration_decide_who_keeps_the_title():

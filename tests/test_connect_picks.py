@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-# version: 0.1.1
+# version: 0.1.2
 """tests/test_connect_picks.py — what is wrong in picks.json, whatever the model wrote (spec 053 T2.4)."""
 from __future__ import annotations
 
 import copy
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from connect_items_kit import COOKING, DASHI, PICKS, PIZZA, PLAIN, RAMEN, UDON, checks, moc_pick, picks, run  # noqa: E402
 from lib import connect_picks as cp  # noqa: E402
+from lib.ctx_inventory import connect_context  # noqa: E402
 
 
 def found(raw, **bench):
@@ -223,6 +225,17 @@ def test_user_paths_are_vault_paths_of_the_user():
 ])
 def test_tags(raw, expected):
     assert found(raw) == ({(expected, "tags[0]")} if expected else set())
+
+
+def test_tags_beside_a_prefix_whose_name_yaml_read_as_true():
+    prefix = {"known_values": [], "wildcard": True, "proposable": True}
+    settings = {"tags": {"prefixes": {True: prefix, "topic": prefix}}}                            # "on:" in the file
+    raw = picks(tags=[{"tag": "on/a", "reason": "r", "by": "tomo"}, {"tag": "on/b", "by": "user"},
+                      {"tag": "topic/c", "reason": "r", "by": "tomo"}])
+    offer = replace(run(picks=raw).offer(), prefixes=connect_context({}, settings).inventory["tag_prefixes"])
+    read, findings = cp.check(raw, offer)
+    assert [(f["check"], f["item"]) for f in findings] == [("tag-not-proposable", "tags[0]")]
+    assert [tag.tag for tag in read.tags] == ["on/b", "topic/c"]
 
 
 def test_one_tag_in_two_spellings():

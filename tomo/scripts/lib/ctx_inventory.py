@@ -1,5 +1,5 @@
 # ctx_inventory.py — the MOC list and the tag prefixes from the discovery cache and the vault configuration.
-# version: 0.1.0
+# version: 0.1.1
 """One source for the MOCs and tags that /inbox and /connect may propose (spec 053 ADR-10).
 
 ``shared-ctx-builder.py`` (/inbox) and /connect both build on it. ``cache`` is the parsed
@@ -17,7 +17,7 @@ discovery-cache.yaml, ``vault_cfg`` the parsed vault-config.yaml; neither is cha
 ``ConnectContext.inventory`` is for scripts only, never for the model:
 
     {"mocs": {<path>: {"up_target": <bare parent name or None>, "excluded": <bool>}},
-     "tag_prefixes": [{"name", "wildcard", "proposable", "known_values"}]}   every configured prefix
+     "tag_prefixes": [{"name", "wildcard", "proposable", "known_values"}]}   every prefix with a text as name
 
 No Kado, no clock, no file I/O.
 
@@ -254,14 +254,18 @@ def build_tag_prefixes(cache: dict, vault_cfg: dict) -> list[dict]:
 # ── /connect ─────────────────────────────────────────────────────────────────
 
 def connect_context(cache: dict, vault_cfg: dict) -> ConnectContext:
-    """Both files of a /connect stage. No prefixes: no tags. A malformed block raises."""
+    """Both files of a /connect stage. No prefixes: no tags. A malformed block raises.
+
+    A prefix whose name YAML does not read as text (``on:`` is True) is left out of both.
+    """
     try:
         configured = _configured_prefixes(cache, vault_cfg)
     except TagPrefixesMissing:
         configured = []
+    named = [prefix for prefix in configured if isinstance(prefix["name"], str)]
     return ConnectContext(
         shared_ctx={"mocs": build_mocs(cache, moc_folder_prefixes(vault_cfg)),
-                    "tag_prefixes": _proposable(configured)},
-        inventory={"mocs": _moc_inventory(cache), "tag_prefixes": configured},
+                    "tag_prefixes": _proposable(named)},
+        inventory={"mocs": _moc_inventory(cache), "tag_prefixes": named},
         tags_left_out=None if configured else NO_PREFIXES,
     )

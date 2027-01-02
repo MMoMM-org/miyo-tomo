@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """tests/test_connect_instructions.py — drafts, find, new, look and candidates on a fake vault (spec 053 T3.2).
 
 F1-AC3 to F1-AC9, F2-AC6, F3-AC2, F4-AC2, F9-AC1. Each answer and each refusal of the command table, what a call leaves
@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 import connect_vault_kit as kit
 from connect_vault_kit import (
@@ -252,6 +253,36 @@ def test_new_says_why_tags_are_left_out(cli, root, settings, reason):
     assert stored(root, answer["stem"], "shared-ctx.json")["tag_prefixes"] == []
 
 
+def _unquoted(*names: str) -> str:
+    """The configuration with these prefixes as vault-config-writer.py writes them: no quotes around a name."""
+    rest = {key: value for key, value in CONFIG.items() if key != "tags"}
+    topic = json.dumps(CONFIG["tags"]["prefixes"]["topic"])
+    return yaml.safe_dump(rest) + "tags:\n  prefixes:\n" + "".join(f"    {name}: {topic}\n" for name in names)
+
+
+NOT_READ_AS_TEXT = ["on", "no", "null", "5"]
+
+
+@pytest.mark.parametrize("name", NOT_READ_AS_TEXT)
+def test_a_prefix_whose_name_yaml_does_not_read_as_text_is_left_out(cli, root, name):
+    kit.write_instance(root, _unquoted(name, "topic"))
+    answer = cli.ok("new", "--target", PATH)
+    assert "tags_left_out" not in answer
+    for file in ("shared-ctx.json", "inventory.json"):
+        assert [prefix["name"] for prefix in stored(root, answer["stem"], file)["tag_prefixes"]] == ["topic"]
+    assert cli.ok("candidates", "--stem", answer["stem"])["status"] == "ok"
+
+
+@pytest.mark.parametrize("name", NOT_READ_AS_TEXT)
+def test_such_a_prefix_alone_leaves_none_to_propose(cli, root, name):
+    kit.write_instance(root, _unquoted(name))
+    answer = cli.ok("new", "--target", PATH)
+    assert answer["tags_left_out"] == "no-proposable-prefix"
+    for file in ("shared-ctx.json", "inventory.json"):
+        assert stored(root, answer["stem"], file)["tag_prefixes"] == []
+    assert cli.ok("candidates", "--stem", answer["stem"])["status"] == "ok"
+
+
 def test_new_stops_on_prefixes_that_cannot_be_used(cli, root, vault):
     kit.write_instance(root, config(tags={"prefixes": ["topic"]}))
     code, out, err = cli.run("new", "--target", PATH)
@@ -272,7 +303,7 @@ def _concepts(**changes) -> dict:
 WRONG_TYPES = [
     (_prefixes(known_values=5), "tags.prefixes.topic.known_values"),
     (_prefixes(known_values=[{"a": 1}]), "tags.prefixes.topic.known_values"),
-    (config(tags={"prefixes": {5: CONFIG["tags"]["prefixes"]["topic"]}}), "tags.prefixes"),
+    (config(tags={"prefixes": {5: {**CONFIG["tags"]["prefixes"]["topic"], "known_values": 5}}}), "tags.prefixes.5.known_values"),
     (_concepts(map_note={"paths": 5}), "concepts.map_note.paths"),
     (_concepts(map_note={"paths": MARKER}), "concepts.map_note.paths"),
     (_concepts(atomic_note={"paths": 5}), "concepts.atomic_note.paths"),

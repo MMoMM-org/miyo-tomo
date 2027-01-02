@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.2.2
 """tests/test_connect_tags.py — which tags a note may get and the one action that adds them (spec 053 T1.4)."""
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ PREFIXES = ctx_inventory.connect_context({}, {"tags": {"prefixes": {
     "type": _prefix(["note/normal"], wildcard=False, proposable=False),
     "Raindrop": _prefix(["japan"], wildcard=True, proposable=False),
     "year": _prefix([2026], wildcard=False, proposable=True),
+    True: _prefix(["x"], wildcard=True, proposable=True),                    # "on:" in the file
 }}}).inventory["tag_prefixes"]
 
 
@@ -74,6 +75,8 @@ def test_tomos_tag_is_accepted_in_the_spelling_of_the_configuration(tag, spelled
     ("Raindrop/japan", ct.CAUSE_NOT_PROPOSABLE),
     ("recipe", ct.CAUSE_NOT_PROPOSABLE),
     ("topics/x", ct.CAUSE_NOT_PROPOSABLE),
+    ("on/x", ct.CAUSE_NOT_PROPOSABLE),
+    ("true/x", ct.CAUSE_NOT_PROPOSABLE),
     ("status/open", ct.CAUSE_UNKNOWN),
     ("status/inwork", ct.CAUSE_UNKNOWN),
     ("status", ct.CAUSE_UNKNOWN),
@@ -86,6 +89,7 @@ def test_tomos_tag_is_refused_also_when_confirmed(tag, cause, by, confirmed):
 
 @pytest.mark.parametrize("tag", [
     "type/note/normal", "Raindrop/anything", "recipe", "other/x", "topic/new", "topic", "Status/Done", "TYPE/Note/Normal",
+    "on/x",
 ])
 def test_users_tag_needs_no_proposable_prefix_and_stays_as_typed(tag):
     assert ct.check(f"#{tag}", PREFIXES, by="user") == (tag, None)

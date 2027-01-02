@@ -1,5 +1,5 @@
 # connect_shape.py — whether the discovery cache and vault-config.yaml have the shape /connect reads.
-# version: 0.1.0
+# version: 0.1.1
 """Checks of two parsed YAML files, before the libraries that expect their shape read them (spec 053 T3.2).
 
     cache_fits(cache)            # False when a value /connect reads has another type
@@ -60,8 +60,6 @@ def config_problem(config: Mapping[str, Any]) -> Optional[str]:
             return f"{'.'.join(keys)} must be a list"
     prefixes = _at(config, ("tags", "prefixes"))
     for name, prefix in prefixes.items() if isinstance(prefixes, dict) else ():
-        if not isinstance(name, str):
-            return "tags.prefixes must have texts as names"
         if isinstance(prefix, dict) and not _is_values(prefix.get("known_values")):
             return f"tags.prefixes.{name}.known_values must be a list of values"
     return None

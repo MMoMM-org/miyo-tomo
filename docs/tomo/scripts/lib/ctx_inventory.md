@@ -47,7 +47,9 @@ no excluded MOC, no prefix that is not proposable. The script needs more to chec
   An entry that the list leaves out for lack of a title is kept here for the same reason.
 - **Every configured prefix.** The user may type a tag that Tomo may not propose. The script then has to
   know whether the prefix has a fixed list, and its values. The values are merged with the cache by the
-  same function, so both files always agree.
+  same function, so both files always agree. Only a prefix whose name YAML does not read as text
+  (`on`, `no`, `null`) is left out: the config writer itself puts no quotes around such a name, and `on`,
+  `yes` and `true` cannot be told apart afterwards.
 
 ## Why `up_target` Is Reduced to a Bare Name
 

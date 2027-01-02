@@ -66,7 +66,7 @@ This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** Revising works through the command `[ref: PRD/F7-AC3, F7-AC4]`.
 
-- [ ] **T3.4 deliver and drop** `[activity: backend-api]`
+- [x] **T3.4 deliver and drop** `[activity: backend-api]`
 
   1. **Prime:** `lib/staged_delivery.py`, `lib/landed_set.py`. `[ref: SDD/Complex Logic; deliver]`
   2. **Test:** same file:
@@ -123,3 +123,4 @@ This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_
 - **T3.4 (from T3.2):** `NO_SCRIPT_YET` keeps three entries until `deliver` writes a set; empty it then and add the cases.
 - **T3.3 (from T3.1):** `choose` on an item that is blocked and has no choices answers "this item is done"; say "not possible" there, as the list does (`connect_items._chosen`).
 - **T3.4 (from T3.3):** build on `lib/connect_now.read_now`, so that what was shown is what is delivered. It leaves `Offer.gone` empty and takes the stored name count of the note; `deliver` fills `gone` and counts the name again, because a new namesake changes the links. `_show` and `_listed` of the script serve `changed` too. `connect_build.py` has 467 lines: split off related notes and tags before adding to it.
+- **T3.5 (from T3.4):** `changes[].replaces` of `delivered` holds the text inside the old link, with heading and alias. Links may stand on stdout (CON-5); name the field in the privacy test.

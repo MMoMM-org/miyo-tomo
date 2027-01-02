@@ -1,10 +1,11 @@
 # connect_set.py — the instruction set, its readable file and the approval list of one /connect run.
-# version: 0.3.0
+# version: 0.4.0
 """Turn a ``Proposal`` of lib/connect_items into what is delivered and what is shown (spec 053 T3.1).
 
     texts = payloads(meta, proposal.actions)         # on ready: {step: text} of both inbox files, for write_payloads
     instruction_set = build_set(meta, proposal.actions)     # the same set as an object
     text = render_view(meta.target, proposal.doc, note_text)    # view.md, whenever ``doc`` is shown
+    texts = possible_views(meta.target, doc)         # what render_view can answer for this list, whatever the note holds
 
 ``meta`` is the ConnectMeta of the run. ``note_text`` is the whole note as just read; it is only asked for comments in
 the frontmatter. Nothing is decided here: the set holds the given actions in the given order and adds the ids I01,
@@ -19,7 +20,7 @@ Design notes: docs/tomo/scripts/lib/connect_set.md
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Mapping, Sequence
+from typing import Any, Dict, Mapping, Sequence, Tuple
 
 from lib import amend_set
 from lib.connect_build import (
@@ -34,6 +35,7 @@ from lib.render_helpers import code_span
 VIEW_LINE = "This file is a view: change the list in Tomo before delivery, not here."
 COMMENT_NOTICE = ("**Note:** the frontmatter of this note holds comments. Obsidian drops them when Hashi changes a "
                   "property there.")
+_WITH_COMMENT = "---\n# x\n---\n"                   # any note with a comment in the frontmatter
 NO_CHANGE_NOTICE = "**Nothing in this list changes anything.**"
 
 # Causes of items and notes of a list, lib/connect_build. Each is said after the thing it is about.
@@ -274,3 +276,8 @@ def render_view(target: str, doc: Mapping[str, Any], note_text: str) -> str:
     if any(map(_changes_property, items)) and has_comment(note_text):
         parts.append(COMMENT_NOTICE)
     return "\n\n".join(parts) + "\n"
+
+
+def possible_views(target: str, doc: Mapping[str, Any]) -> Tuple[str, ...]:
+    """Every text ``render_view`` can answer for this list: without and with the notice on comments."""
+    return tuple(render_view(target, doc, note_text) for note_text in ("", _WITH_COMMENT))

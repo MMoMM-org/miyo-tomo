@@ -50,8 +50,11 @@ write a second set for the same changes.
 
 ## WHY the Hash of picks.json Is Called staged_sha256
 
-It answers the same question as in the two other commands: is this what the user saw? With the same name the check in
-`lib/note_meta.py` works for it. Before the first `mark_proposed` nothing matches.
+It answers the same question as in the two other commands: is this what the user saw? With the same name the shape check in
+`lib/amend_meta.py` works for it. Before the first `mark_proposed` nothing matches.
+
+The hash comes from the caller, who has read the file already. An empty one says that the stored list belongs to no
+`picks.json`.
 
 ## WHY items.json Is an Object
 

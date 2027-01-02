@@ -1,5 +1,5 @@
 # connect_meta.py — the working files of one /connect run and the list of unfinished runs.
-# version: 0.2.0
+# version: 0.3.0
 """Own ``tomo-tmp/connect/<stem>/`` and ``tomo-tmp/connect/view.md`` (spec 053 T2.5).
 
     stem, stage = create_stage(base)                 # base: the instance root; stage: the folder of the run
@@ -7,8 +7,8 @@
     write_file(stage, name, value)                   # name from FILES; a .json takes a value, any other name a text
     read_file(stage, name, missing=...)              # ``missing`` is the answer when there is no such file
     read_items(stage)                                # items.json, {"items": [...], ...}; {"items": []} before the first
-    mark_proposed(stage, meta)                       # records picks.json as the one shown, and writes meta.json
-    picks_proposed(stage, meta)                      # False when picks.json changed since, or was never shown
+    mark_proposed(stage, meta, sha256)               # records the picks.json with this hash as the one shown; "": none is
+    picks_proposed(meta, sha256)                     # False for another picks.json, or when none was shown yet
     write_view(base, text)                           # removed by amend_meta.remove_view
     read_view(base)                                  # its text, None when there is none or it cannot be read
     list_stages(base)                                # .drafts [{stem, target, items, created, frozen}], .stale [stem]
@@ -40,7 +40,6 @@ from lib.amend_meta import (  # noqa: F401 (partly re-exported)
     CONNECT_ROOT, META_FILE, VIEW_FILE, MetaError, read_payloads, step_targets, utc_now, write_meta, write_payloads,
 )
 from lib.note_io import atomic_write_text
-from lib.note_meta import staged_matches, staged_sha256
 from lib.note_paths import vault_folder, vault_note
 
 STEPS = amend_meta.AMEND_STEPS
@@ -174,26 +173,15 @@ def read_items(stage: Path) -> dict:
     return doc
 
 
-def _picks_text(stage: Path) -> str:
-    """picks.json as the model wrote it, also when it is not valid JSON."""
-    try:
-        return (Path(stage) / PICKS_FILE).read_bytes().decode("utf-8")
-    except (OSError, ValueError) as exc:
-        raise MetaError(f"{PICKS_FILE} unusable ({type(exc).__name__})") from None
-
-
-def mark_proposed(stage: Path, meta: ConnectMeta) -> None:
-    """Record picks.json as the one the user is shown."""
-    meta.staged_sha256 = staged_sha256(_picks_text(stage))
+def mark_proposed(stage: Path, meta: ConnectMeta, sha256: str) -> None:
+    """Record the picks.json with this hash as the one the user is shown; "" while the stored list has none."""
+    meta.staged_sha256 = sha256
     write_meta(stage, meta)
 
 
-def picks_proposed(stage: Path, meta: ConnectMeta) -> bool:
-    """Whether picks.json is the one last recorded; False when it is missing or damaged."""
-    try:
-        return staged_matches(meta, _picks_text(stage))
-    except MetaError:
-        return False
+def picks_proposed(meta: ConnectMeta, sha256: str) -> bool:
+    """Whether the picks.json with this hash is the one last recorded."""
+    return bool(meta.staged_sha256) and meta.staged_sha256 == sha256
 
 
 def write_view(base: Path, text: str) -> None:

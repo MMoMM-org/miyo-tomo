@@ -1,8 +1,9 @@
 # connect_now.py — what picks.json and Kado say right now, as lib/connect_items takes it.
-# version: 0.1.0
+# version: 0.2.0
 """The readings behind one list of ``connect-instructions.py`` (spec 053 T3.3). ``deliver`` reads in the same way.
 
-    raw, findings = read_picks(stage)                # findings as in lib/connect_picks; then raw is None
+    picks = read_picks(stage)                        # .raw; .findings as in lib/connect_picks, then raw is None; .sha256 of
+                                                     # the bytes raw was read from, "" when they could not be read
     now = read_now(client, run, setup, raw, from_moc)        # Now, None when Kado does not show the note
     now.offer, now.note                              # for connect_items.propose, choose and deliver
 
@@ -17,10 +18,11 @@ Design notes: docs/tomo/scripts/lib/connect_now.md
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Mapping, Optional, Tuple
+from typing import Any, List, Mapping, NamedTuple, Optional, Tuple
 
 from lib import connect_place
 from lib.connect_build import Note
@@ -40,10 +42,17 @@ class Now:
     note: Note
 
 
-def read_picks(stage: Path) -> Tuple[Any, List[dict]]:
-    """``(value, findings)`` of picks.json. What the value holds is checked by ``connect_picks.check``."""
-    def unusable(check: str) -> Tuple[None, List[dict]]:
-        return None, [finding(check, PICKS_FILE)]
+class PicksFile(NamedTuple):
+    """picks.json, read once: the value and the hash are of the same bytes."""
+    raw: Any
+    findings: List[dict]
+    sha256: str
+
+
+def read_picks(stage: Path) -> PicksFile:
+    """picks.json as it is now. What the value holds is checked by ``connect_picks.check``."""
+    def unusable(check: str) -> PicksFile:
+        return PicksFile(None, [finding(check, PICKS_FILE)], "")
 
     try:
         with open(stage / PICKS_FILE, "rb") as file:
@@ -53,7 +62,7 @@ def read_picks(stage: Path) -> Tuple[Any, List[dict]]:
     if len(data) > MAX_PICKS_BYTES:
         return unusable("picks-too-large")
     try:
-        return json.loads(data.decode("utf-8")), []
+        return PicksFile(json.loads(data.decode("utf-8")), [], hashlib.sha256(data).hexdigest())
     except (ValueError, RecursionError):
         return unusable("picks-not-json")
 

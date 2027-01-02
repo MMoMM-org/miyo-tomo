@@ -99,7 +99,8 @@ look like the answer.
 
 The exception is a wrong word for `choose`. Nothing has changed, so the list the user saw is still true, and it is put back.
 The words are checked against the stored list before Kado is asked. All runs share one `view.md`, so it is put back only
-when it shows the list of this run. Another list would be worse than none.
+when it shows exactly the list of this run. Another list would be worse than none. The beginning is not enough: two runs of
+one note can have lists of which one is longer.
 
 ## WHY Waiting Choices Are Stored
 
@@ -115,8 +116,17 @@ one.
 ## WHY the View Is Written Before the List Is Stored
 
 `items.json` says what the user has seen. If it were stored first and the view then failed, choices would count as
-approved that nobody was shown. The other way round, the view is removed again. For the same reason `items.json` comes last,
-after the record of `picks.json`: a new record with an old list only makes `deliver` ask again.
+approved that nobody was shown. The other way round, the view is removed again, whatever stopped the write, Ctrl-C included.
+
+`picks.json` and the list have to belong together as well. Two files cannot be replaced in one move. So the record of
+`picks.json` is emptied first, then the list is stored, then the new record is written. A stop in between leaves a list
+that belongs to no picks, and `choose` and `deliver` answer `picks-changed`. With any other order new picks could be
+recorded against the old list, or the other way round.
+
+## WHY `picks.json` Is Read Once per Call
+
+The record is the hash of the bytes the list was built from. A second read could see an edit made in between, and that
+edit would count as shown.
 
 ## WHY a Note That Is Gone Is `unreadable` Here Too
 

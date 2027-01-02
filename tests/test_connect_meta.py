@@ -178,14 +178,13 @@ def test_items_of_another_shape_are_unusable(tmp_path, raw):
 
 def test_picks_match_only_what_was_proposed(tmp_path):
     stage = _run(tmp_path)
-    (stage / "picks.json").write_text('{"moc": null}', encoding="utf-8")
-    assert cm.picks_proposed(stage, cm.read_meta(stage)) is False
-    cm.mark_proposed(stage, cm.read_meta(stage))
-    assert cm.picks_proposed(stage, cm.read_meta(stage)) is True
-    (stage / "picks.json").write_text('{"moc": null} ', encoding="utf-8")
-    assert cm.picks_proposed(stage, cm.read_meta(stage)) is False
-    (stage / "picks.json").unlink()
-    assert cm.picks_proposed(stage, cm.read_meta(stage)) is False
+    assert cm.picks_proposed(cm.read_meta(stage), "") is False, "nothing was proposed, and nothing could be read"
+    cm.mark_proposed(stage, cm.read_meta(stage), "a" * 64)
+    assert cm.picks_proposed(cm.read_meta(stage), "a" * 64) is True
+    assert cm.picks_proposed(cm.read_meta(stage), "b" * 64) is False
+    assert cm.picks_proposed(cm.read_meta(stage), "") is False
+    cm.mark_proposed(stage, cm.read_meta(stage), "")
+    assert cm.picks_proposed(cm.read_meta(stage), "a" * 64) is False
 
 
 # ── frozen, landed, unsure, reopen ───────────────────────────────────────
@@ -322,11 +321,11 @@ def test_restem_moves_every_file_but_the_payloads(tmp_path):
     old = _run(tmp_path, FILES)
     cm.write_payloads(old, {"instructions_json": "{}", "instructions_md": "x"})
     meta = cm.read_meta(old)
-    cm.mark_proposed(old, meta)
+    cm.mark_proposed(old, meta, "a" * 64)
     stem, new = cm.restem_stage(tmp_path, meta)
     assert stem != STEM and meta.stem == stem and cm.read_meta(new) == meta
     assert {name: cm.read_file(new, name) for name in FILES} == FILES
-    assert cm.picks_proposed(new, meta) and not (new / "payloads.json").exists() and not old.exists()
+    assert cm.picks_proposed(meta, "a" * 64) and not (new / "payloads.json").exists() and not old.exists()
 
 
 @pytest.mark.parametrize("state", [{"steps_done": ["instructions_json"]}, {"failed_step": "instructions_json"}])

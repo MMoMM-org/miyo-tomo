@@ -123,7 +123,7 @@ def test_propose_answers_the_numbers_and_writes_the_list(start, root, vault):
     assert view(root) == connect_set.render_view(PATH, doc, NOTE)
     assert "- new: `up:: [[Food (MOC)]], [[Cooking (MOC)]]`" in view(root)
     assert [item["number"] for item in doc["items"]] == [1, 2, 3, 4, 5]
-    assert cm.picks_proposed(run.stage, cm.read_meta(run.stage))
+    assert cm.picks_proposed(cm.read_meta(run.stage), connect_now.read_picks(run.stage).sha256)
     assert vault.writes == []
 
 
@@ -383,6 +383,15 @@ def test_a_wrong_word_does_not_put_back_the_list_of_another_run(start, root, oth
     assert checks(run.choose("9=drop")) == ["number-unknown"] and view(root) is None
 
 
+def test_a_wrong_word_does_not_put_back_a_longer_list_of_the_same_note(start, root):
+    """Two runs of one note: the list of this one is the beginning of the other."""
+    short = start(tags=[]).shown()
+    shorter = view(root)
+    start().shown()
+    assert view(root).startswith(shorter) and view(root) != shorter
+    assert checks(short.choose("9=drop")) == ["number-unknown"] and view(root) is None
+
+
 def test_a_stored_list_without_all_its_parts_puts_nothing_back(start, root):
     run = start().shown()
     cm.write_file(run.stage, "items.json", {key: value for key, value in run.doc().items() if key != "notes"})
@@ -576,23 +585,74 @@ def test_a_damaged_list_is_exit_2(start, cli, argv, damage):
     assert cli.run(*argv, "--stem", run.stem) == (2, "", "connect-instructions: stage unusable (MetaError)\n")
 
 
+@pytest.mark.parametrize("error, answer", [
+    (OSError("full"), (2, "", "connect-instructions: local I/O failed (OSError)\n")),
+    (UnicodeEncodeError("utf-8", "x", 0, 1, MARKER), (2, "", "connect-instructions: stage unusable (UnicodeEncodeError)\n")),
+    (KeyboardInterrupt(), None)], ids=lambda value: type(value).__name__)
+@pytest.mark.parametrize("command", ["propose", "choose"])
 @pytest.mark.parametrize("broken", ["view.md", "items.json", "meta.json"])
-def test_a_full_disk_leaves_no_view_of_a_list_that_is_not_stored(start, cli, root, monkeypatch, broken):
-    """Choices that nobody was shown must not be stored, or the next delivery would take them."""
+def test_a_write_that_fails_leaves_no_view_of_a_list_that_is_not_stored(
+        start, cli, root, monkeypatch, broken, command, error, answer):
+    """Choices that nobody was shown must not be stored, or the next delivery would take them. Each write that fails has
+    replaced its file already, which is the worst moment for Ctrl-C."""
     run = start().shown()
-    before = run.files()["items.json"]
-    run.pick(**({"tags": []} if broken == "meta.json" else {}))
-    for module, name in ((cm, "atomic_write_text"), (cm.amend_meta, "atomic_write_text")):
-        write = getattr(module, name)
+    before, calls = run.files()["items.json"], []
+    run.pick(**({"tags": []} if command == "propose" else {}))
+    with monkeypatch.context() as patched:
+        for module in (cm, cm.amend_meta):
+            write = module.atomic_write_text
 
-        def full(path, text, write=write):
-            if path.name == broken:
-                raise OSError("full")
-            write(path, text)
-        monkeypatch.setattr(module, name, full)
-    argv = ["propose", "--stem", run.stem] if broken == "meta.json" else ["choose", "--stem", run.stem, "4=drop"]
-    assert cli.run(*argv) == (2, "", "connect-instructions: local I/O failed (OSError)\n")
+            def failing(path, text, write=write):
+                calls.append(path.name)
+                if path.name == broken and broken == "view.md":
+                    write(path, text)
+                if path.name == broken:
+                    raise error
+                write(path, text)
+            patched.setattr(module, "atomic_write_text", failing)
+        argv = ["propose", "--stem", run.stem] if command == "propose" else ["choose", "--stem", run.stem, "4=drop"]
+        if broken == "meta.json" and command == "choose":
+            assert cli.run(*argv)[0] == 0 and broken not in calls, "choose records no picks"
+            return
+        if answer is None:
+            with pytest.raises(KeyboardInterrupt):
+                cli.run(*argv)
+        else:
+            assert cli.run(*argv) == answer
     assert view(root) is None and run.files()["items.json"] == before
+    if command == "propose" and broken == "items.json":
+        assert run.choose("4=drop") == CHANGED, "the new picks are not those of the old list"
+
+
+def test_a_record_that_fails_at_the_end_belongs_to_no_list(start, cli, root, monkeypatch):
+    """The list is stored by then, but nobody can say that it was shown."""
+    run = start().shown()
+    run.pick(tags=[])
+    write, seen = cm.amend_meta.atomic_write_text, []
+
+    def second_fails(path, text):
+        seen.append(path.name)
+        if seen.count("meta.json") == 2:
+            raise OSError("full")
+        write(path, text)
+    with monkeypatch.context() as patched:
+        patched.setattr(cm.amend_meta, "atomic_write_text", second_fails)
+        assert cli.run("propose", "--stem", run.stem)[0] == 2
+    assert view(root) is None and run.choose("4=drop") == CHANGED
+
+
+def test_an_edit_while_propose_reads_is_not_recorded_as_shown(start, root, vault, monkeypatch):
+    run = start()
+    read = vault.read_note
+
+    def edited(path):
+        run.pick(tags=[TAG])
+        return read(path)
+    with monkeypatch.context() as patched:
+        patched.setattr(vault, "read_note", edited)
+        assert run.propose() == WALKTHROUGH
+    assert "topic/cooking/japan" in view(root)
+    assert run.choose("4=drop") == CHANGED
 
 
 # ── Privacy ──────────────────────────────────────────────────────────────────

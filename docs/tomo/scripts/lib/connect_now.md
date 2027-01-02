@@ -28,6 +28,8 @@ call to Kado: a file that says nothing asks for nothing.
 The limit is far above a real file (under 2 KB). It stops a file that was filled by mistake, and every path in it that
 Kado would be asked about.
 
+Value and hash come from one read, so the hash that is recorded is that of the picks the list was built from.
+
 ## WHY Notes of the User Are Looked Up and Candidates Are Not
 
 A candidate was read through Kado in this run. A path the user typed was not, so a link to it could lead nowhere. The

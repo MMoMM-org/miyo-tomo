@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.1
+# version: 0.3.2
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -227,15 +227,17 @@ def cmd_candidates(args: argparse.Namespace) -> dict:
 # ── propose and choose ───────────────────────────────────────────────────────
 
 
-def _show(stage: Path, meta: ConnectMeta, doc: dict, note_text: str, *, mark: bool) -> None:
-    """Writes the view, then the list it shows; ``mark``: picks.json is the one of this list. When the list cannot be
-    stored, the view goes too."""
-    write_view(Path.cwd(), connect_set.render_view(meta.target, doc, note_text))
+def _show(stage: Path, meta: ConnectMeta, doc: dict, note_text: str, picks_sha256: str | None = None) -> None:
+    """Writes the view, then the list it shows; with a hash the picks.json this list was made from. While the two do not
+    belong together, none is recorded. When anything cannot be stored, the view goes too."""
     try:
-        if mark:
-            mark_proposed(stage, meta)
+        write_view(Path.cwd(), connect_set.render_view(meta.target, doc, note_text))
+        if picks_sha256 is not None:
+            mark_proposed(stage, meta, "")
         write_file(stage, ITEMS_FILE, doc)
-    except OSError:
+        if picks_sha256 is not None:
+            mark_proposed(stage, meta, picks_sha256)
+    except BaseException:
         remove_view(Path.cwd())
         raise
 
@@ -252,49 +254,50 @@ def _listed(answer: connect_items.Proposal) -> dict:
             "notes": answer.doc["notes"], "runners_up": answer.doc["runners_up"], "deliverable": answer.deliverable}
 
 
-def _list(run_parts: tuple, decide: Callable[..., connect_items.Proposal], *, mark: bool) -> dict:
-    """Reads, lets ``decide`` build the list, stores and shows it."""
+def _list(run_parts: tuple, picks: connect_now.PicksFile, decide: Callable[..., connect_items.Proposal], *,
+          mark: bool) -> dict:
+    """Reads, lets ``decide`` build the list, stores and shows it; ``mark``: these picks are the ones of the list now."""
     stage, meta, setup, run = run_parts
-    raw, findings = connect_now.read_picks(stage)
-    if findings:
-        return {"status": connect_items.REFUSED, "findings": findings}
+    if picks.findings:
+        return {"status": connect_items.REFUSED, "findings": picks.findings}
     doc = read_items(stage)
-    now = connect_now.read_now(_client(), run, setup, raw, doc.get("from_moc", {}))
+    now = connect_now.read_now(_client(), run, setup, picks.raw, doc.get("from_moc", {}))
     if now is None:
         return _refused(connect_check.UNREADABLE)
-    answer = decide(raw, now.offer, now.note, doc)
+    answer = decide(picks.raw, now.offer, now.note, doc)
     if answer.status == connect_items.OK:
-        _show(stage, meta, answer.doc, now.note.text, mark=mark)
+        _show(stage, meta, answer.doc, now.note.text, picks.sha256 if mark else None)
     elif answer.doc is not None:
         write_file(stage, ITEMS_FILE, answer.doc)
     return _listed(answer)
 
 
 def cmd_propose(args: argparse.Namespace) -> dict:
-    return _list(_run(args), connect_items.propose, mark=True)
+    run_parts = _run(args)
+    return _list(run_parts, connect_now.read_picks(run_parts[0]), connect_items.propose, mark=True)
 
 
 def _put_back(view: str | None, meta: ConnectMeta, doc: dict) -> None:
-    """Writes the view again that this call removed, if it shows the list of this run. All runs share one file. The notice
-    on comments comes last and depends on the note, so the beginning is compared."""
+    """Writes the view again that this call removed, if it shows exactly the list of this run. All runs share one file."""
     try:
-        shown = connect_set.render_view(meta.target, doc, "")
+        possible = connect_set.possible_views(meta.target, doc)
     except (KeyError, TypeError, AttributeError):    # a damaged list; nobody can tell whether the view is its own
         return
-    if view is not None and view.startswith(shown):
+    if view in possible:
         write_view(Path.cwd(), view)
 
 
 def cmd_choose(args: argparse.Namespace) -> dict:
     stage, meta, *_ = run_parts = _run(args)
-    if not picks_proposed(stage, meta):
+    picks = connect_now.read_picks(stage)
+    if not picks_proposed(meta, picks.sha256):
         return _refused(PICKS_CHANGED)
     doc = read_items(stage)
     findings = connect_items.wrong_words(args.choices, doc)
     if findings:
         _put_back(args.view, meta, doc)
         return {"status": connect_items.REFUSED, "findings": findings}
-    return _list(run_parts, partial(connect_items.choose, args.choices), mark=False)
+    return _list(run_parts, picks, partial(connect_items.choose, args.choices), mark=False)
 
 
 # ── entry point ──────────────────────────────────────────────────────────────

@@ -1204,3 +1204,7 @@ places of the moves count too, and the source is then linked with its path.
 
 The line to add is shown as the set holds it. "As the last line of its body" left it to the user to know that a line of
 a callout begins with `> `. An entry before a callout had no sentence at all, only "placement: before".
+
+## An Impossible Date in an Old `up` Value (v0.44.1)
+
+`unwrap_list_repr` reads a cached `up` value with `load_note_yaml`, so `[2024-02-30]` is a list with that text: [note_yaml](note_yaml.md).

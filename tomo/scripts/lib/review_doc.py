@@ -1,5 +1,5 @@
 # review_doc.py — the Pass 1 review document of /review: proposals checked against the period, then rendered.
-# version: 0.8.0
+# version: 0.8.1
 """The review document ``<period> Review.md`` (spec 045, PRD F4, ADR-12, ADR-13; spec 047 ADR-6, ADR-12).
 
 Pure functions between the model's ``proposals.json`` and the document the script writes: ``load_proposals`` /
@@ -447,13 +447,15 @@ def _split(text: str) -> Tuple[Optional[dict], List[str], List[str]]:
     """``(frontmatter, its raw lines, body lines)``; frontmatter None when the block is missing or broken."""
     import yaml
 
+    from lib.note_yaml import load_note_yaml
+
     lines = text.split("\n")
     if not lines or lines[0].strip() != _FENCE:
         return None, [], lines
     for index in range(1, len(lines)):
         if lines[index].strip() == _FENCE:
             try:
-                front = yaml.safe_load("\n".join(lines[1:index]))
+                front = load_note_yaml("\n".join(lines[1:index]))
             except yaml.YAMLError:
                 return None, [], lines
             return (front if isinstance(front, dict) else None), lines[1:index], lines[index + 1:]

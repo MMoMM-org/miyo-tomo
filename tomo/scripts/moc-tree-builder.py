@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.9.5
+# version: 0.9.6
 """moc-tree-builder.py — Build the MOC-structure cache (config/moc-structure-cache.yaml).
 
 Rebuilt for spec 021 (MOC-propose consolidation, Phase 1 T1.4). Orchestrates the
@@ -49,6 +49,7 @@ sys.path.insert(0, _SCRIPT_DIR)
 
 from lib import moc_scan, moc_structure, placeholder_detect, up_parse  # noqa: E402
 from lib.kado_client import KadoClient, KadoNotFoundError, error_text  # noqa: E402
+from lib.note_yaml import load_note_yaml  # noqa: E402
 from lib.profile_conventions import resolve_conventions  # noqa: E402
 from lib.up_state import classify_up_target  # noqa: E402
 
@@ -122,7 +123,7 @@ def parse_frontmatter(content: str) -> dict:
     if not match:
         return {}
     try:
-        fm = yaml.safe_load(match.group(1))
+        fm = load_note_yaml(match.group(1))
         return fm if isinstance(fm, dict) else {}
     except yaml.YAMLError:
         return {}

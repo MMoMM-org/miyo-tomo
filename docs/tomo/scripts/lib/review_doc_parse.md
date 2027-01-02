@@ -254,6 +254,8 @@ A document that is not at its path at all is `review-doc.py parse`'s
 `not-found` — the user renamed or moved it beyond recognition (SDD Error
 Handling); the parser never sees it.
 
+An impossible date (`2024-02-30`) is not broken: the block is read with every value as text, see [note_yaml](note_yaml.md).
+
 ## WHY Sections Are Read Only When meta.json Expects Them (spec 046, ADR-11)
 
 With a template mapping the document carries the user's own sections (spec

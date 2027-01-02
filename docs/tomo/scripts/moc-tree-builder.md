@@ -200,3 +200,7 @@ supplied from this script's own dir so the flattened instance layout resolves
 (ADR-2 / CON-4). `FOOTER_CALLOUTS` is deliberately NOT touched — it is a separate
 concern explicitly out of scope for spec 028. See
 `docs/tomo/scripts/lib/profile_conventions.md` for the resolver rationale.
+
+## An Impossible Date Does Not End the Run
+
+Frontmatter is read with `load_note_yaml`, so `created: 2024-02-30` leaves title and tags in place: [note_yaml](lib/note_yaml.md).

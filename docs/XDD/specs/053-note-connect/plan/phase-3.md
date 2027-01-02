@@ -55,7 +55,7 @@ This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** The checks of Feature 1 hold through the command `[ref: PRD/F1-AC3 to F1-AC9]`.
 
-- [ ] **T3.3 propose and choose** `[activity: backend-api]`
+- [x] **T3.3 propose and choose** `[activity: backend-api]`
 
   1. **Prime:** T2.4, T3.1. `[ref: SDD/Complex Logic; propose]`
   2. **Test:** same file:

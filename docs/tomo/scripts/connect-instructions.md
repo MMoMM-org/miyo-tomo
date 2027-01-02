@@ -36,7 +36,8 @@ four Kado calls each time. The list itself is never built from these values: it 
 ## WHY `tags_left_out` Has Two Values
 
 `no-prefixes`: nothing is configured, and `/explore-vault` can change that. `no-proposable-prefix`: prefixes are
-configured, and the user lets Tomo propose none of them. The advice differs. In both cases the user can still name a tag.
+configured, and the user lets Tomo propose none of them, or YAML does not read the name of any as text (`on:` is a truth
+value, `5:` a number), so Tomo has to leave them out. The advice differs. In both cases the user can still name a tag.
 
 A configuration that cannot be used is neither. It ends the call with exit 2 and the text of the error, which says
 what to do. Going on without tags would hide the fault.
@@ -57,6 +58,9 @@ take away the others: it stands in `left_out`.
 
 Without the links of the note no parent has a path, and each looks like a note that does not exist. The notice says that
 nobody knows. An empty answer is an answer: then the link leads nowhere.
+
+`candidates` has the same notice for the links of the MOC, with its path. Without them the section yields no candidate,
+which would read as "nothing in this section is related".
 
 ## WHY `--moc-path` Is Remembered Only After a Good Look
 

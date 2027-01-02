@@ -1,5 +1,5 @@
 # connect_read.py — turns configuration, stage and Kado into what the connect_* libraries take.
-# version: 0.2.1
+# version: 0.2.2
 """The reading side of ``connect-instructions.py`` (spec 053 T3.2).
 
 Configuration, from the instance root:
@@ -202,14 +202,36 @@ def new_inventory(context: ConnectContext, count: Optional[int], parents: Iterab
                      "links_unknown": links_unknown}}
 
 
-def _list(value: Any, kind: type) -> list:
-    if not isinstance(value, list) or not all(isinstance(entry, kind) for entry in value):
+_TEXT_OR_NONE = (str, type(None))
+_VALUE = (str, int, float, type(None))               # an entry of a fixed list, as YAML reads it
+
+
+def _is(value: Any, kind: Any) -> Any:
+    if not isinstance(value, kind):
         raise TypeError
     return value
 
 
+def _list(value: Any, kind: Any) -> list:
+    return [_is(entry, kind) for entry in _is(value, list)]
+
+
+def _rows(value: Any, **kinds: Any) -> List[dict]:
+    """A list of objects that have these keys with values of these types."""
+    for row in _list(value, dict):
+        for key, kind in kinds.items():
+            _is(row[key], kind)
+    return value
+
+
 def _links(rows: Any) -> Tuple[Link, ...]:
-    return tuple(Link(row["link"], row["path"]) for row in _list(rows, dict))
+    return tuple(Link(row["link"], row["path"]) for row in _rows(rows, link=str, path=_TEXT_OR_NONE))
+
+
+def _prefixes(rows: Any, **kinds: Any) -> List[dict]:
+    for row in _rows(rows, name=str, wildcard=bool, **kinds):
+        _list(row["known_values"], _VALUE)
+    return rows
 
 
 def run_of(inventory: Any, shared: Any, target: str, setup: Setup) -> Run:
@@ -217,17 +239,17 @@ def run_of(inventory: Any, shared: Any, target: str, setup: Setup) -> Run:
     try:
         note = inventory["note"]
         known = Known(
-            note=target, count=note["count"], mocs=_list(shared["mocs"], dict),
-            inventory={path: {"up_target": moc["up_target"], "excluded": moc["excluded"]}
+            note=target, count=_is(note["count"], (int, type(None))), mocs=_rows(shared["mocs"], name=str, path=str),
+            inventory={path: {"up_target": _is(moc["up_target"], _TEXT_OR_NONE), "excluded": _is(moc["excluded"], bool)}
                        for path, moc in inventory["mocs"].items()},
             named=tuple(_list(inventory["named"], str)), parent_marker=setup.relationships.parent_marker)
         return Run(
             known=known, parents=_links(note["parents"]), related=_links(note["related"]),
-            tags=tuple(_list(note["tags"], str)), links_unknown=note["links_unknown"], prefixes=_list(inventory["tag_prefixes"], dict),
-            proposable=_list(shared["tag_prefixes"], dict),
+            tags=tuple(_list(note["tags"], str)), links_unknown=_is(note["links_unknown"], bool),
+            prefixes=_prefixes(inventory["tag_prefixes"], proposable=bool), proposable=_prefixes(shared["tag_prefixes"]),
             candidates=tuple(Candidate(row["path"], row["origin"], row["via"], "")
-                             for row in _list(inventory["candidates"], dict)),
-            candidates_moc=inventory["candidates_moc"], inventory=inventory)
+                             for row in _rows(inventory["candidates"], path=str, origin=str, via=str)),
+            candidates_moc=_is(inventory["candidates_moc"], _TEXT_OR_NONE), inventory=inventory)
     except (KeyError, TypeError, AttributeError):
         raise MetaError(f"{INVENTORY_FILE} or {SHARED_CTX_FILE} unusable: another shape") from None
 
@@ -257,7 +279,9 @@ def _candidates_text(found: Sequence[Candidate]) -> str:
 
 
 def write_candidates(stage: Path, run: Run, found: Sequence[Candidate], moc_path: Optional[str]) -> None:
-    """Replaces the candidates; ``moc_path`` is the MOC whose section they come from."""
+    """Replaces the candidates; ``moc_path`` is the MOC whose section they come from. When a write fails, there is no
+    candidates.md: the model never reads another list than the picks are checked against."""
     rows = [{"path": one.path, "origin": one.origin, "via": one.via} for one in found]
-    connect_meta.write_file(stage, CANDIDATES_FILE, _candidates_text(found))
+    (stage / CANDIDATES_FILE).unlink(missing_ok=True)
     connect_meta.write_file(stage, INVENTORY_FILE, {**run.inventory, "candidates": rows, "candidates_moc": moc_path})
+    connect_meta.write_file(stage, CANDIDATES_FILE, _candidates_text(found))

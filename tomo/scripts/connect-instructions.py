@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -15,8 +15,9 @@ Subcommands:
   new   --target <vault path .md> [--despite-waiting]
         Checks the note (lib/connect_check.check_new), reads its parents, related notes and tags, and creates the run
         with note.md, shared-ctx.json and inventory.json. Creates nothing on refused and waiting.
-        Output: {status: ok, stem, target, is_moc, parents: [{n, link, path, is_moc}], notices: [{notice, path?}],      links-unknown: Kado gave no links, so no parent has a path
+        Output: {status: ok, stem, target, is_moc, parents: [{n, link, path, is_moc}], notices: [{notice, path?}],
                  tags_left_out?: no-prefixes | no-proposable-prefix}
+                 the notice links-unknown: Kado gave no links of the note, so no parent has a path
              or {status: waiting, sets: [path]}: sets in the inbox that change this note and are not applied
              or {status: refused, problem: in-inbox | no-moc-list | unreadable | review-note}
   look  --stem S [--moc <name>]... [--moc-path <vault path .md>]...        at most 6 together
@@ -30,7 +31,8 @@ Subcommands:
              or {status: refused, problems: [{name | path, problem}]}: none of several can be used
   candidates --stem S [--moc <name> --section <heading>]
         Reads the notes that may be related, writes candidates.md. Without a section only shared tags count.
-        Output: {status: ok, count}
+        Output: {status: ok, count, notices?: [{notice: links-unknown, path}]}      the notice: Kado gave no links of the
+                 MOC at path, so its section yields no candidate
              or {status: refused, problem: as look, or heading-unknown}
 
 Exit: 0 answered; 1 Kado failed or is not configured; 2 bad invocation, configuration, stage or local I/O (no JSON).
@@ -134,7 +136,8 @@ def _started(setup: connect_read.Setup, context, target: str, check: connect_che
                        target=target, profile=setup.profile)
     fill_stage(stage, {NOTE_FILE: check.content, SHARED_CTX_FILE: context.shared_ctx, INVENTORY_FILE: inventory}, meta)
     return {"status": "ok", "stem": stem, "target": target, "is_moc": is_moc(target, run.known),
-            "parents": numbered_parents(run.parents, run.known), "notices": check.notices + ([{"notice": LINKS_UNKNOWN}] if lookups.links_unknown else []),
+            "parents": numbered_parents(run.parents, run.known),
+            "notices": check.notices + ([{"notice": LINKS_UNKNOWN}] if lookups.links_unknown else []),
             **({"tags_left_out": left_out} if left_out else {})}
 
 
@@ -179,12 +182,13 @@ def cmd_candidates(args: argparse.Namespace) -> dict:
     if (args.moc is None) != (args.section is None):
         raise UsageError("--moc and --section are given together or not at all")
     stage, meta, setup, run = _run(args)
-    client, section = _client(), None
+    client, section, notices = _client(), None, []
     if args.moc is not None:
         moc, problem = connect_moc.look(client, run.known, name=args.moc)
         if problem:
             return _refused(problem)
         section = connect_related.Section(moc.path, moc.text, args.section, moc.outgoing or ())
+        notices = [{"notice": LINKS_UNKNOWN, "path": moc.path}] if moc.outgoing is None else []
     leave_out = connect_related.LeaveOut(
         note=meta.target, links=[*run.parents, *run.related], mocs=[*run.known.inventory, *run.known.named],
         inbox=meta.inbox, eligibility=setup.eligibility())
@@ -193,7 +197,7 @@ def cmd_candidates(args: argparse.Namespace) -> dict:
     except connect_related.HeadingUnknown:
         return _refused(HEADING_UNKNOWN)
     connect_read.write_candidates(stage, run, found, section and section.moc_path)
-    return {"status": "ok", "count": len(found)}
+    return {"status": "ok", "count": len(found), **({"notices": notices} if notices else {})}
 
 
 # ── entry point ──────────────────────────────────────────────────────────────

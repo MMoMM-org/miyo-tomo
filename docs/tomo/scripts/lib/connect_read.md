@@ -47,9 +47,13 @@ It can be large, and YAML is slow to read. `look` does not need it.
 ## WHY inventory.json Is Checked When It Is Read
 
 It decides which notes are left out and which MOCs are refused. A damaged file must not look like "nothing excluded". The
-error names the file, never its content.
+error names the file, never its content. Every value that is used later is checked for its type too, so that damage ends
+in this one error and not somewhere in the middle of a list.
 
 ## WHY Candidates Are Stored Twice
 
 `candidates.md` is for the model. Note text in it could look like another candidate. The picks are checked against
 `inventory.json`, which holds the paths as data. Each excerpt stands in a fence longer than any row of backticks in it.
+
+The old `candidates.md` goes first and the new one comes last. If the disk is full in between, there is none, and the
+model asks again. It never chooses from a list the picks are not checked against.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.2
+# version: 0.2.3
 """tests/test_connect_instructions.py — drafts, find, new, look and candidates on a fake vault (spec 053 T3.2).
 
 F1-AC3 to F1-AC9, F2-AC6, F3-AC2, F4-AC2, F9-AC1. Each answer and each refusal of the command table, what a call leaves
@@ -575,11 +575,46 @@ def test_candidates_refuse_a_heading_the_moc_does_not_have(cli, root):
     assert not (cm.stage_dir(root, stem) / "candidates.md").exists()
 
 
-def test_candidates_go_on_with_the_tags_when_the_graph_gives_no_answer(cli, vault):
+def test_candidates_go_on_with_the_tags_when_the_graph_gives_no_answer_and_say_so(cli, vault):
     _tagged(vault, UDON)
     vault.fail[("graph", COOKING)] = KadoToolError("x", "FORBIDDEN")
     answer = cli.ok("candidates", "--stem", new(cli), "--moc", "Cooking (MOC)", "--section", "Japan")
-    assert answer == {"status": "ok", "count": 1}
+    assert answer == {"status": "ok", "count": 1, "notices": [{"notice": "links-unknown", "path": COOKING}]}
+
+
+def test_a_section_without_links_is_no_notice(cli, vault):
+    vault.files[COOKING] = "# Cooking\n\n## Japan\n\nNo links.\n"
+    answer = cli.ok("candidates", "--stem", new(cli), "--moc", "Cooking (MOC)", "--section", "Japan")
+    assert answer == {"status": "ok", "count": 0}
+
+
+@pytest.mark.parametrize("broken, rows", [("inventory.json", 0), ("candidates.md", 2)])
+def test_a_full_disk_never_leaves_two_lists_of_candidates(cli, root, vault, monkeypatch, broken, rows):
+    """The model reads candidates.md, the picks are checked against inventory.json."""
+    _tagged(vault, UDON)
+    stem = new(cli)
+    cli.ok("candidates", "--stem", stem)
+    write = cm.write_file
+
+    def full(stage, name, value):
+        if name == broken:
+            raise OSError("full")
+        write(stage, name, value)
+    monkeypatch.setattr(cm, "write_file", full)
+    vault.files[PATH] = NOTE
+    code, out, _ = cli.run("candidates", "--stem", stem, "--moc", "Cooking (MOC)", "--section", "Japan")
+    assert (code, out) == (2, "")
+    assert not (cm.stage_dir(root, stem) / "candidates.md").exists()
+    assert sum(row["origin"] == "section" for row in stored(root, stem, "inventory.json")["candidates"]) == rows
+
+
+def test_a_path_with_backticks_stays_one_code_span(cli, root, vault):
+    odd = "Recipes/A `` b ` c.md"
+    _tagged(vault, odd)
+    stem = new(cli)
+    assert cli.ok("candidates", "--stem", stem)["count"] == 1
+    assert f"\n## 1. ```{odd}```\n" in stored(root, stem, "candidates.md")
+    assert [row["path"] for row in stored(root, stem, "inventory.json")["candidates"]] == [odd]
 
 
 def test_text_of_a_note_cannot_pass_for_another_candidate(cli, root, vault):
@@ -729,6 +764,35 @@ def test_a_damaged_inventory_is_exit_2_and_says_no_content(cli, root, vault, dam
     path = cm.stage_dir(root, stem) / "inventory.json"
     good = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(damage if isinstance(damage, str) else json.dumps({**good, **damage}), encoding="utf-8")
+    vault.events.clear()
+    assert cli.run(command, "--stem", stem) == (2, "", "connect-instructions: stage unusable (MetaError)\n")
+    assert vault.events == []
+
+
+def _note(**changes) -> dict:
+    good = {"count": 1, "parents": [], "related": [], "tags": [], "links_unknown": False}
+    return {"note": {**good, **changes}}
+
+
+ROW = {"path": RAMEN, "origin": "tag", "via": "topic"}
+PREFIX = {"name": "topic", "wildcard": True, "proposable": True, "known_values": []}
+
+
+@pytest.mark.parametrize("file, damage", [
+    ("shared-ctx.json", {"mocs": [{}]}), ("shared-ctx.json", {"mocs": [{"name": MARKER, "path": 1}]}),
+    ("shared-ctx.json", {"mocs": [{"name": [MARKER], "path": FOOD}]}), ("shared-ctx.json", {"tag_prefixes": [{}]}),
+    ("inventory.json", _note(parents=[{"link": 1, "path": None}])), ("inventory.json", _note(parents=[{"link": "x", "path": 1}])),
+    ("inventory.json", _note(related=[{"link": None, "path": None}])), ("inventory.json", _note(count="1")),
+    ("inventory.json", _note(links_unknown=MARKER)), ("inventory.json", {"mocs": {FOOD: {"up_target": 1, "excluded": False}}}),
+    ("inventory.json", {"mocs": {FOOD: {"up_target": None, "excluded": MARKER}}}), ("inventory.json", {"candidates_moc": 1}),
+    *(("inventory.json", {"candidates": [{**ROW, name: 1}]}) for name in ROW),
+    *(("inventory.json", {"tag_prefixes": [{**PREFIX, name: 1}]}) for name in PREFIX),
+    ("inventory.json", {"tag_prefixes": [{**PREFIX, "known_values": [{}]}]})], ids=str)
+@pytest.mark.parametrize("command", ["look", "candidates"])
+def test_a_value_of_the_wrong_type_in_the_stage_is_exit_2(cli, root, vault, file, damage, command):
+    stem = new(cli)
+    path = cm.stage_dir(root, stem) / file
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), **damage}), encoding="utf-8")
     vault.events.clear()
     assert cli.run(command, "--stem", stem) == (2, "", "connect-instructions: stage unusable (MetaError)\n")
     assert vault.events == []

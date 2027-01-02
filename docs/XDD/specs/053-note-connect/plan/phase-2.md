@@ -30,7 +30,7 @@ phase: 2
 
 This phase delivers all decisions of a run, still without a command.
 
-- [ ] **T2.1 May this note be connected** `[activity: backend-api]` `[parallel: true]`
+- [x] **T2.1 May this note be connected** `[activity: backend-api]` `[parallel: true]`
 
   1. **Prime:** `lib/amend_target.py`, `lib/vault_paths.py`, `lib/render_helpers.exact_stem_paths`, `lib/landed_set.py`, `lib/hashi_anchor.py` (marker prefixes). `[ref: SDD/Error Handling]`
   2. **Test:** `tests/test_connect_check.py` on `NoteFakeVault`:

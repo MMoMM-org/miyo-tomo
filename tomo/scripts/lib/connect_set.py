@@ -1,5 +1,5 @@
 # connect_set.py — the instruction set, its readable file and the approval list of one /connect run.
-# version: 0.4.1
+# version: 0.4.2
 """Turn a ``Proposal`` of lib/connect_items into what is delivered and what is shown (spec 053 T3.1).
 
     texts = payloads(meta, proposal.actions)         # on ready: {step: text} of both inbox files, for write_payloads
@@ -218,17 +218,27 @@ def _where(item: Mapping[str, Any]) -> str:
 
 
 def _why(item: Mapping[str, Any]) -> str:
+    """Why the new value was proposed. A wish of the user is none for an item that is kept or dropped."""
     if item.get("by_user"):
-        return "you asked for it"
-    return _span(item["reason"]) if item["reason"] else ""
+        return "" if item["choice"] in (KEEP, DROP) else "you asked for it"
+    about = f" (for {_span(item['moc_name'])})" if item["choice"] == KEEP else ""
+    return _span(item["reason"]) + about if item["reason"] else ""
 
 
 def _runners_up(rows: Sequence[Mapping[str, str]]) -> str:
     return ", ".join(_span(row["name"]) + (f" ({_span(row['reason'])})" if row["reason"] else "") for row in rows)
 
 
+def _title(item: Mapping[str, Any]) -> str:
+    """Kind, MOC and what happens. With ``keep`` the MOC is the one that is not taken, so it stands behind."""
+    kind, moc = _TITLES[item["kind"]], _span(item["moc_name"]) if item["moc_name"] else ""
+    if item["choice"] == KEEP:
+        stay = "the current parents stay" if len(item["parents"]) > 1 else "the current parent stays"
+        return f"{kind} · {_status(item)}: {stay}, {moc} is not taken as parent"
+    return f"{kind}{f' {moc}' if moc else ''} · {_status(item)}"
+
+
 def _item(item: Mapping[str, Any], runners_up: Sequence[Mapping[str, str]], links_unknown: bool) -> str:
-    title = _TITLES[item["kind"]] + (f" {_span(item['moc_name'])}" if item["moc_name"] else "")
     others = [_choice(choice, item) for choice in item["choices"] if choice != item["choice"]]
     lines = {
         "now": _now(item),
@@ -239,7 +249,7 @@ def _item(item: Mapping[str, Any], runners_up: Sequence[Mapping[str, str]], link
         "current parents": _odd_parents(item, links_unknown),
         "other choices": ", ".join(others),
         "also fitting": _runners_up(runners_up) if item["kind"] == PARENT else ""}
-    return "\n".join([f"**{item['number']}.** {title} · {_status(item)}",
+    return "\n".join([f"**{item['number']}.** {_title(item)}",
                       *(f"- {label}: {text}" for label, text in lines.items() if text)])
 
 

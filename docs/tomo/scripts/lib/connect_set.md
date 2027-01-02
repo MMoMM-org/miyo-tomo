@@ -83,3 +83,12 @@ A current parent can be no MOC, or a link to a note that is not found. The user 
 and replace. The reason cannot carry it: it is the model's text, and a user's own pick has none. The line says that Tomo
 finds no note, not that none exists, because an empty answer of Kado does not prove that. Without any answer
 (`links-unknown`) the parent is called unknown (v0.3.0).
+
+## WHY a Kept Parent Is Worded Differently (v0.4.2)
+
+The item is about the MOC that was picked, and `keep` is about the parent that is there. "Parent `Cooking (MOC)` · keep"
+read as if Cooking stayed. So the title says first that the current parent stays, and then that the picked MOC is not
+taken. A reason of Tomo speaks for the picked MOC, and names it: the user needs it to decide on a replacement.
+
+"You asked for it" is left out for an item that is kept or dropped. Below such a title it reads as the reason for leaving
+things as they are.

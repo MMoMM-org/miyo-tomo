@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
-# version: 0.1.0
-"""tests/test_cli_parser.py — a bad call of /amend, /note or /review repeats nothing that was typed.
+# version: 0.2.0
+"""tests/test_cli_parser.py — a bad call of a script of /amend, /note or /review repeats nothing that was typed.
 
 A note name or a heading without quotes reaches argparse as words it does not know. Its own errors print them, and stderr
 carries the class of a problem only (spec 051 CON-5, spec 044 CON-3). Every kind of message argparse has is provoked here
 with a marker in the call; what comes from the script itself (the flag, what it expects) is still said.
+
+Which scripts these are is read from the commands, their skills and agents and from the folder, so a new one is tested too.
 """
 from __future__ import annotations
 
+import argparse
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
 import pytest
 
-SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "tomo" / "scripts"
+TOMO = Path(__file__).resolve().parent.parent / "tomo"
+SCRIPTS_DIR = TOMO / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 M = "zzpriv-typed"
@@ -43,11 +48,40 @@ BAD_CALLS = [
      "argument --section-choice: expected <key>=skip|review|keep|replace"),
     ("review", ("preview", "--stem", "2026-W13_review", "--confirm-moved", M),
      "argument --confirm-moved: expected a section key, each key at most once"),
+    ("note-process", ("read", "--template", "My", M), "unrecognized arguments"),
+    ("note-session", ("match", "--globs", "My", M), "unrecognized arguments"),
+    ("review-session", ("match", "--kind", "week", "--format", "x", "--template", "My", M), "unrecognized arguments"),
+    ("review-session", ("match", "--kind", "week", "--format", "x", "--template", f"../{M}"), "argument --template: expected "),
+    ("review-session", ("match", "--kind", "week", "--format", "x", "--first-day", "monday"),
+     "--first-day and --min-days are given together or not at all"),
+    ("review-doc", ("parse", "--stem", "2026-W13_review", "--doc-path", "My", M), "unrecognized arguments"),
+    ("review-doc", ("parse", "--stem", f"../{M}"), "argument --stem: expected a plain stem"),
+    ("review-read", ("--period", "2026-W13", "--kind", M), "argument --kind: invalid choice"),
+    ("review-read", ("--period", "2026-W13", "--kind", "week", "--stem", f"../{M}"),
+     "argument --stem: expected a plain folder name, not empty, . or .., without / or \\"),
+    ("review-digest", ("plan", "--stem", f"../{M}"), "argument --stem: expected the name of a plain folder"),
+    ("template-outline", ("--template", "X/My", M, "t.md"), "unrecognized arguments"),
+    ("template-outline", ("--template", M), "--template must be a vault path ending in .md"),
+    ("template-outline", ("--template", "X/t.md", "--stage", M), "--stage: malformed stem (want YYYY-MM-DD_HHMMSS)"),
 ]
 
 
+# What the three commands run besides their own scripts: it reads files only, and its call holds no text of the user.
+OTHERS = {"vault-config-writer"}
+
+
+def _scripts() -> list:
+    """Every script of the three commands: named like one of them, or called from their command, skill or agents."""
+    dot = TOMO / "dot_claude"
+    prose = [*(dot / "commands" / f"{name}.md" for name in ("amend", "note", "review")), *(dot / "agents").glob("review-*.md"),
+             *(path for name in ("note-amend", "note-from-template", "periodic-review") for path in (dot / "skills" / name).rglob("*.md"))]
+    called = {name for path in prose for name in re.findall(r"scripts/([\w-]+)\.py", path.read_text(encoding="utf-8"))}
+    return sorted((called | {path.stem for kind in ("amend", "note", "review") for path in SCRIPTS_DIR.glob(f"{kind}-*.py")}) - OTHERS)
+
+
 def _main(name: str):
-    spec = importlib.util.spec_from_file_location(f"{name}_instructions", SCRIPTS_DIR / f"{name}-instructions.py")
+    path = SCRIPTS_DIR / (f"{name}.py" if "-" in name else f"{name}-instructions.py")
+    spec = importlib.util.spec_from_file_location(path.stem.replace("-", "_"), path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.main
@@ -63,6 +97,34 @@ def test_a_bad_call_names_the_problem_and_repeats_no_word(script, argv, said, tm
     assert M not in err
     assert f": error: {said}" in err.splitlines()[-1]
     assert list(tmp_path.iterdir()) == []
+
+
+def test_the_scripts_of_the_commands_are_found():
+    assert set(_scripts()) >= {"amend-instructions", "note-instructions", "note-process", "note-session", "review-digest", "review-doc",
+                               "review-instructions", "review-read", "review-session", "template-outline"}
+
+
+@pytest.mark.parametrize("name", _scripts())
+def test_no_parser_of_a_script_repeats_what_was_typed(name, tmp_path, monkeypatch, capsys):
+    """Its parser and those of its subcommands, as the script builds them, get a message with the marker."""
+    monkeypatch.chdir(tmp_path)
+    built = []
+
+    def caught(parser, *_args, **_kwargs):
+        built.append(parser)
+        raise SystemExit(99)
+
+    with monkeypatch.context() as patch, pytest.raises(SystemExit) as stop:
+        patch.setattr(argparse.ArgumentParser, "parse_args", caught)
+        _main(name)([])
+    assert stop.value.code == 99, "the script parses its arguments with argparse"
+    for parser in built:
+        built += [sub for action in parser._actions if isinstance(action, argparse._SubParsersAction) for sub in action.choices.values()]
+    for parser in built:
+        with pytest.raises(SystemExit):
+            parser.error(f"unrecognized arguments: {M}")
+        err = capsys.readouterr().err
+        assert M not in err and err.endswith("error: unrecognized arguments\n"), parser.prog
 
 
 def test_a_message_of_an_unknown_form_is_not_printed(capsys):

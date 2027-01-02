@@ -209,6 +209,8 @@ The source body and the draft are user content (CON-3). Only the fields the SDD
 names as output (`title`, `inbox_file`, `destination_file`) carry user-chosen
 text, because the skill prints them in the draft header. Error messages name the
 problem class, never the value, and the source body goes only to `source.md`.
+A bad call is no exception: `argparse` would repeat a title or a path without
+quotes, so the script uses [cli_parser.md](lib/cli_parser.md).
 
 ## WHY deliver Is One Process With a Fixed Order
 

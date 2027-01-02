@@ -809,7 +809,8 @@ bad invocation, 1 for an unexpected exception with its class name alone on
 stderr. The delivery loop's stderr line names the step and the error class.
 Nothing of the document, the section or the note reaches stdout or stderr
 except through the SDD's preview field `section_md`, which the skill prints
-to the user on purpose (F5-AC2).
+to the user on purpose (F5-AC2). A bad call names the flag and what it expects,
+never the heading or the key that was typed ([cli_parser.md](lib/cli_parser.md)).
 
 ## Kado Calls
 

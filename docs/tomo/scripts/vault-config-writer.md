@@ -69,6 +69,21 @@ The unit tests cover the merge function; the end-to-end test is what catches a
 regression at the *call site*, which is where the bug would come back — the
 function can be perfectly correct and simply not be called.
 
+## Why a name is quoted only when YAML would change it
+
+A tag prefix, a callout or a relationship is a key, and keys were written bare. YAML 1.1, which PyYAML reads, takes `on`,
+`yes`, `no`, `off`, `true`, `false` and `null` for a boolean or for nothing. A vault with the tag prefix `on` got the
+prefix `True`, and `/inbox` worked with that. `_name` asks PyYAML itself whether the bare word is still the same string
+and quotes it if not. A list of such words in the writer would be a second, possibly different answer.
+
+Every other name stays bare. A quoted one would mean the same, but the next run would change lines of a config nobody
+changed. `1` or `2026-01-01` never gets here: the schema wants a letter first.
+
+Values always had quotes. Which characters need an escape inside them is decided in `lib/vault_config_edit.quoted`, the
+one place for both the section writers and the leaf edits.
+
+Guard: `tests/test_vault_config_writer_strings.py`.
+
 ## Why `templates-include` edits one key inside the block (ADR-5)
 
 `/note` (spec 044) needs to save one user choice: which template filenames

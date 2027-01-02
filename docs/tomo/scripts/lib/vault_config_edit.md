@@ -176,6 +176,15 @@ both parse to the same value. The renderer only ever sees the caller's value
 (a leaf or the chain of new keys above it); text the file already holds is
 copied, never re-rendered — see the flow-mapping section above.
 
+## WHY a Few Characters Are Escaped (`quoted`)
+
+JSON and YAML do not agree on every character. Inside double quotes YAML folds U+0085, U+2028 and U+2029 like a line
+break, so they came back as a space. PyYAML refuses the whole file for U+007F to U+009F, U+FFFE and U+FFFF, and half a
+surrogate pair cannot be written as UTF-8. These are written as `\uXXXX`. Everything else stays readable as it is,
+umlauts and emoji included, and keeps the bytes it always had. `vault-config-writer.py` uses the same function.
+
+`key_spellings` knows this form too, else a second edit of such a key would add a copy.
+
 ## WHY Line Endings Follow the File
 
 A CRLF config gets CRLF insertions, determined from the file's first line,

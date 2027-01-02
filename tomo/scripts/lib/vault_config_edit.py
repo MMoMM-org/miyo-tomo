@@ -1,5 +1,5 @@
 # vault_config_edit.py — text-preserving edits of one nested key in vault-config.yaml.
-# version: 0.3.0
+# version: 0.3.1
 """Insert, replace or remove one nested key in ``vault-config.yaml`` as text.
 
 ``set_path(text, path, value)`` finds the key line at each level by indent,
@@ -43,6 +43,15 @@ class EditRefused(ValueError):
     """The text cannot hold the edit (a scalar where a mapping is expected)."""
 
 
+# Characters JSON leaves as they are but YAML folds or PyYAML refuses, also inside double quotes.
+_ESCAPED = re.compile("[\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]")
+
+
+def quoted(text: str) -> str:
+    """``text`` in double quotes, so that YAML reads back the same string."""
+    return _ESCAPED.sub(lambda m: f"\\u{ord(m[0]):04x}", json.dumps(text, ensure_ascii=False))
+
+
 # --- line helpers (shared with the writer's templates-include path) ------------------
 
 def newline_of(text: str) -> str:
@@ -57,8 +66,8 @@ def leading_ws(line: str) -> str:
 
 def key_spellings(key: str) -> Tuple[str, ...]:
     """``key:`` as YAML may spell it: plain, double-quoted (as written or JSON-escaped), single-quoted."""
-    quoted = (json.dumps(key, ensure_ascii=False), f'"{key}"', "'" + key.replace("'", "''") + "'")
-    return tuple(dict.fromkeys(f"{s}:" for s in (key, *quoted)))
+    forms = (key, quoted(key), f'"{key}"', "'" + key.replace("'", "''") + "'")
+    return tuple(dict.fromkeys(f"{s}:" for s in forms))
 
 
 def is_key_line(line: str, indent: str, key: str) -> bool:
@@ -124,7 +133,7 @@ def render_key(key: Any) -> str:
         raise EditRefused("keys must be strings")
     if _IDENTIFIER.fullmatch(key) and yaml.safe_load(f"{key}: 0") == {key: 0}:
         return key
-    return json.dumps(key, ensure_ascii=False)
+    return quoted(key)
 
 
 def render_scalar(value: Any) -> str:
@@ -133,7 +142,7 @@ def render_scalar(value: Any) -> str:
     if isinstance(value, int):
         return str(value)
     if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)
+        return quoted(value)
     if value is None:
         return "null"
     raise EditRefused("value must be a string, number, boolean, list or mapping")
@@ -364,6 +373,6 @@ def _split_entry(entry: str) -> Tuple[str, str, str]:
 
 __all__ = [
     "EditRefused", "block_extent", "child_indent", "get_path", "inline_value", "is_key_line",
-    "is_list_continuation", "key_spellings", "leading_ws", "newline_of", "render_key",
+    "is_list_continuation", "key_spellings", "leading_ws", "newline_of", "quoted", "render_key",
     "render_leaf", "set_path",
 ]

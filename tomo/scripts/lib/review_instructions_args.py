@@ -1,5 +1,5 @@
 # review_instructions_args.py — the argparse pieces of review-instructions.py: the stem and the plan flags.
-# version: 0.3.0
+# version: 0.3.1
 """Argument types and flags of ``review-instructions.py`` (spec 045 T4.2; spec 046 ADR-12, T5.5; split out of the
 script at spec 046 T6.2).
 
@@ -42,11 +42,11 @@ class ChoiceFlag(argparse.Action):
         else:
             key, _, choice = value.partition("=")
             if choice not in _CHOICES:
-                parser.error(f"{option_string}: expected <key>={'|'.join(_CHOICES)}")
+                raise argparse.ArgumentError(self, f"expected <key>={'|'.join(_CHOICES)}")
         choices = dict(getattr(namespace, self.dest) or {})
         known = choice in _EDIT_CHOICES if key == rsp.REVIEW_KEY else SECTION_KEY.fullmatch(key)
         if not known or key in choices:
-            parser.error(f"{option_string}: expected a section key, each key at most once")
+            raise argparse.ArgumentError(self, "expected a section key, each key at most once")
         choices[key] = choice
         setattr(namespace, self.dest, choices)
 

@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion
 argument-hint: "the note to connect"
 ---
 # Note Connect
-# version: 0.1.5
+# version: 0.1.6
 
 Connect one filed note with the user: parent MOC, entry in that MOC, related notes and tags. Then deliver them to the inbox as an instruction set for Hashi. Run the steps in order. Run every script from the instance root, the session's working directory, never from the skill's base directory. Write only `moc-names.txt` and `picks.json` in `tomo-tmp/connect/<stem>/` yourself; everything else goes through `python3 scripts/connect-instructions.py`. Never write to the note or to a MOC.
 
@@ -24,7 +24,7 @@ Connect one filed note with the user: parent MOC, entry in that MOC, related not
 - Keep a hint when a step says so: one short line in words. Say all open hints, each once, in the next message: inside the `question` text, before the question itself, when that is the approval dialog; otherwise above the question or in the report.
 - In your own sentences say every code, field and choice in words, never as its identifier. The view is copied as it is.
 
-# STRICT — fix the reply language once, from the user's request text (the `/connect` arguments or the plain-words request), before your first reply, and use it for every question, hint, reply, option label and `reason` until the run ends; the option words named in this skill are their English form. An answer with no language of its own (a number, an option word, a heading, a path) never changes it, and the language of the note or the MOC never decides it. Why: replies followed the German note's language although the request was English.
+# STRICT — fix the reply language once, from the user's request text (the `/connect` arguments or the plain-words request), before your first reply, and use it for every question, hint, reply, option label and `reason` until the run ends; the option words and sentences quoted in this skill are their English form. When the request has no language of its own, such as only the name of a note, take that of the user's earlier messages in this session; when there is none, take English until the user writes a message that has one, and then that one. An answer with no language of its own (a number, an option word, a heading, a path) never changes it, and the language of the note or the MOC never decides it. Why: replies followed the German note's language although the request was English.
 
 - Write the name of a new section in the language of the MOC's other headings.
 - Drop: run `python3 scripts/connect-instructions.py drop --stem <stem>`, then report the drop.
@@ -69,12 +69,7 @@ python3 scripts/connect-instructions.py find --name='<name or path as the user g
 python3 scripts/connect-instructions.py new --target='<path>'
 ```
 
-- `ok`: keep `stem` and `parents`, then step 4. Keep a hint for each of these:
-  - notice `exclude-note`: the tag `MiYo/Tomo/exclude/note` only keeps the note out of `/moc-propose`; connecting goes on.
-  - notice `set-unreadable`: the set at `path` could not be read, so it may change this note too.
-  - `tags_left_out` `no-prefixes`: no tags are proposed, since no tag prefixes are configured.
-  - `tags_left_out` `no-proposable-prefix`: no tags are proposed, since Tomo may propose none of the configured prefixes.
-  - notice `links-unknown`: keep no hint; the list says it.
+- `ok`: keep `stem` and `parents`, then step 4. When `notices` has entries or `tags_left_out` is there, Read "Notices of step 3" in `reference/answers.md` first.
 - `waiting`: print `sets`, say that each changes this note, is not applied yet and is best applied first, since Hashi can refuse what a second set changes at the same place. Ask `1 Go on · 2 Stop`. Go on: `python3 scripts/connect-instructions.py new --target='<path>' --despite-waiting`. Stop: say that nothing more was written and end.
 - `refused`: Read "Refusals of step 3" in `reference/answers.md`, say the sentence of the `problem`, and that nothing was written. Stop.
 
@@ -193,7 +188,7 @@ python3 scripts/connect-instructions.py deliver --stem <stem>
 
 From here on, take the stem from the `stem` of the last answer that has one.
 
-- `delivered`: name `instructions_json`, `instructions_md`, the note (`target`), the MOC (`moc`, unless null) and each entry of `changes` in a line of its own: its number, what it is, its value, and for a replaced parent the link that goes. Of a replaced parent say that it still lists the note when `old_moc_lists` is there, nothing when `look` answered `listed` false for it, and otherwise that it may still list the note. Then say: "Next: review and apply the instruction set in Hashi. Nothing changes in your notes until you apply it."
+- `delivered`: name `instructions_json`, `instructions_md`, the note (`target`), the MOC (`moc`, unless null) and each entry of `changes` in a line of its own: its number, what it is, its value, and for a replaced parent the link that goes. Of a replaced parent say that it still lists the note when `old_moc_lists` is there, nothing when `look` answered `listed` false for it, and otherwise that it may still list the note. Then say, in the reply language: "Next: review and apply the instruction set in Hashi. Nothing changes in your notes until you apply it."
 - `delivered` with `already_applied`: say instead that the changes to the note were already applied or dropped in Hashi and that the run is finished. Name no next step.
 - `changed`: nothing was written. Keep a hint that names the items in `numbers` as changed in the vault since the list was shown; when `numbers` is empty, that the list needs approval again as it is now. Then step 6.
 - `nothing`: as step 5.

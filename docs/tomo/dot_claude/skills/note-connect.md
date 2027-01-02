@@ -51,6 +51,11 @@ text of the vault before its first reply. The reasons in `picks.json` are shown 
 language. A new section becomes part of the MOC, so its name follows the MOC (F7-AC6). The labels inside the view are
 fixed English text of the script.
 
+`/connect Okonomiyaki` has no language of its own, and the name of the note must not decide it. Then the user's earlier
+messages do, and without any it is English until a message has a language (owner's decision, 2027-01-02, for `/amend`
+too). The sentences quoted in the skill are in English. In a German walk "Next: review and apply …" was copied as it
+stood, so the line names sentences as well, and that sentence says it again where it is used.
+
 ## Why Unfinished Runs Come First
 
 WHY: Only the user can decide about an unfinished run (F9-AC1). What can be offered depends on its state:
@@ -101,6 +106,13 @@ WHY: Connecting the wrong note of two with the same name writes links into it. S
 question, and so is a single note whose name only contains the text. An empty search can also hide a missing permission
 of the Kado key, so the reply never says that the note does not exist (F1-AC5).
 
+## Why a MOC Goes by Its Short Name
+
+WHY: People say "Cooking", and the file is `Cooking (MOC).md`. `look` knows full names only and `find` then has a partial
+hit, so every walk had to ask. For the note to connect a partial hit is never taken (F1-AC4), because links would be
+written into a note the user did not mean. A MOC stands in the list before the approval. And only the names of MOCs count
+here, so a note called `Cooking.md` is not in the way.
+
 ## Why at Most Six Nominations and Three Looks
 
 WHY: The MOC names alone are cheap to read and the model chooses among them by meaning, as `inbox-analyst` Step 4 does.
@@ -139,7 +151,8 @@ so the rule asks for which MOC the item is, and not which one is "the new parent
 replacement it names the old parent too.
 
 Another MOC takes the related notes of the old one out of the list. "Take Japan (MOC), drop 3 and 5" then has a number
-without an item, and `choose` refuses a call with one wrong number as a whole. So that number is left out.
+without an item, and `choose` refuses a call with one wrong number as a whole. So that number is left out. The user had
+seen those notes and said nothing against them, and the view has no line for what is gone. So the skill names them.
 
 A MOC Tomo picks because a parent has to go is entered like one of the user: its section, the candidates and the related
 notes follow it (F2-AC9). Only the preset differs.
@@ -192,6 +205,9 @@ like a suggestion and changes nothing. The skill says so and asks which one come
 second parent depends on the settings. For a note without a parent no answer of the script tells them, so the sentence
 names the condition. It speaks of MOCs and not of parents, because one of them can be a parent already.
 
+"Keep my parent and add a fitting one" names no MOC, but it wants one. It must not be read as "keep my parent", which
+wants none.
+
 ## Why One Parent Only Is a Question
 
 WHY: Where the settings allow one parent, "keep my parent and add Cooking" cannot be met: the old one goes, or Cooking does
@@ -222,9 +238,9 @@ the list would show another MOC with the same number, and the user could approve
 
 WHY: The view says every cause in words already. The codes are only needed when there is no view: for `nothing`, for a
 refused MOC and for findings. New content and the question about the one parent are needed only when the user asks for
-something, a note is seldom refused, and a delivery seldom stops. Keeping all this out of `SKILL.md` keeps its last steps
-inside what survives a compaction. The sentences are those of the view (`WORDS` in `lib/connect_set.py`), and a test
-compares both, so the user reads the same words in both places.
+something, a note is seldom refused or has a notice, and a delivery seldom stops. Keeping all this out of `SKILL.md` keeps
+its last steps inside what survives a compaction. The sentences are those of the view (`WORDS` in `lib/connect_set.py`),
+and a test compares both, so the user reads the same words in both places.
 
 ## Why `nothing` Ends With a Drop
 

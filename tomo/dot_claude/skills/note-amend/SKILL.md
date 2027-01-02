@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion
 argument-hint: "the note, the heading, and what to add or replace"
 ---
 # Note Amend
-# version: 0.1.11
+# version: 0.1.12
 
 Amend one section of an existing vault note with the user, then deliver the change to the inbox as an instruction set for Hashi. Run the steps in order. Run every script from the session's working directory (the instance root), never from the skill's base directory. Write only `tomo-tmp/amend/<stem>/draft.md` yourself; every other change goes through `python3 scripts/amend-instructions.py`. Never write to the target note.
 
@@ -20,7 +20,7 @@ Amend one section of an existing vault note with the user, then deliver the chan
 - Write the draft in the language of the target note.
 - Keep the note's headings verbatim.
 
-# STRICT — fix the reply language once, from the user's request text (the `/amend` arguments or the plain-words request), before your first reply, and use it for every question, reply and option label until the run ends; the option words named in this skill are their English form. An answer with no language of its own (a number, an option word, a heading, a path) never changes it, and the note's language never decides it. Why: replies followed the German note's language although the request was English.
+# STRICT — fix the reply language once, from the user's request text (the `/amend` arguments or the plain-words request), before your first reply, and use it for every question, reply and option label until the run ends; the option words and sentences quoted in this skill are their English form. When the request has no language of its own, such as only the name of a note, take that of the user's earlier messages in this session; when there is none, take English until the user writes a message that has one, and then that one. An answer with no language of its own (a number, an option word, a heading, a path) never changes it, and the note's language never decides it. Why: replies followed the German note's language although the request was English.
 
 - On Abort at any question once a stem exists, except at a frozen stop's `1 Drop` question in step 5, run `python3 scripts/amend-instructions.py drop --stem <stem>`, say in one line that the draft was discarded, then report the drop.
 - Report a drop: name each path in `landed` and say the user can delete it in Obsidian. When `landed` is empty and the draft had `frozen` true, say that a file of the set may still be in the inbox with a name starting `<stem>_` and that the user should check the inbox and delete it in Obsidian if it is there. When `landed` is empty and `frozen` was never true, say that nothing landed in the inbox.
@@ -101,7 +101,7 @@ python3 scripts/amend-instructions.py deliver --stem <stem>
 
 From here on, take the stem from the `stem` of the last `deliver` answer.
 
-- `delivered`: name `instructions_json`, `instructions_md`, the `target` and the heading (`anchor`), then say: "Next: review and apply the instruction set in Hashi. The note stays unchanged until you apply it."
+- `delivered`: name `instructions_json`, `instructions_md`, the `target` and the heading (`anchor`), then say, in the reply language: "Next: review and apply the instruction set in Hashi. The note stays unchanged until you apply it."
 - `delivered` with `already_applied` true: instead of the report above, say that the change to the `target` under the heading (`anchor`) was already applied or dropped in Hashi and that the draft is finished. List no files and do not ask the user to apply anything.
 - `changed` with `frozen` false: say that the note changed since the draft and nothing was written, then ask `1 Draft again · 2 Abort`. Draft again: run `drop`, rerun step 3 with the same note, heading, kind and placement, then step 3b from the current section.
 - `changed` with `frozen` true: say that the note changed since the draft, that part of the set may already be in the inbox and that this set can no longer be completed, then ask `1 Drop`. Drop: run `drop`, then report the drop. Any other answer, Abort included: the draft stays; say that the next `/amend` offers it again.

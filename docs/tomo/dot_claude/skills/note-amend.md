@@ -300,6 +300,11 @@ back. So the skill fixes the language from the request text before its first rep
 an answer without a language never changes it, and the note never decides it. This is the observed runtime deviation
 that a STRICT block is for; its `Why:` names the failure mode only.
 
+A request can have no language of its own, for example when it is only the path of a note. Then the language of the
+user's earlier messages counts, and without any, English, until the user writes a message that has one (owner's
+decision, 2027-01-02, the same in [note-connect](note-connect.md)). The sentences quoted in the skill follow the reply
+language too: in a German walk of `/connect` the closing sentence was copied in English as it stood.
+
 The option words the skill names (Deliver, Change something, Abort, Resume, Drop, …) are their English form. They
 follow the fixed reply language like every other word of a question, so a German request gets German labels (the
 `amend-german` walk accepts any numbered option line). Labels are read in two places, and neither needs English labels for a German request: the `tomo-note-view` mod opens the pane on an option labelled `deliver` (any case) or, in any

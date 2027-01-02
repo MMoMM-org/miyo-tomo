@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.11
+# version: 0.1.12
 """test_note_amend_skill.py — spec 051 T4.2: the /amend command, its note-amend skill and the /tomo-help entry.
 
 The dialogue criteria of /amend are model behaviour; this file proves that each one has an imperative in the
@@ -60,7 +60,7 @@ def _assert_once(path: Path, sentence: str) -> None:
 # ── Files, headers, frontmatter ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.11")], ids=["command", "skill"])
+@pytest.mark.parametrize(("path", "version"), [(COMMAND, "0.1.0"), (SKILL, "0.1.12")], ids=["command", "skill"])
 def test_carries_its_version_header(path, version):
     assert re.search(rf"^# version: {re.escape(version)}$", _text(path), re.MULTILINE)
 
@@ -178,7 +178,7 @@ SENTENCES = (
     'Rerun `stage`, read `view.md` again and show the full section again, never only the changed lines; then ask `1 Deliver · 2 Change something · 3 Abort` again.',
     'Deliver: step 5.',
     'From here on, take the stem from the `stem` of the last `deliver` answer.',
-    '`delivered`: name `instructions_json`, `instructions_md`, the `target` and the heading (`anchor`), then say: "Next: review and apply the instruction set in Hashi.',
+    '`delivered`: name `instructions_json`, `instructions_md`, the `target` and the heading (`anchor`), then say, in the reply language: "Next: review and apply the instruction set in Hashi.',
     'The note stays unchanged until you apply it."',
     '`delivered` with `already_applied` true: instead of the report above, say that the change to the `target` under the heading (`anchor`) was already applied or dropped in Hashi and that the draft is finished.',
     'List no files and do not ask the user to apply anything.',
@@ -212,7 +212,7 @@ def test_skill_holds_the_pinned_sentence_once(sentence):
     _assert_once(SKILL, sentence)
 
 
-REPLY_LANGUAGE_STRICT = "# STRICT — fix the reply language once, from the user's request text (the `/amend` arguments or the plain-words request), before your first reply, and use it for every question, reply and option label until the run ends; the option words named in this skill are their English form. An answer with no language of its own (a number, an option word, a heading, a path) never changes it, and the note's language never decides it. Why: replies followed the German note's language although the request was English."
+REPLY_LANGUAGE_STRICT = "# STRICT — fix the reply language once, from the user's request text (the `/amend` arguments or the plain-words request), before your first reply, and use it for every question, reply and option label until the run ends; the option words and sentences quoted in this skill are their English form. When the request has no language of its own, such as only the name of a note, take that of the user's earlier messages in this session; when there is none, take English until the user writes a message that has one, and then that one. An answer with no language of its own (a number, an option word, a heading, a path) never changes it, and the note's language never decides it. Why: replies followed the German note's language although the request was English."
 
 
 def _strict_lines() -> list[str]:

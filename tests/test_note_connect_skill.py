@@ -1,4 +1,4 @@
-# version: 0.1.5
+# version: 0.1.6
 """test_note_connect_skill.py — spec 053 T4.2: the /connect command, its note-connect skill and the /tomo-help entry.
 
 F1-AC1, F1-AC2, F2-AC8, F7-AC2, F7-AC6, F8-AC6, and the model's part of F1-AC3 to AC9, F2, F4, F5, F7-AC4 and F9-AC3.
@@ -62,7 +62,7 @@ def _once(path: Path, sentence: str) -> None:
 # ── Files ────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("path, version", [(COMMAND, "0.1.0"), (SKILL, "0.1.5"), (ANSWERS, "0.1.5"), (HELP, "0.2.28"),
+@pytest.mark.parametrize("path, version", [(COMMAND, "0.1.0"), (SKILL, "0.1.6"), (ANSWERS, "0.1.6"), (HELP, "0.2.28"),
                                            (FIELDS, "0.1.4")], ids=["command", "skill", "answers", "help", "fields"])
 def test_carries_its_version(path, version):
     assert re.findall(r"^# version: (.*)$", _text(path), re.MULTILINE) == [version]
@@ -107,9 +107,11 @@ def test_the_steps_stand_in_their_order():
 STRICT = (
     "# STRICT — fix the reply language once, from the user's request text (the `/connect` arguments or the plain-words "
     "request), before your first reply, and use it for every question, hint, reply, option label and `reason` until the run "
-    "ends; the option words named in this skill are their English form. An answer with no language of its own (a number, an "
-    "option word, a heading, a path) never changes it, and the language of the note or the MOC never decides it. Why: replies "
-    "followed the German note's language although the request was English.")
+    "ends; the option words and sentences quoted in this skill are their English form. When the request has no language of "
+    "its own, such as only the name of a note, take that of the user's earlier messages in this session; when there is none, "
+    "take English until the user writes a message that has one, and then that one. An answer with no language of its own (a "
+    "number, an option word, a heading, a path) never changes it, and the language of the note or the MOC never decides it. "
+    "Why: replies followed the German note's language although the request was English.")
 
 # Every line of the body as a whole, so that no sentence of it can go or change unseen.
 PINS = (
@@ -178,14 +180,8 @@ PINS = (
     '- `more` above 0: also say how many more there are and that a longer name or a folder narrows it.',
     '- None at all: say that Tomo found no such note, that it may not exist or the Kado key may lack access, and that '
     'nothing was written. Ask for another name.',
-    '- `ok`: keep `stem` and `parents`, then step 4. Keep a hint for each of these:',
-    '- notice `exclude-note`: the tag `MiYo/Tomo/exclude/note` only keeps the note out of `/moc-propose`; connecting goes '
-    'on.',
-    '- notice `set-unreadable`: the set at `path` could not be read, so it may change this note too.',
-    '- `tags_left_out` `no-prefixes`: no tags are proposed, since no tag prefixes are configured.',
-    '- `tags_left_out` `no-proposable-prefix`: no tags are proposed, since Tomo may propose none of the configured '
-    'prefixes.',
-    '- notice `links-unknown`: keep no hint; the list says it.',
+    '- `ok`: keep `stem` and `parents`, then step 4. When `notices` has entries or `tags_left_out` is there, Read "Notices '
+    'of step 3" in `reference/answers.md` first.',
     '- `waiting`: print `sets`, say that each changes this note, is not applied yet and is best applied first, since Hashi '
     'can refuse what a second set changes at the same place. Ask `1 Go on · 2 Stop`. Go on: `python3 '
     "scripts/connect-instructions.py new --target='<path>' --despite-waiting`. Stop: say that nothing more was written and "
@@ -270,8 +266,8 @@ PINS = (
     '- `delivered`: name `instructions_json`, `instructions_md`, the note (`target`), the MOC (`moc`, unless null) and each'
     ' entry of `changes` in a line of its own: its number, what it is, its value, and for a replaced parent the link that '
     'goes. Of a replaced parent say that it still lists the note when `old_moc_lists` is there, nothing when `look` '
-    'answered `listed` false for it, and otherwise that it may still list the note. Then say: "Next: review and apply the '
-    'instruction set in Hashi. Nothing changes in your notes until you apply it."',
+    'answered `listed` false for it, and otherwise that it may still list the note. Then say, in the reply language: "Next:'
+    ' review and apply the instruction set in Hashi. Nothing changes in your notes until you apply it."',
     '- `delivered` with `already_applied`: say instead that the changes to the note were already applied or dropped in '
     'Hashi and that the run is finished. Name no next step.',
     '- `changed`: nothing was written. Keep a hint that names the items in `numbers` as changed in the vault since the list'
@@ -289,6 +285,14 @@ PINS = (
 # Of reference/answers.md all but the sentences of the view, which are compared with their source.
 ANSWER_PINS = (
     'The Rules of `SKILL.md` apply here too.',
+    'Keep a hint for each of these:',
+    '- notice `exclude-note`: the tag `MiYo/Tomo/exclude/note` only keeps the note out of `/moc-propose`; connecting goes '
+    'on.',
+    '- notice `set-unreadable`: the set at `path` could not be read, so it may change this note too.',
+    '- `tags_left_out` `no-prefixes`: no tags are proposed, since no tag prefixes are configured.',
+    '- `tags_left_out` `no-proposable-prefix`: no tags are proposed, since Tomo may propose none of the configured '
+    'prefixes.',
+    '- notice `links-unknown`: keep no hint; the list says it.',
     '- `in-inbox`: the note is in the inbox; `/inbox` connects such notes when it files them.',
     '- `review-note`: the note is maintained by `/review`; changes to it go through `/review`.',
     "- `no-moc-list`: Tomo has no list of the vault's MOCs yet; run `/explore-vault` first.",
@@ -339,6 +343,8 @@ ANSWER_PINS = (
     'below says, never to step 3, and the last option is `0 Leave it out` in place of Abort. When nothing was found, ask '
     'for another name or `0 Leave it out`. Leave it out: change nothing for this wish, keep the run and everything else, '
     'and go on; when a list was shown before, run `propose` and show it again.',
+    'A MOC the user names goes by the MOC names; load them as in step 4. When exactly one of them is what the user said, '
+    'also when only a marker such as "(MOC)" is missing, it is that one: take it without asking.',
     '- An old parent is to stay or to go, and the note has none: keep a hint that says so, and choose as if this had not '
     'been asked.',
     '- Two or more MOCs the note is to go into, also when one of them is in the list: say that one run takes one of them, '
@@ -349,13 +355,14 @@ ANSWER_PINS = (
     '- Another MOC the user names: `look` with its name; the answer has the current parents too. When it is `moc-unknown`, '
     "find the note, then run `python3 scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any "
     'other problem, say its sentence and ask for another MOC, or `0 Leave it out`. Then set `moc` with the `name` of the '
-    'answer, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`, give it a row in `sections`, run '
-    '`candidates` for it, and pick the related notes that are not by the user again, all as in step 4. When the user wants '
-    'no related notes, pick none.',
-    '- No MOC is named, but a new parent is needed, since the old one is to go or the one in the list does not suit: choose'
-    ' one as in step 4 that is no parent of the note, and enter it like one the user names, but with `"moc_by": "tomo"` and'
-    ' a `reason`.',
-    '- No new parent, or the old one stays and no MOC is named: in a list a choice of step 6. Before there is a list, run '
+    'answer, without a `reason`, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`. Give it a row '
+    'in `sections`, unless it lists the note already. Run `candidates` for it, and pick the related notes that are not by '
+    'the user again, all as in step 4. When the user wants no related notes, pick none. Keep a hint that names each related'
+    ' note that goes from the list by this and that the user had not dropped.',
+    '- No MOC is named, but a new parent is wanted: the old one is to go, a further one is to come beside it, or the one in'
+    ' the list does not suit. Choose one as in step 4 that is no parent of the note, and enter it like one the user names, '
+    'but with `"moc_by": "tomo"` and a `reason`.',
+    '- No new parent is wanted, or only that the old one stays: in a list a choice of step 6. Before there is a list, run '
     '`look` without `--moc` and write `"moc": null`, and `"current_parent_fits": true` when the note has a parent.',
     '- Which old parent stays beside a new one, or goes for it: a choice of step 6, made once the list is there.',
     '- The entry is to go into the MOC of another parent the note has: enter that MOC like one the user names. No parent '
@@ -537,13 +544,15 @@ def test_every_refusal_and_notice_of_new_has_its_sentence():
     notices = _constants(connect_check, "NOTICE_") | {"links-unknown"}
     left_out = {kit.load_script().NO_PROPOSABLE, ctx_inventory.NO_PREFIXES}
     assert len(notices) == 3 and len(left_out) == 2
-    step = _section(SKILL, "3. Check the note")
+    step = _section(ANSWERS, "Notices of step 3")
     for code in problems:
         assert len(re.findall(rf"^- `{code}`: .{{20,}}", _section(ANSWERS, "Refusals of step 3"), re.MULTILINE)) == 1, code
     for code in notices:
-        assert len(re.findall(rf"^  - notice `{code}`: .{{20,}}", step, re.MULTILINE)) == 1, code
+        assert len(re.findall(rf"^- notice `{code}`: .{{20,}}", step, re.MULTILINE)) == 1, code
     for code in left_out:
-        assert len(re.findall(rf"^  - `tags_left_out` `{code}`: .{{20,}}", step, re.MULTILINE)) == 1, code
+        assert len(re.findall(rf"^- `tags_left_out` `{code}`: .{{20,}}", step, re.MULTILINE)) == 1, code
+    (branch,) = re.findall(r"^- `ok`: .+$", _section(SKILL, "3. Check the note"), re.MULTILINE)
+    assert "`notices`" in branch and "`tags_left_out`" in branch and '"Notices of step 3"' in branch
 
 
 def test_every_finding_is_answered_once():
@@ -569,6 +578,23 @@ def test_every_cause_and_note_has_the_sentence_of_the_view():
 # ── Every call ───────────────────────────────────────────────────────────────
 
 CALL = re.compile(r"python3 scripts/([a-z-]+\.py) ?([^`\n]*)")
+_RUN, _CTX = "python3 scripts/connect-instructions.py", "python3 scripts/read-shared-ctx.py --ctx tomo-tmp/connect/<stem>/shared-ctx.json"
+# Every call as it stands, in its order. A flag more or less is another call, also where the parser takes it.
+BLOCKS = (
+    f"{_RUN} find --name='<name or path as the user gave it, without a leading @>'", f"{_RUN} new --target='<path>'",
+    f"{_CTX} --moc-names", f"{_CTX} --mocs-from tomo-tmp/connect/<stem>/moc-names.txt", f"{_RUN} look --stem <stem> --moc='<name>'",
+    f"{_RUN} candidates --stem <stem> --moc='<name>' --section='<heading>'", f"{_CTX} --field tag_prefixes",
+    f"{_RUN} propose --stem <stem>", f"{_RUN} choose --stem <stem> <number>=<choice> <number>=<choice>",
+    f"{_RUN} deliver --stem <stem>")
+IN_PROSE = {
+    SKILL: (f"{_RUN} drop --stem <stem>", f"{_RUN} drafts", f"{_RUN} new --target='<path>' --despite-waiting",
+            f"{_RUN} candidates --stem <stem>"),
+    ANSWERS: (f"{_RUN} look --stem <stem> --moc-path='<path>'", f"{_RUN} deliver --stem <stem> --restem")}
+FORM = {
+    "moc": {"name": "<name>", "reason": "<reason>"}, "moc_by": "tomo", "current_parent_fits": False,
+    "runners_up": [{"name": "<name>", "reason": "<reason>"}], "sections": [{"moc": "<name>", "heading": "<heading>"}],
+    "related": [{"path": "<path>", "reason": "<reason>", "by": "tomo"}], "tags": [{"tag": "<tag>", "reason": "<reason>", "by": "tomo"}],
+    "place_heading": {}}
 STEM = "2027-01-02_120000"
 NASTY = "Tom's \"best\" $HOME `id` (MOC) – \\ 50 %"
 FLAGS = {"name": ["--name", "--moc", "--section"], "path": ["--target", "--moc-path"]}
@@ -584,6 +610,20 @@ def _filled(rest: str, **values: str) -> list[str]:
         key = match[1].split(" ")[0]
         return values[key].replace("'", "'\\''")
     return shlex.split(re.sub(r"<([^<>]+)>", value, rest))
+
+
+def test_the_fenced_blocks_are_exactly_these():
+    found = re.findall(r"^```(\w*)\n(.*?)\n```$", _text(SKILL), re.MULTILINE | re.DOTALL)
+    assert tuple(text for kind, text in found if kind == "bash") == BLOCKS
+    assert [json.loads(text) for kind, text in found if kind != "bash"] == [FORM] and _text(SKILL).count("```") == 2 * len(found)
+    assert "```" not in _text(ANSWERS)
+
+
+@pytest.mark.parametrize("path", [SKILL, ANSWERS], ids=["skill", "answers"])
+def test_the_calls_in_prose_are_exactly_these(path):
+    prose = re.sub(r"```.*?```", "", _text(path), flags=re.DOTALL)
+    bare = f"{_RUN}"                                                 # "everything else goes through" it
+    assert tuple(call for call in re.findall(r"`(python3 [^`]+)`", prose) if call != bare) == IN_PROSE[path]
 
 
 @pytest.mark.parametrize("script, rest", _calls())
@@ -757,6 +797,19 @@ def test_the_entry_goes_into_the_moc_of_another_parent_when_that_moc_is_entered(
     run = kit.Run(cli, tmp_path, moc={"name": "Japan (MOC)"}, moc_by="user", runners_up=[], related=[], tags=[],
                   sections=[*PICKS["sections"], {"moc": "Japan (MOC)", "heading": "Recipes"}]).shown()
     assert [(item["kind"], item["moc_name"]) for item in run.doc()["items"]] == [("entry", "Japan (MOC)")]
+
+
+def test_look_knows_a_moc_by_its_full_name_only(cli):
+    """So the text takes the full name from the list of names. ``find`` has a partial hit, and that would be a question."""
+    stem = cli.ok("new", "--target", PATH)["stem"]
+    assert cli.ok("look", "--stem", stem, "--moc", "Cooking") == {"status": "refused", "problem": "moc-unknown"}
+    assert cli.ok("find", "--name", "Cooking") == {"status": "ok", "exact": [], "contains": [COOKING], "more": 0}
+
+
+def test_a_moc_of_the_user_needs_no_reason_and_one_that_lists_the_note_no_row(cli, tmp_path):
+    cli.vault.files[COOKING] += "- [[Okonomiyaki]]\n"
+    run = kit.Run(cli, tmp_path, moc={"name": "Cooking (MOC)"}, moc_by="user", sections=PICKS["sections"][1:], related=[])
+    assert run.propose()["status"] == "ok" and _parent(run)[0] == "add"
 
 
 def test_look_answers_the_current_parents_without_being_asked(cli):

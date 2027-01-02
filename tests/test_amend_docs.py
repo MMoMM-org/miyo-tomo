@@ -347,6 +347,8 @@ SKILL_SENTENCES = [
     ("Language", "in the T5.2 walks every English request about the German Ikigai note got a German draft and "
                  "German replies."),
     ("Language", "The reply language is a STRICT rule, fixed once at the start of the run."),
+    ("Language", "Then the language of the user's earlier messages counts, and without any, English, until the user "
+                 "writes a message that has one"),
     ("Language", "the drafts were German everywhere, as they should be, but only 3 of 9 English requests got English "
                  "replies"),
     ("Language", "They follow the fixed reply language like every other word of a question, so a German request gets "

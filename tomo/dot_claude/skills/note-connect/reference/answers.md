@@ -1,7 +1,16 @@
 # Note Connect — Answers
-# version: 0.1.5
+# version: 0.1.6
 
 The Rules of `SKILL.md` apply here too.
+
+## Notices of step 3
+
+Keep a hint for each of these:
+- notice `exclude-note`: the tag `MiYo/Tomo/exclude/note` only keeps the note out of `/moc-propose`; connecting goes on.
+- notice `set-unreadable`: the set at `path` could not be read, so it may change this note too.
+- `tags_left_out` `no-prefixes`: no tags are proposed, since no tag prefixes are configured.
+- `tags_left_out` `no-proposable-prefix`: no tags are proposed, since Tomo may propose none of the configured prefixes.
+- notice `links-unknown`: keep no hint; the list says it.
 
 ## Refusals of step 3
 
@@ -46,12 +55,14 @@ To take, drop, keep or replace an item of the list, use the choices of step 6 on
 
 To find a note the user names, run `find` and ask as in step 2, with two differences: the path goes where the case below says, never to step 3, and the last option is `0 Leave it out` in place of Abort. When nothing was found, ask for another name or `0 Leave it out`. Leave it out: change nothing for this wish, keep the run and everything else, and go on; when a list was shown before, run `propose` and show it again.
 
+A MOC the user names goes by the MOC names; load them as in step 4. When exactly one of them is what the user said, also when only a marker such as "(MOC)" is missing, it is that one: take it without asking.
+
 - An old parent is to stay or to go, and the note has none: keep a hint that says so, and choose as if this had not been asked.
 - Two or more MOCs the note is to go into, also when one of them is in the list: say that one run takes one of them, and that another `/connect` can take the next one once this set is applied, as a further parent only when the settings allow several. Ask which one to take now, and go on with that one as below. Never put the others into `runners_up`.
 - One MOC, by name or by path, and it is the one the item Parent is for, also when it is not taken: only a choice of step 6.
-- Another MOC the user names: `look` with its name; the answer has the current parents too. When it is `moc-unknown`, find the note, then run `python3 scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any other problem, say its sentence and ask for another MOC, or `0 Leave it out`. Then set `moc` with the `name` of the answer, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`, give it a row in `sections`, run `candidates` for it, and pick the related notes that are not by the user again, all as in step 4. When the user wants no related notes, pick none.
-- No MOC is named, but a new parent is needed, since the old one is to go or the one in the list does not suit: choose one as in step 4 that is no parent of the note, and enter it like one the user names, but with `"moc_by": "tomo"` and a `reason`.
-- No new parent, or the old one stays and no MOC is named: in a list a choice of step 6. Before there is a list, run `look` without `--moc` and write `"moc": null`, and `"current_parent_fits": true` when the note has a parent.
+- Another MOC the user names: `look` with its name; the answer has the current parents too. When it is `moc-unknown`, find the note, then run `python3 scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any other problem, say its sentence and ask for another MOC, or `0 Leave it out`. Then set `moc` with the `name` of the answer, without a `reason`, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`. Give it a row in `sections`, unless it lists the note already. Run `candidates` for it, and pick the related notes that are not by the user again, all as in step 4. When the user wants no related notes, pick none. Keep a hint that names each related note that goes from the list by this and that the user had not dropped.
+- No MOC is named, but a new parent is wanted: the old one is to go, a further one is to come beside it, or the one in the list does not suit. Choose one as in step 4 that is no parent of the note, and enter it like one the user names, but with `"moc_by": "tomo"` and a `reason`.
+- No new parent is wanted, or only that the old one stays: in a list a choice of step 6. Before there is a list, run `look` without `--moc` and write `"moc": null`, and `"current_parent_fits": true` when the note has a parent.
 - Which old parent stays beside a new one, or goes for it: a choice of step 6, made once the list is there.
 - The entry is to go into the MOC of another parent the note has: enter that MOC like one the user names. No parent changes.
 - An entry in a MOC that is no parent and is not to become one: when the note has no parent, take the entry and drop the parent in step 6. Otherwise this cannot be made: the entry goes into the MOC of a parent.

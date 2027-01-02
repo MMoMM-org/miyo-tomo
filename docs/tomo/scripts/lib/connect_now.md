@@ -40,7 +40,9 @@ Value and hash come from one read, so the hash that is recorded is that of the p
 A candidate was read through Kado in this run. A path the user typed was not, so a link to it could lead nowhere. The
 frontmatter is asked for, because it is the smallest answer that proves the note is there.
 
-A candidate can be deleted later. `deliver` has to look for that before it writes (`Offer.gone`).
+A candidate can be deleted later. `deliver` has to look for that before it writes (`Offer.gone`). `propose` and `choose` ask
+only for those the last list showed as gone: otherwise the item would be possible again in the next list, and blocked in the
+one after. That is at most three calls, and none before the first delivery, so the limit of 40 holds.
 
 ## WHY `connect_moc.shown` Decides What "Not There" Means
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tests/test_connect_deliver.py — deliver and drop of connect-instructions.py on a fake vault (spec 053 T3.4).
 
 F8-AC1 to F8-AC3, F8-AC7, F8-AC8, F9-AC2 to F9-AC5, F2-AC5 and F7-AC5 through the command. Every Kado call and every
@@ -225,6 +225,95 @@ def test_a_related_note_kado_hides_now_is_blocked(start, root, vault, error):
     assert "no note has this path any more" in view(root)
     answer = run.deliver()
     assert [row["number"] for row in answer["changes"]] == [1, 2, 4, 5] and "Ramen" not in vault.text(run.inbox()[0])
+
+
+def gone_after_deliver(run, vault, path=RAMEN, number=3):
+    """``deliver`` has shown that the related note is not there any more."""
+    text = vault.files.pop(path)
+    assert run.deliver()["numbers"] == [number]
+    vault.events.clear()
+    return text
+
+
+def lookups(vault) -> list:
+    return [path for method, path in vault.events if method == "read_frontmatter" and path != PATH]
+
+
+def related(run) -> list:
+    return [(item["state"], item["cause"], item["choice"]) for item in run.doc()["items"] if item["kind"] == "related"]
+
+
+@pytest.mark.parametrize("picks, path", [
+    ({}, RAMEN), ({"related": [{"path": PLAIN, "by": "user"}, PICKS["related"][1]]}, PLAIN)], ids=["by tomo", "by the user"])
+def test_a_note_that_is_gone_stays_blocked_while_the_user_chooses(start, root, vault, picks, path):
+    """The user did nothing wrong, so there is no finding, and the next delivery does not stop there again."""
+    run = start(**picks).shown()
+    gone_after_deliver(run, vault, path)
+    answer = run.choose("5=drop")
+    assert (answer["status"], answer["deliverable"]) == ("ok", True)
+    assert related(run) == [("blocked", "related-not-found", "take"), ("open", None, "take")]
+    assert lookups(vault) == [path], "only the blocked one is asked for"
+    assert "no note has this path any more" in view(root)
+    assert [row["number"] for row in run.deliver()["changes"]] == [1, 2, 4]
+
+
+def test_choose_still_tells_what_the_list_did_not_show(start, vault):
+    """Only the note the user was told about is let through."""
+    user = {"path": PLAIN, "by": "user"}
+    run = start(related=[*PICKS["related"], user]).shown()
+    gone_after_deliver(run, vault, number=4)
+    del vault.files[PLAIN]
+    inventory = cm.read_file(run.stage, "inventory.json")
+    inventory["tag_prefixes"][0]["proposable"] = False
+    cm.write_file(run.stage, "inventory.json", inventory)
+    findings = run.choose("5=drop")["findings"]
+    assert {(found["check"], found["item"]) for found in findings} == {
+        ("related-not-found", "related[2]"), ("tag-not-proposable", "tags[0]")}
+
+
+def test_propose_still_wants_the_picks_corrected(start, root, vault):
+    run = start().shown()
+    gone_after_deliver(run, vault)
+    answer = run.propose()
+    assert [(found["check"], found["item"]) for found in answer["findings"]] == [("related-not-found", "related[0]")]
+    assert lookups(vault) == [RAMEN] and view(root) is None
+    run.pick(related=PICKS["related"][1:])
+    assert [item["number"] for item in run.propose()["items"]] == [1, 2, 4, 5]
+
+
+@pytest.mark.parametrize("command", ["choose", "propose"])
+def test_a_note_that_is_back_opens_its_item(start, vault, command):
+    run = start().shown()
+    vault.files[RAMEN] = gone_after_deliver(run, vault)
+    assert (run.choose("5=drop") if command == "choose" else run.propose())["status"] == "ok"
+    assert related(run) == [("open", None, "take")] * 2
+
+
+def test_choose_asks_for_no_note_that_was_there(start, vault):
+    """One that goes only now is told by ``deliver``."""
+    run = start().shown()
+    del vault.files[RAMEN]
+    vault.events.clear()
+    assert run.choose("5=drop")["status"] == "ok" and lookups(vault) == []
+
+
+def test_a_lookup_that_fails_changes_nothing(start, vault):
+    run = start().shown()
+    gone_after_deliver(run, vault)
+    before = run.files()
+    vault.fail[("read_frontmatter", RAMEN)] = STOPS[0]
+    assert run.cli.run("choose", "--stem", run.stem, "5=drop")[0] == 1 and run.files() == before
+
+
+@pytest.mark.parametrize("key", [None, [], {}])
+def test_a_damaged_key_of_a_blocked_item_is_exit_2(start, vault, key):
+    run = start().shown()
+    gone_after_deliver(run, vault)
+    doc = run.doc()
+    doc["items"][2]["key"] = key
+    cm.write_file(run.stage, "items.json", doc)
+    assert run.cli.run("choose", "--stem", run.stem, "5=drop") == (
+        2, "", "connect-instructions: stage unusable (MetaError)\n")
 
 
 def test_the_list_after_a_namesake_keeps_the_link_it_showed(start, root, vault):
@@ -707,7 +796,9 @@ def test_drop_removes_a_stale_stage(start, cli, vault, damage):
     path = run.stage / "meta.json"
     path.unlink() if damage is None else path.write_text(damage, encoding="utf-8")
     assert cli.ok("drafts") == {"status": "ok", "drafts": [], "stale": [run.stem]}
-    assert run.drop() == {"status": "ok", "removed": True, "landed": []} and not run.stage.exists()
+    assert run.drop() == {"status": "ok", "removed": True, "landed": [], "landed_unknown": True}
+    assert not run.stage.exists()
+    assert run.drop() == {"status": "ok", "removed": False, "landed": []}, "without a folder there is nothing to know"
 
 
 @pytest.mark.parametrize("command", ["deliver", "drop"])

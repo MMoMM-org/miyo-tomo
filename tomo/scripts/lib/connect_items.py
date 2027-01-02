@@ -1,11 +1,12 @@
 # connect_items.py — the list the user approves: numbers, choices, and whether it still holds at delivery.
-# version: 0.3.0
+# version: 0.4.0
 """The items of one /connect run, decided without reading Kado (spec 053 T2.4, ADR-2, ADR-6).
 
     answer = propose(raw, offer, note, doc)          # raw: picks.json; doc: items.json as last shown, {"items": []} first
     answer = choose(["1=replace:1", "4=drop"], raw, offer, note, doc)
     answer = deliver(raw, offer, note, doc)          # offer and note from fresh readings
     findings = wrong_words(["9=drop"], doc)          # what ``choose`` would refuse, told without any reading
+    keys = gone_before(doc)                          # of the items shown as related-not-found; ``choose`` leaves them blocked
 
 ``Offer`` is described in lib/connect_picks, ``Note`` and the fields of an item in lib/connect_build. All three build
 the list anew on one path, keep number and choice of every item that is still the same, and answer a ``Proposal``:
@@ -42,7 +43,7 @@ from lib.connect_build import (
     BLOCKED, DONE, DROP, ENTRY, NAMED, OPEN, PARENT, RELATED, TAG, TAKE, Built, Note, build, effective,
 )
 from lib.connect_meta import ITEMS_FILE, MetaError
-from lib.connect_picks import MAY_CHANGE, Offer, Picks, check, finding
+from lib.connect_picks import MAY_CHANGE, RELATED_NOT_FOUND, Offer, Picks, check, finding, related_key
 
 REFUSED, NEEDS_PLACE, NOTHING, OK = "refused", "needs-place", "nothing", "ok"
 CHANGED, READY = "changed", "ready"
@@ -181,9 +182,21 @@ def _built(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Tuple[
 # ── The three calls ──────────────────────────────────────────────────────────
 
 
+def gone_before(doc: Mapping[str, Any]) -> List[Any]:
+    """The keys of the items whose note was not there any more when the list was shown."""
+    return [item.get("key") for item in doc["items"] if item.get("cause") == RELATED_NOT_FOUND]
+
+
 def propose(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Proposal:
     """The list for these picks."""
+    return _proposed(raw, offer, note, doc)
+
+
+def _proposed(raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any], known_gone: Sequence[str] = ()) -> Proposal:
+    """``propose``, without a finding for a note the user was already told is gone."""
     picks, findings, built = _built(raw, offer, note, doc)
+    told = [pick.at for pick in picks.related if not pick.found and related_key(pick.path) in known_gone]
+    findings = [found for found in findings if found["check"] != RELATED_NOT_FOUND or found["item"] not in told]
     if findings or built.findings:
         return Proposal(REFUSED, findings=[*findings, *built.findings])
     if built.needs:
@@ -233,7 +246,7 @@ def choose(words: Sequence[str], raw: Any, offer: Offer, note: Note, doc: Mappin
     items = [{**item, "choice": chosen[item["number"]], NAMED: True} if item["number"] in chosen else item
              for item in doc["items"]]
     waiting = {**doc, "items": items, _UNSHOWN: True}
-    answer = propose(raw, offer, note, waiting)
+    answer = _proposed(raw, offer, note, waiting, gone_before(doc))
     return replace(answer, doc=waiting) if answer.status in (REFUSED, NEEDS_PLACE) else answer
 
 

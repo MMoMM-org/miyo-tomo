@@ -165,7 +165,8 @@ The user has to hear it first. Then the model calls `drop`, which is also where 
 
 ## WHY `drop` of a Stale Run Names No File
 
-Without a usable `meta.json` nobody knows whether anything was delivered. Such a run is mostly the rest of a delivery
+Without a usable `meta.json` nobody knows whether anything was delivered. An empty `landed` alone would say that nothing
+was, so the answer carries `landed_unknown`, and the user can look into the inbox. Such a run is mostly the rest of a delivery
 that ended well and could not be cleaned up; its files were named then.
 
 ## WHY 0.3 Seconds Between Two Calls
@@ -184,7 +185,7 @@ For a note with one parent and plain ASCII names (another name costs one more se
 | `new` | 5: note, frontmatter, inbox, links, name; 1 more per set in the inbox |
 | `look` | 2 per MOC: each one named and each parent that is a MOC |
 | `candidates` | 2 for the MOC, 1 for the tag list, 1 per tag that is searched, 1 per note read (12 are kept) |
-| `propose`, `choose` | 3 for the note, 2 per MOC (the chosen one and each parent that is one), 1 per name written, 1 per note the user named |
+| `propose`, `choose` | 3 for the note, 2 per MOC (the chosen one and each parent that is one), 1 per name written, 1 per note the user named, 1 per note of Tomo the last list showed as gone |
 | `deliver` | as `propose`, and 1 for the name of the note, 1 per related note Tomo picked, 2 for the names of the files, 2 writes |
 | `deliver` of a frozen run | 2 to find the set, 2 or 3 for the readable file |
 | `drop` | 0; 1 when a file may have landed |

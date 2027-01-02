@@ -49,6 +49,9 @@ each change in one line. The full lines stand in the readable file.
 
 The user is told to clean up there. Without an answer about the links of that MOC the advice could be wrong.
 
+So a missing `old_moc_lists` has two meanings: the old MOC does not list the note, or nobody could tell. Nothing may be
+concluded from it, least of all that the old MOC is clean.
+
 ## WHY `already_applied`
 
 The set can land while its answer is lost, and the user can apply it before the delivery is finished. "Apply it in Hashi"

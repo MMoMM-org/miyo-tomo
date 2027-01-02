@@ -1,5 +1,5 @@
 # connect_delivery.py — writes the two inbox files of one /connect run, or finishes a delivery that stopped.
-# version: 0.1.0
+# version: 0.1.1
 """The writing side of ``connect-instructions.py deliver`` and ``drop`` (spec 053 T3.4, ADR-11).
 
     report = report_of(meta, doc, mocs)              # what the answer says: {target, moc, changes, old_moc_lists?}
@@ -15,7 +15,7 @@
                                                      replaces: the link that goes
 
 ``moc`` is the path of the MOC that gets the entry, else of the new parent, else None. ``old_moc_lists``: the path of the
-replaced parent, when it is a MOC that links the note.
+replaced parent, when it is a MOC that links the note. Without it the old MOC can still list the note: Kado may not know.
 
 An answer is ``{status: delivered, instructions_json, instructions_md, **report, already_applied?}`` or ``{status: set-gone}``.
 ``already_applied``: the set was found, and every action in it is applied or dropped.

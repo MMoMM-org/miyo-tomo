@@ -48,6 +48,14 @@ place. The error is the one all stage files have, so the caller handles one kind
 Related notes and tags have no MOC, so `null` is right there. A parent and an entry are always made for one. Without it
 nobody can tell whether the choice was given for the MOC of today, so `null` is damage there.
 
+## WHY `choose` Lets a Note Stay Gone (v0.4.0)
+
+`deliver` can find that a related note was deleted, and shows its item as blocked. Then the user drops another item. A
+finding would stop that, although the user did nothing wrong, and without the knowledge the item would look possible
+again until the next delivery stops at it. So `choose` keeps an item blocked that the list shows as `related-not-found`. Only
+such an item: a note the list shows as there is a new fact, and the finding tells it. `propose` answers the finding for both,
+because the model can take the note out of the picks.
+
 ## WHY a Choice Is Checked Against the List as Shown
 
 The user answers to what stands there. A number or choice that is not on it changes nothing at all, also when the other

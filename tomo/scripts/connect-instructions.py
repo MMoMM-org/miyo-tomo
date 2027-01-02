@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.4.0
+# version: 0.4.1
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -58,7 +58,8 @@ Subcommands:
         then the readable file, and removes the run. A run of which a file landed is finished as it was built.
         --restem: under a new name, for exists; only while nothing landed.
         Output: {status: delivered, instructions_json, instructions_md, target, moc, changes: [{number, kind, choice, value,
-                 replaces?}], old_moc_lists?, already_applied?}      lib/connect_delivery says what each field holds
+                 replaces?}], old_moc_lists?, already_applied?}      lib/connect_delivery says what each field holds;
+                 without old_moc_lists the old MOC may still list the note, Kado could not always tell
              or {status: changed, numbers, deliverable}: these items no longer fit; the view shows the list as it is now, ask
                  again. numbers is empty when choices were never shown, or when nothing changes anything
              or {status: nothing, reasons}: as propose
@@ -69,7 +70,8 @@ Subcommands:
         stem: that of the run from now on; --restem changes it.
   drop --stem S
         Removes the run, also a stale one. Takes nothing out of the inbox.
-        Output: {status: ok, removed, landed: [path]}      landed: the files that reached the inbox; for a stale run unknown
+        Output: {status: ok, removed, landed: [path], landed_unknown?: true}      landed: the files that reached the inbox;
+                 landed_unknown: a stale run, nobody can tell whether any did
 
 Exit: 0 answered; 1 Kado failed or is not configured; 2 bad invocation, configuration, stage or local I/O (no JSON); 3 the
 inbox name is taken. With 1 there is JSON only for failed.
@@ -282,7 +284,7 @@ def _list(run_parts: tuple, picks: connect_now.PicksFile, decide: Callable[..., 
     if picks.findings:
         return {"status": connect_items.REFUSED, "findings": picks.findings}
     doc = read_items(stage)
-    now = connect_now.read_now(_client(), run, setup, picks.raw, doc.get("from_moc", {}))
+    now = connect_now.read_now(_client(), run, setup, picks.raw, doc)
     if now is None:
         return _refused(connect_check.UNREADABLE)
     answer = decide(picks.raw, now.offer, now.note, doc)
@@ -331,7 +333,7 @@ def _deliver_new(client: Callable[[], KadoClient], stage: Path, meta: ConnectMet
         return _refused(PICKS_CHANGED)
     setup = connect_read.load_setup(Path.cwd())
     run, doc = connect_read.load_run(stage, meta, setup), read_items(stage)
-    now = connect_now.read_now(client(), run, setup, picks.raw, doc.get("from_moc", {}), delivery=True)
+    now = connect_now.read_now(client(), run, setup, picks.raw, doc, delivery=True)
     if now is None:
         return _refused(connect_check.UNREADABLE)
     answer = connect_items.deliver(picks.raw, now.offer, now.note, doc)
@@ -374,13 +376,13 @@ def cmd_deliver(args: argparse.Namespace) -> dict:
 
 
 def cmd_drop(args: argparse.Namespace) -> dict:
-    stage = stage_arg(stage_dir, args.stem)
+    stage, stale = stage_arg(stage_dir, args.stem), {}
     try:
         meta = read_meta(stage) if stage.is_dir() else None
     except MetaError:
-        meta = None                                  # a stale run: nobody knows whether anything landed
+        meta, stale = None, {"landed_unknown": True}
     landed = connect_delivery.reached(_client, meta) if meta else []
-    return {"status": "ok", "removed": remove_stage(Path.cwd(), args.stem), "landed": landed}
+    return {"status": "ok", "removed": remove_stage(Path.cwd(), args.stem), "landed": landed, **stale}
 
 
 # ── entry point ──────────────────────────────────────────────────────────────

@@ -54,6 +54,7 @@
 | 2027-01-02 | Drift check at the end of phase 3: a choice no longer moves to a MOC it was not given for; `failed` says `frozen` and `set-invalid` | The first contradicted F2-AC9 after a refused `choose`. The second keeps the skill from telling the user to drop a run that is still usable. |
 | 2027-01-02 | Model escalation: T4.3 opus → opus@max | Trigger: second review FAIL |
 | 2027-01-02 | Model escalation: T4.2 opus → opus@max | Trigger: second review FAIL |
+| 2027-01-02 | Fable declined: T4.3 | Asked at escalation after the second review FAIL at opus@max; the owner chose opus once more, since three exact lines of one test were left |
 
 ## Context
 

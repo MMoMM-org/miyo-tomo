@@ -51,9 +51,10 @@ placements; you confirm before anything is applied.
   opener lines** and whether it has a footer, to decide *where inside the MOC* a
   link should go. This is real vault content. MOCs the model did not pick send
   their name only.
-- **`MiYo/Tomo/exclude/moc`** removes a MOC from the MOCs `/inbox` considers,
-  so neither its name nor its structure is sent for inbox items. It is **not an
-  access control**: other workflows (`/moc-propose`, the garden audit,
+- **`MiYo/Tomo/exclude/moc`** removes a MOC from the MOCs `/inbox` considers, but
+  only from the next `/explore-vault` on. Then neither its name nor its structure
+  is sent for inbox items; until then both can be. It is **not an access
+  control**: other workflows (`/moc-propose`, the garden audit,
   `/explore-vault`) still read the MOC. Keep sensitive MOCs behind Kado's deny
   rules instead.
 - **Names from your setup** — with each inbox item the model also gets the tags
@@ -227,7 +228,8 @@ During **`/connect`** — when you ask Tomo to give a filed note its parent, an
 entry in a MOC, related notes and tags — the model receives:
 
 - **The whole note you connect**, with its frontmatter.
-- **The names of your MOCs**, of every one Tomo may propose.
+- **The names of all your MOCs** that the last `/explore-vault` found, except those
+  with the exclude tag below.
 - **What Tomo has stored about the MOCs that may fit by their name**, up to six
   at a time: path, title, topic words, headings and the first lines of callouts.
 - **The headings of the MOCs it looks at**, with the number of entries below
@@ -236,25 +238,25 @@ entry in a MOC, related notes and tags — the model receives:
   that led to the note, and its first 1,500 characters, frontmatter included. One
   search gives up to twelve notes. When you ask for another MOC, Tomo searches
   again, so a run can send more than twelve.
-- **The tags Tomo may propose**: each prefix from your settings with all its known
-  values. These are the values in your settings and those the last
-  `/explore-vault` found in your notes, so **tag values from other notes are
-  sent**, too.
-- **The list you approve**, with the lines for parents and related notes and the
-  tags as they stand in the note, and of the MOC the line above and the line
-  below the new entry, up to 80 characters each.
+- **The tags Tomo may propose**: each prefix it may use, with all its known values.
+  These are the values in your settings and those the last `/explore-vault` found in
+  your notes, so **tag values from other notes are sent**, too.
+- **The list you approve**, with what the note holds for parents, related notes and
+  tags, and of the MOC the line above and the line below the new entry, up to 80
+  characters each.
 - **Paths and links** — the notes that fit the name you typed, the parents the
   note has, and the two files in your inbox.
 
 The rest of a MOC and the rest of a related note are not handed to the model. A
-script reads the MOCs in full, to see whether they list the note and where the
-entry goes. It also reads the instruction sets in your inbox, to see whether one
-of them changes the same note; the model sees only the names of the files.
+script reads the MOCs it looks at in full, to see whether they list the note and
+where the entry goes. It also reads the instruction sets in your inbox, to see
+whether one of them changes the same note; the model sees only the names of the
+files.
 
 A MOC with the tag `MiYo/Tomo/exclude/moc` is not proposed. Its name and what
 Tomo has stored about it are left out only after the next `/explore-vault`: until
-then both can be sent. Its link is always sent when the note you connect holds
-it.
+then both can be sent. A link to it is always sent when one of the texts above
+holds it.
 
 ### In every session
 
@@ -376,8 +378,8 @@ of the container.
       proposals with their reasons and the list you see, and while a
       delivery is under way the texts that delivery writes. Tomo deletes this
       once both files are in your inbox, and when you abort or drop the run. An
-      interrupted or failed run keeps it until the next `/connect` resumes or
-      drops it. A run whose state could not be read is dropped without asking.
+      interrupted or failed run keeps it, and the next `/connect` offers to resume
+      or drop it. A run whose state could not be read is dropped without asking.
     - **Other commands** keep their last lists, reports and drafts until the next
       run replaces them, for example the names of your MOCs, the results of an
       audit or an overview you asked for.

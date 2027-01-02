@@ -1,0 +1,43 @@
+# WHY: lib/connect_items.py
+
+> Rationale for decisions in `tomo/scripts/lib/connect_items.py` (spec 053 T2.4, ADR-2, ADR-6).
+> The list the user approves: numbers, choices, and whether it still holds at delivery.
+
+## WHY One Path for `propose`, `choose` and `deliver`
+
+All three build the list anew from the picks, the earlier list and fresh readings. `choose` only changes choices in the
+earlier list first; `deliver` only compares afterwards. So what was shown is what is delivered, and a rule cannot hold
+in one and be missing in another.
+
+## WHY Numbers Are Kept Beside the Items
+
+An item can leave the list and come back: the entry goes when the parent is kept, and returns with add. Its number must
+be the same then, and no other item may have got it in between. `numbers` holds every number ever given in the run.
+
+## WHY More Than the Basis Is Compared
+
+The basis says whether the place is the same. Something else can change what would be written: a second note of the same
+name turns `[[Ramen]]` into `[[Recipes/Ramen|Ramen]]`, or a tag was typed into the text. So state, cause, choice, MOC and
+new value are compared too. Section and neighbours of the entry are not, because text elsewhere must not reopen it
+(F8-AC3).
+
+Only items that change something count, before or now. A dropped item is not asked about again. An item that is gone is
+named too, as long as it was approved.
+
+## WHY `changed` Carries No Actions
+
+Nobody can deliver by mistake what was not approved.
+
+## WHY a Blocked List Is Not `nothing`
+
+The design says "no open item: nothing". Blocked items have a cause the user has to see, and sometimes another choice
+solves it. So the list is shown, without the option to deliver. `nothing` means that everything is there or that there is
+nothing to propose.
+
+## WHY a Choice Is Checked Against the List as Shown
+
+The user answers to what stands there. A number or choice that is not on it changes nothing at all, also when the other
+words were right: half of a request is hard to notice.
+
+"1 keep, 2 drop" moves the entry to the current parent, and a choice normally starts again with another MOC. But the user
+has just said what shall happen to number 2. So a choice from the same request holds for the new MOC too.

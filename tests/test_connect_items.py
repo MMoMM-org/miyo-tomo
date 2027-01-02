@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+# version: 0.1.0
+"""tests/test_connect_items.py — the list, its numbers and choices, and the comparison at delivery (spec 053 T2.4)."""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from itertools import permutations
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from connect_items_kit import (  # noqa: E402
+    COOKING, DASHI, FOOD, JAPAN, NOTE, PATH, PIZZA, PLAIN, RAMEN, UDON, checks, moc_pick, notes, picks, run,
+)
+from lib.connect_related import Candidate  # noqa: E402
+
+JAPAN_ROWS = [{"moc": "Japan (MOC)", "heading": "Recipes"}, {"moc": "Food (MOC)", "heading": "Dishes"}]
+ONE = {"parent": False, "peer": True}
+
+
+def shown(**changes):
+    bench = run(**changes)
+    assert bench.propose().status == "ok"
+    return bench
+
+
+def rest(bench, *numbers):
+    return [item for item in bench.items() if item["number"] not in numbers]
+
+
+# ── Okonomiyaki (SDD, traced walkthrough) ────────────────────────────────────
+
+
+def test_walkthrough():
+    bench = run()
+    answer = bench.propose()
+    assert (answer.status, answer.deliverable) == ("ok", True)
+    assert [(i["number"], i["kind"], i["choice"], i["new"]) for i in bench.items()] == [
+        (1, "parent", "add", "up:: [[Food (MOC)]], [[Cooking (MOC)]]"), (2, "entry", "take", "- [[Okonomiyaki]]"),
+        (3, "related", "take", "[[Ramen]]"), (4, "related", "take", "[[Dashi]]"), (5, "tag", "take", "topic/cooking/japan")]
+
+    assert bench.choose("1=replace:1", "4=drop").status == "ok"
+    assert bench.item("parent")["new"] == "up:: [[Cooking (MOC)]]"
+    assert [(i["number"], i["choice"]) for i in bench.items()] == [
+        (1, "replace:1"), (2, "take"), (3, "take"), (4, "drop"), (5, "take")]
+
+    bench.edit("[recipe]", "[recipe, dinner]")
+    before = rest(bench, 5)
+    answer = bench.deliver()
+    assert (answer.status, answer.numbers, answer.deliverable, answer.actions) == ("changed", [5], True, [])
+    assert bench.item("tag")["old"] == 'tags: ["recipe", "dinner"]' and rest(bench, 5) == before
+
+    answer = bench.deliver()
+    assert answer.status == "ready"
+    assert [action["action"] for action in answer.actions] == [
+        "add_relationship", "insert_under_marker", "edit_frontmatter", "link_to_moc"]
+    assert not any("depends_on" in action for action in answer.actions)
+    files = bench.apply(answer.actions)
+    assert "> up:: [[Cooking (MOC)]]\n> related:: [[Ramen]]\n" in files[PATH]
+    assert "- recipe\n- dinner\n- topic/cooking/japan\n" in files[PATH]
+    assert "- [[Ramen]]\n- [[Okonomiyaki]]\n\n## Italy" in files[COOKING]
+
+
+# ── Choices ──────────────────────────────────────────────────────────────────
+
+
+def test_only_the_named_item_changes():
+    bench = shown()
+    before = rest(bench, 4)
+    bench.choose("4=drop")
+    assert rest(bench, 4) == before
+    assert bench.items()[3]["choice"] == "drop"
+
+
+@pytest.mark.parametrize("words, expected", [
+    (["9=drop"], "number-unknown"), (["4=keep"], "choice-unknown"), (["1=replace:2"], "choice-unknown"),
+    (["4"], "choice-malformed"), (["x=drop"], "choice-malformed"), (["4=drop", "4=take"], "number-twice"),
+])
+def test_a_wrong_word_changes_nothing(words, expected):
+    bench = shown()
+    before = json.dumps(bench.doc)
+    answer = bench.choose("3=drop", *words)
+    assert checks(answer) == [expected] and answer.doc is None and json.dumps(bench.doc) == before
+
+
+def test_nothing_taken_cannot_be_delivered():
+    bench = shown()
+    answer = bench.choose("1=keep", "2=drop", "3=drop", "4=drop", "5=drop")
+    assert (answer.status, answer.deliverable) == ("ok", False)
+    answer = bench.deliver()
+    assert (answer.status, answer.deliverable, answer.actions) == ("changed", False, [])
+
+
+def test_a_word_for_the_entry_holds_when_the_same_request_moves_it():
+    bench = shown()
+    bench.choose("1=keep", "2=drop")
+    assert (bench.item("entry")["moc"], bench.item("entry")["choice"]) == (FOOD, "drop")
+    assert all("named" not in item for item in bench.items())
+
+
+def test_everything_there_is_nothing():
+    note = NOTE.replace("[recipe]", "[topic/cooking/japan]").replace(
+        "up:: [[Food (MOC)]]", "up:: [[Cooking (MOC)]]\n> related:: [[Ramen]], [[Dashi]]")
+    answer = run(note=note, graph={COOKING: [PATH]}).propose()
+    assert (answer.status, answer.deliverable) == ("nothing", False)
+    assert notes(answer) == {("parent-there", "Cooking (MOC)"), ("already-listed", "Cooking (MOC)"),
+                             ("related-there", RAMEN), ("related-there", DASHI), ("tag-there", "topic/cooking/japan")}
+
+
+def test_a_list_with_only_blocked_items_is_shown():
+    answer = run(unknown={COOKING}, note=NOTE.replace("[[Food (MOC)]]", "Food"),
+                 picks=picks(related=[], tags=[])).propose()
+    assert (answer.status, answer.deliverable) == ("ok", False)
+    assert {item["cause"] for item in answer.doc["items"]} == {"line-without-link", "listing-unknown"}
+
+
+# ── Another MOC ──────────────────────────────────────────────────────────────
+
+
+def other_moc(bench, **changes):
+    bench.picks = moc_pick("Japan (MOC)", sections=JAPAN_ROWS, **changes)
+    bench.found_in = JAPAN
+    bench.candidates = [Candidate(UDON, "section", "Recipes", ""), Candidate(PIZZA, "tag", "topic/food", "")]
+
+
+def test_another_moc_keeps_numbers_and_starts_choices_again():
+    bench = shown()
+    bench.choose("1=keep", "5=drop")
+    bench.choose("2=drop")
+    other_moc(bench)
+    assert bench.propose().status == "ok"
+    assert [(i["number"], i["choice"], i["moc"]) for i in bench.items() if i["moc"]] == [
+        (1, "add", JAPAN), (2, "take", JAPAN)]
+    assert bench.item("tag")["choice"] == "drop"
+
+
+def test_related_picks_of_the_old_section_are_gone():
+    bench = shown(picks=picks(related=[
+        {"path": RAMEN, "reason": "r", "by": "tomo"}, {"path": PIZZA, "reason": "r", "by": "tomo"},
+        {"path": PLAIN, "by": "user"}]))
+    rows = bench.picks["related"]
+    for found_in, offered in ((JAPAN, True), (COOKING, False)):          # candidates asked again, or not yet
+        again = run(picks=bench.picks, doc=bench.doc)
+        kept = again.candidates
+        other_moc(again, related=rows)
+        again.found_in, again.candidates = found_in, again.candidates if offered else kept
+        assert again.propose().status == "ok"
+        assert {i["new"] for i in again.items("related")} == {"[[Pizza]]", "[[Plain]]"}
+        assert ("related-from-other-moc", RAMEN) in notes(again)
+        assert again.choose("1=keep").status == "ok"
+        assert ("related-from-other-moc", RAMEN) in notes(again)
+
+
+def test_pick_that_left_the_candidates_of_the_same_moc():
+    """Another section of the MOC was looked at: the model has to choose again."""
+    bench = shown()
+    bench.candidates = [Candidate(DASHI, "section", "Italy", "")]
+    answer = bench.propose()
+    assert [(f["check"], f["item"]) for f in answer.findings] == [("related-not-candidate", "related[0]")]
+
+
+def test_old_pick_that_comes_back_later_is_still_from_the_old_section():
+    bench = shown()
+    other_moc(bench, related=[])
+    bench.propose()
+    other_moc(bench, related=picks()["related"])
+    assert bench.propose().status == "ok"
+    assert {("related-from-other-moc", RAMEN), ("related-from-other-moc", DASHI)} <= notes(bench)
+
+
+def test_list_is_in_the_order_of_the_numbers():
+    bench = shown()
+    bench.picks["related"].append({"path": PLAIN, "by": "user"})
+    bench.propose()
+    assert [(i["number"], i["new"]) for i in bench.items()][2:] == [
+        (3, "[[Ramen]]"), (4, "[[Dashi]]"), (5, "topic/cooking/japan"), (6, "[[Plain]]")]
+
+
+def test_a_new_related_note_gets_a_new_number():
+    bench = shown()
+    other_moc(bench, related=[{"path": UDON, "reason": "r", "by": "tomo"}])
+    bench.propose()
+    assert [(i["number"], i["new"]) for i in bench.items("related")] == [(6, "[[Udon]]")]
+    bench.picks = picks()
+    bench.found_in, bench.candidates = COOKING, run().candidates
+    bench.propose()
+    assert [(i["number"], i["new"]) for i in bench.items("related")] == [(3, "[[Ramen]]"), (4, "[[Dashi]]")]
+
+
+def test_moc_the_user_asked_for_starts_at_replace_where_one_is_allowed():
+    bench = shown(multi=ONE)
+    assert bench.item("parent")["choice"] == "keep"
+    other_moc(bench, moc_by="user", related=[])
+    bench.propose()
+    assert (bench.item("parent")["choice"], bench.item("parent")["number"]) == ("replace:1", 1)
+    assert bench.item("parent")["new"] == "up:: [[Japan (MOC)]]"
+
+
+def test_choices_stay_when_the_same_list_is_proposed_again():
+    bench = shown()
+    bench.choose("1=replace:1", "4=drop")
+    before = bench.items()
+    bench.edit("A pancake.", "A savoury pancake.")
+    answer = bench.propose()
+    assert (answer.numbers, bench.items()) == ([], before)
+
+
+# ── The basis ────────────────────────────────────────────────────────────────
+
+
+EDITS = {
+    "parent": lambda b: b.edit("[[Food (MOC)]]", "[[Food (MOC)]], [[Plain]]"),
+    "related": lambda b: b.edit("related:: [[Pizza]]", "related:: [[Pizza]], [[Udon]]"),
+    "tag": lambda b: b.edit("[recipe]", "[recipe, dinner]"),
+    "entry": lambda b: b.edit("## Japan", "## Nippon", COOKING),
+}
+RELATED = NOTE.replace("A pancake.", "A pancake.\n\nrelated:: [[Pizza]]")
+
+
+@pytest.mark.parametrize("changed, other", list(permutations(EDITS, 2)))
+def test_a_change_at_one_place_reopens_that_item_alone(changed, other):
+    bench = shown(note=RELATED)
+    before = bench.items(other)
+    EDITS[changed](bench)
+    answer = bench.deliver()
+    assert answer.status == "changed"
+    assert answer.numbers == [item["number"] for item in bench.items(changed)] and answer.actions == []
+    assert bench.items(other) == before
+    answer = bench.deliver()
+    assert answer.status == "ready"
+
+
+def test_text_elsewhere_reopens_nothing():
+    bench = shown(note=RELATED)
+    bench.edit("A pancake.", "Other words. #dinner\n\n- up in the air")
+    bench.edit("## Steps", "## How")
+    bench.edit("- [[Dashi]]\n", "- [[Dashi]]\n- [[Udon]]\n", COOKING)
+    bench.edit("## Italy\n- [[Pizza]]\n", "## Italy\n- [[Pizza]]\n\nThe end.\n", COOKING)
+    answer = bench.deliver()
+    assert (answer.status, answer.numbers) == ("ready", [])
+    assert "- [[Ramen]]\n- [[Okonomiyaki]]\n" in bench.apply(answer.actions)[COOKING]
+
+
+def test_shared_bases():
+    bench = shown(picks=picks(tags=[{"tag": name, "reason": "r", "by": "tomo"} for name in ("topic/a", "topic/b")]))
+    for kind in ("related", "tag"):
+        assert len({item["basis"]["sha256"] for item in bench.items(kind)}) == 1
+    assert len({item["basis"]["sha256"] for item in bench.items()}) == 4
+
+
+def test_basis_holds_no_text():
+    for item in shown(note=RELATED).items():
+        assert set(item["basis"]) == {"place", "sha256"}
+        assert item["basis"]["place"] in ("line", "property", "callout", "heading", "ask", "blocked", "moc")
+        assert re.fullmatch("[0-9a-f]{64}", item["basis"]["sha256"])
+
+
+def test_dropped_items_are_not_asked_about_again():
+    bench = shown()
+    bench.choose("5=drop")
+    EDITS["tag"](bench)
+    assert bench.deliver().status == "ready"
+
+
+@pytest.mark.parametrize("number, edit", [
+    (1, lambda b: b.edit("[[Food (MOC)]]", "[[Food (MOC)]], [[Cooking (MOC)]]")),
+    (2, lambda b: b.graph.update({COOKING: [PATH]})),
+    (5, lambda b: b.edit("[recipe]", "[recipe, topic/cooking/japan]")),
+    (5, lambda b: b.edit("Fry it.", "Fry it. #topic/cooking/japan")),
+])
+def test_what_the_user_did_by_hand_is_done(number, edit):
+    bench = shown()
+    edit(bench)
+    answer = bench.deliver()
+    item = next(i for i in bench.items() if i["number"] == number)
+    assert (answer.status, answer.numbers, item["state"]) == ("changed", [number], "done")
+    assert bench.deliver().status == "ready"
+
+
+def test_nothing_is_left_at_delivery():
+    bench = shown(picks=picks(moc=None, current_parent_fits=True, related=[]), graph={FOOD: [PATH]})
+    bench.edit("[recipe]", "[recipe, topic/cooking/japan]")
+    answer = bench.deliver()
+    assert (answer.status, answer.actions) == ("nothing", [])
+
+
+def test_replace_follows_its_link():
+    """The user sorts the line: number 1 is another parent now."""
+    bench = shown(note=NOTE.replace("[[Food (MOC)]]", "[[Food (MOC)]], [[Plain]]"))
+    bench.choose("1=replace:1")
+    bench.edit("[[Food (MOC)]], [[Plain]]", "[[Plain]], [[Food (MOC)]]")
+    assert bench.deliver().numbers == [1]
+    item = bench.item("parent")
+    assert (item["choice"], item["new"]) == ("replace:2", "up:: [[Plain]], [[Cooking (MOC)]]")
+
+
+@pytest.mark.parametrize("multi, choice", [(True, "add"), (False, "keep")])
+def test_replaced_link_that_is_gone_takes_no_other_with_it(multi, choice):
+    bench = shown(multi={"parent": multi, "peer": True}, picks=picks(moc_by="user"))
+    bench.choose("1=replace:1")
+    bench.edit("[[Food (MOC)]]", "[[Plain]]")
+    bench.deliver()
+    assert bench.item("parent")["choice"] == choice and "[[Plain]]" in bench.item("parent")["new"]
+
+
+def test_a_first_parent_by_hand_turns_take_into_add():
+    bench = shown(note=NOTE.replace("> up:: [[Food (MOC)]]\n", "> x:: y\n"))
+    bench.edit("> x:: y\n", "> up:: [[Plain]]\n")
+    bench.deliver()
+    assert (bench.item("parent")["choice"], bench.item("parent")["new"]) == ("add", "up:: [[Plain]], [[Cooking (MOC)]]")
+
+
+def test_a_dropped_parent_stays_dropped_when_another_one_appears():
+    bench = shown(note=NOTE.replace("> up:: [[Food (MOC)]]\n", "> x:: y\n"))
+    bench.choose("1=drop")
+    bench.edit("> x:: y\n", "> up:: [[Plain]]\n")
+    bench.deliver()
+    assert bench.item("parent")["choice"] == "keep"
+
+
+def test_entry_stays_with_the_parent_it_was_approved_for():
+    fits = picks(moc=None, current_parent_fits=True)
+    bench = shown(picks=fits)
+    bench.edit("[[Food (MOC)]]", "[[Japan (MOC)]], [[Food (MOC)]]")
+    assert bench.deliver().status == "ready" and bench.item("entry")["moc"] == FOOD
+    bench.graph[FOOD] = [PATH]
+    assert bench.deliver().numbers == [1]
+    assert (bench.item("entry")["moc"], bench.item("entry")["state"]) == (FOOD, "done")
+
+
+def test_new_namesake_reopens_the_link():
+    bench = shown()
+    bench.counts[RAMEN] = 2
+    assert bench.deliver().numbers == [3]
+    assert bench.items()[2]["new"] == "[[Recipes/Ramen|Ramen]]"
+
+
+def test_moc_that_cannot_be_read_any_more_blocks_parent_and_entry():
+    bench = shown()
+    del bench.mocs[COOKING]
+    answer = bench.deliver()
+    assert (answer.status, answer.numbers) == ("changed", [1, 2])
+    assert [(i["state"], i["cause"]) for i in bench.items()[:2]] == [("blocked", "moc-unreadable")] * 2
+    answer = bench.deliver()
+    assert answer.status == "ready"
+    assert {action["action"] for action in answer.actions} == {"insert_under_marker", "edit_frontmatter"}
+
+
+def test_parent_moc_that_cannot_be_read_any_more_blocks_the_entry():
+    bench = shown(picks=picks(moc=None, current_parent_fits=True))
+    del bench.mocs[FOOD]
+    assert bench.deliver().numbers == [1]
+    assert (bench.item("entry")["state"], bench.item("entry")["cause"]) == ("blocked", "moc-unreadable")
+
+
+def test_users_note_that_is_gone():
+    bench = shown(picks=picks(related=[{"path": PLAIN, "by": "user"}]))
+    bench.missing.add(PLAIN)
+    assert bench.deliver().numbers == [3]
+    assert bench.item("related")["cause"] == "related-not-found"
+
+
+def test_heading_for_a_new_line_that_is_gone():
+    bench = shown(note="# A\n\n## Steps\n\nx\n", picks=picks(place_heading={"parent": "Steps", "peer": "A"}))
+    bench.edit("## Steps", "## How")
+    assert bench.deliver().numbers == [1]
+    assert bench.item("parent")["cause"] == "needs-heading"
+
+
+def test_file_that_is_wrong_is_not_delivered():
+    bench = shown()
+    bench.picks["tags"] = 3
+    answer = bench.deliver()
+    assert checks(answer) == ["wrong-type"] and answer.actions == []
+
+
+def test_document_can_be_stored_and_read_again():
+    bench = shown()
+    bench.choose("1=replace:1", "4=drop")
+    bench.doc = json.loads(json.dumps(bench.doc))
+    assert bench.deliver().status == "ready"

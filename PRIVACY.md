@@ -221,6 +221,36 @@ already filed:
 - **Your new text and the view** — the text you ask for, and the view of the
   section as it will read after the change.
 
+### `/connect`
+
+During **`/connect`** — when you ask Tomo to give a filed note its parent, an
+entry in a MOC, related notes and tags — the model receives:
+
+- **The whole note you connect**, with its frontmatter.
+- **The names of your MOCs**, of every one Tomo may propose.
+- **What Tomo has stored about up to six MOCs** that may fit by their name: path,
+  title, topic words, headings and the first lines of callouts.
+- **The headings of the MOCs it looks at**, with the number of entries below
+  each: the ones that may fit, up to six at a time, and the parents the note has.
+- **The beginning of up to twelve notes that may be related**: the path, the
+  heading or tag that led to the note, and its first 1,500 characters,
+  frontmatter included.
+- **The tags Tomo may propose**, from your settings.
+- **The list you approve**, with the lines for parents and related notes and the
+  tags as they stand in the note, and of the MOC the line above and the line
+  below the new entry, up to 80 characters each.
+- **Paths and links** — the notes that fit the name you typed, the parents the
+  note has, and the two files in your inbox.
+
+The rest of a MOC and the rest of a related note are not handed to the model. A
+script reads the MOCs in full, to see whether they list the note and where the
+entry goes. It also reads the instruction sets in your inbox, to see whether one
+of them changes the same note; the model sees only the names of the files.
+
+A MOC with the tag `MiYo/Tomo/exclude/moc` is not proposed, and its name is not
+sent with the list of MOCs. Its link is still sent when the note you connect
+holds it.
+
 ### In every session
 
 Whichever command you run:
@@ -275,7 +305,9 @@ of the container.
   one — including every tool result the model saw, so the daily notes,
   journal entries, tracker values and proposals of a `/review` run, and the
   note bodies of an `/inbox` run, are in there in full. The same holds for the
-  section an `/amend` run read and the text it drafted. The transcripts live in the
+  section an `/amend` run read and the text it drafted. It also holds for the
+  note and the beginnings of other notes a `/connect` run read and the list it
+  showed. The transcripts live in the
   instance's Docker home under `home/.claude/projects/`. In a `/review` run each
   of the three models writes its own session transcript in the container home as
   well, beside the transcript of the session you work in. So do the sub-agents of
@@ -333,6 +365,13 @@ of the container.
       or keeps it for the next `/amend`. If the session ends before you answer,
       the draft waits for the next `/amend`, which asks whether to resume or drop
       it. A draft whose state could not be read is dropped without asking.
+    - **`/connect`** — `connect/` holds the whole note, the beginnings of the
+      notes that may be related, the names, topic words and headings of your
+      MOCs, the proposals with their reasons and the list you see, and while a
+      delivery is under way the texts that delivery writes. Tomo deletes this
+      once both files are in your inbox, and when you abort or drop the run. An
+      interrupted or failed run keeps it until the next `/connect` resumes or
+      drops it. A run whose state could not be read is dropped without asking.
     - **Other commands** keep their last lists, reports and drafts until the next
       run replaces them, for example the names of your MOCs, the results of an
       audit or an overview you asked for.
@@ -358,6 +397,8 @@ of the container.
   note's path and the heading, never the old text; for a replacement the
   instruction set (`.json`) also holds a fingerprint of the old section, the
   readable file does not.
+  A `/connect` instruction set and its readable file hold the links, tags and the
+  entry you approved, not the reasons and not the rest of the note.
 - **Old values in an instruction set.** So that Hashi can compare, the set holds
   as text what Tomo read in short places: the whole `up::` or `related::` line,
   the tracker value, and the value of a property it changes. The readable

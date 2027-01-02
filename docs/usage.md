@@ -34,6 +34,7 @@ Each job has its own page:
 - [Author a Hashi hook](workflows/hashi-hooks.md)
 - [Write a note from a template](workflows/note.md)
 - [Change a note you already filed](workflows/amend.md)
+- [Connect a note you already filed](workflows/connect.md)
 - [Review a week, month or quarter](workflows/review.md)
 
 ## Re-run a setup wizard
@@ -77,7 +78,7 @@ Tomo's contract is **proposal-first and write-bounded**: Tomo only writes to the
   - `config/tag-handlers/`, `config/note-processes/`, `config/garden-audit-*.yaml` — tag handlers, process files of `/note` and what `/garden-audit` leaves out.
   - `state/` — what has to outlast a run, such as a fingerprint of each inbox note Tomo analysed.
   - `cache/` — lists of your notes for the `@` picker.
-  - `tomo-tmp/` — scratch state used between Pass 1 and Pass 2 (per-item analysis JSON, fan-out reductions, render outputs), and open drafts of `/note`, `/amend` and `/review`.
+  - `tomo-tmp/` — scratch state used between Pass 1 and Pass 2 (per-item analysis JSON, fan-out reductions, render outputs), and open drafts of `/note`, `/amend`, `/connect` and `/review`.
   - `voice/config.json` — refreshed by the installer / `update-tomo.sh`.
 - **Inside your vault, but only in the inbox folder**:
   - `<inbox>/<YYYY-MM-DD_HHMM>_suggestions.md` — Pass 1 output, with a `.json` beside it.
@@ -148,6 +149,7 @@ Run from the Claude Code prompt once you're in a session.
 | `/tomo-setup` | Post-install wizard (recommended after every install). | `rules`, `templates`, `trackers`, `daily-log` to run a single phase. |
 | `/note` | Write a note from a vault template. See [Write a note from a template](workflows/note.md). | A request in free text, or `--process <template>` to create or change a process file. |
 | `/amend` | Change one section of a note you already filed. See [Change a note you already filed](workflows/amend.md). | A request in free text: the note, the heading, and whether to add or replace. |
+| `/connect` | Give a note you already filed its parent, an entry in the MOC, related notes and tags. See [Connect a note you already filed](workflows/connect.md). | The name or path of the note, or a request in free text. |
 | `/review` | Review a finished week, month or quarter from your daily notes. See [Review a week, month or quarter](workflows/review.md). | Nothing (last finished week), `week`, `month`, `quarter`, a period such as `2026-W13`, `2026-03` or `2026-Q1`, an `@`-picked periodic note, or `setup`. |
 | `/moc-propose` | Live vault scan for new MOC proposals. See [How Tomo proposes new MOCs](workflows/moc-propose.md). | Scope such as `tag:`, `folder:`, `class:`, `title:` or free text. |
 | `/garden-audit` | Audit the vault for structural problems. See [Audit your vault](workflows/garden-audit.md). | `audit`, `configure`, `suggest`, `stats`. |

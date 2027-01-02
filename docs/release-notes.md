@@ -2,6 +2,16 @@
 
 What changed in Tomo for you, newest first. How to run an update: [Setup → Updating an Instance](setup.md#updating-an-instance).
 
+## January 2027: connect a note you already filed
+
+`/connect` needs Tomo Hashi 0.36.0 or later. Update Hashi first, then Tomo.
+
+- **`/connect` gives a filed note its place in your vault**: a parent MOC, an entry in that MOC, related notes and tags. Name the note, for example `/connect Okonomiyaki`.
+- **You approve one list.** Each proposal comes with its reason and its exact place, and you can change or drop each one. A parent goes only when you choose to replace it. Related notes and tags are only added.
+- **One conflict costs one change.** If you edit the note before you apply the set, Hashi refuses only the change that no longer fits.
+
+See [Connect a note you already filed](workflows/connect.md).
+
 ## January 2027: no guessed inbox folder
 
 - **`/inbox` stops when it cannot read your inbox folder from `vault-config.yaml`**, and says what to do. Before, it could take the whole vault as your inbox. See [/inbox Does Not Know Your Inbox Folder](troubleshooting.md#inbox-does-not-know-your-inbox-folder).

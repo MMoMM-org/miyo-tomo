@@ -32,6 +32,7 @@ The documentation is organised around the user journey:
   - [Author a Hashi hook](workflows/hashi-hooks.md) — `/hashi-hook`, risk tiers, putting a hook in place
   - [Write a note from a template](workflows/note.md) — `/note`, process files, discarding a delivered note
   - [Change a note you already filed](workflows/amend.md) — `/amend`, adding or replacing a section, what it refuses, discarding a delivered set
+  - [Connect a note you already filed](workflows/connect.md) — `/connect`, the parent, the entry in the MOC, related notes and tags, what it refuses
   - [Review a week, month or quarter](workflows/review.md) — `/review`, setup and section mapping, the marks, open reviews
 - [Release notes](release-notes.md) — what is new, the order of an update, rebuilding a refused instruction set
 - [FAQ](faq.md) — short answers to common questions

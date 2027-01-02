@@ -123,7 +123,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 - [x] [Phase 1: The note: places, properties, tags](phase-1.md)
 - [x] [Phase 2: MOC, related notes and items](phase-2.md)
 - [x] [Phase 3: The command on a fake vault](phase-3.md)
-- [ ] [Phase 4: Skill, command, side pane, documentation](phase-4.md)
+- [x] [Phase 4: Skill, command, side pane, documentation](phase-4.md)
 - [ ] [Phase 5: Live walk of /connect and PR 1](phase-5.md)
 - [ ] [Phase 6: The same proposals in /note](phase-6.md)
 - [ ] [Phase 7: Live walk of /note, PR 2 and close-out](phase-7.md)

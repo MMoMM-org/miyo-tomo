@@ -256,6 +256,7 @@ graph TD
 | `lib/connect_delivery.py` | The delivery of the approved list: store, write, resume, and what the answer says |
 | `lib/connect_shape.py` | Have the cache and the settings the shape the run relies on |
 | `lib/stage_cli.py` | Arguments, output and exit codes shared with `/amend` |
+| `lib/cli_parser.py` | The argument parser of all four commands; its errors repeat nothing that was typed (PR #363) |
 | `lib/connect_set.py` | Actions of the taken items, envelope, readable file, view |
 | `lib/connect_apply.py` (step 2) | Writes the taken items into the text of a `/note` draft |
 
@@ -671,7 +672,9 @@ Note: Recipes/Okonomiyaki.md · MOC: Cooking (MOC)
 ```
 
 - The view is `view.md`, and the whole file is the preview of every option of the approval question. The side pane shows the same file.
-- Labels in the view are English. Reasons are in the language of the user's message, a new section's name in the language of the MOC. The skill carries the strict reply-language line that `/amend` needed.
+- Labels in the view are English. Reasons are in the language of the user's message, a new section's name in the language of the MOC. The skill carries the strict reply-language line that `/amend` needed; a request without a language of its own (only a name) takes that of the user's earlier messages in the session, else English.
+- A MOC named without its marker ("Cooking" for `Cooking (MOC)`) is taken without a question when exactly one MOC name fits; the list shows it before the approval.
+- With `keep` the title of the parent says that the current parent stays and the picked MOC is not taken.
 - Questions with free answers (which note, which heading, what to change) are plain text.
 
 ### System-Wide Patterns

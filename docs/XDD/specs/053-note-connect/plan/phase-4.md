@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: Skill, command, side pane, documentation"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 4
 ---
@@ -58,7 +58,7 @@ This phase makes the command usable in a session.
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F11-AC1, F11-AC2, F11-AC3]`
 
-- [ ] **T4.4 Phase Validation** `[activity: validate]`
+- [x] **T4.4 Phase Validation** `[activity: validate]`
 
   Run the phase tests and the full suite; ruff clean. Check every criterion of this phase against its test. Drift check against the design.
 
@@ -75,4 +75,3 @@ This phase makes the command usable in a session.
 - **T4.2 (from the drift check):** a run in `drafts` with `items: 0` never showed a list, and no command repeats the numbered parents and notices of `new`. Drop it and start `new` for the same note.
 - **T4.2 (from the drift check):** when `changed` came because the MOC or its heading is gone, `choose` and `propose` are refused until the picks are corrected: another MOC, `moc: null`, or `look` for today's headings. Approving the list as shown still works.
 - **T4.2 (from the drift check):** call `read-shared-ctx.py` with `--ctx tomo-tmp/connect/<stem>/shared-ctx.json`; its default is the file of `/inbox`, which can hold other MOCs.
-- **Phase 6 (from the drift check):** `connect_build.py` has about 470 lines. Split off related notes and tags before `/note` adds to it.

@@ -76,3 +76,9 @@ This phase connects new notes under the approval `/note` already asks for.
 - [ ] **T6.5 Phase Validation** `[activity: validate]`
 
   Run the phase tests and the full suite; ruff clean. Check every criterion of this phase against its test. Drift check against the design. Extend the privacy walk of `/note` by the new fields.
+
+## Findings from earlier phases
+
+- **T6.1 (from the drift check of phase 3):** `connect_build.py` has about 480 lines. Split off related notes and tags before anything is added to it.
+- **T6.x (from T4.2):** `note-from-template/SKILL.md:26` and `periodic-review/SKILL.md:27` say only "Ask in the language the user writes in". The owner's rule for a request without a language of its own (that of the session, else English) stands in `note-connect` and `note-amend`; take it over when the `/note` skill is edited.
+- **T6.x (from T4.2):** the body of `note-connect/SKILL.md` is close to its limit of 17,000 bytes: new text goes into `reference/answers.md`.

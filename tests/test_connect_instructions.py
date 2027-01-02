@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tests/test_connect_instructions.py — drafts, find, new, look and candidates on a fake vault (spec 053 T3.2).
 
 F1-AC3 to F1-AC9, F2-AC6, F3-AC2, F4-AC2, F9-AC1. Each answer and each refusal of the command table, what a call leaves
@@ -134,7 +134,7 @@ def test_new_stores_the_note_and_what_it_read_of_it(cli, root, vault):
     inventory = cm.read_file(stage, "inventory.json")
     assert inventory["note"] == {
         "count": 1, "parents": [{"link": "Food (MOC)", "path": FOOD}], "related": [{"link": "Ramen", "path": RAMEN}],
-        "tags": ["topic/cooking", "topic/japan"]}
+        "tags": ["topic/cooking", "topic/japan"], "links_unknown": False}
     assert inventory["mocs"][COOKING] == {"up_target": None, "excluded": False}
     assert [prefix["name"] for prefix in inventory["tag_prefixes"]] == ["topic"]
     assert (inventory["named"], inventory["candidates"], inventory["candidates_moc"]) == ([], [], None)
@@ -354,6 +354,72 @@ def test_a_parent_the_user_names_as_a_moc_counts_as_one(cli, vault):
     assert [moc["path"] for moc in cli.ok("look", "--stem", stem)["mocs"]] == ["Recipes/Plain.md"]
 
 
+def test_look_reads_several_mocs_in_the_order_asked_and_the_parents_once(cli, vault):
+    stem = new(cli)
+    vault.events.clear()
+    answer = cli.ok("look", "--stem", stem, "--moc", "Japan (MOC)", "--moc-path", COOKING)
+    assert [moc["path"] for moc in answer["mocs"]] == [JAPAN, COOKING, FOOD] and answer["left_out"] == []
+    assert vault.events == [(call, path) for path in (JAPAN, COOKING, FOOD) for call in ("read_note", "graph")]
+
+
+def test_look_reads_a_moc_asked_for_twice_once(cli, vault):
+    stem = new(cli)
+    answer, calls = cli.calls("look", "--stem", stem, "--moc", "Food (MOC)", "--moc-path", FOOD, "--moc", "food (moc)")
+    assert [moc["path"] for moc in answer["mocs"]] == [FOOD] and calls == 2
+
+
+def test_one_refused_moc_does_not_refuse_the_others(cli, root, vault):
+    vault.fail[("read_note", FOOD)] = KadoToolError("x", "FORBIDDEN")
+    stem = new(cli)
+    answer = cli.ok("look", "--stem", stem, "--moc", "Cook", "--moc-path", NEW_MOC, "--moc", "Japan (MOC)")
+    assert [moc["path"] for moc in answer["mocs"]] == [JAPAN]
+    assert answer["left_out"] == [{"name": "Cook", "problem": "moc-unknown"}, {"path": NEW_MOC, "problem": "moc-unreadable"},
+                                  {"path": FOOD, "problem": "moc-unreadable"}]
+    assert stored(root, stem, "inventory.json")["named"] == []
+
+
+def test_a_refused_moc_that_is_a_parent_is_left_out_once(cli, vault):
+    vault.fail[("read_note", FOOD)] = KadoToolError("x", "FORBIDDEN")
+    answer = cli.ok("look", "--stem", new(cli), "--moc", "Food (MOC)", "--moc", "Japan (MOC)")
+    assert answer["left_out"] == [{"name": "Food (MOC)", "problem": "moc-unreadable"}]
+
+
+def test_look_is_refused_when_every_moc_is_and_lists_each_problem(cli, vault):
+    stem = new(cli)
+    vault.events.clear()
+    assert cli.ok("look", "--stem", stem, "--moc", "Cook", "--moc-path", PATH) == {
+        "status": "refused", "problems": [{"name": "Cook", "problem": "moc-unknown"}, {"path": PATH, "problem": "moc-is-note"}]}
+    assert vault.events == []
+
+
+def test_two_new_mocs_of_one_file_name_get_two_names_in_one_call(cli, root, vault):
+    first, second = "A/Soups.md", "B/Soups.md"
+    vault.files[first] = vault.files[second] = "# Soups\n"
+    stem = new(cli)
+    answer = cli.ok("look", "--stem", stem, "--moc-path", first, "--moc-path", second)
+    assert [moc["name"] for moc in answer["mocs"][:2]] == ["Soups", second]
+    assert stored(root, stem, "inventory.json")["named"] == [first, second]
+
+
+def test_a_moc_the_cache_has_without_a_title_is_remembered_too(cli, root, vault):
+    """It is in the inventory, but not in the list that names are looked up in."""
+    kit.write_instance(root, cache={"map_notes": [*CACHE["map_notes"], {**map_note(NEW_MOC), "title": ""}]})
+    vault.files[NEW_MOC] = "# Soups\n"
+    stem = new(cli)
+    cli.ok("look", "--stem", stem, "--moc-path", NEW_MOC)
+    assert cli.ok("look", "--stem", stem, "--moc", "Soups (MOC)")["mocs"][0]["path"] == NEW_MOC
+
+
+def test_look_takes_at_most_six_mocs(cli, vault):
+    stem = new(cli)
+    six = ["--moc", "No"] * 5 + ["--moc-path", COOKING]
+    assert cli.ok("look", "--stem", stem, *six)["status"] == "ok"
+    vault.events.clear()
+    assert cli.run("look", "--stem", stem, *six, "--moc", "No") == (
+        2, "", "connect-instructions: look takes at most 6 MOCs\n")
+    assert vault.events == []
+
+
 # ── candidates ───────────────────────────────────────────────────────────────
 
 
@@ -500,10 +566,26 @@ def test_each_question_is_asked_once(vault):
     assert vault.events == [("graph", PATH), ("search_by_name", "Ramen"), ("search_by_name", "Dashi")]
 
 
-def test_without_an_answer_of_the_graph_no_link_has_a_path(cli, vault):
+def _links_unknown(root, stem) -> bool:
+    stage = cm.stage_dir(root, stem)
+    return connect_read.load_run(stage, cm.read_meta(stage), connect_read.load_setup(root)).links_unknown
+
+
+def test_without_an_answer_of_the_graph_the_links_are_unknown(cli, root, vault):
     vault.fail[("graph", PATH)] = KadoToolError("x", "FORBIDDEN")
-    assert cli.ok("new", "--target", PATH)["parents"] == [
-        {"n": 1, "link": "Food (MOC)", "path": None, "is_moc": False}]
+    vault.files[SET] = "{"
+    answer = cli.ok("new", "--target", PATH)
+    assert answer["parents"] == [{"n": 1, "link": "Food (MOC)", "path": None, "is_moc": False}]
+    assert answer["notices"] == [{"notice": "set-unreadable", "path": SET}, {"notice": "links-unknown"}]
+    assert _links_unknown(root, answer["stem"]) is True
+
+
+@pytest.mark.parametrize("line", ["[[Gone]]", ""])
+def test_a_link_the_graph_does_not_know_is_not_found_and_not_unknown(cli, root, vault, line):
+    """An empty list is an answer. A note without links does not ask."""
+    vault.files[PATH] = NOTE.replace("[[Food (MOC)]]", line)
+    answer = cli.ok("new", "--target", PATH)
+    assert answer["notices"] == [] and _links_unknown(root, answer["stem"]) is False
 
 
 # ── exit codes and what a failure leaves ─────────────────────────────────────
@@ -620,16 +702,16 @@ CALLS_OF_PROPOSE = 4 + 2 * 2 + 4
 
 
 def test_at_most_40_calls_until_the_list(cli, vault):
-    """One parent, one shared tag, twelve candidates of which the section gives four."""
+    """One parent, two MOCs looked at, one shared tag, twelve candidates of which the section gives four."""
     _tagged(vault, *(f"N/Note {n:02}.md" for n in range(20)))
     vault.files[COOKING] = "## Japan\n- [[Ramen]]\n- [[Dashi]]\n- [[Udon]]\n- [[Pizza]]\n"
     calls = [cli.calls("find", "--name", "Okonomiyaki")[1]]
     answer, count = cli.calls(*NEW)
     stem = answer["stem"]
-    calls += [count, cli.calls("look", "--stem", stem, "--moc", "Cooking (MOC)")[1]]
+    calls += [count, cli.calls("look", "--stem", stem, "--moc", "Cooking (MOC)", "--moc", "Japan (MOC)")[1]]
     answer, count = cli.calls("candidates", "--stem", stem, "--moc", "Cooking (MOC)", "--section", "Japan")
     calls.append(count)
-    assert answer["count"] == 12 and calls == [1, 5, 4, 16]
+    assert answer["count"] == 12 and calls == [1, 5, 6, 16]
     assert sum(calls) + CALLS_OF_PROPOSE <= 40
     _waiting(vault, target=RAMEN)
     assert cli.calls(*NEW)[1] == 6, "one more per set in the inbox"

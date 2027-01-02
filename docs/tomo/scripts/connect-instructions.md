@@ -44,8 +44,19 @@ what to do. Going on without tags would hide the fault.
 ## WHY `look` Also Reads the Current Parents
 
 With "keep" the entry goes into the MOC of a current parent. The model has to name a section there as well, before the user
-has chosen anything. A parent that cannot be used is left out with its cause and stops nothing. The named MOC is read
-first: when it is refused, nothing else is read.
+has chosen anything. A parent that cannot be used is left out with its cause and stops nothing. The named MOCs are read
+first: when all of them are refused, nothing else is read.
+
+## WHY `look` Takes Several MOCs
+
+Each call reads the current parents, so two calls for two MOCs would read them twice and pass the limit of 40. In one call
+a further MOC costs two Kado calls. Six is the number of MOCs the model may nominate. One that cannot be used does not
+take away the others: it stands in `left_out`.
+
+## WHY `links-unknown` Is a Notice
+
+Without the links of the note no parent has a path, and each looks like a note that does not exist. The notice says that
+nobody knows. An empty answer is an answer: then the link leads nowhere.
 
 ## WHY `--moc-path` Is Remembered Only After a Good Look
 
@@ -79,7 +90,8 @@ For a note with one parent and plain ASCII names (another name costs one more se
 | `drafts` | 0 |
 | `find` | 1 |
 | `new` | 5: note, frontmatter, inbox, links, name; 1 more per set in the inbox |
-| `look` | 2 per MOC: the named one and each parent that is a MOC |
+| `look` | 2 per MOC: each one named and each parent that is a MOC |
 | `candidates` | 2 for the MOC, 1 for the tag list, 1 per tag that is searched, 1 per note read (12 are kept) |
 
-With one `look`, one tag and twelve candidates that is 26. The design allows 40 until the list is shown.
+With two MOCs in one `look`, one tag and twelve candidates that is 28. `propose` is expected to need 12. The design allows
+40 until the list is shown.

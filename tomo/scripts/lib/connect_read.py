@@ -1,5 +1,5 @@
 # connect_read.py — turns configuration, stage and Kado into what the connect_* libraries take.
-# version: 0.1.0
+# version: 0.2.0
 """The reading side of ``connect-instructions.py`` (spec 053 T3.2).
 
 Configuration, from the instance root:
@@ -13,14 +13,17 @@ Kado, each question asked once per object:
     lookups = Lookups(client, note_path)
     lookups.resolve("Food (MOC)")                    # the path a link of the note means, or None
     lookups.count("Maps/Food (MOC).md")              # how many notes carry this name, or None when unknown
-    mocs, problems = look_parents(client, known, rows, besides=moc)     # rows of connect_build.numbered_parents
+    lookups.links_unknown                            # a link was asked for and Kado gave no answer: None is not "not found"
+    looked = Looked(known)                           # .mocs, .left_out, .known; each MOC is read once
+    looked.look(client, NAME, "Cooking (MOC)")       # or PATH, and the path
+    looked.look_parents(client, links)
 
 The stage, whose inventory.json holds what ``new`` read, the MOCs the user named by path, and the candidates:
 
-    inventory = new_inventory(context, count, parents, related, tags)
+    inventory = new_inventory(context, count, parents, related, tags, links_unknown)
     run = run_of(inventory, shared_ctx, target, setup)   # Run; MetaError when a value has another shape
     run = load_run(stage, meta, setup)               # the same from the files of the stage
-    remember_moc(stage, run, path)                   # at the end of ``named``, when the list does not hold it
+    remember_mocs(stage, run, looked.known)          # the MOCs the user named by path, in that order
     write_candidates(stage, run, found, moc_path)    # inventory.json and candidates.md
 
 ``resolve`` and ``count`` are what ``connect_build.Note`` takes. A question Kado does not answer for this note is None. A
@@ -30,13 +33,14 @@ Design notes: docs/tomo/scripts/lib/connect_read.md
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from lib import connect_meta, connect_moc
 from lib.amend_target import CONFIG_PATH, amend_config
+from lib.connect_build import numbered_parents
 from lib.connect_check import search_notes
 from lib.connect_meta import CANDIDATES_FILE, INVENTORY_FILE, SHARED_CTX_FILE, ConnectMeta, MetaError
 from lib.connect_moc import Known, Moc, _stem, shown
@@ -53,6 +57,7 @@ from lib.review_config import load_profile
 from lib.vault_paths import nfc_lower
 
 CACHE_PATH = Path("config") / "discovery-cache.yaml"
+NAME, PATH = "name", "path"                          # how a MOC is asked for
 PROFILES = Path(__file__).resolve().parents[2] / "profiles"
 
 
@@ -108,12 +113,14 @@ class Lookups:
         self._client, self._note = client, note
         self._paths: Optional[Dict[str, str]] = None
         self._counts: Dict[str, Optional[int]] = {}
+        self.links_unknown = False
 
     def resolve(self, target: str) -> Optional[str]:
         """The path the link means: the one hit among the notes this note links to, or the whole path."""
         if self._paths is None:
-            nodes = shown(lambda: self._client.graph("outgoing", self._note)) or ()
-            self._paths = {nfc_lower(node["path"]): node["path"] for node in nodes}
+            nodes = shown(lambda: self._client.graph("outgoing", self._note))
+            self.links_unknown = nodes is None
+            self._paths = {nfc_lower(node["path"]): node["path"] for node in nodes or ()}
         return self._paths.get(_meant(target, _by_name(self._paths)))
 
     def count(self, path: str) -> Optional[int]:
@@ -125,21 +132,35 @@ class Lookups:
         return self._counts[name]
 
 
-def look_parents(client, known: Known, rows: Iterable[Mapping[str, Any]],
-                 besides: Optional[Moc] = None) -> Tuple[List[Moc], Dict[str, str]]:
-    """``(MOCs, {path: problem})`` of the current parents that are MOCs, each once and without ``besides``."""
-    done = {nfc_lower(besides.path)} if besides else set()
-    mocs, problems = [], {}
-    for path in (row["path"] for row in rows if row["is_moc"]):
-        if nfc_lower(path) in done:
-            continue
-        done.add(nfc_lower(path))
-        moc, problem = connect_moc.look(client, known, path=path)
-        if moc:
-            mocs.append(moc)
-        else:
-            problems[path] = problem
-    return mocs, problems
+@dataclass
+class Looked:
+    """The MOCs that were read and what was left out. ``known`` also names those the list does not hold,
+    so that the name in the answer leads back to them."""
+    known: Known
+    mocs: List[Moc] = field(default_factory=list)
+    left_out: List[dict] = field(default_factory=list)          # {name or path as asked for, problem}
+    done: Set[str] = field(default_factory=set)
+
+    def look(self, client, kind: str, asked: str) -> None:
+        """Reads the MOC with this ``name`` or ``path``, unless that was done before."""
+        path = asked if kind == PATH else connect_moc._path_of(self.known, asked)
+        if path is not None and nfc_lower(path) in self.done:
+            return
+        self.done.update([nfc_lower(path)] if path is not None else [])
+        moc, problem = connect_moc.look(client, self.known, **{kind: asked})
+        if problem:
+            self.left_out.append({kind: asked, "problem": problem})
+            return
+        self.mocs.append(moc)
+        findable = {nfc_lower(listed) for listed in (*(one["path"] for one in self.known.mocs), *self.known.named)}
+        if nfc_lower(moc.path) not in findable:
+            self.known = replace(self.known, named=(*self.known.named, moc.path))
+
+    def look_parents(self, client, links: Iterable[Link]) -> None:
+        """Reads those of the current parents that are MOCs."""
+        for row in numbered_parents(links, self.known):
+            if row["is_moc"]:
+                self.look(client, PATH, row["path"])
 
 
 # ── The stage ────────────────────────────────────────────────────────────────
@@ -147,11 +168,12 @@ def look_parents(client, known: Known, rows: Iterable[Mapping[str, Any]],
 
 @dataclass(frozen=True)
 class Run:
-    """What the stage knows. ``prefixes`` are all configured ones, ``proposable`` those Tomo may propose."""
+    """What the stage knows. ``links_unknown``: the links had no path when ``new`` read them. ``prefixes`` are all configured ones, ``proposable`` those Tomo may propose."""
     known: Known
     parents: Tuple[Link, ...] = field(repr=False)
     related: Tuple[Link, ...] = field(repr=False)
     tags: Tuple[str, ...] = field(repr=False)
+    links_unknown: bool
     prefixes: Sequence[dict]
     proposable: Sequence[dict]
     candidates: Tuple[Candidate, ...]                # without their excerpts
@@ -160,13 +182,14 @@ class Run:
 
 
 def new_inventory(context: ConnectContext, count: Optional[int], parents: Iterable[Link], related: Iterable[Link],
-                  tags: Iterable[str]) -> dict:
+                  tags: Iterable[str], links_unknown: bool) -> dict:
     """inventory.json of a new run."""
     def rows(links: Iterable[Link]) -> List[dict]:
         return [{"link": link.inner, "path": link.path} for link in links]
 
     return {**context.inventory, "named": [], "candidates": [], "candidates_moc": None,
-            "note": {"count": count, "parents": rows(parents), "related": rows(related), "tags": list(tags)}}
+            "note": {"count": count, "parents": rows(parents), "related": rows(related), "tags": list(tags),
+                     "links_unknown": links_unknown}}
 
 
 def _list(value: Any, kind: type) -> list:
@@ -190,7 +213,7 @@ def run_of(inventory: Any, shared: Any, target: str, setup: Setup) -> Run:
             named=tuple(_list(inventory["named"], str)), parent_marker=setup.relationships.parent_marker)
         return Run(
             known=known, parents=_links(note["parents"]), related=_links(note["related"]),
-            tags=tuple(_list(note["tags"], str)), prefixes=_list(inventory["tag_prefixes"], dict),
+            tags=tuple(_list(note["tags"], str)), links_unknown=note["links_unknown"], prefixes=_list(inventory["tag_prefixes"], dict),
             proposable=_list(shared["tag_prefixes"], dict),
             candidates=tuple(Candidate(row["path"], row["origin"], row["via"], "")
                              for row in _list(inventory["candidates"], dict)),
@@ -205,11 +228,10 @@ def load_run(stage: Path, meta: ConnectMeta, setup: Setup) -> Run:
     return run_of(inventory, shared, meta.target, setup)
 
 
-def remember_moc(stage: Path, run: Run, path: str) -> None:
-    """Keeps a MOC the user named by path, so that a later ``look`` finds it by name."""
-    there = {nfc_lower(known) for known in (*(moc["path"] for moc in run.known.mocs), *run.known.named)}
-    if nfc_lower(path) not in there:
-        connect_meta.write_file(stage, INVENTORY_FILE, {**run.inventory, "named": [*run.known.named, path]})
+def remember_mocs(stage: Path, run: Run, known: Known) -> None:
+    """Keeps the MOCs that were read and the list does not hold, so that a later ``look`` finds them by name."""
+    if known.named != run.known.named:
+        connect_meta.write_file(stage, INVENTORY_FILE, {**run.inventory, "named": list(known.named)})
 
 
 def _candidates_text(found: Sequence[Candidate]) -> str:

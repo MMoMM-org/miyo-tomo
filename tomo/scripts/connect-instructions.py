@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -15,16 +15,19 @@ Subcommands:
   new   --target <vault path .md> [--despite-waiting]
         Checks the note (lib/connect_check.check_new), reads its parents, related notes and tags, and creates the run
         with note.md, shared-ctx.json and inventory.json. Creates nothing on refused and waiting.
-        Output: {status: ok, stem, target, is_moc, parents: [{n, link, path, is_moc}], notices: [{notice, path?}],
+        Output: {status: ok, stem, target, is_moc, parents: [{n, link, path, is_moc}], notices: [{notice, path?}],      links-unknown: Kado gave no links, so no parent has a path
                  tags_left_out?: no-prefixes | no-proposable-prefix}
              or {status: waiting, sets: [path]}: sets in the inbox that change this note and are not applied
              or {status: refused, problem: in-inbox | no-moc-list | unreadable | review-note}
-  look  --stem S [--moc <name> | --moc-path <vault path .md>]
-        Reads the named MOC and the current parents that are MOCs. --moc-path is for a MOC the list does not hold; once
-        it was read, --moc finds it by its name.
+  look  --stem S [--moc <name>]... [--moc-path <vault path .md>]...        at most 6 together
+        Reads the named MOCs in the order given, then the current parents that are MOCs, each once. --moc-path is for a
+        MOC the list does not hold; once it was read, --moc finds it by its name.
         Output: {status: ok, mocs: [{name, path, listed: true | false | null, sections: [{text, entries}]}],
-                 left_out: [{path, problem}]}       listed null: unknown; left_out: parents that cannot be used
+                 left_out: [{name | path, problem}]}       listed null: unknown; left_out: MOCs, also parents, that
+                 cannot be used: name for one asked for with --moc, else path
              or {status: refused, problem: moc-unknown | moc-is-note | moc-below-note | moc-excluded | moc-unreadable}
+                 when the one MOC asked for cannot be used
+             or {status: refused, problems: [{name | path, problem}]}: none of several can be used
   candidates --stem S [--moc <name> --section <heading>]
         Reads the notes that may be related, writes candidates.md. Without a section only shared tags count.
         Output: {status: ok, count}
@@ -50,6 +53,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 from lib import connect_check, connect_moc, connect_place, connect_read, connect_related, connect_tags  # noqa: E402
 from lib import run_id as run_id_lib  # noqa: E402
 from lib.amend_meta import remove_view  # noqa: E402
+from lib.connect_read import NAME, PATH  # noqa: E402
 from lib.connect_build import is_moc, numbered_parents  # noqa: E402
 from lib.connect_meta import (  # noqa: E402
     INVENTORY_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, create_stage, fill_stage, list_stages, read_meta, stage_dir,
@@ -61,6 +65,8 @@ from lib.stage_cli import UsageError, emit, existing, exit_code, note_arg, refus
 
 SCRIPT = "connect-instructions"
 KADO_INTERVAL_S = 0.3                                # Kado takes 20 calls in 5 seconds from one address
+MAX_LOOKED = 6
+LINKS_UNKNOWN = "links-unknown"
 NO_PROPOSABLE = "no-proposable-prefix"
 HEADING_UNKNOWN = "heading-unknown"
 
@@ -119,7 +125,7 @@ def _started(setup: connect_read.Setup, context, target: str, check: connect_che
         connect_place.read(check.content, check.frontmatter, setup.relationships, role, resolve=lookups.resolve).links
         for role in ("parent", "peer"))
     tags = [*connect_tags.read(check.content, check.frontmatter).texts, *connect_tags.in_text(check.content)]
-    inventory = connect_read.new_inventory(context, lookups.count(target), parents, related, tags)
+    inventory = connect_read.new_inventory(context, lookups.count(target), parents, related, tags, lookups.links_unknown)
     run = connect_read.run_of(inventory, context.shared_ctx, target, setup)
     left_out = context.tags_left_out or (None if run.proposable else NO_PROPOSABLE)
     stem, stage = create_stage(Path.cwd())
@@ -128,7 +134,7 @@ def _started(setup: connect_read.Setup, context, target: str, check: connect_che
                        target=target, profile=setup.profile)
     fill_stage(stage, {NOTE_FILE: check.content, SHARED_CTX_FILE: context.shared_ctx, INVENTORY_FILE: inventory}, meta)
     return {"status": "ok", "stem": stem, "target": target, "is_moc": is_moc(target, run.known),
-            "parents": numbered_parents(run.parents, run.known), "notices": check.notices,
+            "parents": numbered_parents(run.parents, run.known), "notices": check.notices + ([{"notice": LINKS_UNKNOWN}] if lookups.links_unknown else []),
             **({"tags_left_out": left_out} if left_out else {})}
 
 
@@ -148,19 +154,25 @@ def _moc_row(moc: connect_moc.Moc) -> dict:
             "sections": [{"text": section.text, "entries": section.entries} for section in moc.sections]}
 
 
+def _asked(pairs: list) -> list:
+    """The MOCs of the command line as ``(name or path, value)``, in their order."""
+    if len(pairs) > MAX_LOOKED:
+        raise UsageError(f"look takes at most {MAX_LOOKED} MOCs")
+    return [(kind, note_arg(value, "--moc-path") if kind == PATH else value) for kind, value in pairs]
+
+
 def cmd_look(args: argparse.Namespace) -> dict:
-    path = None if args.moc_path is None else note_arg(args.moc_path, "--moc-path")
+    asked = _asked(args.asked or [])
     stage, _, _, run = _run(args)
-    client, moc = _client(), None
-    if path is not None or args.moc is not None:
-        moc, problem = connect_moc.look(client, run.known, name=args.moc, path=path)
-        if problem:
-            return _refused(problem)
-    parents, problems = connect_read.look_parents(client, run.known, numbered_parents(run.parents, run.known), moc)
-    if path is not None:
-        connect_read.remember_moc(stage, run, moc.path)
-    return {"status": "ok", "mocs": [_moc_row(one) for one in ([moc] if moc else []) + parents],
-            "left_out": [{"path": parent, "problem": problem} for parent, problem in problems.items()]}
+    client, looked = _client(), connect_read.Looked(run.known)
+    for kind, value in asked:
+        looked.look(client, kind, value)
+    if asked and not looked.mocs:
+        return _refused(looked.left_out[0]["problem"]) if len(asked) == 1 else {
+            "status": "refused", "problems": looked.left_out}
+    looked.look_parents(client, run.parents)
+    connect_read.remember_mocs(stage, run, looked.known)
+    return {"status": "ok", "mocs": [_moc_row(moc) for moc in looked.mocs], "left_out": looked.left_out}
 
 
 def cmd_candidates(args: argparse.Namespace) -> dict:
@@ -196,11 +208,11 @@ def _parser() -> argparse.ArgumentParser:
     new = sub.add_parser("new", help="Check the note; start a run.")
     new.add_argument("--target", required=True, help="Vault path of the note (.md).")
     new.add_argument("--despite-waiting", action="store_true", help="Go on although a set for this note waits.")
-    look = sub.add_parser("look", help="Read a MOC and the current parents.")
+    look = sub.add_parser("look", help="Read up to 6 MOCs and the current parents.")
     look.add_argument("--stem", required=True)
-    which = look.add_mutually_exclusive_group()
-    which.add_argument("--moc", help="Name of a MOC in the list.")
-    which.add_argument("--moc-path", help="Vault path of a MOC the list does not hold.")
+    for flag, kind, text in (("--moc", NAME, "Name of a MOC in the list."),
+                             ("--moc-path", PATH, "Vault path of a MOC the list does not hold.")):
+        look.add_argument(flag, dest="asked", action="append", type=lambda value, kind=kind: (kind, value), help=text)
     candidates = sub.add_parser("candidates", help="Read the notes that may be related.")
     candidates.add_argument("--stem", required=True)
     candidates.add_argument("--moc", help="Name of the MOC; with --section.")

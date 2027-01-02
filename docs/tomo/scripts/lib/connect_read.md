@@ -20,6 +20,8 @@ The graph does not say which link leads to which path. So the link is matched ag
 several only the one whose whole path the link gives. Otherwise the answer is "not known". Nothing is guessed.
 
 When Kado does not show the links of the note, no link has a path. The links themselves are still there and stay.
+`links_unknown` tells this from a link that leads nowhere. The stage keeps it for the values `new` stored. Whoever reads the
+note again asks its own `Lookups`, because the answer may be there by then.
 
 ## WHY the Name Count Is Not `BasenameCensus`
 

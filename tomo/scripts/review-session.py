@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-session.py — Deterministic session start and setup preview of /review.
-# version: 0.9.0
+# version: 0.9.1
 """Session start and setup preview of /review: the request, the open reviews, the setup.
 
 /review reads a finished week or month and proposes a review section for its
@@ -172,6 +172,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 from lib import review_config as rc  # noqa: E402
 from lib import review_delivery as rdl  # noqa: E402
 from lib import review_setup_rows as rsr  # noqa: E402
+from lib.cli_parser import Parser  # noqa: E402
 from lib.kado_client import KadoClient  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text, load_vault_config  # noqa: E402
 from lib.period import DAY_NAMES, ISO, KINDS, SETUP, WEEK, RequestError, parse_args  # noqa: E402
@@ -368,7 +369,7 @@ def _typed(convert):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Session start and setup preview for /review.")
+    p = Parser(description="Session start and setup preview for /review.")
     p.add_argument("--config", default="config/vault-config.yaml", help="vault-config.yaml path")
     p.add_argument("--profiles-dir", default=str(DEFAULT_PROFILES_DIR), help="framework profiles directory")
     sub = p.add_subparsers(dest="command", required=True)
@@ -411,7 +412,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "match" and (args.first_day is None) != (args.min_days is None):
-        parser.error("--first-day and --min-days are given together or not at all")
+        parser.refuse("--first-day and --min-days are given together or not at all")
     try:
         if args.command == "setup-input" and not Path(args.confirmed).is_file():
             print("review-session: --confirmed file not readable (FileNotFoundError)", file=sys.stderr)

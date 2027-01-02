@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-doc.py — The review document of /review in the inbox: write it, parse it back, replace or discard it.
-# version: 0.12.2
+# version: 0.12.3
 """The review document of /review: write (Pass 1), parse (Pass 2), replace (start over), discard (spec 045, PRD F4-F6;
 spec 047 walk F-R5-2).
 
@@ -153,6 +153,7 @@ from lib import review_new_note as rnn  # noqa: E402
 from lib import review_section_set as rss  # noqa: E402
 from lib import review_sections as rs  # noqa: E402
 from lib import review_stage  # noqa: E402
+from lib.cli_parser import Parser  # noqa: E402
 from lib.kado_client import KadoAuthError, KadoClient, KadoError, KadoNotFoundError  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text, load_vault_config  # noqa: E402
 from lib.period import Period, render_name  # noqa: E402
@@ -506,7 +507,7 @@ def _stem_arg(text: str) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="The review document of /review: write, parse, replace or discard it.")
+    p = Parser(description="The review document of /review: write, parse, replace or discard it.")
     p.add_argument("--config", default="config/vault-config.yaml", help="vault-config.yaml path")
     p.add_argument("--profiles-dir", default=str(DEFAULT_PROFILES_DIR), help="framework profiles directory")
     p.add_argument("--tmp", default=DEFAULT_TMP, help="Where tomo-tmp/review/<stem>/ lives")

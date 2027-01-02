@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """template-outline.py — List the points of one note template for /note.
 
 Reads one template (through Kado, or a local file with --local) and prints its
@@ -57,6 +57,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from lib import template_syntax as ts  # noqa: E402
+from lib.cli_parser import Parser  # noqa: E402
 from lib.kado_client import KadoClient, KadoError, error_text  # noqa: E402
 from lib.note_io import (  # noqa: E402
     ConfigError, ConfigNotMapping, load_vault_config, remove_temps, temp_sibling,
@@ -79,7 +80,7 @@ def _now() -> datetime:
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="List the points of one note template.")
+    parser = Parser(description="List the points of one note template.")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--template", help="vault path of the template (.md)")
     source.add_argument("--local", help="local template file (tests)")
@@ -87,12 +88,12 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--out", help="file to write the outline JSON to")
     args = parser.parse_args(argv)
     if args.template is not None and not args.template.endswith(".md"):
-        parser.error("--template must be a vault path ending in .md")
+        parser.refuse("--template must be a vault path ending in .md")
     if args.stage is not None:
         try:
             stage_dir(Path.cwd(), args.stage)
         except ValueError as exc:
-            parser.error(f"--stage: {exc}")
+            parser.refuse(f"--stage: {exc}")
     return args
 
 

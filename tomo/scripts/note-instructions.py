@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.8.0
+# version: 0.8.1
 """note-instructions.py — lifecycle of one /note draft in tomo-tmp/note/<stem>/.
 
 The note-from-template skill calls this script for every state change of a
@@ -111,6 +111,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from lib import run_id as run_id_lib  # noqa: E402
+from lib.cli_parser import Parser  # noqa: E402
 from lib.doc_frontmatter import (  # noqa: E402
     FrontmatterMergeError, build_tomo_block, merge_tomo_block_into_markdown,
 )
@@ -676,7 +677,7 @@ def cmd_drop(args: argparse.Namespace) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Lifecycle of one /note draft.")
+    p = Parser(description="Lifecycle of one /note draft.")
     sub = p.add_subparsers(dest="command", required=True)
     new = sub.add_parser("new", help="Start a draft.")
     new.add_argument("--template", required=True, help="Vault path of the template (.md).")

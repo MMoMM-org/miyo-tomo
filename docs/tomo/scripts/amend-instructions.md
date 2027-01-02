@@ -226,7 +226,8 @@ create. Stops (`unreadable`, `changed`, `refused`, `exists`) cost fewer.
 
 Script logs carry metadata only (CON-5). Note text, headings and the target path
 reach only stdout, in the fields the user needs to see. Every stderr line names
-a problem class or an exception type.
+a problem class or an exception type. That holds for a bad call too: a note name without quotes is not repeated
+([cli_parser.md](lib/cli_parser.md)).
 
 ## Output Contract
 
@@ -234,7 +235,9 @@ Every subcommand prints one JSON object with `status`:
 
 - `drafts`: `{status: ok, drafts: [{stem, target, anchor, kind, created,
   steps_done, failed_step, frozen}], stale: [stem]}`. It lists only
-  `tomo-tmp/amend/` stages, never `/note` stages.
+  `tomo-tmp/amend/` stages, never `/note` stages. A `--restem` that was cut
+  short is finished first ([amend_meta.md](lib/amend_meta.md)); when that
+  fails: exit 2, no JSON.
 - `new`: `{status: ok, stem, target, anchor, level, kind, placement,
   section_file}` or `{status: refused, problems: [...], headings?: [{text,
   level}], occurrences?: [{text, level, line}]}`.

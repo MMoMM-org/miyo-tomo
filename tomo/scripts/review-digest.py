@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-digest.py — Plan and check the condensing jobs of a /review read: digesters, carryover, the proposer's inputs.
-# version: 0.3.0
+# version: 0.3.1
 """The condensing step of /review (spec 047 T4.3; PRD F1-AC6, F6-AC1, F6-AC2, F6-AC4, F6-AC8; ADR-4, ADR-8).
 
 After ``review-read.py`` wrote the stage ``tomo-tmp/review/<stem>/``, ``plan``
@@ -53,6 +53,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 from lib import review_digest as rd  # noqa: E402
 from lib import review_stage  # noqa: E402
+from lib.cli_parser import Parser  # noqa: E402
 from lib.note_io import atomic_write_text  # noqa: E402
 from lib.period import MONTH, WEEK  # noqa: E402
 from lib.review_period import CHILD  # noqa: E402
@@ -78,12 +79,12 @@ class Refused(Exception):
 
 def _stem_arg(text: str) -> str:
     if not safe_stem(text):
-        raise argparse.ArgumentTypeError("--stem must name a plain folder")
+        raise argparse.ArgumentTypeError("expected the name of a plain folder")
     return text
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Plan and check the /review condensing jobs.")
+    p = Parser(description="Plan and check the /review condensing jobs.")
     sub = p.add_subparsers(dest="command", required=True)
     for name, text in (("plan", "List the jobs still to run and the proposer's inputs"),
                        ("check", "Check the files the agents wrote; one attempt per open job")):

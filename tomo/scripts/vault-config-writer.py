@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.1
+# version: 0.6.2
 """vault-config-writer.py — deterministic section writer for vault-config.yaml.
 
 The /explore-vault agent classifies and the user confirms — then this script
@@ -65,6 +65,7 @@ from lib.vault_config_edit import (  # noqa: E402
     is_list_continuation as _is_list_continuation,
     leading_ws as _leading_ws,
     newline_of as _newline_of,
+    quoted as _qstr,
     set_path,
 )
 
@@ -134,16 +135,16 @@ def validate_tags_input(data: dict) -> None:
 # (double-quoted strings, two-space indent, inline `[]` for empty lists).
 # ──────────────────────────────────────────────────────────────────────────────
 
-def _qstr(s: str) -> str:
-    """Return a YAML-safe double-quoted string (piggybacks on JSON escaping)."""
-    return json.dumps(s, ensure_ascii=False)
+def _name(name: str) -> str:
+    """A key as it is when YAML reads it back unchanged, in quotes otherwise (`on`, `no`, `null`)."""
+    return name if yaml.safe_load(name) == name else _qstr(name)
 
 
 def render_tags_section(data: dict) -> str:
     """Render the `tags:` block (including the `tags:` root key itself)."""
     lines: list[str] = ["tags:", "  prefixes:"]
     for name, entry in data["prefixes"].items():
-        lines.append(f"    {name}:")
+        lines.append(f"    {_name(name)}:")
         lines.append(f"      description: {_qstr(entry['description'])}")
         kv = entry["known_values"]
         if kv:
@@ -355,7 +356,7 @@ def validate_relationships_input(data: dict) -> None:
 def render_relationships_section(data: dict) -> str:
     lines = ["relationships:"]
     for name, entry in data.items():
-        lines.append(f"  {name}:")
+        lines.append(f"  {_name(name)}:")
         lines.append(f"    marker: {_qstr(entry['marker'])}")
         lines.append(f"    format: {_qstr(entry['format'])}")
         lines.append(f"    position: {_qstr(entry['position'])}")
@@ -417,7 +418,7 @@ def render_callouts_section(data: dict) -> str:
         lines.append("")
         lines.append(f"  {bucket}:")
         for name, desc in entries.items():
-            lines.append(f"    {name}: {_qstr(desc)}")
+            lines.append(f"    {_name(name)}: {_qstr(desc)}")
     return "\n".join(lines) + "\n"
 
 

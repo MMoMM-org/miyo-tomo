@@ -1,5 +1,5 @@
 # connect_check.py — finds the note the user names and decides whether /connect may work on it.
-# version: 0.1.0
+# version: 0.2.0
 """Which note is meant, and may it be connected (spec 053 T2.1).
 
     find_notes(client, name)                                      # Found: ``find`` of connect-instructions.py
@@ -8,7 +8,7 @@
 
 ``Found.exact`` are the notes with that name, case ignored, the same spelling first. Only when there is none,
 ``Found.contains`` has the notes whose name contains it, the shortest first. Each has at most LIMIT paths; ``more`` is
-how many are left out. ``name`` may carry ``.md`` and leading folders.
+how many are left out. ``name`` may carry ``.md`` and leading folders, or be a pasted ``[[link#heading|text]]``.
 
 ``check_new`` takes ``inbox`` as a ``vault_folder`` value and ``inventory`` of ``ctx_inventory.connect_context``, None
 when there is no cache. ``Check.problem`` is None or the first that holds:
@@ -57,6 +57,7 @@ PATH_FIELDS = ("source", "destination", "target_moc_path", "daily_note_path", "s
 _CHANGES_NOTHING = "skip"
 
 _NOTE_SUFFIX = ".md"
+_LINK = re.compile(r"!?\[\[([^\[\]|#]*)[^\[\]]*\]\]")         # the group: the target without #heading and |text
 _WILDCARDS = re.compile(r"[*?]")
 _TAG_SEPARATORS = re.compile(r"[\s,]+")
 
@@ -98,9 +99,16 @@ def _tail(path: str, parts: int) -> str:
     return "/".join(path.removesuffix(_NOTE_SUFFIX).split("/")[-parts:])
 
 
+def _wanted(name: str) -> str:
+    """The typed or pasted ``name`` as a path without its ending."""
+    link = _LINK.fullmatch(name.strip())
+    path = (link[1] if link else name).strip().strip("/")
+    return (path[:-len(_NOTE_SUFFIX)] if path.lower().endswith(_NOTE_SUFFIX) else path).strip()
+
+
 def find_notes(client, name: str) -> Found:
     """The notes ``name`` can mean."""
-    wanted = name.strip().strip("/").removesuffix(_NOTE_SUFFIX).strip()
+    wanted = _wanted(name)
     parts = wanted.count("/") + 1
     tails = {path: _tail(path, parts) for path in _search(client, wanted.rsplit("/", 1)[-1])}
     key = nfc_lower(wanted)
@@ -124,8 +132,10 @@ def _changes(action: dict, target: str) -> bool:
     if any(path_key(path) == path_key(target) for path in paths):
         return True
     moc = action.get("target_moc")
-    # Without a path Hashi finds the MOC by its name.
-    return not action.get("target_moc_path") and isinstance(moc, str) and path_key(moc) == path_key(_tail(target, 1))
+    if action.get("target_moc_path") or not isinstance(moc, str):
+        return False
+    # Hashi then takes ``target_moc`` as the path. It is meant to be a name, so a note of that name counts too.
+    return path_key(moc) in (path_key(target), path_key(_tail(target, 1)))
 
 
 def _actions(client, path: str) -> Optional[List[dict]]:

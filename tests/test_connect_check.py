@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tests/test_connect_check.py — which note is meant, and may it be connected (spec 053 T2.1, F1-AC3 to F1-AC9)."""
 from __future__ import annotations
 
@@ -113,7 +113,24 @@ def test_a_question_mark_in_the_name_is_no_wildcard():
     assert found("Why cook?", "A/Why cook?.md").exact == ["A/Why cook?.md"]
 
 
-@pytest.mark.parametrize("name", ["", "  ", "/", ".md", "**"])
+@pytest.mark.parametrize("name", [
+    "[[Okonomiyaki]]", " [[Okonomiyaki]] ", "![[Okonomiyaki]]", "[[Okonomiyaki|the pancake]]", "[[Okonomiyaki#Sauce]]",
+    "[[Recipes/Okonomiyaki#Sauce]]", "[[Recipes/Okonomiyaki.md#Sauce|the sauce]]", "![[Okonomiyaki#^block]]"])
+def test_a_pasted_link_finds_its_note(name):
+    assert found(name, NOTE, "Recipes/Okonomiyaki Sauce.md") == cc.Found(exact=[NOTE])
+
+
+def test_a_hash_or_a_bar_outside_a_link_belongs_to_the_name():
+    assert found("C# notes", "A/C# notes.md", "A/C.md").exact == ["A/C# notes.md"]
+    assert found("A|B", "A/A.md") == cc.Found()
+
+
+@pytest.mark.parametrize("name", ["Okonomiyaki.MD", "Recipes/Okonomiyaki.Md", "[[Okonomiyaki.MD]]"])
+def test_the_ending_is_dropped_in_any_case(name):
+    assert found(name, NOTE).exact == [NOTE]
+
+
+@pytest.mark.parametrize("name", ["", "  ", "/", ".md", "**", "[[]]", "[[#Sauce]]"])
 def test_a_name_that_says_nothing_finds_nothing_and_asks_nobody(name):
     vault = Vault({NOTE: ""})
     assert cc.find_notes(vault, name) == cc.Found()
@@ -159,6 +176,11 @@ def test_without_a_moc_list_the_note_is_refused_without_a_read(inventory):
     assert (result.problem, vault.events) == ("no-moc-list", [])
 
 
+def test_the_inbox_is_named_before_the_missing_moc_list():
+    result, _ = check(target="100 Inbox/Okonomiyaki.md", inventory=None)
+    assert result.problem == "in-inbox"
+
+
 def test_a_list_of_excluded_mocs_is_a_list():
     result, _ = check(inventory={"mocs": {"Maps/Food (MOC).md": {"up_target": None, "excluded": True}}})
     assert result.problem is None
@@ -169,6 +191,13 @@ def test_a_list_of_excluded_mocs_is_a_list():
 def test_a_note_out_of_sight_is_unreadable(read, error):
     result, _ = check(fail={(read, NOTE): error})
     assert result == cc.Check(problem="unreadable")
+
+
+@pytest.mark.parametrize("answer", ["tags: [x]", ["tags"], None])
+def test_a_frontmatter_answer_that_is_no_mapping_counts_as_empty(answer):
+    vault = Vault({NOTE: TEXT})
+    vault.read_frontmatter = lambda _path: {"content": answer}
+    assert cc.check_new(vault, NOTE, INBOX, INVENTORY) == cc.Check(content=TEXT, modified=1, frontmatter={})
 
 
 @pytest.mark.parametrize("call", [("read_note", NOTE), ("read_frontmatter", NOTE), ("list_dir", INBOX),
@@ -233,6 +262,23 @@ def test_a_moc_link_without_a_path_is_told_by_its_name(path, waits):
     link = {"id": "I01", "action": "link_to_moc", "target_moc": "food (MOC)", "target_moc_path": path}
     result, _ = check({SET: set_text(link)}, target="Maps/Food (MOC).md")
     assert bool(result.waiting) is waits
+
+
+@pytest.mark.parametrize("moc, waits", [("maps/food (MOC).md", True), ("Old/Food (MOC).md", False)])
+def test_a_moc_link_without_a_path_may_carry_the_path_as_its_name(moc, waits):
+    link = {"id": "I01", "action": "link_to_moc", "target_moc": moc}
+    result, _ = check({SET: set_text(link)}, target="Maps/Food (MOC).md")
+    assert bool(result.waiting) is waits
+
+
+def test_sets_and_notices_come_sorted_from_an_unsorted_listing():
+    text, names = set_text(action(path=NOTE)), [f"100 Inbox/{letter}_instructions.json" for letter in "abcd"]
+    vault = Vault({NOTE: TEXT + "#MiYo/Tomo/exclude/note\n", names[0]: text, names[1]: "{", names[2]: text, names[3]: "{"})
+    vault.list_dir = lambda *_args, **_kwargs: [{"path": path, "type": "file"} for path in reversed(names)]
+    result = cc.check_new(vault, NOTE, INBOX, INVENTORY)
+    assert result.waiting == [names[0], names[2]]
+    assert result.notices == [{"notice": "exclude-note"}, {"notice": "set-unreadable", "path": names[1]},
+                              {"notice": "set-unreadable", "path": names[3]}]
 
 
 def test_every_waiting_set_of_the_inbox_is_named_and_no_other_file():

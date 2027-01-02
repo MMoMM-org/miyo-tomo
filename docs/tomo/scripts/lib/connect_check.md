@@ -13,6 +13,9 @@
 - A name with a folder (`Recipes/Okonomiyaki`) is compared with as many path parts as it has. This is how the user
   tells two notes of one name apart.
 
+A link pasted from a note names that note, so brackets, heading and display text are dropped. Only inside `[[…]]`: in a
+typed name `#` is a normal character (`C# notes`).
+
 Partial hits are returned only when no name is exact. So `more` has one meaning, and the model gets no list it does not
 need. The shortest names come first, because they are closest to what was typed and the list is cut after 20.
 
@@ -56,8 +59,9 @@ computed at run time: a field name does not tell reliably whether it is a path.
 
 - `source_inbox_item` only says where a note came from. The action does not touch that file.
 - `skip` changes nothing, so its `source_path` does not count.
-- `link_to_moc` may come without `target_moc_path`. Hashi then uses the name, so the name is compared with the note's.
-  In doubt Tomo asks once too often.
+- `link_to_moc` may come without `target_moc_path`. Hashi then takes `target_moc` as a literal path and searches for
+  nothing. The wire defines `target_moc` as a name, though, so both are compared: the path, because Hashi would write
+  there, and the name, because the set was meant for a note of that name. In doubt Tomo asks once too often.
 
 An action is finished when it is applied or dropped (`landed_set.is_finished`), the same rule as everywhere else. An
 action Hashi withholds because of a dropped one has no mark and counts as waiting.

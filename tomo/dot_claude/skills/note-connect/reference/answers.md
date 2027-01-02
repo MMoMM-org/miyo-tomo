@@ -1,5 +1,5 @@
 # Note Connect — Answers
-# version: 0.1.0
+# version: 0.1.1
 
 The Rules of `SKILL.md` apply here too.
 
@@ -10,21 +10,36 @@ Each finding names its `check`, the place in `picks.json` (`item`, counted from 
 Correct these yourself as `detail` says, without asking:
 - `picks-missing`, `picks-not-json`, `picks-too-large`, `wrong-type`, `missing-key`, `unknown-key`, `duplicate`, `reason-missing`
 - `parent-fits-with-moc`, `no-parent-to-fit`, `runners-up-too-many`, `section-place`, `related-too-many`, `related-not-candidate`, `tag-not-proposable`
-- `section-missing`: run `look` again when you do not know the headings of that MOC.
+- `section-missing`: add its row as in step 4; run `look` again when you do not know the headings of that MOC.
 
 These depend on who chose the value:
-- `moc-unknown`, `moc-is-note`, `moc-below-note`, `moc-excluded`, `moc-unreadable`: for a MOC Tomo picked, take the next one that fits and choose its section and the related notes again as in step 4, or take `"moc": null` with the hint on `/moc-propose` when none fits. For a MOC of the user, say its sentence below and ask for another MOC, or `0 No MOC`. When the finding is about a row of `runners_up` or `sections`, take that row out.
-- `heading-unknown`: run `look` again and take a heading that is there now. When the user named the heading, say that the MOC does not have it, print its headings as a numbered list and ask for one of them or the name of a new section.
-- `related-not-found`: take out a note Tomo picked. For a note of the user, say that no note has this path and ask which one is meant.
-- `tag-invalid`: correct or take out a tag Tomo picked. For a tag of the user, say that Obsidian does not read it as one tag and ask for another.
+- `moc-unknown`, `moc-is-note`, `moc-below-note`, `moc-excluded`, `moc-unreadable`: for a MOC Tomo picked, take the next one that fits and choose its section and the related notes again as in step 4, or take `"moc": null` with the hint on `/moc-propose` when none fits. When the user saw the lost MOC in a list, keep a hint that names it, says its sentence below and names what takes its place. For a MOC of the user, say its sentence below and ask for another MOC, or `0 No MOC`. No MOC: `"moc": null`. When the finding is about a row of `runners_up` or `sections`, take that row out.
+- `heading-unknown`: run `look` again and take a heading that is there now. When the user named the heading, say that the MOC does not have it, print its headings as a numbered list and ask for one of them, the name of a new section, or `0 Let Tomo choose`. Let Tomo choose: take the place as in step 4.
+- `related-not-found`: take out a note Tomo picked. For a note of the user, say that no note has this path and ask which one is meant, or `0 Leave it out`.
+- `tag-invalid`: correct or take out a tag Tomo picked. For a tag of the user, say that Obsidian does not read it as one tag and ask for another, or `0 Leave it out`.
 - `tag-unknown`: take out a tag Tomo picked. For a tag of the user, say that its fixed list does not hold this value and ask once `1 Use it anyway · 2 Leave it out`. Use it anyway: add `"confirmed": true` to its row.
+- Leave it out: take its row out.
 
 Ask the user for these:
 - `place-heading-unknown`: say that the note does not have this heading, or has it twice. Take that answer out of `place_heading` and run `propose`; it asks for the heading again.
-- `replaces-missing`, `replaces-unknown`: print the current parents, numbered in the order in which they stand in the note, and ask which one is replaced. Write the number as `"replaces"`.
+- `replaces-missing`, `replaces-unknown`: print the current parents, numbered in the order in which they stand in the note, and ask which one is replaced, or `0 No new parent`. Write the number as `"replaces"`. No new parent: `"moc": null` and `"current_parent_fits": true`.
 
 These are about the words of `choose`, answered in step 6:
 - `choice-malformed`, `number-unknown`, `number-twice`, `choice-unknown`
+
+## New content
+
+Change only what the user asked for in `picks.json` and keep every other row; Read the file first when it is there. Write `"by": "user"` in each row the user asked for; it needs no `reason`.
+
+To find a note the user names, run `find` and ask as in step 2, with two differences: the path goes into the row below, never to step 3, and the last option is `0 Leave it out` in place of Abort. When nothing was found, ask for another name or `0 Leave it out`. Leave it out: change nothing for this wish, keep the run and everything else, and go on; when a list was shown before, run `propose` and show it again.
+
+- A MOC that the list shows as the new parent already: use `choose` with `add`, `take` or `replace:<n>` instead.
+- Two or more new parents: say that one run adds one parent and that another `/connect` can add the next one once this set is applied. Ask which one to take now. Never put the others into `runners_up`.
+- Another MOC: `look` with its name. When it is `moc-unknown`, find the note, then run `python3 scripts/connect-instructions.py look --stem <stem> --moc-path='<path>'`. For any other problem, say its sentence and ask for another MOC, or `0 Leave it out`. Then set `moc`, `"moc_by": "user"`, `"current_parent_fits": false` and `"runners_up": []`, add its row to `sections`, run `candidates` for it, and pick the related notes that are not by the user again, as in step 4.
+- Another place in the MOC: change its row in `sections`; take the heading from `look`, or a new section with the name the user gives.
+- Another place for a new line in the note: change `place_heading`.
+- A related note: find it, then add its path to `related`.
+- A tag: add it to `tags` as the user typed it, without `#`.
 
 ## Sentences
 

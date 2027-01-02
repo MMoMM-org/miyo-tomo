@@ -101,17 +101,51 @@ When the user asks for the MOC that is in the list already with `keep`, rewritin
 because the choice belongs to the MOC. `choose` is the way then.
 
 Every call of the script removes the view, also `find` and `look`. So a change that is given up again needs `propose`
-before the next question. The one exception is a wrong number or choice: the script leaves that list as it was.
+before the next question, and step 6 runs it when the view is not there. The one exception is a wrong number or choice: the script leaves that list as it was.
 
 ## Why the Report of a Drop Says "if it still exists"
 
 WHY: `landed` names the files that reached the inbox, not those that are there now. After `set-gone` the file is gone, and
 after a clean-up in Hashi too.
 
-## Why a Reference File Holds the Codes
+## Why Number and Choices Are Read From the View
+
+WHY: `changed` names numbers but no items, and a refused `choose` says nothing about the list, while choices may differ
+from the last answer that had `items`. The view shows number, current and other choices of every item whenever a question
+is asked. For the same reason the skill looks there, and not at `deliverable`, for a list that changes nothing.
+
+## Why a Choice in the Request Is Made Before the First Question
+
+WHY: `picks.json` says what fits, not what happens: with several parents allowed the preset is `add`, also when
+`replaces` is set. "Replace my second parent with X" would be shown, and maybe approved, as an added parent. So the skill
+runs `choose` for it before it asks.
+
+## Why One New Parent per Run
+
+WHY: `picks.json` and the list have one parent item. A second MOC the user asks for would become a runner-up, which looks
+like a suggestion and changes nothing. The skill says so and asks which one comes first.
+
+## Why a Wish for New Content Can Be Left Out
+
+WHY: The lookup of step 2 offers Abort, and an Abort drops the run once there is one. A user who gives up one addition
+does not mean to lose the approved rest. So the lookup for an addition has `0 Leave it out` instead.
+
+## Why Every Option Names Its Own Call
+
+WHY: "Try again" means `propose`, the same `choose` or `deliver`, depending on what was refused. After a resume, a `deliver`
+in place of `propose` could write the set without an approval in this session. When `choose` is refused because the note is
+unreadable, its choices are not stored, so that same call is repeated.
+
+## Why a Swapped MOC Is Told
+
+WHY: When a MOC the user has seen in the list is lost before delivery, Tomo takes the next one that fits. Without a word,
+the list would show another MOC with the same number, and the user could approve it unread.
+
+## Why a Reference File Holds the Codes and New Content
 
 WHY: The view says every cause in words already. The codes are only needed when there is no view: for `nothing`, for a
-refused MOC and for findings. Keeping them out of `SKILL.md` keeps its last steps inside what survives a compaction. The
+refused MOC and for findings. New content is needed only
+when the user asks for it. Keeping both out of `SKILL.md` keeps its last steps inside what survives a compaction. The
 sentences are those of the view (`WORDS` in `lib/connect_set.py`), and a test compares both, so the user reads the same
 words in both places.
 

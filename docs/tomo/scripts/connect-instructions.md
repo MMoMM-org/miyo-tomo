@@ -193,7 +193,7 @@ For a note with one parent and plain ASCII names (another name costs one more se
 | `candidates` | 2 for the MOC, 1 for the tag list, 1 per tag that is searched, 1 per note read (12 are kept) |
 | `propose`, `choose` | 3 for the note, 2 per MOC (the chosen one and each parent that is one), 1 per name written, 1 per note the user named, 1 per note of Tomo the last list showed as gone |
 | `deliver` | as `propose`, and 1 for the name of the note, 1 per related note Tomo picked, 2 for the names of the files, 2 writes |
-| `deliver` of a frozen run | 2 to find the set, 2 or 3 for the readable file |
+| `deliver` of a frozen run | 2 to find the set, 2 for the readable file |
 | `drop` | 0; 1 when a file may have landed, and it goes on without an answer |
 
 With two MOCs in one `look`, one tag and twelve candidates that is 28. `propose` takes 11 more with three related notes, so

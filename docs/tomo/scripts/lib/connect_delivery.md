@@ -42,8 +42,11 @@ move.
 
 ## WHY the Answer Names Items and Not Lines
 
-A parent line can hold text of the note, and stdout carries none. The MOC, the linked note and the tag are enough to name
-each change in one line. The full lines stand in the readable file.
+A parent line can hold other text of the note, and that stays off stdout. The MOC, the linked note and the tag are enough to
+name each change in one line. The full lines stand in the readable file.
+
+One field is text of the note all the same: `replaces` holds what stands inside the old link, with its heading and display
+text. The user has to know which link goes. Links may stand on stdout (CON-5), and the privacy test names this field.
 
 ## WHY the Old MOC Is Named Only When Kado Is Certain
 

@@ -162,8 +162,9 @@ Kado's own audit log has the operation and the path when a code is not enough to
 ## WHY `path_exists` Raises When the Endpoint Is Not There (spec 053 T3.4)
 
 An HTTP 404 of the server and a `NOT_FOUND` for a path are the same class. `path_exists` took both for "absent". A delivery
-that is resumed asks whether its set landed; with a wrong port the answer was "no", and a changed set could then be
-written next to the first one. Only the answer about the path counts as absent.
+that is resumed asks whether its set landed, and the answer was "no". With a wrong port nothing came of it, because the
+write fails there as well. But a 404 that comes and goes could answer "absent" and then let the write through: a changed
+set would stand next to the first one. Only the answer about the path counts as absent.
 
 ## WHY `resolve_stem_to_path` Still Answers With an Attachment (#328)
 

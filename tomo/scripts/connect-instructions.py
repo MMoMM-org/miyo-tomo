@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.5.0
+# version: 0.5.1
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -7,7 +7,7 @@ Run from the instance root. Every subcommand first removes the views of /connect
 
 Subcommands:
   drafts
-        Lists the unfinished runs. No Kado call.
+        Finishes a --restem that was cut short, then lists the unfinished runs. No Kado call.
         Output: {status: ok, drafts: [{stem, target, items, created, frozen}], stale: [stem]}
   find  --name <text>
         The notes the text can mean (lib/connect_check.find_notes). contains is empty when a name is exact.
@@ -104,7 +104,7 @@ from lib.amend_meta import remove_view  # noqa: E402
 from lib.connect_read import NAME, PATH  # noqa: E402
 from lib.connect_build import LINKS_UNKNOWN, is_moc, numbered_parents  # noqa: E402
 from lib.connect_meta import (  # noqa: E402
-    INVENTORY_FILE, ITEMS_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, MetaError, create_stage, fill_stage, landed,
+    INVENTORY_FILE, ITEMS_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, MetaError, create_stage, fill_stage, finish_restems, landed,
     list_stages, mark_proposed, picks_proposed, read_items, read_meta, read_view, remove_stage, restem_stage, stage_dir,
     utc_now, write_file, write_view,
 )
@@ -137,6 +137,7 @@ def _refused(problem: str) -> dict:
 
 
 def cmd_drafts(_args: argparse.Namespace) -> dict:
+    finish_restems(Path.cwd())
     listing = list_stages(Path.cwd())
     return {"status": "ok", "drafts": listing.drafts, "stale": listing.stale}
 

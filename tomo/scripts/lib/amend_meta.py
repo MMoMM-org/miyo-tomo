@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.3.1
+# version: 0.4.0
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -31,8 +31,8 @@ the stage when either write fails; ``read_draft`` returns draft.md or ``""``;
 file left beside one, so only one draft is ever shown; ``utc_now`` is the
 ``Z``-suffixed UTC second a draft records as created and generated.
 
-For lib/connect_meta: ``stage_under``, ``create_under``, ``stems_under`` and
-``remove_under`` do the same for stages under another root, and
+For lib/connect_meta: ``stage_under``, ``create_under``, ``stems_under``,
+``remove_under``, ``move_stage`` and ``finish_moves`` do the same for stages under another root, and
 ``state_problem`` checks the fields both kinds of meta.json share.
 
 meta.json holds no note text: only paths, the heading and SHA-256 hashes.
@@ -51,6 +51,7 @@ import shutil
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any, Callable
 
 from lib.note_io import atomic_write_text, remove_temps, temp_sibling
 from lib import note_meta
@@ -173,37 +174,50 @@ def remove_view(base: Path) -> None:
         view.unlink(missing_ok=True)
 
 
-def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
-    """Move ``meta``'s stage to a new stem; cut short, one draft is left, or one ``finish_restems`` completes."""
-    old = stage_dir(base, meta.stem)
-    stem, stage = create_stage(base)
+def move_stage(root: Path, meta, load: Callable[[Path], Any]) -> tuple[str, Path]:
+    """Give ``meta``'s stage a new stem; cut short, one run is left, or one ``finish_moves`` completes.
+
+    ``load``: reads a usable meta.json, whatever stem it names.
+    """
+    old = stage_under(root, meta.stem)
+    stem, stage = create_under(root)
     old_stem, meta.stem = meta.stem, stem
     try:
         (old / PAYLOADS_FILE).unlink(missing_ok=True)
-        write_meta(old, meta)                        # from here on the old stem is no draft any more
-        os.rename(old, stage)                        # onto the empty folder create_stage reserved
+        write_meta(old, meta)                        # from here on the old stem is no run any more
+        os.rename(old, stage)                        # onto the empty folder create_under reserved
     except BaseException:
         if old.is_dir():                             # not moved
             meta.stem = old_stem
-            if _load_meta(old).stem != old_stem:
+            if load(old).stem != old_stem:
                 write_meta(old, meta)
             shutil.rmtree(stage, ignore_errors=True)
         raise
     return stem, stage
 
 
-def finish_restems(base: Path) -> None:
-    """Rename each draft whose meta.json names another stem onto the empty folder ``restem_stage`` reserved for it."""
-    for stem in stems_under(stage_root(base)):
-        old = stage_dir(base, stem)
+def finish_moves(root: Path, load: Callable[[Path], Any]) -> None:
+    """Rename each stage whose meta.json names another stem onto the empty folder ``move_stage`` reserved for it."""
+    for stem in stems_under(root):
+        old = root / stem
         try:
-            meta = _load_meta(old)
-            stage = stage_dir(base, meta.stem)
+            meta = load(old)
+            stage = stage_under(root, meta.stem)
         except (MetaError, ValueError):
             continue
         reserved = stage.is_dir() and not any(stage.iterdir())
         if reserved and not meta.frozen() and not old.is_symlink() and not stage.is_symlink():
             os.rename(old, stage)
+
+
+def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
+    """Move ``meta``'s stage to a new stem."""
+    return move_stage(stage_root(base), meta, _load_meta)
+
+
+def finish_restems(base: Path) -> None:
+    """Finish a ``restem_stage`` that was cut short."""
+    finish_moves(stage_root(base), _load_meta)
 
 
 def step_targets(meta: AmendMeta) -> dict[str, str]:

@@ -1,5 +1,5 @@
 # connect_meta.py — the working files of one /connect run and the list of unfinished runs.
-# version: 0.3.1
+# version: 0.4.0
 """Own ``tomo-tmp/connect/<stem>/`` and ``tomo-tmp/connect/view.md`` (spec 053 T2.5).
 
     stem, stage = create_stage(base)                 # base: the instance root; stage: the folder of the run
@@ -14,6 +14,7 @@
     list_stages(base)                                # .drafts [{stem, target, items, created, frozen}], .stale [stem]
     remove_stage(base, stem)                         # False when there was none; also for a stale one
     restem_stage(base, meta)                         # a new stem for a run that is not frozen; (stem, stage)
+    finish_restems(base)                             # does the rename a cut restem_stage left out; call it before list_stages
 
 The state of a delivery: ``meta.frozen()`` when a file landed or may have. ``landed(meta)``: inbox paths of the files that
 did. ``unsure(meta)``: the path of the one that may have, "" when none; ask Kado. ``reopen(meta)``: call it when the
@@ -115,25 +116,15 @@ def remove_stage(base: Path, stem: str) -> bool:
 
 
 def restem_stage(base: Path, meta: ConnectMeta) -> tuple[str, Path]:
-    """Move a run that is not frozen to a new stem, without payloads.json; the old stage goes last, and is stale before."""
+    """Move a run that is not frozen to a new stem, with every file but payloads.json."""
     if meta.frozen():
         raise ValueError("a frozen run keeps its stem")
-    old_stem, old = meta.stem, stage_dir(base, meta.stem)
-    stem, stage = create_stage(base)
-    try:
-        for name in FILES:
-            if (old / name).is_file():
-                shutil.copyfile(old / name, stage / name)
-        meta.stem = stem
-        write_meta(stage, meta)
-        (old / META_FILE).unlink()
-    except BaseException:
-        if (old / META_FILE).exists():               # the run has not moved
-            meta.stem = old_stem
-            shutil.rmtree(stage, ignore_errors=True)
-        raise
-    shutil.rmtree(old)
-    return stem, stage
+    return amend_meta.move_stage(stage_root(base), meta, _load_meta)
+
+
+def finish_restems(base: Path) -> None:
+    """Finish a ``restem_stage`` that was cut short."""
+    amend_meta.finish_moves(stage_root(base), _load_meta)
 
 
 # ── the files ────────────────────────────────────────────────────────────
@@ -217,12 +208,17 @@ def _problem(raw: dict, stem: str) -> str | None:
 
 def read_meta(stage: Path) -> ConnectMeta:
     """Load meta.json; MetaError when it is missing, damaged or belongs to another stage."""
+    return _load_meta(stage, Path(stage).name)
+
+
+def _load_meta(stage: Path, stem: str | None = None) -> ConnectMeta:
+    """``read_meta`` for a meta.json that must name ``stem``; without one, whatever stem it names."""
     raw = _load(stage, META_FILE)
     try:
         meta = ConnectMeta(**raw)
     except TypeError:
         raise MetaError(f"{META_FILE} unusable (TypeError)") from None
-    problem = _problem(raw, Path(stage).name)
+    problem = _problem(raw, meta.stem if stem is None else stem)
     if problem:
         raise MetaError(f"{META_FILE} unusable: {problem}")
     return meta

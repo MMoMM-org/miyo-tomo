@@ -241,7 +241,7 @@ graph TD
 | skill `note-connect` | The conversation: name the note, pick by meaning, show the list, translate the user's words into choices, report |
 | `connect-instructions.py` | CLI: arguments, order of steps, output contract, exit codes |
 | `lib/connect_check.py` | May this note be connected: exact name or candidates, inbox, review, unreadable, MOC list there, waiting sets, notices |
-| `lib/connect_meta.py` | Stage folder and its files: create, read, write, list, remove |
+| `lib/connect_meta.py` | Stage folder and its files: create, read, write, list, remove. A new name is a rename (`amend_meta.move_stage`, shared with `/amend`): `meta.json` names the new stem first, then the folder moves |
 | `lib/ctx_inventory.py` | The MOC list and tag prefixes from cache and configuration (moved out of `shared-ctx-builder.py`) |
 | `lib/connect_moc.py` | One MOC for one note: may it be proposed, does it list the note, where does the entry go, which neighbours |
 | `lib/connect_related.py` | The candidates for related notes, each read through Kado |
@@ -345,7 +345,7 @@ tomo-tmp/connect/view.md   # the list for the approval
 
 | Subcommand | Arguments | Answer |
 |------------|-----------|--------|
-| `drafts` | — | `ok`: `drafts[{stem, target, items, created, frozen}]`, `stale[]` |
+| `drafts` | — | `ok`: `drafts[{stem, target, items, created, frozen}]`, `stale[]`. Before it lists it finishes a `--restem` that was cut short; exit 2 when that fails |
 | `find` | `--name <text>` | `ok`: `exact[]`, `contains[]` (paths, at most 20 each, `more` says how many are left out) |
 | `new` | `--target <path.md>` `[--despite-waiting]` | `ok`: `stem, target, is_moc, parents[{n, link, path, is_moc}]`, `notices[]` (`exclude-note`, `set-unreadable` with `path`, `links-unknown`: the graph gave no answer for the note, so no parent is recognised), `tags_left_out?` (`no-prefixes`, `no-proposable-prefix`); `waiting`: `sets[]`; `refused`: `problem` ∈ `in-inbox, review-note, unreadable, no-moc-list` |
 | `look` | `--stem S` `[--moc <name>]…` `[--moc-path <path.md>]…` (a MOC the user names that the list does not hold), at most 6 together; none: no MOC fits | `ok`: `mocs[{name, path, listed, sections[{text, entries}]}]`, those asked for first, then the current parents that are MOCs, each read once (`listed` is null when the graph gave no answer), and `left_out[{name or path, problem}]`; `refused` when none of those asked for can be used: `problem` for one, `problems[{name or path, problem}]` for several, each ∈ `moc-unknown, moc-is-note, moc-below-note, moc-excluded, moc-unreadable` |

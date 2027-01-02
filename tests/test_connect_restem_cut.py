@@ -21,7 +21,7 @@ from lib import connect_meta as cm  # noqa: E402
 
 DRAFTS = cuts.call_code("connect-instructions.py", "['drafts']")
 LATER = "2030-01-01_000000"
-OF_THE_MOVE = ("meta.json", "payloads.json")
+OF_THE_MOVE = ("meta.json", "meta.json.tmp", "payloads.json")        # the temp file of a cut write; the next write replaces it
 
 
 @pytest.fixture

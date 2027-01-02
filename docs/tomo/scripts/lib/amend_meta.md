@@ -110,7 +110,10 @@ When the write or the rename fails or is interrupted, the old stem goes back int
 goes, and the error propagates (exit 2). In this order the empty folder is still there when the old stem could not go
 back, and the next `drafts` finishes the move. `payloads.json` is removed first: an unfrozen draft rebuilds it.
 
-Guard: `tests/test_restem_cut.py` ends the process before each change on disk, in the move and in `drafts` after it.
+The steps are `move_stage` and `finish_moves`, because `/connect` moves its runs in the same way; each command passes in its
+folder and how it reads `meta.json`.
+
+Guard: `tests/test_restem_cut.py` ends the process before each change on disk, in the move, in its undoing and in `drafts` after it.
 
 ## WHY step_targets Lives Here
 

@@ -1,5 +1,5 @@
 # cli_parser.py — an argument parser whose errors repeat nothing that was typed.
-# version: 0.2.1
+# version: 0.3.0
 """``Parser`` is an ``argparse.ArgumentParser`` for scripts whose calls carry names, titles or headings of the user.
 
     parser = Parser(description=...)                 # add_subparsers() gives the subcommands the same class
@@ -18,10 +18,11 @@ import argparse
 import re
 import sys
 
-# What argparse says before it repeats what was typed, and the messages that repeat nothing.
+# The messages that repeat nothing, whole; then those that do, each up to where argparse repeats what was typed.
 _PROBLEM_RE = re.compile(r"(?:the following arguments are required: |one of the arguments "
                          r"|argument \S+: (?:expected|not allowed with argument) ).*"
-                         r"|(?:argument [^\s:]+: )?[a-z ]+(?=[:' ])")
+                         r"|(?:unrecognized arguments|ambiguous option|unexpected option string)(?=: )"
+                         r"|argument \S+: (?:invalid choice(?=: )|invalid \S+ value(?=: )|ignored explicit argument(?= )|unknown parser(?= ))")
 
 
 class Parser(argparse.ArgumentParser):

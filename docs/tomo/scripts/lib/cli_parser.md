@@ -1,7 +1,7 @@
 # WHY: lib/cli_parser.py
 
 > Rationale for decisions in `tomo/scripts/lib/cli_parser.py`.
-> The argument parser of every script of `/amend`, `/note` and `/review`: their calls carry text of the user.
+> The argument parser of every script of `/amend`, `/connect`, `/note` and `/review`: their calls carry text of the user.
 
 ## WHY an Own Parser for Bad Calls
 
@@ -20,8 +20,9 @@ line above the message lists the flags and the choices.
 
 ## WHY a List of What May Be Said
 
-`Parser` prints the part of a message it knows to be free of typed text. A message of an unknown form, for example from a
-later Python, becomes `bad arguments`. Cutting out the typed words instead would print whatever the list of cuts forgot.
+`Parser` knows every message `argparse` of Python 3.11 and 3.14 gives for a bad call, by its words, and prints the part that
+is free of typed text. A message of any other form, for example from a later Python, becomes `bad arguments`. Up to 0.2.1
+every message that began with small letters was printed up to its first colon or quote, whatever it said. Cutting out the typed words instead would print whatever the list of cuts forgot.
 
 After `argument <flag>: expected` the whole message is printed. `argparse` ends such a message itself, and the argument
 types of `/review` (`lib/review_instructions_args.py`) use the same word for a fixed text. An argument type that puts the
@@ -32,7 +33,7 @@ its text for a message of an unknown form.
 
 ## WHY a Library of Its Own
 
-Every script of the three commands needs it, also one that takes a stem or a file only: a caller can put words without
+Every script of the four commands needs it, also one that takes a stem or a file only: a caller can put words without
 quotes behind any call. `tests/test_cli_parser.py` reads from the commands which scripts there are, so a new one with
 plain `argparse` fails. The scripts share no other library for the command line. Subcommands need nothing extra: `argparse`
 builds their parsers from the class of the main one.

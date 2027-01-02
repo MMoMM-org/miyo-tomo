@@ -42,7 +42,7 @@ This phase delivers all decisions of a run, still without a command.
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F1-AC3, F1-AC4, F1-AC5, F1-AC6, F1-AC7, F1-AC8, F1-AC9]`
 
-- [ ] **T2.2 One MOC for one note** `[activity: domain-modeling]`
+- [x] **T2.2 One MOC for one note** `[activity: domain-modeling]`
 
   1. **Prime:** `lib/moc_entry_place.py`, `lib/new_section_place.py`, `lib/hashi_link.py`, Kado `graph-adapter.ts`. `[ref: SDD/Complex Logic; ADR-9]`
   2. **Test:** `tests/test_connect_moc.py`:

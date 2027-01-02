@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """tests/test_cli_parser.py — a bad call of a script of /amend, /connect, /note or /review repeats nothing that was typed.
 
 A note name or a heading without quotes reaches argparse as words it does not know. Its own errors print them, and stderr
@@ -153,6 +153,19 @@ def test_an_either_or_names_the_flags_as_the_script_spells_them(argv, said, caps
         parser.parse_args(argv)
     err = capsys.readouterr().err
     assert M not in err and err.splitlines()[-1] == f"x: error: {said}"
+
+
+def test_a_value_of_a_wrong_type_names_the_type(capsys):
+    from lib.cli_parser import Parser
+
+    def week_2(text):
+        raise ValueError(text)
+
+    parser = Parser(prog="x")
+    parser.add_argument("--week", type=week_2)
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--week", M])
+    assert capsys.readouterr().err.splitlines()[-1] == "x: error: argument --week: invalid week_2 value"
 
 
 def test_there_is_one_parser():

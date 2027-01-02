@@ -22,7 +22,9 @@ line above the message lists the flags and the choices.
 
 `Parser` knows every message `argparse` of Python 3.11 and 3.14 gives for a bad call, by its words, and prints the part that
 is free of typed text. A message of any other form, for example from a later Python, becomes `bad arguments`. Up to 0.2.1
-every message that began with small letters was printed up to its first colon or quote, whatever it said. Cutting out the typed words instead would print whatever the list of cuts forgot.
+every message that began with small letters was printed up to its first colon or quote, whatever it said.
+Two messages of its code are not in the list, "unknown parser" and "unexpected option string": other checks come first, so no
+call gets them. Cutting out the typed words instead would print whatever the list of cuts forgot.
 
 After `argument <flag>: expected` the whole message is printed. `argparse` ends such a message itself, and the argument
 types of `/review` (`lib/review_instructions_args.py`) use the same word for a fixed text. An argument type that puts the

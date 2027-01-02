@@ -66,7 +66,7 @@ This phase delivers all decisions of a run, still without a command.
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F4-AC2]`
 
-- [ ] **T2.4 Items** `[activity: domain-modeling]`
+- [x] **T2.4 Items** `[activity: domain-modeling]`
 
   1. **Prime:** T1.3, T1.4, T2.2. `[ref: SDD/Complex Logic; propose, deliver]` `[ref: SDD/Traced walkthrough]`
   2. **Test:** `tests/test_connect_items.py`:

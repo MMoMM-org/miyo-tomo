@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """tests/test_connect_meta.py — the working files of one /connect run and the three approval views (spec 053 T2.5)."""
 from __future__ import annotations
 
@@ -337,11 +337,12 @@ def test_a_frozen_run_gets_no_new_stem(tmp_path, state):
     assert [p.name for p in cm.stage_root(tmp_path).iterdir()] == [STEM]
 
 
-def test_a_failed_restem_leaves_the_old_run_alone(tmp_path, monkeypatch):
+@pytest.mark.parametrize("error", [OSError, KeyboardInterrupt])
+def test_a_failed_restem_leaves_the_old_run_alone(tmp_path, monkeypatch, error):
     old = _run(tmp_path, FILES)
     meta = cm.read_meta(old)
-    _fail_on(monkeypatch, "meta.json", OSError)
-    with pytest.raises(OSError):
+    _fail_on(monkeypatch, "meta.json", error)
+    with pytest.raises(error):
         cm.restem_stage(tmp_path, meta)
     assert meta.stem == STEM and cm.read_meta(old) == meta
     assert [p.name for p in cm.stage_root(tmp_path).iterdir()] == [STEM]

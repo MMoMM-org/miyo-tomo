@@ -130,3 +130,6 @@ inline line with two links. `raw_value` still carries the whole text, so nothing
 The caches store one parent per note. `/connect` asks whether a MOC lies below the note, and the second parent can be the
 one that leads there. `all_parents` reads every link of every marker line and of the property, whichever wins otherwise.
 One link too many refuses a MOC at worst; one too few makes a circle.
+
+A frontmatter configuration gives the marker as `up`. In the text it is looked for as `up::`, as `connect_place` does.
+Otherwise "update the sauce in [[X]]" would name a parent.

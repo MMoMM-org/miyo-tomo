@@ -403,3 +403,8 @@ def test_all_parents_of_lines_and_property(content, parents):
 
 def test_all_parents_with_another_marker():
     assert up_parse.all_parents("---\nparent: A\nup: X\n---\nparent:: [[B]]\n", "parent::") == ["B", "A"]
+
+
+def test_all_parents_with_a_marker_without_a_colon():
+    text = "---\nup: A\n---\nupdate [[X]]\n- upcoming: [[Y]]\nup:: [[B]]\n"
+    assert up_parse.all_parents(text, "up") == ["B", "A"]

@@ -121,6 +121,15 @@ def test_moc_the_user_named_by_path_is_found_by_name_afterwards():
     assert (found.path, problem) == ("Else/Soup.md", None)
 
 
+def test_every_name_look_gives_finds_the_same_moc_again():
+    paths = [MOC, "Else/Cooking (MOC).md", "Else/Soup.md", "More/Soup.md", "More/Old.md"]
+    of = known(named=paths[1:], excluded=["Maps/Old.md"])
+    vault = Vault(dict.fromkeys(paths, ""))
+    names = {path: cm.look(vault, of, path=path)[0].name for path in paths}
+    assert names == {MOC: NAME, paths[1]: paths[1], "Else/Soup.md": "Soup", "More/Soup.md": "More/Soup.md", "More/Old.md": "Old"}
+    assert {path: cm.look(vault, of, name=name)[0].path for path, name in names.items()} == {path: path for path in paths}
+
+
 @pytest.mark.parametrize("asked", [{}, {"name": NAME, "path": MOC}])
 def test_name_or_path_but_not_both(asked):
     with pytest.raises(ValueError):
@@ -222,6 +231,14 @@ def test_other_parent_marker():
     assert look("up:: [[Okonomiyaki]]\n", of=of)[1] is None
 
 
+@pytest.mark.parametrize("text, problem", [
+    ("update the sauce in [[Okonomiyaki]]\n- upcoming: [[Okonomiyaki]]\n", None),
+    ("up:: [[Okonomiyaki]]\n", "moc-below-note"), ("---\nup: \"[[Okonomiyaki]]\"\n---\n", "moc-below-note")])
+def test_marker_without_a_colon(text, problem):
+    of = cm.Known(**{**vars(known()), "parent_marker": "up"})
+    assert look(text, of=of)[1] == problem
+
+
 # ── Already listed ───────────────────────────────────────────────────────────
 
 
@@ -232,13 +249,15 @@ def test_graph_tells_that_the_note_is_listed(link):
 
 @pytest.mark.parametrize("text", [
     "- [[Okonomiyaki|pancake]]\n", "see [[recipes/okonomiyaki.md#Dough]]\n", "> [!blocks]\n> - [[Okonomiyaki]]\n",
-    "| [[Okonomiyaki\\|o]] |\n", "---\nrelated: \"[[Okonomiyaki]]\"\n---\n"])
+    "| [[Okonomiyaki\\|o]] |\n", "---\nrelated: \"[[Okonomiyaki]]\"\n---\n",
+    "- a\n    - [[Okonomiyaki]]\n", "- a\n\n    - [[Okonomiyaki]]\n", "---\nrelated:\n\n    - \"[[Okonomiyaki]]\"\n---\n"])
 def test_link_the_graph_does_not_know_yet_counts(text):
     assert moc(text, "Recipes/Ramen.md").listed is True
 
 
 @pytest.mark.parametrize("text", [
     "- [[Okonomiyaki sauce]]\n", "- [[Else/Okonomiyaki]]\n", "```\n[[Okonomiyaki]]\n```\n", "%%\n[[Okonomiyaki]]\n%%\n",
+    "Text\n\n    [[Okonomiyaki]]\n",
     "Okonomiyaki\n"])
 def test_other_text_lists_nothing(text):
     assert moc(text).listed is False

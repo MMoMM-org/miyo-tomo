@@ -9,6 +9,9 @@ A name that only resembles one in the list is `moc-unknown` (#332). Other upper 
 excluded MOC is not in the list, so its file name is looked up in the inventory. Otherwise the user would read "unknown"
 about a MOC that is there.
 
+`picks.json` names a MOC by the name `look` gave it, so that name must lead back to the same MOC. A MOC the user named by
+path can share its file name with one in the list, or with one the user named before. It then goes by its path.
+
 ## WHY a MOC Below the Note Is Refused
 
 With it as the parent, the note would be its own ancestor. The chain of parents is followed in the inventory, because
@@ -32,7 +35,10 @@ decided that already, and Kado's graph gives the answer.
 The graph lags behind a fresh edit. So a link in the text counts too, but only when the graph knows no note it could mean.
 With a second note of the same name only the whole path is certain. An unknown number of such notes is treated like two.
 
-Links in the properties and in callouts count, as they do in the graph. Code and comments do not.
+Links in the properties and in callouts count, as they do in the graph. Code, also indented code, and comments do not.
+
+A link written as `[x](path.md)` is not read in the text. It counts once the graph knows it. Until then, a few seconds
+after it was typed, a second entry can be proposed.
 
 `outgoing` is `None` when the graph gave no answer, and `()` when the MOC links to nothing. Without an answer nobody knows
 whether the entry would be a second one, so none is made (`listing-unknown`). A server that cannot be reached is another

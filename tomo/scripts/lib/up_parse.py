@@ -1,4 +1,4 @@
-# version: 0.4.0
+# version: 0.4.1
 """up_parse.py — SSoT for "does this note declare a parent?"
 
 Parses both inline `up::` (Dataview-style) and frontmatter `up:` values
@@ -237,9 +237,11 @@ def all_parents(raw_content: str, parent_marker: str = "up::") -> list[str]:
     """Every parent the note names: the links of all marker lines, then those of the property, its key in any case.
 
     Targets are cleaned as in `parse_up_from_content`. In doubt one too many: a marker line in code counts.
+    A marker without a colon is looked for with `::`: a bare `up` would also match "update".
     """
+    line_marker = parent_marker if ":" in parent_marker else f"{parent_marker.strip()}::"
     frontmatter, body = _split_frontmatter((raw_content or "").removeprefix("\ufeff").replace("\r\n", "\n"))
-    line_re = re.compile(rf"^[\s>\-]*{re.escape(parent_marker)}(.*)$", re.MULTILINE)
+    line_re = re.compile(rf"^[\s>\-]*{re.escape(line_marker)}(.*)$", re.MULTILINE)
     links = [link for rest in line_re.findall(body) for link in _ANY_WIKILINK_RE.findall(rest)]
     key = marker_word(parent_marker).lower()
     for name, value in frontmatter.items():

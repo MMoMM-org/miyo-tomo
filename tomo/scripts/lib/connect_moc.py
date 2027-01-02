@@ -1,5 +1,5 @@
 # connect_moc.py — one MOC for one note: may it be the parent, does it list the note, where does the entry go.
-# version: 0.1.0
+# version: 0.1.1
 """Reads one MOC and builds the entry of one note in it (spec 053 T2.2, ADR-9).
 
     known = Known(note=path, count=count, mocs=shared_ctx["mocs"], inventory=inventory["mocs"])
@@ -7,7 +7,7 @@
     found = entry(moc, known, {"heading": "Japan"}, editable=editable, next_id=next_id)
 
 ``count`` is how many notes carry the note's name, itself included, None when unknown. ``named`` are MOCs the user gave
-by path; ``look`` finds them by their file name too. ``parent_marker`` is that of ``relationships_of``.
+by path, in that order; ``look`` finds them by ``Moc.name`` too. ``parent_marker`` is that of ``relationships_of``.
 
 ``look`` answers a ``Moc`` or a problem, the first that holds: ``moc-unknown``, ``moc-is-note``, ``moc-excluded``,
 ``moc-unreadable``, ``moc-below-note``. ``Moc.listed`` is True, False, or None when Kado's graph gave no answer; then
@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from itertools import takewhile
 from typing import Callable, Collection, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar
 
 from lib import connect_tags, hashi_anchor, hashi_hidden_text, hashi_link, up_parse
@@ -125,15 +126,17 @@ def _path_of(known: Known, name: str) -> Optional[str]:
     excluded = [path for path, moc in known.inventory.items() if moc["excluded"]]
     return path_named([*((moc["name"], moc["path"]) for moc in known.mocs),
                        *((_stem(path), path) for path in [*known.named, *excluded, known.note]),
-                       *((path, path) for path in excluded)], name)
+                       *((path, path) for path in [*known.named, *excluded])], name)
 
 
 def _listed_as(known: Known, path: str) -> Tuple[str, str]:
-    """``(path, name)`` as the list has them. Another MOC goes by its file name, by its path when that name is taken."""
+    """``(path, name)`` as the list has them. Another MOC goes by its file name, by its path when that name is taken
+    by the list or by a MOC the user named before. ``_path_of`` finds the same MOC by that name."""
     names = {path_key(moc["path"]): (moc["path"], moc["name"]) for moc in known.mocs}
     if path_key(path) in names:
         return names[path_key(path)]
-    taken = {path_key(name) for _, name in names.values()}
+    before = takewhile(lambda other: path_key(other) != path_key(path), known.named)
+    taken = {path_key(name) for name in [*(name for _, name in names.values()), *map(_stem, before)]}
     return path, path if path_key(_stem(path)) in taken else _stem(path)
 
 
@@ -175,7 +178,8 @@ def _is_below(known: Known, text: str) -> bool:
 def _links(text: str) -> Iterator[str]:
     """The links in the text, also in properties and callouts, not in code and comments."""
     lines = hashi_anchor.hashi_lines(text)
-    for line, *unseen in zip(lines, fenced_mask(lines), hashi_hidden_text.hidden_mask(lines)):
+    indented = hashi_hidden_text.indented_code(lines, hashi_anchor.non_body_mask(lines))
+    for line, *unseen in zip(lines, fenced_mask(lines), indented, hashi_hidden_text.hidden_mask(lines)):
         if not any(unseen):
             yield from links_on(line, "")
 

@@ -151,7 +151,7 @@ PINS = [
     (PRIVACY, RESTS, "`source-baselines.json` — the path of each inbox note Tomo analysed, with the run, the time and the fingerprint. Entries older than 180 days are removed at the next write."),
     (PRIVACY, RESTS, "`review-blocks.json` — the path of each periodic note, Tomo's section markers in it and up to five fingerprints per block."),
     (PRIVACY, RESTS, "`moc-squelch.json` — the topic words of MOC proposals you declined, so that they do not come back at once. A topic is removed after a few more runs of `/moc-propose`."),
-    (PRIVACY, RESTS, "Tomo deletes only its own working files, among them the drafts of `/note` and `/amend`, and the entries in `state/` that expire as described."),
+    (PRIVACY, RESTS, "Tomo deletes only its own working files, among them the drafts of `/note`, `/amend` and `/connect`, and the entries in `state/` that expire as described."),
     (PRIVACY, RESTS, "Tomo does not remove the rest, above all the transcripts and the documents in your inbox; whether and when to remove it is **your choice**."),
     (PRIVACY, RESTS, "`inbox-cost-history.jsonl` — run ids, times and counts of `/inbox` runs."),
     # PRIVACY.md against the code: what else reaches the model

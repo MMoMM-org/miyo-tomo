@@ -16,7 +16,7 @@ One run connects one note. Its name is enough, and a path or a pasted `[[link]]`
 - When several notes have that name, Tomo lists them with their paths and waits until you pick one.
 - When no note has exactly that name, Tomo offers those whose names contain it. It never picks one by itself.
 
-The note may be a MOC itself. Tomo then proposes neither this MOC nor one that lies below it as the parent.
+The note may be a MOC itself. Tomo then proposes neither this MOC nor one that lies below it as the parent. For the order of your MOCs it goes by the last `/explore-vault` and by the parents that stand in the MOC it proposes.
 
 ## The list
 
@@ -79,11 +79,11 @@ Tomo writes the reasons, questions and answers in the language of your message. 
 | `replace` | The new parent comes in, and the one you name goes out. |
 | `keep` | Your parents stay as they are. |
 
-`add`, `replace` and `keep` are there when the note has a parent already. With several parents, `replace:1`, `replace:2` and so on say which one goes out.
+A note that has a parent already offers `add`, `replace` and `keep` for the parent, and not `take` and `drop`. All other items offer `take` and `drop`. With several parents, `replace:1`, `replace:2` and so on say which one goes out.
 
 ### A parent
 
-When the note has a parent, `add` is preset. If your settings allow one parent only, there is no `add`, and `keep` is preset. When you ask for a certain MOC yourself and only one parent is allowed, `replace` is preset.
+When the note has a parent, `add` is preset. If your settings allow one parent only, there is no `add`, and `keep` is preset. When you ask for a certain MOC yourself and only one parent is allowed, `replace` is preset. If the note has several parents then, Tomo asks which one goes.
 
 With `replace`, only that one link goes. Other links and text on the line stay.
 
@@ -97,15 +97,17 @@ Tomo does not propose a MOC whose title begins with a classification number, suc
 
 The entry goes into the MOC you choose as the parent, below the last entry of the section that fits. If no section fits, Tomo proposes a new one, marked as new.
 
-With `keep`, the entry goes into the MOC of a parent you have, if that MOC does not list the note yet. You can drop the parent and take the entry, or the other way round.
+With `keep`, the entry goes into the MOC of a parent you have, if that MOC does not list the note yet. With `keep`, nothing goes into the new MOC.
+
+If the note has no parent yet, you can drop the parent and still take the entry. The entry can be dropped in both cases, and the parent stays as you chose it.
 
 When a MOC keeps its list in a callout, the entry goes below the callout, not into it.
 
 ### Related notes and tags
 
-Tomo proposes at most three related notes. It looks in the section of the MOC that fits, then among notes that share a tag with yours. You can name other notes yourself.
+One list holds at most three related notes from Tomo. It looks in the section of the MOC that fits, then among notes that share a tag with yours, if Tomo may propose tags of that prefix. A tag that more than 50 notes have does not count. You can name other notes yourself.
 
-Tags come from the prefixes Tomo may propose ([Configuration](../configuration.md)). You can type any other tag. When a prefix has a fixed list and your value is not in it, Tomo asks once whether to use it anyway. Without tag prefixes in your settings, Tomo leaves tags out and says so.
+Tags come from the prefixes Tomo may propose ([Configuration](../configuration.md)). You can also type a tag with another prefix, or without one. When a prefix has a fixed list and your value is not in it, Tomo asks once whether to use it anyway. Without tag prefixes in your settings, Tomo leaves tags out and says so.
 
 Tomo removes no related note and no tag. What is there stays as it is, and the new ones are added.
 
@@ -113,9 +115,9 @@ Tomo removes no related note and no tag. What is there stays as it is, and the n
 
 ### Where a new line goes
 
-Tomo uses the place where the note keeps its parents or related notes already, in the text or in the frontmatter. If it has none, Tomo takes the place from your settings, such as the callout for links, if the note has it.
+Tomo uses the place where the note keeps its parents or related notes already, in the text or in the frontmatter. If it has none, your settings decide: a property in the frontmatter, or the callout for links if the note has one.
 
-When there is none, Tomo asks under which heading the new line should go. Answer with a heading, or say that it should go nowhere. Then Tomo leaves this item out and keeps the others.
+When there is none, Tomo asks under which heading the new line should go. Answer with a heading, or say that it should go nowhere. Then nothing changes for this item, and the others stay.
 
 ## Deliver, change something or abort
 
@@ -127,7 +129,7 @@ Tomo asks for your approval and shows the list with the question. It also opens 
 
 When nothing in the list would change anything, Tomo does not offer Deliver. When the note is connected already, Tomo says so and writes nothing.
 
-If a run was interrupted, the next `/connect` shows it first and offers to resume or drop it. Your choices are kept. What no longer fits is proposed again. A run that had shown no list yet starts again from the beginning.
+If a run was interrupted, the next `/connect` shows it first and offers to resume or drop it. Your choices are kept. What no longer fits is proposed again. A run that had shown no list yet starts again from the beginning. When a file of it may be in your inbox already, Tomo offers to finish or drop it; the list can no longer be changed.
 
 After the delivery Tomo names both files, the note, the MOC and each change.
 
@@ -145,11 +147,22 @@ In these cases Tomo says why, and writes nothing:
 
 When Tomo cannot read a set in your inbox, it names the file and goes on. The tag `MiYo/Tomo/exclude/note` stops nothing here: it only keeps the note out of [`/moc-propose`](moc-propose.md).
 
+### What you ask for
+
+The list stays when Tomo cannot do what you ask for:
+
+- **A tag Obsidian does not read as one tag**, such as one with a space in it or one of digits only. Tomo asks for another.
+- **A tag value that is not in the fixed list of its prefix.** Tomo asks once whether to use it anyway.
+- **A related note that Tomo does not find.** Tomo asks which one you mean.
+- **A heading the MOC does not have.** Tomo lists the ones it has; you can also name a new section.
+- **A heading the note does not have, or has twice**, for a new line. Tomo asks again.
+- **A number or choice the list does not have.** Nothing changes, and Tomo says what was wrong.
+
 Tomo does not use a MOC you ask for when one of these is true. You can name another one.
 
 - Tomo finds no note of that name. Give its path.
 - It is the note itself, or it lies below the note.
-- It carries the tag `MiYo/Tomo/exclude/moc`.
+- It carries the tag `MiYo/Tomo/exclude/moc`. When you took the tag off, run `/explore-vault` first.
 - Tomo cannot read it.
 
 ### Single items in the list
@@ -174,14 +187,14 @@ An item can be in the list and still not be possible. The list says why, nothing
 
 When you approve, Tomo reads the note, the MOC and the related notes once more. A change elsewhere in these notes does not matter.
 
-- **An item no longer fits**, because you changed its place in the meantime: nothing is written. Tomo shows the list with what is there now and asks again. The other items keep your choice.
+- **An item no longer fits**, for example because you changed its place in the meantime: nothing is written. Tomo shows the list with what is there now and asks again. The other items keep your choice.
 - **The note cannot be read any more**: nothing is written. Tomo keeps the list.
 - **A file of that name is in your inbox already**: Tomo overwrites nothing. As long as no file of this run is in the inbox, Tomo can use another name. Otherwise move the file in the way, then deliver again.
 - **Kado cannot be reached, or a file could not be written**: Tomo keeps the list and says so. Deliver again later; what is in the inbox already is not written twice. Once a file may be there, you can only finish the delivery or drop the run.
 - **The instruction set left your inbox before its readable file was written**: Tomo does not write it again. Drop the run and start anew if you still need it.
 - **The set does not pass Tomo's own check**: nothing is written. This is a fault in Tomo, and trying again does not help.
 
-When you drop a run, Tomo names the files of it that reached your inbox. It does not delete them.
+When you drop a run, Tomo names the files of it that reached your inbox, or asks you to look when it cannot tell. It does not delete them.
 
 ## Apply the set in Hashi
 
@@ -197,7 +210,7 @@ Each change stands on its own: one that Hashi refuses does not stop the others.
 
 ### If you change something by hand before you apply
 
-- **You added the parent, a related note or a tag yourself**: Hashi sees that it is done, or refuses the change. Nothing stands there twice.
+- **You added the parent, a related note or a tag yourself, in the place the list shows**: Hashi sees that it is done, or refuses the change. Nothing stands there twice. In another place, Hashi does not notice it.
 - **You added the entry to the MOC yourself**: Hashi notices it only when the same line stands in the same section. Otherwise the MOC lists the note twice, and you delete one of the two lines.
 
 ## Discard a delivered set

@@ -25,10 +25,10 @@ So: **re-run `/explore-vault` after you've added or reorganised notes or MOCs** 
 
 ## Excluding notes or MOCs from proposals
 
-You can tell Tomo to leave specific notes or MOCs out of its MOC suggestions by tagging them. Both tags go in the note's **frontmatter** `tags:` list:
+You can tell Tomo to leave specific notes or MOCs out of its MOC suggestions by tagging them. Put the tag into the note's frontmatter `tags:` list, or into its text:
 
 - **`MiYo/Tomo/exclude/note`** — the note is never offered as a candidate for a new MOC (it's dropped from the `/moc-propose` scan). Use it for notes that are intentionally standalone and shouldn't be clustered.
-- **`MiYo/Tomo/exclude/moc`** — the MOC is never offered as a link target for inbox items (`/inbox` leaves it out of the MOCs it considers), and it is skipped by the "missing uplink" check (`/moc-propose check:moc-uplinks`). Use it for top-level maps (e.g. a root index) that correctly have no parent and should not collect notes. The MOC stays in the cache, and other workflows (`/moc-propose`, the garden audit, `/explore-vault`) still read it. To link inbox notes to it again, remove the tag and re-run `/explore-vault`.
+- **`MiYo/Tomo/exclude/moc`** — the MOC is never offered as a link target for inbox items (`/inbox` leaves it out of the MOCs it considers), and it is skipped by the "missing uplink" check (`/moc-propose check:moc-uplinks`). Use it for top-level maps (e.g. a root index) that correctly have no parent and should not collect notes. `/connect` does not propose it either, and does not use it when you ask for it. The MOC stays in the cache, and other workflows (`/moc-propose`, the garden audit, `/explore-vault`) still read it. To link inbox notes to it again, remove the tag and re-run `/explore-vault`.
 
 ```yaml
 ---
@@ -36,4 +36,4 @@ tags: [MiYo/Tomo/exclude/note]
 ---
 ```
 
-> **Frontmatter only.** These tags are read from the YAML frontmatter `tags:` list. An **inline** `#MiYo/Tomo/exclude/note` written in the note body is **not** recognised and the exclusion is silently ignored. (This differs from MOC discovery, which accepts inline tags — a known inconsistency.) After adding or removing an exclude tag, re-run **`/explore-vault`** so the rebuilt cache picks it up.
+> **Frontmatter or text.** Tomo reads these tags from the frontmatter `tags:` list and from the text of the note, not from code blocks. After adding or removing an exclude tag, re-run **`/explore-vault`** so the rebuilt cache picks it up.

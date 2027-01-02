@@ -228,14 +228,18 @@ entry in a MOC, related notes and tags — the model receives:
 
 - **The whole note you connect**, with its frontmatter.
 - **The names of your MOCs**, of every one Tomo may propose.
-- **What Tomo has stored about up to six MOCs** that may fit by their name: path,
-  title, topic words, headings and the first lines of callouts.
+- **What Tomo has stored about the MOCs that may fit by their name**, up to six
+  at a time: path, title, topic words, headings and the first lines of callouts.
 - **The headings of the MOCs it looks at**, with the number of entries below
   each: the ones that may fit, up to six at a time, and the parents the note has.
-- **The beginning of up to twelve notes that may be related**: the path, the
-  heading or tag that led to the note, and its first 1,500 characters,
-  frontmatter included.
-- **The tags Tomo may propose**, from your settings.
+- **The beginning of notes that may be related**: the path, the heading or tag
+  that led to the note, and its first 1,500 characters, frontmatter included. One
+  search gives up to twelve notes. When you ask for another MOC, Tomo searches
+  again, so a run can send more than twelve.
+- **The tags Tomo may propose**: each prefix from your settings with all its known
+  values. These are the values in your settings and those the last
+  `/explore-vault` found in your notes, so **tag values from other notes are
+  sent**, too.
 - **The list you approve**, with the lines for parents and related notes and the
   tags as they stand in the note, and of the MOC the line above and the line
   below the new entry, up to 80 characters each.
@@ -247,9 +251,10 @@ script reads the MOCs in full, to see whether they list the note and where the
 entry goes. It also reads the instruction sets in your inbox, to see whether one
 of them changes the same note; the model sees only the names of the files.
 
-A MOC with the tag `MiYo/Tomo/exclude/moc` is not proposed, and its name is not
-sent with the list of MOCs. Its link is still sent when the note you connect
-holds it.
+A MOC with the tag `MiYo/Tomo/exclude/moc` is not proposed. Its name and what
+Tomo has stored about it are left out only after the next `/explore-vault`: until
+then both can be sent. Its link is always sent when the note you connect holds
+it.
 
 ### In every session
 
@@ -366,8 +371,9 @@ of the container.
       the draft waits for the next `/amend`, which asks whether to resume or drop
       it. A draft whose state could not be read is dropped without asking.
     - **`/connect`** — `connect/` holds the whole note, the beginnings of the
-      notes that may be related, the names, topic words and headings of your
-      MOCs, the proposals with their reasons and the list you see, and while a
+      notes that may be related, your tag prefixes with their known values, the
+      names, topic words, headings and first lines of callouts of your MOCs, the
+      proposals with their reasons and the list you see, and while a
       delivery is under way the texts that delivery writes. Tomo deletes this
       once both files are in your inbox, and when you abort or drop the run. An
       interrupted or failed run keeps it until the next `/connect` resumes or
@@ -398,7 +404,8 @@ of the container.
   instruction set (`.json`) also holds a fingerprint of the old section, the
   readable file does not.
   A `/connect` instruction set and its readable file hold the links, tags and the
-  entry you approved, not the reasons and not the rest of the note.
+  entry you approved, not the reasons. They also hold the line or property they
+  change, as it was, and the heading, callout or line where something new goes.
 - **Old values in an instruction set.** So that Hashi can compare, the set holds
   as text what Tomo read in short places: the whole `up::` or `related::` line,
   the tracker value, and the value of a property it changes. The readable
@@ -450,8 +457,8 @@ of the container.
   another place, and the ten newest are kept unless you set another number.
   `tomo-tmp/`, `cache/` and `state/` are not in them.
 
-Tomo deletes only its own working files, among them the drafts of `/note` and
-`/amend`, and the entries in `state/` that expire as described. Tomo does not
+Tomo deletes only its own working files, among them the drafts of `/note`,
+`/amend` and `/connect`, and the entries in `state/` that expire as described. Tomo does not
 remove the rest, above all the transcripts and the documents in your inbox;
 whether and when to remove it is **your choice**. Because the transcripts and the
 working folder can hold your journal as plainly as the vault does, protect the

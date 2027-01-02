@@ -98,7 +98,8 @@ def stopped(run, vault, method, error=KadoConnectionError("x")):
     code, answer, err = call(run)
     del vault.fail[(method, path)]
     step = cm.STEPS[0 if method == "write_file" else 1]
-    assert (code, answer) == (1, {"status": "failed", "step": step, "stem": run.stem})
+    assert (code, answer) == (1, {"status": "failed", "frozen": True, "step": step, "stem": run.stem})
+    assert cm.read_meta(run.stage).frozen()
     assert err == f"connect-instructions: delivery failed at {step} ({type(error).__name__})\n"
     return run
 
@@ -516,7 +517,7 @@ def test_a_name_that_cannot_be_checked_names_the_new_stem(start, vault, monkeypa
     monkeypatch.setattr(vault, "path_exists", lambda path: (_ for _ in ()).throw(KadoConnectionError("x")))
     code, answer, _ = call(run, "--restem")
     (draft,) = cm.list_stages(run.root).drafts
-    assert (code, answer) == (1, {"status": "failed", "step": "instructions_json", "stem": draft["stem"]})
+    assert (code, answer) == (1, {"status": "failed", "frozen": False, "step": "instructions_json", "stem": draft["stem"]})
     assert draft["stem"] != run.stem and not draft["frozen"]
 
 
@@ -556,7 +557,7 @@ def test_a_failing_read_is_exit_1_and_changes_nothing(start, root, vault, error,
 def test_a_name_that_cannot_be_checked_freezes_nothing(start, vault, error, step):
     run = start().shown()
     vault.fail[("path_exists", run.inbox()[step])] = error
-    assert call(run) == (1, {"status": "failed", "step": cm.STEPS[step], "stem": run.stem},
+    assert call(run) == (1, {"status": "failed", "frozen": False, "step": cm.STEPS[step], "stem": run.stem},
                          f"connect-instructions: delivery failed at {cm.STEPS[step]} ({type(error).__name__})\n")
     assert vault.writes == [] and not cm.read_meta(run.stage).frozen()
     vault.fail.clear()
@@ -599,7 +600,7 @@ def test_a_resume_that_cannot_look_changes_nothing(start, vault, error, method):
     before = run.files()
     vault.fail[(method, run.inbox()[0])] = error
     code, answer, _ = call(run)
-    assert (code, answer) == (1, {"status": "failed", "step": "instructions_json", "stem": run.stem})
+    assert (code, answer) == (1, {"status": "failed", "frozen": True, "step": "instructions_json", "stem": run.stem})
     assert run.files() == before
     vault.fail.clear()
     assert run.deliver() == delivered(run) and vault.writes == list(run.inbox())
@@ -788,7 +789,8 @@ def test_a_set_hashi_would_refuse_is_neither_stored_nor_written(start, vault, mo
                         lambda *_: (_ for _ in ()).throw(set_check.SetRefused("1 problem(s)")))
         vault.events.clear()
         code, answer, _ = call(run)
-    assert (code, answer) == (1, {"status": "failed", "step": "instructions_json", "stem": run.stem})
+    assert (code, answer) == (1, {
+        "status": "failed", "frozen": False, "problem": "set-invalid", "step": "instructions_json", "stem": run.stem})
     assert vault.writes == [] and run.files() == before and "path_exists" not in {event[0] for event in vault.events}
     assert run.deliver() == delivered(run)
 

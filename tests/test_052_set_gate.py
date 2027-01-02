@@ -552,7 +552,7 @@ def connect_call(run):
 
 
 def connect_refused(run):
-    return {"status": "failed", "step": "instructions_json", "stem": run.stem}
+    return {"status": "failed", "frozen": False, "problem": "set-invalid", "step": "instructions_json", "stem": run.stem}
 
 
 def test_connect_delivers_nothing_hashi_refuses(in_connect, monkeypatch):

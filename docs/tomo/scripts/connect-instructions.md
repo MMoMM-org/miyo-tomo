@@ -95,7 +95,11 @@ about them.
 ## WHY There Is No View Without `ok`
 
 Every call removes the view first. A refusal or a question for a heading shows no list, and an old one on the screen would
-look like the answer. After a wrong word for `choose` nothing has changed, so the next call shows the same list again.
+look like the answer.
+
+The exception is a wrong word for `choose`. Nothing has changed, so the list the user saw is still true, and it is put back.
+The words are checked against the stored list before Kado is asked. All runs share one `view.md`, so it is put back only
+when it shows the list of this run. Another list would be worse than none.
 
 ## WHY Waiting Choices Are Stored
 

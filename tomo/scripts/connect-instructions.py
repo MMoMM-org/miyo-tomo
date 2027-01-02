@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.3.1
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -45,9 +45,11 @@ Subcommands:
                  goes; the answer, or "none", goes into place_heading of picks.json; then propose again
              or {status: refused, findings: [{check, item, detail}]}: correct picks.json; then propose again
              or {status: refused, problem: unreadable}
-        Without ok there is no view. notes, reasons and checks: lib/connect_build and lib/connect_picks.
+        Without ok there is no view, but see choose. notes, reasons and checks: lib/connect_build and lib/connect_picks.
   choose --stem S <number>=<choice>...
-        The same list with other choices. One wrong word, and no choice changes.
+        The same list with other choices. One wrong word, and no choice changes: then the answer is refused with findings
+        choice-malformed, number-unknown, choice-unknown or number-twice, Kado is not asked, and the view of this list
+        stays as it was, if it was still there. With every other answer but ok there is no view.
         Output: as propose. When it is needs-place, or refused for something in picks.json, the choices are kept for the
                  next propose
              or {status: refused, problem: picks-changed}: picks.json is not the one of the last list; propose first
@@ -80,7 +82,7 @@ from lib.connect_read import NAME, PATH  # noqa: E402
 from lib.connect_build import LINKS_UNKNOWN, is_moc, numbered_parents  # noqa: E402
 from lib.connect_meta import (  # noqa: E402
     INVENTORY_FILE, ITEMS_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, create_stage, fill_stage, list_stages,
-    mark_proposed, picks_proposed, read_items, read_meta, stage_dir, utc_now, write_file, write_view,
+    mark_proposed, picks_proposed, read_items, read_meta, read_view, stage_dir, utc_now, write_file, write_view,
 )
 from lib.ctx_inventory import TagPrefixesError  # noqa: E402
 from lib.kado_client import KadoClient  # noqa: E402
@@ -272,10 +274,26 @@ def cmd_propose(args: argparse.Namespace) -> dict:
     return _list(_run(args), connect_items.propose, mark=True)
 
 
+def _put_back(view: str | None, meta: ConnectMeta, doc: dict) -> None:
+    """Writes the view again that this call removed, if it shows the list of this run. All runs share one file. The notice
+    on comments comes last and depends on the note, so the beginning is compared."""
+    try:
+        shown = connect_set.render_view(meta.target, doc, "")
+    except (KeyError, TypeError, AttributeError):    # a damaged list; nobody can tell whether the view is its own
+        return
+    if view is not None and view.startswith(shown):
+        write_view(Path.cwd(), view)
+
+
 def cmd_choose(args: argparse.Namespace) -> dict:
     stage, meta, *_ = run_parts = _run(args)
     if not picks_proposed(stage, meta):
         return _refused(PICKS_CHANGED)
+    doc = read_items(stage)
+    findings = connect_items.wrong_words(args.choices, doc)
+    if findings:
+        _put_back(args.view, meta, doc)
+        return {"status": connect_items.REFUSED, "findings": findings}
     return _list(run_parts, partial(connect_items.choose, args.choices), mark=False)
 
 
@@ -316,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
 
     def answer() -> int:
+        args.view = read_view(Path.cwd())
         remove_view(Path.cwd())
         emit(COMMANDS[args.command](args))
         return 0

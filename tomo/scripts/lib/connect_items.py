@@ -1,10 +1,11 @@
 # connect_items.py — the list the user approves: numbers, choices, and whether it still holds at delivery.
-# version: 0.2.2
+# version: 0.3.0
 """The items of one /connect run, decided without reading Kado (spec 053 T2.4, ADR-2, ADR-6).
 
     answer = propose(raw, offer, note, doc)          # raw: picks.json; doc: items.json as last shown, {"items": []} first
     answer = choose(["1=replace:1", "4=drop"], raw, offer, note, doc)
     answer = deliver(raw, offer, note, doc)          # offer and note from fresh readings
+    findings = wrong_words(["9=drop"], doc)          # what ``choose`` would refuse, told without any reading
 
 ``Offer`` is described in lib/connect_picks, ``Note`` and the fields of an item in lib/connect_build. All three build
 the list anew on one path, keep number and choice of every item that is still the same, and answer a ``Proposal``:
@@ -217,6 +218,11 @@ def _chosen(words: Sequence[str], doc: Mapping[str, Any]) -> Tuple[Dict[int, str
         elif chosen.setdefault(number, choice) != choice:
             findings.append(finding("number-twice", str(number)))
     return chosen, findings
+
+
+def wrong_words(words: Sequence[str], doc: Mapping[str, Any]) -> List[dict]:
+    """The findings about the words alone; with one of them ``choose`` changes nothing."""
+    return _chosen(words, _checked(doc))[1]
 
 
 def choose(words: Sequence[str], raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Proposal:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """tests/test_connect_propose.py — propose and choose of connect-instructions.py on a fake vault (spec 053 T3.3).
 
 F7-AC3, F7-AC4, F7-AC5, and through the command F2-AC8, F4-AC2, F5-AC3, F5-AC4, F6-AC3, F6-AC4. Each answer, what a call
@@ -355,12 +355,47 @@ def test_a_list_that_changes_nothing_is_not_deliverable(start, root):
 @pytest.mark.parametrize("word, check", [
     ("9=drop", "number-unknown"), ("4=keep", "choice-unknown"), ("1=replace:2", "choice-unknown"), ("4", "choice-malformed"),
     ("4=take", "number-twice")])
-def test_one_wrong_word_changes_nothing(start, root, word, check):
+def test_one_wrong_word_changes_nothing_and_the_list_stays(start, root, vault, word, check):
+    vault.files[PATH] = NOTE.replace("tags:", "# mine\ntags:")
     run = start().shown()
-    before = run.files()
-    assert checks(run.choose("3=drop", "4=drop", word)) == [check]
-    assert run.files() == before and view(root) is None
-    assert run.propose() == WALKTHROUGH
+    before, shown = run.files(), view(root)
+    assert shown.endswith(connect_set.COMMENT_NOTICE + "\n")
+    vault.events.clear()
+    for _ in range(2):
+        assert checks(run.choose("3=drop", "4=drop", word)) == [check]
+        assert run.files() == before and view(root) == shown
+    assert vault.events == [], "the words are checked against the list as shown"
+    assert run.choose("4=drop")["status"] == "ok" and view(root) != shown
+
+
+def test_a_wrong_word_brings_no_list_back_that_was_not_there(start, root, cli):
+    run = start().shown()
+    cli.ok("drafts")
+    assert checks(run.choose("9=drop")) == ["number-unknown"] and view(root) is None
+
+
+@pytest.mark.parametrize("other", ["# Another list\n", b"\xff"])
+def test_a_wrong_word_does_not_put_back_the_list_of_another_run(start, root, other):
+    """All runs share one view.md."""
+    run = start().shown()
+    path = root / "tomo-tmp" / "connect" / "view.md"
+    path.write_bytes(other if isinstance(other, bytes) else other.encode())
+    assert checks(run.choose("9=drop")) == ["number-unknown"] and view(root) is None
+
+
+def test_a_stored_list_without_all_its_parts_puts_nothing_back(start, root):
+    run = start().shown()
+    cm.write_file(run.stage, "items.json", {key: value for key, value in run.doc().items() if key != "notes"})
+    assert checks(run.choose("9=drop")) == ["number-unknown"] and view(root) is None
+
+
+def test_a_wrong_word_removes_the_views_of_the_other_commands(start, root):
+    run = start().shown()
+    shown, other = view(root), root / "tomo-tmp" / "amend" / "view.md"
+    other.parent.mkdir()
+    other.write_text("x", encoding="utf-8")
+    run.choose("9=drop")
+    assert view(root) == shown and not other.exists()
 
 
 def test_choose_does_not_take_over_picks_it_was_not_given(start, vault, monkeypatch):
@@ -399,7 +434,7 @@ def test_choose_is_refused_when_the_picks_are_not_those_of_the_list(start, root,
     run.pick(tags=[TAG])
     before = run.files()
     vault.events.clear()
-    assert run.choose("4=drop") == CHANGED and vault.events == []
+    assert run.choose("9=drop") == CHANGED and vault.events == []
     assert run.files() == before and view(root) is None
     run.pick(tags=3)
     assert checks(run.propose()) == ["wrong-type"]

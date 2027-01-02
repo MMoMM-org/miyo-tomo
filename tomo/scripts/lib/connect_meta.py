@@ -1,5 +1,5 @@
 # connect_meta.py — the working files of one /connect run and the list of unfinished runs.
-# version: 0.1.0
+# version: 0.2.0
 """Own ``tomo-tmp/connect/<stem>/`` and ``tomo-tmp/connect/view.md`` (spec 053 T2.5).
 
     stem, stage = create_stage(base)                 # base: the instance root; stage: the folder of the run
@@ -10,6 +10,7 @@
     mark_proposed(stage, meta)                       # records picks.json as the one shown, and writes meta.json
     picks_proposed(stage, meta)                      # False when picks.json changed since, or was never shown
     write_view(base, text)                           # removed by amend_meta.remove_view
+    read_view(base)                                  # its text, None when there is none or it cannot be read
     list_stages(base)                                # .drafts [{stem, target, items, created, frozen}], .stale [stem]
     remove_stage(base, stem)                         # False when there was none; also for a stale one
     restem_stage(base, meta)                         # a new stem for a run that is not frozen; (stem, stage)
@@ -198,6 +199,14 @@ def picks_proposed(stage: Path, meta: ConnectMeta) -> bool:
 def write_view(base: Path, text: str) -> None:
     """Replace the list shown for the approval."""
     atomic_write_text(stage_root(base) / VIEW_FILE, text)
+
+
+def read_view(base: Path) -> str | None:
+    """The list shown last, of whatever run; None when there is none."""
+    try:
+        return (stage_root(base) / VIEW_FILE).read_bytes().decode("utf-8")
+    except (OSError, ValueError):
+        return None
 
 
 # ── meta.json ────────────────────────────────────────────────────────────

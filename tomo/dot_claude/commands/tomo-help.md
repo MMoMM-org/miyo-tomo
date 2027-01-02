@@ -6,7 +6,7 @@ model: sonnet
 effort: low
 ---
 # /tomo-help — Context-aware help for Tomo
-# version: 0.2.27
+# version: 0.2.28
 
 You are a help assistant for **MiYo Tomo**. The user just ran `/tomo-help` — possibly with an argument describing what they need.
 
@@ -32,30 +32,31 @@ The user just wants the menu. Show this (keep formatting tight):
     6. /garden-audit — audit the vault for orphans, dead links, broken up::, stale MOCs (+ configure/suggest/stats)
     7. /review — weekly, monthly or quarterly review of your daily notes into the periodic note (2-pass, + setup)
     8. /amend — add to or replace a section of an existing note (delivered for Hashi)
+    9. /connect — give a filed note its parent MOC, related notes and tags (delivered for Hashi)
 
   Concepts
-    9. Lifecycle state machine (`tomo.state` frontmatter)
-   10. 2-pass suggestion/instruction model
-   11. Knowledge Stack (profile → config → cache)
-   12. Framework profiles (miyo, lyt)
+   10. Lifecycle state machine (`tomo.state` frontmatter)
+   11. 2-pass suggestion/instruction model
+   12. Knowledge Stack (profile → config → cache)
+   13. Framework profiles (miyo, lyt)
 
   Configuration
-   13. vault-config.yaml — concept paths, frontmatter, templates
-   14. User rules — vault-specific behavioral conventions
-   15. Kado MCP — connection, bearer token, .mcp.json
-   16. Git user identity
+   14. vault-config.yaml — concept paths, frontmatter, templates
+   15. User rules — vault-specific behavioral conventions
+   16. Kado MCP — connection, bearer token, .mcp.json
+   17. Git user identity
 
   Troubleshooting
-   17. Kado not connected / tools missing
-   18. /explore-vault fails or finds nothing
-   19. Docker / image / container issues
-   20. OAuth / re-auth (outside the container)
-   21. First-run setup issues
+   18. Kado not connected / tools missing
+   19. /explore-vault fails or finds nothing
+   20. Docker / image / container issues
+   21. OAuth / re-auth (outside the container)
+   22. First-run setup issues
 
   Operations
-   22. Update Tomo to a newer source version
-   23. Cleanup & re-install (testing)
-   24. Debug shell in the container
+   23. Update Tomo to a newer source version
+   24. Cleanup & re-install (testing)
+   25. Debug shell in the container
 ```
 
 Then ask: `Which topic? Enter a number or describe what you need.`
@@ -130,6 +131,13 @@ Use this keyword routing. When a query hits multiple buckets, offer them as alte
   - You see the section as it will read and choose Deliver, Change something or Abort; Deliver puts an instruction set and its readable file in your inbox
   - Nothing in the note changes until you review and apply the set in Hashi; a section maintained by `/review` goes through `/review`, inbox notes through `/inbox` or `/note`
   - Point at: `.claude/skills/note-amend/SKILL.md`, `.claude/commands/amend.md`
+
+- **connect / add a parent / up:: / related notes / tags for a note / list a note in a MOC / classify a filed note** →
+  - `/connect` (or plain words: "connect my X note") proposes for one filed note its parent MOC, its entry in that MOC, up to three related notes and tags
+  - Name the note; its name is enough. You see one numbered list with the old and new values, change single items ("1 replace, drop 4") and choose Deliver, Change something or Abort; Deliver puts an instruction set and its readable file in your inbox
+  - Nothing in the note or the MOC changes until you review and apply the set in Hashi; each change is checked on its own there
+  - It needs the MOC list of `/explore-vault`. Notes in the inbox go through `/inbox`, reviews through `/review`, a missing MOC through `/moc-propose`
+  - Point at: `.claude/skills/note-connect/SKILL.md`, `.claude/commands/connect.md`
 
 ### Concepts
 

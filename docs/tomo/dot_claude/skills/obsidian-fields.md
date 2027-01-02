@@ -13,3 +13,7 @@ A `strict` key left in an existing `vault-config.yaml` stays harmless: nothing r
 WHY: That was a guarantee no code backs. `token-render.py` reads `frontmatter.optional` for default values and stops on tokens a template requires, but it does not read `frontmatter.required`. Owner decision (2026-11-02): Tomo does not enforce that list.
 
 The rule that an empty value counts as missing stays, unconditionally. It was the behaviour under the default `strict: true`, and it is guidance for the model, not a script check.
+
+## Why the connect callout is only created in a new note
+
+WHY: The line on `connect_callout` said to create the callout when it does not exist. That describes rendering a new note. `/connect` changes a note that exists, and there a missing `up::` or `related::` line goes directly below a heading the user names (spec 053, ADR-4): the user sees the place before approving, and no callout appears that they did not ask for. Limited to new notes in 0.1.3, so that the two rules do not contradict each other when both are loaded.

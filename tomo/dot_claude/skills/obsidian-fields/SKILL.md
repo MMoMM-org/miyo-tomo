@@ -4,7 +4,7 @@ description: Frontmatter field handling, relationship marker parsing, callout cl
 user-invocable: false
 ---
 # Obsidian Fields
-# version: 0.1.2
+# version: 0.1.3
 
 Knowledge patterns for handling Obsidian frontmatter, relationships, callouts, and tags.
 
@@ -71,7 +71,7 @@ Relationships between notes are described in `vault-config.yaml` under `relation
 - Extract all `[[...]]` wikilinks from the matched value
 
 **Writing relationships by position:**
-- `connect_callout` — inside a callout matching the `editable.connect` callout type; create the callout if it doesn't exist
+- `connect_callout` — inside a callout matching the `editable.connect` callout type; create the callout only when you render a new note, never in a note that exists
 - `frontmatter` — as a YAML key (string or list based on `multi`)
 - `top_of_body` — first non-heading line after the frontmatter `---` fence
 - `end_of_frontmatter` — last line inside the YAML block before closing `---`

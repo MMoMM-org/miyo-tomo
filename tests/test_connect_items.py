@@ -250,7 +250,8 @@ MINE = {"related": [{"path": PLAIN, "by": "user"}]}                          # c
 NEXT = {
     "the same MOC": picks(**MINE), "another MOC": moc_pick("Japan (MOC)", sections=JAPAN_ROWS, **MINE),
     "no MOC": picks(moc=None, runners_up=[], **MINE),
-    "the parent fits": picks(moc=None, runners_up=[], current_parent_fits=True, **MINE)}
+    "the parent fits": picks(moc=None, runners_up=[], current_parent_fits=True, **MINE),
+    "the kept parent itself": moc_pick("Food (MOC)", sections=JAPAN_ROWS[1:], runners_up=[], **MINE)}
 REQUESTS = [
     [["2=drop"]], [["1=keep", "2=drop"]], [["1=add", "2=drop"]], [["1=replace:1", "2=drop"]], [["1=replace:1"]], [["1=keep"]],
     [["3=drop", "4=drop"]], [["1=replace:1", "2=drop"], ["1=keep"]],
@@ -280,7 +281,7 @@ def test_a_choice_that_waited_counts_as_if_it_had_not(before, requests, then):
 
 @pytest.mark.parametrize("then, entry", [
     ("the same MOC", ("take", COOKING)), ("another MOC", ("take", JAPAN)), ("no MOC", ("drop", FOOD)),
-    ("the parent fits", ("drop", FOOD))])
+    ("the parent fits", ("drop", FOOD)), ("the kept parent itself", ("drop", FOOD))])
 def test_a_later_request_moves_the_parent_but_not_the_drop(then, entry):
     """"1 keep, 2 drop", then "1 add": the drop was for the MOC of the kept parent, and counts there only."""
     assert asked([], [["1=keep", "2=drop"], ["1=add"]], then, waits=True)[2] == entry

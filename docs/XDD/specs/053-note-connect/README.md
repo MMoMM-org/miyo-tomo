@@ -49,6 +49,7 @@
 | 2027-01-02 | Model escalation: T2.3 opus → opus@max | Trigger: second review FAIL |
 | 2027-01-02 | Model escalation: T2.4 opus → opus@max | Trigger: second review FAIL |
 | 2027-01-02 | Design v1.2 after phase 2: `connect_items` split into picks, build and items; more fields in the stage; budget of 40 Kado calls named for one parent; F5-AC7 gets its place in the view (T3.1) | Drift check at the end of phase 2. No behaviour the owner decided changes. |
+| 2027-01-02 | Model escalation: T3.2 opus → opus@max | Trigger: second review FAIL |
 | 2027-01-02 | `up_parse.py` may be changed after all: two reading faults that lose a parent are fixed there | Found in phase 1. Without the fix a MOC below the note is not recognised. `/moc-propose`, the MOC tree and the garden audit then read such parents correctly too. |
 
 ## Context

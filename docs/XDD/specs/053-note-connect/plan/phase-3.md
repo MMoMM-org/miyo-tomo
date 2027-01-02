@@ -79,7 +79,7 @@ This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_
   4. **Validate:** New tests pass; RED proven by reverting the rule each test names; ruff clean.
   5. **Success:** `[ref: PRD/F8-AC7, F9-AC2, F9-AC4]`; delivery and clean-up hold through the command `[ref: PRD/F8-AC2, F8-AC3, F9-AC3, F9-AC5]`.
 
-- [ ] **T3.5 Applied end to end, and privacy** `[activity: testing]`
+- [x] **T3.5 Applied end to end, and privacy** `[activity: testing]`
 
   1. **Prime:** `tests/hashi_stand_in.py`, `tests/test_amend_privacy.py`. `[ref: SDD/Quality Requirements]`
   2. **Test:** `tests/test_connect_end_to_end.py` and `tests/test_connect_privacy.py`:

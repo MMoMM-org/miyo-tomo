@@ -1,5 +1,5 @@
 # connect_build.py — makes the items of one /connect list, and their actions, from the picks and fresh readings.
-# version: 0.1.0
+# version: 0.2.0
 """What can be done for one note, item by item (spec 053 T2.4, ADR-3, ADR-5, ADR-6).
 
     built = build(picks, offer, note, former)        # picks, offer: lib/connect_picks; former: {key: item} as last shown
@@ -22,7 +22,7 @@ An item is a dict:
     reason      from the picks, one line
     basis       {place, sha256}: differs when the place of this item does
     moc, moc_name   parent and entry: the MOC the choice was made for; else None
-    parents     parent: [{n, link, path}], the current ones; <n> of replace counts here, from 1, in the order of the place
+    parents     parent: [{n, link, path, is_moc}], the current ones, ``path`` None when there is no such note; <n> of replace counts here, from 1, in the order of the place
     section, is_new, above, below   entry: as connect_moc.Entry
 
 ``Built`` has the ``items`` without numbers, ``findings`` as in lib/connect_picks, ``needs`` (``(relationship, headings)``
@@ -35,6 +35,8 @@ of everything taken that is possible, each with an empty ``id``, in the order th
     related-one-only                one link is allowed there
     related-from-other-moc          it came from the section of another MOC
     tag-there                       item: the tag
+    a cause of connect_place        this place is blocked and no item says so; item: parent or peer, and ``links`` has the
+                                    links that stand there
     a problem of connect_moc.look   a current parent cannot get the entry; item: its path
 
 ``effective(item)`` tells whether an item changes something.
@@ -147,7 +149,9 @@ class _List:
         self.path = offer.known.note
         self.out = Built()
         self.parent_place, self.peer_place = (self._place(role) for role in ("parent", "peer"))
-        self.parents = [{"n": n, "link": link.inner, "path": link.path}
+        mocs = {nfc_lower(path) for path in (*offer.known.inventory, *(moc["path"] for moc in offer.known.mocs),
+                                             *offer.known.named)}
+        self.parents = [{"n": n, "link": link.inner, "path": link.path, "is_moc": nfc_lower(link.path or "") in mocs}
                         for n, link in enumerate(self.parent_place.links, 1)]
         self.mocs = {nfc_lower(moc.path): moc for moc in offer.mocs}
         self.is_parent = picks.moc is not None and self._is_on(self.parent_place, self._link(picks.moc.path))
@@ -194,6 +198,13 @@ class _List:
         """The earlier item, its MOC cannot be used any more."""
         kept = {name: value for name, value in old.items() if name != NAMED}
         self.out.items.append({**kept, "state": BLOCKED, "cause": cause, "basis": _basis("moc", cause)})
+
+    def blocked_places(self) -> None:
+        """Says what is wrong with a place when no item does. ``no-place`` is nothing wrong: no line was wanted."""
+        for role, kind, place in (("parent", PARENT, self.parent_place), ("peer", RELATED, self.peer_place)):
+            said = any(item["kind"] == kind and item["cause"] == place.cause for item in self.out.items)
+            if place.form == cp.BLOCKED and place.cause != cp.CAUSE_NO_PLACE and not said:
+                self.out.notes.append({"note": place.cause, "item": role, "links": [link.inner for link in place.links]})
 
     # ── Parent ──
 
@@ -368,7 +379,6 @@ class _List:
                 self._item(RELATED, key, basis, state=DONE, cause=CAUSE_THERE, **fields)
                 continue
             item = self._item(RELATED, key, basis, choice=_kept(old, None, [TAKE, DROP]) or TAKE, **fields)
-            room = room and place.entry.get("multi", True)
             if not pick.found:
                 item.update(state=BLOCKED, cause=RELATED_NOT_FOUND)
                 continue
@@ -376,6 +386,9 @@ class _List:
                 self._ask("peer", place)
             self.peer_action = self._joined(
                 item, link, accepted, lambda links: cp.add(place, self.path, links, next_id=_no_id)) or self.peer_action
+            # Only a fault of this note leaves the one place to the next; a fault of the place would meet that one too.
+            own_fault = item["state"] == BLOCKED and place.form not in (cp.BLOCKED, cp.ASK)
+            room = room and (own_fault or place.entry.get("multi", True))
 
     def _left_out(self, pick: Related, link: cp.Link, there: bool, room: bool) -> Optional[str]:
         """Why a pick that was not shown before gets no item."""
@@ -390,7 +403,7 @@ class _List:
     def tags(self) -> None:
         """Adds one item per tag."""
         prop = ct.read(self.note.text, self.note.frontmatter)
-        in_text = ct.in_text(self.note.text)
+        in_text = {ct.tag_key(tag) for tag in ct.in_text(self.note.text)}
         basis = _basis("property", ct.basis_text(prop))
         shown = cp._shown(prop.name, prop.value) if prop.value not in (None, "", []) else ""
         accepted: List[str] = []
@@ -398,7 +411,8 @@ class _List:
             key = f"tag:{ct.tag_key(pick.tag)}"
             old = self.former.get(key)
             fields = {"old": shown, "new": pick.tag, "reason": pick.reason}
-            if not ct.missing([pick.tag], prop, in_text):
+            # What a property holds that is not certain does not count: the cause has to be told.
+            if ct.tag_key(pick.tag) in in_text or not (prop.cause or ct.missing([pick.tag], prop)):
                 if old is None:
                     self._say("tag-there", pick.tag)
                 else:
@@ -423,5 +437,6 @@ def build(picks: Picks, offer: Offer, note: Note, former: Mapping[str, dict]) ->
     run.entry(run.parent())
     run.related()
     run.tags()
+    run.blocked_places()
     run.out.actions = run.actions()
     return run.out

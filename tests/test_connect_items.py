@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """tests/test_connect_items.py — the list, its numbers and choices, and the comparison at delivery (spec 053 T2.4)."""
 from __future__ import annotations
 
@@ -243,6 +243,25 @@ def test_text_elsewhere_reopens_nothing():
     answer = bench.deliver()
     assert (answer.status, answer.numbers) == ("ready", [])
     assert "- [[Ramen]]\n- [[Okonomiyaki]]\n" in bench.apply(answer.actions)[COOKING]
+
+
+@pytest.mark.parametrize("old, new", [
+    ("- [[Ramen]]\n", "- [[Ramen]]\n- [[Udon]]\n"), ("\n## Italy", "\nSome words.\n\n## Italy")])
+def test_new_neighbour_of_the_entry_reopens_nothing(old, new):
+    bench = shown()
+    around = [bench.item("entry")[side] for side in ("above", "below")]
+    bench.edit(old, new, COOKING)
+    answer = bench.deliver()
+    assert (answer.status, answer.numbers) == ("ready", [])
+    assert [bench.item("entry")[side] for side in ("above", "below")] != around
+
+
+def test_one_place_only_holds_when_the_place_is_gone():
+    """A second related note does not come up when the heading of the first one is gone."""
+    bench = shown(note="# A\n\n## Steps\n\nx\n", multi={"parent": True, "peer": False},
+                  picks=picks(place_heading={"parent": "A", "peer": "Steps"}))
+    bench.edit("## Steps", "## How")
+    assert bench.deliver().numbers == [3] and len(bench.items("related")) == 1
 
 
 def test_shared_bases():

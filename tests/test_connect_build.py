@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.1.1
 """tests/test_connect_build.py — which items a list has, and what each can do (spec 053 T2.4)."""
 from __future__ import annotations
 
@@ -48,7 +48,14 @@ def test_several_allowed_add_is_preset():
     item = bench.item("parent")
     assert (item["choices"], item["choice"]) == (["add", "replace:1", "keep"], "add")
     assert (item["old"], item["new"]) == ("up:: [[Food (MOC)]]", "up:: [[Food (MOC)]], [[Cooking (MOC)]]")
-    assert item["parents"] == [{"n": 1, "link": "Food (MOC)", "path": FOOD}]
+    assert item["parents"] == [{"n": 1, "link": "Food (MOC)", "path": FOOD, "is_moc": True}]
+
+
+def test_parent_that_is_no_moc_or_does_not_exist_is_told():
+    bench = run(note=NOTE.replace("[[Food (MOC)]]", "[[Plain]], [[Gone]], [[food (moc)|Essen]]"))
+    bench.propose()
+    assert [(p["link"], p["path"], p["is_moc"]) for p in bench.item("parent")["parents"]] == [
+        ("Plain", PLAIN, False), ("Gone", None, False), ("food (moc)|Essen", FOOD, True)]
 
 
 def test_one_allowed_keep_is_preset():
@@ -115,6 +122,37 @@ def test_a_place_that_is_not_certain_blocks_the_parent_alone():
     item = bench.item("parent")
     assert (item["state"], item["cause"]) == ("blocked", "two-places") and answer.deliverable
     assert [i["state"] for i in bench.items() if i["kind"] != "parent"] == ["open"] * 4
+
+
+TWICE = NOTE.replace("tags:", 'up: "[[Food (MOC)]]"\ntags:')
+FITS = picks(moc=None, current_parent_fits=True)
+
+
+@pytest.mark.parametrize("note, changes, expected", [
+    (TWICE, FITS, ("two-places", "parent", ["Food (MOC)", "Food (MOC)"])),
+    (NOTE.replace("[[Food (MOC)]]", "Food"), picks(moc=None), ("line-without-link", "parent", [])),
+    (TWICE, moc_pick("Food (MOC)"), ("two-places", "parent", ["Food (MOC)", "Food (MOC)"])),
+    (with_line("related:: Ramen"), picks(related=[]), ("line-without-link", "peer", [])),
+    (with_line("related:: [[Ramen]]\n\nrelated:: [[Dashi]]"), picks(), ("two-lines", "peer", ["Ramen", "Dashi"])),
+])
+def test_blocked_place_without_an_item_is_reported(note, changes, expected):
+    bench = run(note=note, picks=changes, found_in=None)
+    assert bench.propose().doc is not None
+    assert expected in [(row["note"], row["item"], row.get("links")) for row in bench.doc["notes"]]
+
+
+def test_blocked_place_is_reported_when_there_is_nothing_else():
+    answer = run(note=TWICE, graph={FOOD: [PATH]}, picks={**FITS, "related": [], "tags": []}).propose()
+    assert answer.status == "nothing" and "two-places" in {row["note"] for row in answer.reasons}
+
+
+def test_blocked_place_is_reported_once_and_only_when_it_matters():
+    bench = run(note=TWICE)
+    bench.propose()
+    assert "two-places" not in {row["note"] for row in bench.doc["notes"]}            # the item says it
+    bench = run(note=BARE, picks=picks(moc=None, related=[], place_heading={"parent": "none", "peer": "none"}))
+    bench.propose()
+    assert "no-place" not in {row["note"] for row in bench.doc["notes"]}              # nothing was to go there
 
 
 def test_cause_of_one_choice_leaves_the_other():
@@ -302,6 +340,18 @@ def test_one_that_cannot_be_written_does_not_cost_the_others():
     assert "related:: [[Ramen]]\n" in bench.apply(bench.deliver().actions)[PATH]
 
 
+def test_blocked_note_leaves_the_only_place_to_the_next():
+    bad = "Recipes/C# notes.md"
+    bench = run(multi={"parent": True, "peer": False}, candidates=[
+        Candidate(path, "tag", "t", "") for path in (bad, RAMEN, DASHI)], picks=picks(
+        related=[{"path": path, "reason": "r", "by": "tomo"} for path in (bad, RAMEN, DASHI)]))
+    bench.propose()
+    assert [(i["new"], i["state"]) for i in bench.items("related")] == [("[[C# notes]]", "blocked"), ("[[Ramen]]", "open")]
+    assert ("related-one-only", DASHI) in notes(bench)
+    bench.choose("4=drop")
+    assert len(bench.items("related")) == 2                     # dropping one brings up no other
+
+
 def test_link_names_the_right_one_of_two_notes():
     bench = run(counts={RAMEN: 2, DASHI: None})
     bench.propose()
@@ -326,6 +376,18 @@ def test_tag_property_that_is_not_certain_blocks_the_tags():
     assert (item["state"], item["cause"], item["old"]) == ("blocked", "several-tags-in-one", 'tags: "recipe, food"')
 
 
+@pytest.mark.parametrize("line, cause", [
+    ("tag: [topic/cooking/japan]", "old-tag-property"), ("tags: topic/cooking/japan, food", "several-tags-in-one"),
+    ("tags: [topic/cooking/japan]\ntag: [x]", "two-tag-properties")])
+def test_cause_of_the_tag_property_comes_before_what_is_in_it(line, cause):
+    bench = run(note=NOTE.replace("tags: [recipe]", line))
+    bench.propose()
+    assert (bench.item("tag")["state"], bench.item("tag")["cause"]) == ("blocked", cause)
+    bench = run(note=NOTE.replace("tags: [recipe]", line) + "\n#topic/cooking/japan\n")
+    bench.propose()
+    assert ("tag-there", "topic/cooking/japan") in notes(bench)
+
+
 def test_all_tags_are_one_change():
     rows = [{"tag": name, "reason": "r", "by": "tomo"} for name in ("topic/a", "topic/b", "topic/c")]
     bench = run(picks=picks(moc=None, related=[], tags=rows, current_parent_fits=True))
@@ -348,3 +410,11 @@ def _without_frontmatter(bench, now):
     note = replace(now(), text=broken, frontmatter={})
     bench.note = broken
     return note
+
+
+def test_blocked_place_is_reported_next_to_a_done_item():
+    bench = run(picks=picks(related=picks()["related"][:1]))
+    bench.propose()
+    bench.note = with_line("related:: [[Ramen]]\n\nrelated:: [[Dashi]]")
+    bench.deliver()
+    assert bench.item("related")["state"] == "done" and ("two-lines", "peer") in notes(bench)

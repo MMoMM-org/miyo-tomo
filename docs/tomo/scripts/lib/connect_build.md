@@ -50,10 +50,22 @@ tried alone, and then together with the ones taken before it. Only the one that 
 On the first list it is left out, with a note. When the user has seen the item before, it stays as done: an item that
 vanishes would leave a gap in the numbers that nobody explains.
 
+A tag in a property that is not certain is not "there": Obsidian does not read the old `tag`, so the user has to hear the
+cause. A tag in the text counts in any case.
+
+## WHY a Blocked Place Is Named Without an Item (v0.2.0)
+
+With "the current parent fits" there is no parent item, but the parent may stand in the text and as a property. The user
+has to learn that (F6-AC4). So the cause becomes a note, with the links there. `no-place` is left out: the note simply has
+no such line, and none was wanted.
+
 ## WHY One Related Note Only, Where the Configuration Allows One
 
 With `multi: false` the line takes one link. What the user asked for goes first. On a filled line there is nothing to
 propose. An item that was shown before stays and is blocked.
+
+A note that cannot be written itself leaves the place to the next one. A dropped one does not: dropping an item must not
+bring up another. When the place itself is at fault, the next one would fail just the same.
 
 ## WHY Related Picks of the Old MOC Go
 

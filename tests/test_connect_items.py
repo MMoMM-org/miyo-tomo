@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """tests/test_connect_items.py — the list, its numbers and choices, and the comparison at delivery (spec 053 T2.4)."""
 from __future__ import annotations
 
@@ -176,8 +176,9 @@ BROKEN = [
         "key", "kind", "number", "state", "cause", "choices", "choice", "new", "moc", "basis", "parents")),
     *(_broken(lambda doc, name=name, value=value: doc["items"][0].__setitem__(name, value)) for name, value in (
         ("key", []), ("number", 7), ("number", "1"), ("state", "SECRET"), ("choices", "add"), ("choices", [1]), ("choice", None),
-        ("choice", "SECRET"), ("choice", 1), ("moc", 1), ("parents", [1]), ("parents", [{"n": 1, "link": 2, "path": None}]),
-        ("parents", [{"n": 1, "link": "x"}]))),
+        ("choice", "SECRET"), ("choice", 1), ("moc", 1), ("moc", None), ("parents", [1]),
+        ("parents", [{"n": 1, "link": 2, "path": None}]), ("parents", [{"n": 1, "link": "x"}]))),
+    _broken(lambda doc: doc["items"][1].update(moc=None)),
     _broken(lambda doc: doc["items"].append(doc["items"][0])),
     _broken(lambda doc: doc.pop("numbers")),
     _broken(lambda doc: doc["items"][1].update(choice="replace:1", choices=["replace:1"])),

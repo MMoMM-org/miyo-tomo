@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.2
+# version: 0.1.3
 """tests/test_connect_build.py — which items a list has, and what each can do (spec 053 T2.4)."""
 from __future__ import annotations
 
@@ -325,8 +325,20 @@ def test_users_related_note_that_is_the_new_parent_too(before):
         assert bench.item("related")["new"] == "[[Cooking (MOC)]]"
     bench.picks = picks(related=user(COOKING), moc_by="user")
     bench.propose()
-    assert bench.items("related") == [] and ("related-is-parent", COOKING) in notes(bench)
+    assert bench.items("related") == [] and ("related-is-chosen-moc", COOKING) in notes(bench)
     assert bench.item("parent")["moc"] == COOKING
+
+
+@pytest.mark.parametrize("note, off, on", [(NOTE, "keep", "add"), (NO_PARENT, "drop", "take")], ids=["keep", "drop"])
+def test_chosen_moc_is_not_related_while_it_is_no_parent(note, off, on):
+    """A later choice can make it the parent, and then it would be both."""
+    bench = run(note=note, picks=picks(related=user(COOKING)))
+    bench.propose()
+    for choice in (off, on):
+        bench.choose(f"1={choice}")
+        assert bench.item("parent")["choice"] == choice
+        assert bench.items("related") == [] and ("related-is-chosen-moc", COOKING) in notes(bench)
+    assert bench.apply(bench.deliver().actions)[PATH].count("[[Cooking (MOC)]]") == 1
 
 
 def test_what_is_related_already_is_left_out():

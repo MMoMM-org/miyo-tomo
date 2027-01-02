@@ -66,7 +66,8 @@ With `multi: false` the line takes one link. What the user asked for goes first.
 propose. An item that was shown before stays and is blocked.
 
 The MOC chosen as the new parent cannot be a related note too. It is left out even if it was shown before, and also while
-the parent is set to keep: a later `choose` could make it both.
+the parent is set to keep or drop: a later `choose` could make it both. With keep or drop it does not become a parent, so
+the cause is `related-is-chosen-moc`. `related-is-parent` is said only of a note that is a parent already.
 
 A note that cannot be written itself leaves the place to the next one. A dropped one does not: dropping an item must not
 bring up another. When the place itself is at fault, the next one would fail just the same.

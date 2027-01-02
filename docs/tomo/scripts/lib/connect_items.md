@@ -45,6 +45,9 @@ to notice. That document was never shown as a list. It is marked, and `deliver` 
 items.json is a file, and a damaged one would end in a traceback. Every value that is used later is checked once, in one
 place. The error is the one all stage files have, so the caller handles one kind. It names the problem, not the value.
 
+Related notes and tags have no MOC, so `null` is right there. A parent and an entry are always made for one. Without it
+nobody can tell whether the choice was given for the MOC of today, so `null` is damage there.
+
 ## WHY a Choice Is Checked Against the List as Shown
 
 The user answers to what stands there. A number or choice that is not on it changes nothing at all, also when the other

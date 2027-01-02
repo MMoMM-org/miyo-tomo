@@ -1,5 +1,5 @@
 # connect_build.py — makes the items of one /connect list, and their actions, from the picks and fresh readings.
-# version: 0.2.1
+# version: 0.2.2
 """What can be done for one note, item by item (spec 053 T2.4, ADR-3, ADR-5, ADR-6).
 
     built = build(picks, offer, note, former)        # picks, offer: lib/connect_picks; former: {key: item} as last shown
@@ -31,7 +31,8 @@ of everything taken that is possible, each with an empty ``id``, in the order th
 ``[{note, item}]`` on what has no item:
 
     parent-fits, parent-there, no-moc, already-listed       item: the MOC or ""
-    related-there, related-is-note, related-is-parent       item: the path; the chosen MOC counts as a parent
+    related-there, related-is-note, related-is-parent       item: the path
+    related-is-chosen-moc           item: the path; it is the MOC of the picks, whatever is chosen for the parent
     related-one-only                one link is allowed there
     related-from-other-moc          it came from the section of another MOC
     tag-there                       item: the tag
@@ -370,7 +371,7 @@ class _List:
         chosen = nfc_lower(self.picks.moc.path) if self.picks.moc else None
         for pick in self._wanted():
             if nfc_lower(pick.path) == chosen:                   # also one that was shown before: never both
-                self._say("related-is-parent", pick.path)
+                self._say("related-is-chosen-moc", pick.path)
                 continue
             key, link = related_key(pick.path), self._link(pick.path)
             old = self.former.get(key)

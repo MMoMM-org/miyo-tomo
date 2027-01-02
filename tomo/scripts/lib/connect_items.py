@@ -1,5 +1,5 @@
 # connect_items.py — the list the user approves: numbers, choices, and whether it still holds at delivery.
-# version: 0.2.0
+# version: 0.2.1
 """The items of one /connect run, decided without reading Kado (spec 053 T2.4, ADR-2, ADR-6).
 
     answer = propose(raw, offer, note, doc)          # raw: picks.json; doc: items.json as last shown, {"items": []} first
@@ -90,6 +90,8 @@ def _item_problem(item: Any) -> Optional[str]:
         return "an item has an unknown kind or state"
     if not isinstance(item["key"], str) or not _is_number(item["number"]) or not _is_text_or_none(item["moc"]):
         return "an item has a value of the wrong type"
+    if item["moc"] is None and item["kind"] in (PARENT, ENTRY):
+        return "a parent or an entry has no MOC"
     choices, choice = item["choices"], item["choice"]
     if not isinstance(choices, list) or not all(isinstance(offered, str) for offered in choices):
         return "choices is not a list of texts"

@@ -1,7 +1,8 @@
 # WHY: lib/note_yaml.py
 
 > Rationale for decisions in `tomo/scripts/lib/note_yaml.py`.
-> Used by `moc-tree-builder.py`, `lib/review_doc.py`, `lib/review_doc_parse.py` and `lib/render_md.py`.
+> Used by `moc-tree-builder.py`, `lib/up_parse.py`, `lib/review_doc.py`, `lib/review_doc_parse.py` and
+> `lib/render_md.py`.
 
 ## WHY `yaml.safe_load` Is Not Enough for a Note
 
@@ -32,4 +33,4 @@ in Python 3.11, `OverflowError`. The callers already treat a `YAMLError` as brok
 ## WHY Not for Every YAML File
 
 Tomo's config, cache and profile files have rules of their own for an unusable value (see [note_io](note_io.md)).
-[source_run_ids](source_run_ids.md) needs every value as text from the start. [up_parse](up_parse.md) has its own copy.
+[source_run_ids](source_run_ids.md) needs every value as text from the start.

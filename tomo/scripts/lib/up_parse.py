@@ -1,4 +1,4 @@
-# version: 0.2.5
+# version: 0.2.6
 """up_parse.py — SSoT for "does this note declare a parent?"
 
 Parses both inline `up::` (Dataview-style) and frontmatter `up:` values
@@ -31,6 +31,7 @@ from typing import Any, Optional
 
 import yaml
 
+from lib.note_yaml import load_note_yaml
 from lib.profile_conventions import marker_word
 
 
@@ -99,7 +100,7 @@ def _split_frontmatter(raw_content: str) -> tuple[dict, str]:
     if not match:
         return {}, raw_content
     try:
-        fm = yaml.safe_load(match.group(1))
+        fm = load_note_yaml(match.group(1))
         fm_dict = fm if isinstance(fm, dict) else {}
     except yaml.YAMLError:
         fm_dict = {}
@@ -166,7 +167,7 @@ def _first_wikilink(up_value: object) -> Optional[str]:
         # render_md/renderer deps (it is a low-level shared parser). The small
         # duplication is deliberate to preserve that dependency boundary.
         try:
-            parsed = yaml.safe_load(raw)
+            parsed = load_note_yaml(raw)
         except yaml.YAMLError:
             parsed = None
         if isinstance(parsed, list):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """test_note_yaml.py — a value PyYAML cannot build does not stop the reader of a note, and no value is lost.
 
 PyYAML raises ValueError, not YAMLError, for `created: 2024-02-30`. Each test of a reader falsifies a reader that calls
@@ -19,7 +19,7 @@ import yaml
 SCRIPTS_DIR = Path(__file__).parent.parent / "tomo" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from lib import render_md, review_doc, review_doc_parse, review_doc_read  # noqa: E402
+from lib import render_md, review_doc, review_doc_parse, review_doc_read, up_parse  # noqa: E402
 
 IMPOSSIBLE = "created: 2024-02-30\n"
 REVIEW = (
@@ -91,6 +91,43 @@ def test_moc_tree_builder_keeps_title_and_tags(builder):
 
 def test_moc_tree_builder_valid_date_is_still_a_date(builder):
     assert builder.parse_frontmatter("---\ncreated: 2024-02-29\n---\n") == {"created": datetime.date(2024, 2, 29)}
+
+
+def test_moc_tree_builder_runs_over_a_note_with_an_impossible_date(builder):
+    """The whole run, as /explore-vault makes it: title, tags and parent come from two parsers of the same text."""
+    home, idea = "Atlas/200 Maps/Home.md", "Atlas/202 Notes/Idea.md"
+    notes = {
+        home: "---\ntitle: Home\ntags: [type/others/moc]\n---\n[[Idea]]\n",
+        idea: f"---\n{IMPOSSIBLE}title: My idea\ntags: [topic/a]\nup: '[[Home]]'\n---\nbody\n",
+    }
+    client = SimpleNamespace(
+        search_by_tag=lambda tag, limit=500: [{"path": home}],
+        list_notes=lambda path, **_: [{"path": p} for p in notes if p.startswith(path)],
+        read_note=lambda path: {"content": notes[path]},
+    )
+    concepts = {"map_note": {"paths": ["Atlas/200 Maps/"], "tags": ["type/others/moc"]},
+                "atomic_note": {"path": "Atlas/202 Notes/"}}
+    config = {"profile": "miyo", "concepts": concepts, "tomo": {"moc_structure_cache": {
+        "scope_paths": ["Atlas/200 Maps/", "Atlas/202 Notes/"], "exclude_paths": [], "ttl_days": 1,
+        "moc_tag": "type/others/moc"}}}
+    cache, _feed = builder.run_with_client(client, config)
+    entry = {e["path"]: e for e in cache["entries"]}[idea]
+    assert (entry["title"], entry["tags"]) == ("My idea", ["topic/a"])
+    assert (entry["up_target"], entry["up_state"], entry["up_value"]) == ("Home", "valid", "[[Home]]")
+
+
+@pytest.mark.parametrize("up,target", [
+    ("'[[Home]]'", "Home"), ("['[[Home]]', '[[Other]]']", "Home"), ("Home", "Home"),
+    ("true", None), ("no", None), ("null", None), ("", None), ("[]", None),
+])
+def test_parent_is_the_same_beside_an_impossible_date(up, target):
+    """`true` and an empty value are no parent, with and without the date."""
+    for date in ("created: 2024-02-29\n", IMPOSSIBLE):
+        assert up_parse.parse_up_from_content(f"---\n{date}up: {up}\n---\nbody\n").target == target
+
+
+def test_parent_in_a_list_text_with_an_impossible_date():
+    assert up_parse.parse_up_from_content("---\nup: '[2024-02-30]'\n---\n").target == "2024-02-30"
 
 
 def test_review_document_is_parsed_as_a_review():

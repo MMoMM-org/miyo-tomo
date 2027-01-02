@@ -18,7 +18,8 @@ The two answer different questions, and neither can stand in for the other:
 - This file says what **Hashi** decides. It has to be wrong where Hashi is wrong, or Tomo expects another note than the
   one Hashi writes.
 
-Only `hashi_link` uses it. `hashi_anchor` stays as it is, because Hashi's shared heading parse did not change either:
+`hashi_link` uses it, and `connect_related`, which joins both readings and also needs the lines of indented code alone
+(`indented_code`). `hashi_anchor` stays as it is, because Hashi's shared heading parse did not change either:
 `/amend`, `/review` and the anchors of `link_to_moc` still find a heading in a comment.
 
 ## WHAT Is Mirrored

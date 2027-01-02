@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tests/test_connect_related.py — which notes may be proposed as related, each read through Kado (spec 053 T2.3)."""
 from __future__ import annotations
 
@@ -137,6 +137,59 @@ def test_only_links_of_the_section_with_its_sub_sections():
     assert linked(text, *every) == ["A/Ramen.md", "A/Miso.md"]
 
 
+@pytest.mark.parametrize("code", [
+    "\n    [[Ramen]]",
+    "\n\t[[Ramen]]\n\t- [[Ramen]]",
+    "text\n\n    - [[Ramen]]",
+    "### Soups\n    [[Ramen]]",
+    ">     [[Ramen]]",
+    "> text\n>\n>     [[Ramen]]",
+    "  > ```\n  > [[Ramen]]\n  > ```",
+    "- > ```\n  > [[Ramen]]\n  > ```",
+    "- > ```\n  > x\n- > ```\n  > [[Ramen]]\n  > ```",
+    "1. a\n   > ```\n   > [[Ramen]]\n   > ```",
+    "> > ```\n> > [[Ramen]]\n> > ```",
+    "- ```\n  [[Ramen]]\n  ```",
+])
+@pytest.mark.parametrize("before", ["", "- a list\n"])
+def test_code_by_indent_and_in_quotes_and_lists_holds_no_links(code, before):
+    text = f"{before}## Japan\n{code}\n\nText\n- [[Miso]]\n"
+    assert linked(text, "A/Ramen.md", "A/Miso.md") == ["A/Miso.md"]
+
+
+@pytest.mark.parametrize("listed", [
+    "- a\n    - [[Ramen]]",
+    "- a\n\n    - [[Ramen]]",
+    "- a\n\t- b\n\t\t- [[Ramen]]",
+    "> - a\n>     - [[Ramen]]",
+    "text\n    [[Ramen]]",
+    "- > [[Ramen]]",
+    "  > [[Ramen]]",
+])
+def test_indented_list_items_and_quotes_count(listed):
+    assert linked(f"## Japan\n{listed}\n", "A/Ramen.md") == ["A/Ramen.md"]
+
+
+def test_the_line_below_a_code_block_in_a_quote_counts():
+    assert linked("## Japan\n> ```\n> x\n> ```\n[[Miso]]\n", "A/Miso.md") == ["A/Miso.md"]
+
+
+def test_the_line_above_a_code_block_in_a_quote_counts():
+    assert linked("## Japan\n[[Miso]]\n> ```\n> x\n> ```\n", "A/Miso.md") == ["A/Miso.md"]
+
+
+def test_very_deep_quotes_do_not_break_the_reading():
+    assert linked("## Japan\n" + "> " * 5000 + "x\n[[Miso]]\n", "A/Miso.md") == ["A/Miso.md"]
+
+
+def test_inline_code_with_three_marks_in_a_list_opens_no_block():
+    assert linked("## Japan\n- ```x``` text\n- [[Miso]]\n", "A/Miso.md") == ["A/Miso.md"]
+
+
+def test_many_list_marks_in_one_line_are_read_fast():
+    assert linked("## Japan\n" + "-  " * 60 + "x\n- [[Miso]]\n", "A/Miso.md") == ["A/Miso.md"]
+
+
 def test_rules_in_a_quote_hide_nothing():
     assert linked("## Japan\n> ---\n> [[Ramen]]\n> ---\n", "A/Ramen.md") == ["A/Ramen.md"]
 
@@ -188,6 +241,13 @@ def test_namesakes_need_a_path_or_the_note_at_the_top():
     assert linked("## Japan\n- [[A/Ramen|x]]\n", "Z/A/Ramen.md", "A/Ramen.md") == ["A/Ramen.md"]
 
 
+def test_sharp_s_and_double_s_are_two_notes():
+    both = ("A/Ma\u00dfe.md", "A/Masse.md")
+    assert linked("## Japan\n- [[Ma\u00dfe]]\n", *both) == ["A/Ma\u00dfe.md"]
+    assert linked("## Japan\n- [[masse]]\n", *both) == ["A/Masse.md"]
+    assert linked("## Japan\n- [[Masse]]\n- [[Ma\u00dfe]]\n", *both) == ["A/Masse.md", "A/Ma\u00dfe.md"]
+
+
 def test_only_notes_are_candidates():
     assert linked("## Japan\n[[plan.pdf]] [[Board.canvas]] [[Miso]]\n", "A/plan.pdf", "A/Board.canvas", "A/Miso.md") == [
         "A/Miso.md"]
@@ -224,6 +284,32 @@ def test_spellings_are_one_tag_and_all_are_searched():
     got = found(vault, tags=["#topic/KÜCHE"])
     assert {c.path for c in got} == {"A/One.md", "A/Two.md", "A/Three.md"}
     assert {c.via for c in got} == {"topic/KÜCHE"}
+
+
+def test_a_note_with_two_spellings_counts_once():
+    vault = Vault({f"A/N{i:02}.md": ["topic/a", "Topic/A"] for i in range(26)})
+    assert len(paths(vault, tags=["topic/a"])) == 12
+    assert vault.calls("search_by_tag") == ["#topic/a", "#Topic/A"]
+
+
+def test_rarity_counts_notes_and_not_spellings():
+    vault = Vault({**{f"A/B{i}.md": ["topic/b"] for i in range(4)},
+                   **{f"A/A{i}.md": ["topic/a", "Topic/A"] for i in range(3)}})
+    assert [c.via for c in found(vault, tags=["topic/b", "topic/a"])] == ["topic/a"] * 3 + ["topic/b"] * 4
+    assert vault.calls("search_by_tag") == ["#topic/a", "#Topic/A", "#topic/b"]
+
+
+def test_one_spelling_on_too_many_notes_is_enough_to_skip_without_a_search():
+    vault = Vault({**{f"A/N{i:02}.md": ["topic/a"] for i in range(51)}, "A/One.md": ["Topic/A"]})
+    assert paths(vault, tags=["topic/a"]) == []
+    assert vault.calls("search_by_tag") == []
+
+
+@pytest.mark.parametrize("tag", ["topic/*", "topic/a?"])
+def test_a_tag_kado_would_read_as_a_pattern_is_not_searched(tag):
+    vault = Vault({"A/One.md": [tag]})
+    assert paths(vault, tags=[tag]) == []
+    assert vault.events == []
 
 
 def test_spellings_count_together():
@@ -280,6 +366,12 @@ def test_the_moc_itself_is_left_out_also_when_no_list_holds_it():
     vault = Vault({moc: ["topic/a"], "A/Good.md": ["topic/a"]})
     sec = cr.Section(moc, "## Japan\n[[Food]]\n", "Japan", [moc])
     assert paths(vault, sec, ["topic/a"]) == ["A/Good.md"]
+
+
+def test_a_namesake_with_double_s_is_not_the_note_itself():
+    vault = Vault({"A/Ma\u00dfe.md": ["topic/a"], "A/Masse.md": ["topic/a"], "A/MA\u00dfE.md": ["topic/a"]})
+    assert paths(vault, tags=["topic/a"], note="A/Ma\u00dfe.md") == ["A/Masse.md"]
+    assert paths(vault, tags=["topic/a"], links=[Link("Ma\u00dfe", None)]) == ["A/Masse.md"]
 
 
 def test_a_note_named_like_a_known_parent_elsewhere_stays():

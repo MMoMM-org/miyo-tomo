@@ -1,5 +1,5 @@
 # hashi_hidden_text.py — which lines of a note Hashi 0.37.1 takes for hidden when it adds an entry to a section.
-# version: 0.1.0
+# version: 0.1.1
 """The mirror of Hashi's ``hiddenText.ts`` (06f29c0), for ``hashi_link``.
 
 Hidden is a line that starts inside an Obsidian comment or belongs to a CommonMark HTML block. This is Hashi's reading,
@@ -67,7 +67,7 @@ def _html_block(line: str, after_paragraph: bool) -> Optional[_Ends]:
     return _until_blank if not after_paragraph and _COMPLETE_TAG_RE.match(text) else None
 
 
-def _indented_code(lines: Sequence[str], skip: Sequence[bool]) -> List[bool]:
+def indented_code(lines: Sequence[str], skip: Sequence[bool]) -> List[bool]:
     """Per line, whether it is indented code: after a blank line or another such line, and not in a list."""
     mask = [False] * len(lines)
     in_list, after_blank = False, True
@@ -112,7 +112,7 @@ def hidden_mask(lines: Sequence[str]) -> List[bool]:
     """Per line, whether Hashi's ``hiddenLineMask`` marks it. Of a comment and a block, the first to open wins."""
     view = [line[:-1] if line.endswith("\r") else line for line in lines]
     non_body = hashi_anchor.non_body_mask(view)
-    code = _indented_code(view, non_body)
+    code = indented_code(view, non_body)
     mask = [False] * len(view)
     comment, in_paragraph = False, False
     ends: Optional[_Ends] = None

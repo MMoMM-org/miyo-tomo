@@ -42,6 +42,8 @@ and a wrong one drops another item. So a number is bold text, followed by its li
 The user may take them back (F7-AC3), and needs the value for that. Their line says "nothing changes", and the value is
 called `proposed` instead of `new`. What a blocked item lacks is said in words, not as an identifier.
 
+An item that is done has no value to take back, so only what is there is shown.
+
 A related note and a tag show the value that is added, not the whole line: several of them share one line. So the list
 says that the value is added, or it would read as if it replaced the old one.
 
@@ -64,3 +66,16 @@ reason is there (F7-AC1).
 
 Obsidian drops all comments of the frontmatter when a property is changed through its API. That happens only when an item
 that changes a property is taken, so the notice comes and goes with the choices (F5-AC7).
+
+## WHY `not known` Instead of `nothing` (v0.2.0)
+
+A property that is not indexed yet, broken YAML or a doubled key leave the old value empty, although the note may hold
+one. "Nothing" would tell the user that the note has no parent. So `nothing` stands only where the place was read: in an
+item that is not blocked, or one whose cause lies in the new value. Every other cause, also one that comes later, says
+`not known`.
+
+## WHY Odd Current Parents Have a Line of Their Own (v0.2.0)
+
+A current parent can be no MOC, or a link to a note that is not found. The user should know before choosing between add
+and replace. The reason cannot carry it: it is the model's text, and a user's own pick has none. The line says that Tomo
+finds no note, not that none exists, because an empty answer of Kado does not prove that.

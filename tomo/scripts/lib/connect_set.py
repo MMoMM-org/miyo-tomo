@@ -1,5 +1,5 @@
 # connect_set.py — the instruction set, its readable file and the approval list of one /connect run.
-# version: 0.1.0
+# version: 0.2.0
 """Turn a ``Proposal`` of lib/connect_items into what is delivered and what is shown (spec 053 T3.1).
 
     texts = payloads(meta, proposal.actions)         # on ready: {step: text} of both inbox files, for write_payloads
@@ -91,6 +91,9 @@ WORDS = {
 _ROLES = {PARENT: "parents", "peer": "related notes"}
 _TITLES = {PARENT: "Parent", ENTRY: "Entry in", RELATED: "Related", TAG: "Tag"}
 _NEIGHBOUR_LENGTH = 80
+# Causes that lie in the new value. With any other one an empty ``old`` can mean that the place could not be read.
+_PLACE_WAS_READ = ("needs-heading", "same-name", "name-not-linkable", "related-not-found", "single-link-only",
+                   "single-value-only")
 
 
 # ── The files for the inbox ──────────────────────────────────────────────────
@@ -157,7 +160,23 @@ def _status(item: Mapping[str, Any]) -> str:
 def _now(item: Mapping[str, Any]) -> str:
     if item["kind"] == ENTRY:
         return {DONE: "listed already", OPEN: "not listed"}.get(item["state"], "")
-    return _span(item["old"]) if item["old"] else "nothing"
+    if item["old"]:
+        return _span(item["old"])
+    return "nothing" if _is_known_empty(item) else "not known"
+
+
+def _is_known_empty(item: Mapping[str, Any]) -> bool:
+    """Whether an empty ``old`` means that nothing is there."""
+    if item["state"] != BLOCKED or item["cause"] == "no-place":
+        return True
+    return item["cause"] in _PLACE_WAS_READ and item["basis"]["place"] != BLOCKED
+
+
+def _odd_parents(item: Mapping[str, Any]) -> str:
+    """The current parents that are no MOC, or that no note was found for."""
+    return ", ".join(
+        _span(f"[[{parent['link']}]]") + (" is no MOC Tomo knows" if parent["path"] else " leads to no note Tomo can find")
+        for parent in item.get("parents", ()) if not parent["is_moc"])
 
 
 def _new(item: Mapping[str, Any]) -> str:
@@ -203,10 +222,11 @@ def _item(item: Mapping[str, Any], runners_up: Sequence[Mapping[str, str]]) -> s
     others = [_choice(choice, item) for choice in item["choices"] if choice != item["choice"]]
     lines = {
         "now": _now(item),
-        "new" if effective(item) or item["choice"] == KEEP else "proposed": _new(item),
+        "new" if effective(item) or item["choice"] == KEEP else "proposed": _new(item) if item["state"] != DONE else "",
         "where": _where(item),
         "because": _words(item["cause"]) if item["state"] == BLOCKED else "",
         "why": _why(item),
+        "current parents": _odd_parents(item),
         "other choices": ", ".join(others),
         "also fitting": _runners_up(runners_up) if item["kind"] == PARENT else ""}
     return "\n".join([f"**{item['number']}.** {title} · {_status(item)}",

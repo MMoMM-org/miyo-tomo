@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.0
+# version: 0.2.0
 """tests/test_connect_set.py — the set, the readable file and the approval list of one /connect run (spec 053 T3.1)."""
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import json
 import re
 import subprocess
 import sys
+from dataclasses import replace
 from itertools import product
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from lib import (  # noqa: E402
     set_check,
 )
 from lib.connect_meta import STEPS, ConnectMeta  # noqa: E402
+from lib.relationship_producers import relationships_of  # noqa: E402
 
 META = ConnectMeta(stem="2027-01-02_101500", run_id="run-1", created="2027-01-02T10:15:00Z",
                    generated="2027-01-02T10:15:00Z", inbox="100 Inbox/", target=PATH, profile="miyo")
@@ -290,7 +292,9 @@ def test_an_item_that_is_there_by_now_changes_nothing():
     assert part(text, 1).startswith("**1.** Parent `Cooking (MOC)` · already there, nothing changes\n")
     assert "\n- now: listed already\n" in part(text, 2) + "\n" and "where:" not in part(text, 2)
     assert part(text, 5).startswith("**5.** Tag · already there, nothing changes\n")
-    assert all("choices" not in part(text, n) for n in (1, 2, 5))
+    assert all("choices" not in part(text, n) and "proposed" not in part(text, n) for n in (1, 2, 5))
+    assert "\n- now: `tags: [\"recipe\", \"topic/cooking/japan\"]`\n" in part(text, 5) + "\n"
+    assert part(text, 2) == "**2.** Entry in `Cooking (MOC)` · already there, nothing changes\n- now: listed already"
 
 
 def test_what_has_no_number_is_said():
@@ -305,6 +309,86 @@ def test_a_place_nothing_can_be_done_with_is_said_with_its_links():
     bench = run(note=NOTE.replace("tags:", 'related: "[[Pizza]]"\ntags:').replace("A pancake.", "related:: [[Udon]]"),
                 picks=picks(related=[]))
     assert f"\n- related notes: {connect_set.WORDS['two-places']}: `[[Udon]]`, `[[Pizza]]`\n" in view(bench)
+
+
+NO_FRONTMATTER = BARE[BARE.index("# Oko"):]
+
+
+class NotIndexed(type(run())):
+    """Kado answers as if the note had no properties."""
+
+    def now(self):
+        note, self.note = self.note, BARE                    # the kit reads the YAML, which can be broken here
+        now = super().now()
+        self.note = note
+        return replace(now, text=note, frontmatter={})
+
+
+def blocked_by(cause, make=run, **changes):
+    bench = make(**changes)
+    text = view(bench)
+    items = [item for item in bench.items() if item["state"] == "blocked" and item["cause"] == cause]
+    assert items and all(item["old"] == "" for item in items)
+    return [part(text, item["number"]) for item in items]
+
+
+@pytest.mark.parametrize("cause, make, note, kinds", [
+    ("not-indexed", NotIndexed, BARE.replace("tags:", "up: '[[Food (MOC)]]'\nrelated: '[[Pizza]]'\ntags:"), "PRRT"),
+    ("frontmatter-unreadable", NotIndexed, BARE.replace("tags:", "up: '[[Food (MOC)]]'\nrelated: [[[\ntags:"), "PRRT"),
+    ("two-keys", run, BARE.replace("tags:", "Tags: [a]\ntags:"), "T"),
+], ids=["not indexed", "broken", "doubled key"])
+def test_a_value_that_could_not_be_read_is_not_called_nothing(cause, make, note, kinds):
+    parts = blocked_by(cause, make, note=note, position="frontmatter")
+    assert "".join(re.match(r"\*\*\d+\.\*\* (.)", text)[1] for text in parts) == kinds
+    assert all("\n- now: not known\n" in text and "nothing\n" not in text for text in parts)
+
+
+def test_a_lost_note_does_not_hide_that_the_place_was_not_read():
+    bench = NotIndexed(note=BARE.replace("tags:", "related: '[[Pizza]]'\ntags:"), position="frontmatter")
+    bench.propose()
+    bench.missing = {RAMEN}
+    bench.deliver()
+    text = part(connect_set.render_view(PATH, bench.doc, bench.note), 3)
+    assert f"\n- because: {connect_set.WORDS['related-not-found']}\n" in text and "\n- now: not known\n" in text
+
+
+def test_a_relationship_that_is_not_configured_is_not_called_nothing():
+    class Unconfigured(type(run())):
+        def now(self):
+            same = {"marker": "up::", "position": "connect_callout", "multi": True, "separator": ", "}
+            return replace(super().now(), relationships=relationships_of({"parent": same, "peer": same}))
+    parts = blocked_by("relationship-not-configured", Unconfigured)
+    assert len(parts) == 3 and all("\n- now: not known\n" in text for text in parts)
+
+
+def test_an_earlier_value_of_a_lost_moc_is_not_called_nothing():
+    """The item is the one of the last reading; what the note holds now was not compared."""
+    item = {**run_items()[0], "old": "", "state": "blocked", "cause": "moc-unreadable", "basis": {"place": "moc", "sha256": ""}}
+    text = connect_set.render_view(PATH, {"items": [item], "notes": [], "runners_up": []}, NOTE)
+    assert "\n- now: not known\n" in text
+
+
+def test_a_place_that_is_empty_is_called_nothing():
+    """Also when something else blocks the item."""
+    text = view(run(note=NO_FRONTMATTER, picks=picks(place_heading={"parent": "none", "peer": "none"})))
+    for number in (1, 3, 4):
+        assert f"\n- because: {connect_set.WORDS['no-place']}\n" in part(text, number)
+    assert text.count("\n- now: nothing\n") == 4 and "not known" not in text
+    bench = run()
+    bench.propose()
+    bench.missing = {RAMEN}
+    bench.deliver()
+    gone = part(connect_set.render_view(PATH, bench.doc, bench.note), 3)
+    assert f"\n- because: {connect_set.WORDS['related-not-found']}\n" in gone and "\n- now: nothing\n" in gone
+
+
+def test_a_current_parent_that_is_no_moc_is_named():
+    note = NOTE.replace("[[Food (MOC)]]", "[[Food (MOC)]], [[Plain]], [[Lost `note`]]")
+    for changes in ({}, {"moc_by": "user"}):
+        text = view(run(note=note, picks=picks(**changes)))
+        assert ("\n- current parents: `[[Plain]]` is no MOC Tomo knows, ``[[Lost `note`]]`` leads to no note Tomo can find\n"
+                in part(text, 1))
+    assert "current parents" not in view(run())
 
 
 def test_a_list_that_changes_nothing_says_so():

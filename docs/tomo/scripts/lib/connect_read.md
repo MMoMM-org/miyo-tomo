@@ -37,6 +37,9 @@ is not zero but "not known": the index of Obsidian lags behind a new file.
 The user has to do the same in both cases: run `/explore-vault`, which writes it anew. `vault-config.yaml` is another
 matter. The user's own settings stand there, so a fault in it is reported.
 
+A cache with MOCs that are all excluded or have no title gives the model an empty list. That is "no list" too. The shapes
+are checked in `lib/connect_shape.py`.
+
 ## WHY the Cache Is Loaded on Demand
 
 It can be large, and YAML is slow to read. `look` does not need it.

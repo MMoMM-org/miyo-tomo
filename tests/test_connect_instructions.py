@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """tests/test_connect_instructions.py — drafts, find, new, look and candidates on a fake vault (spec 053 T3.2).
 
 F1-AC3 to F1-AC9, F2-AC6, F3-AC2, F4-AC2, F9-AC1. Each answer and each refusal of the command table, what a call leaves
@@ -166,7 +166,21 @@ def test_new_refuses_an_inbox_note_without_kado(cli, root, vault):
     assert vault.events == []
 
 
-@pytest.mark.parametrize("cache", [None, {}, {"map_notes": []}, "map_notes: [", "- a list\n"], ids=str)
+def _one_moc(**changes) -> dict:
+    return {"map_notes": [{**map_note(FOOD), **changes}]}
+
+
+NO_LIST = [None, {}, {"map_notes": []}, "map_notes: [", "- a list\n"]
+WRONG_SHAPE = [
+    "map_notes:\n- \n", "map_notes: abc", "map_notes: 5", {"map_notes": {"a": 1}}, _one_moc(title=5), _one_moc(path=["x"]),
+    _one_moc(topics=5), _one_moc(topics=[2026]), _one_moc(tags=5), _one_moc(headings=5), _one_moc(editable_callouts=5),
+    *({**CACHE, "tag_taxonomy": taxonomy} for taxonomy in (
+        "x", {"prefixes": ["topic"]}, {"prefixes": {"topic": {"known_values": 5}}},
+        {"prefixes": {"topic": {"known_values": [{}]}}}))]
+NONE_ELIGIBLE = [_one_moc(tags=["MiYo/Tomo/exclude/moc"]), _one_moc(title=""), _one_moc(title=None)]
+
+
+@pytest.mark.parametrize("cache", [*NO_LIST, *WRONG_SHAPE, *NONE_ELIGIBLE], ids=str)
 def test_new_refuses_without_a_list_of_mocs(cli, root, vault, cache):
     (root / "config" / "discovery-cache.yaml").unlink()
     kit.write_instance(root, cache=cache)
@@ -243,6 +257,41 @@ def test_new_stops_on_prefixes_that_cannot_be_used(cli, root, vault):
     code, out, err = cli.run("new", "--target", PATH)
     assert (code, out) == (2, "") and "/explore-vault --confirm" in err
     assert vault.events == [] and stages(root) == []
+
+
+def test_new_goes_on_with_a_cache_that_leaves_values_empty(cli, root):
+    bare = {"path": COOKING, "title": "Cooking (MOC)", "topics": None, "tags": None, "up_target": None, "headings": None}
+    kit.write_instance(root, cache={"map_notes": [bare, {"path": None}], "tag_taxonomy": {"prefixes": {"topic": None}}})
+    assert cli.ok("new", "--target", PATH)["status"] == "ok"
+
+
+def _concepts(**changes) -> dict:
+    return config(concepts={**CONFIG["concepts"], **changes})
+
+
+WRONG_TYPES = [
+    (_prefixes(known_values=5), "tags.prefixes.topic.known_values"),
+    (_prefixes(known_values=[{"a": 1}]), "tags.prefixes.topic.known_values"),
+    (config(tags={"prefixes": {5: CONFIG["tags"]["prefixes"]["topic"]}}), "tags.prefixes"),
+    (_concepts(map_note={"paths": 5}), "concepts.map_note.paths"),
+    (_concepts(map_note={"paths": MARKER}), "concepts.map_note.paths"),
+    (_concepts(atomic_note={"paths": 5}), "concepts.atomic_note.paths"),
+    (_concepts(atomic_note={"subdirectories": 5}), "concepts.atomic_note.subdirectories"),
+    (config(tomo={"moc_structure_cache": {"exclude_paths": 5}}), "tomo.moc_structure_cache.exclude_paths")]
+
+
+@pytest.mark.parametrize("settings, key", WRONG_TYPES, ids=lambda value: value if isinstance(value, str) else "")
+def test_a_wrongly_typed_setting_is_exit_2_and_named_without_its_value(cli, root, vault, settings, key):
+    stem = new(cli)
+    kit.write_instance(root, settings)
+    vault.events.clear()
+    for argv in (["new", "--target", PATH], ["candidates", "--stem", stem]):
+        code, out, err = cli.run(*argv)
+        assert (code, out) == (2, "") and MARKER not in err
+        assert err.startswith(f"connect-instructions: config unusable (vault-config.yaml: {key} ") and err.count("\n") == 1
+    assert vault.events == [] and stages(root) == [stem]
+    (root / "config" / "discovery-cache.yaml").write_text("map_notes: 5", encoding="utf-8")
+    assert cli.ok("new", "--target", PATH)["problem"] == "no-moc-list"
 
 
 @pytest.mark.parametrize("settings, words", [

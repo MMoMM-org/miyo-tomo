@@ -1,12 +1,12 @@
 # connect_read.py — turns configuration, stage and Kado into what the connect_* libraries take.
-# version: 0.2.0
+# version: 0.2.1
 """The reading side of ``connect-instructions.py`` (spec 053 T3.2).
 
 Configuration, from the instance root:
 
     setup = load_setup(base)                         # inbox, profile, relationships, editable; ConfigError
-    setup.context()                                  # ConnectContext, None without a usable discovery cache
-    setup.eligibility()                              # NodeEligibility for connect_related.LeaveOut
+    setup.context()                                  # ConnectContext, None without a cache or without a MOC in it; ConfigError
+    setup.eligibility()                              # NodeEligibility for connect_related.LeaveOut; ConfigError
 
 Kado, each question asked once per object:
 
@@ -46,6 +46,7 @@ from lib.connect_meta import CANDIDATES_FILE, INVENTORY_FILE, SHARED_CTX_FILE, C
 from lib.connect_moc import Known, Moc, _stem, shown
 from lib.connect_place import Link
 from lib.connect_related import SECTION, Candidate, _by_name, _meant
+from lib.connect_shape import cache_fits, config_problem
 from lib.ctx_inventory import ConnectContext, connect_context
 from lib.link_members import NodeEligibility
 from lib.note_io import ConfigError, load_vault_config
@@ -79,15 +80,24 @@ class Setup:
     def cache(self) -> Optional[dict]:
         """The discovery cache; None when it is missing or cannot be used."""
         try:
-            return load_vault_config(self.base / CACHE_PATH)
+            cache = load_vault_config(self.base / CACHE_PATH)
         except ConfigError:
             return None
+        return cache if cache_fits(cache) else None
+
+    def _checked_config(self) -> Mapping[str, Any]:
+        problem = config_problem(self.config)
+        if problem:
+            raise ConfigError(f"vault-config.yaml: {problem}", f"vault-config.yaml: {problem}")
+        return self.config
 
     def context(self) -> Optional[ConnectContext]:
-        return None if self.cache is None else connect_context(self.cache, self.config)
+        """Both files of a stage; None when the cache names no MOC Tomo may propose."""
+        context = None if self.cache is None else connect_context(self.cache, self._checked_config())
+        return context if context and context.shared_ctx["mocs"] else None
 
     def eligibility(self) -> NodeEligibility:
-        return NodeEligibility(self.cache or {}, self.profile_data, self.config)
+        return NodeEligibility(self.cache or {}, self.profile_data, self._checked_config())
 
 
 def load_setup(base: Path) -> Setup:

@@ -93,5 +93,6 @@ For a note with one parent and plain ASCII names (another name costs one more se
 | `look` | 2 per MOC: each one named and each parent that is a MOC |
 | `candidates` | 2 for the MOC, 1 for the tag list, 1 per tag that is searched, 1 per note read (12 are kept) |
 
-With two MOCs in one `look`, one tag and twelve candidates that is 28. `propose` is expected to need 12. The design allows
-40 until the list is shown.
+With two MOCs in one `look`, one tag and twelve candidates that is 28. The readings for `propose` take 12 more, which
+is the limit of 40. A name with an umlaut costs one search more each time it is looked up: 43 when only the note has one,
+47 when every name has.

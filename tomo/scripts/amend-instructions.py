@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.6.1
+# version: 0.6.2
 """amend-instructions.py — lifecycle of one /amend draft in tomo-tmp/amend/<stem>/.
 
 The note-amend skill calls this script for every state change of a draft; the
@@ -100,6 +100,7 @@ from lib.amend_meta import (  # noqa: E402
     list_stages, read_draft, read_meta, read_payloads, remove_stage, remove_view, restem_stage,
     stage_dir, step_targets, utc_now, write_meta, write_payloads,
 )
+from lib.cli_parser import Parser  # noqa: E402
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
 from lib.landed_set import worked_on, worked_through  # noqa: E402
 from lib.note_io import ConfigError, atomic_write_text  # noqa: E402
@@ -347,7 +348,7 @@ def cmd_drop(args: argparse.Namespace) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Lifecycle of one /amend draft.")
+    p = Parser(description="Lifecycle of one /amend draft.")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("drafts", help="List the kept amend drafts.")
     new = sub.add_parser("new", help="Check the target and heading; start a draft.")

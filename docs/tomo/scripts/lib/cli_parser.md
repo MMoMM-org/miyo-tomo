@@ -1,0 +1,27 @@
+# WHY: lib/cli_parser.py
+
+> Rationale for decisions in `tomo/scripts/lib/cli_parser.py`.
+> The argument parser of the scripts whose calls carry text of the user: `/amend`, `/note` and `/review` Pass 2.
+
+## WHY an Own Parser for Bad Calls
+
+`argparse` repeats what it does not understand. `--target Atlas/My Note.md` without quotes puts a word of a note name on
+stderr, and `--anchor` does the same with a heading. stderr carries the class of a problem only (spec 051 CON-5, spec 044
+CON-3), because it ends in logs and transcripts. So the message ends before the words of the call.
+
+Which flag is missing, has no value or has a wrong one is still said: that comes from the script, not from the call, and
+the skill needs it to correct the call.
+
+## WHY a List of What May Be Said
+
+`Parser` prints the part of a message it knows to be free of typed text. A message of an unknown form, for example from a
+later Python, becomes `bad arguments`. Cutting out the typed words instead would print whatever the list of cuts forgot.
+
+After `argument <flag>: expected` the whole message is printed. `argparse` ends such a message itself, and the argument
+types of `/review` (`lib/review_instructions_args.py`) use the same word for a fixed text. An argument type that puts the
+value into a message starting with "expected" would break the promise.
+
+## WHY a Library of Its Own
+
+Three scripts need it and they share no other library for the command line. Subcommands need nothing extra: `argparse`
+builds their parsers from the class of the main one.

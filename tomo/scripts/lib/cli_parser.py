@@ -1,0 +1,31 @@
+# cli_parser.py — an argument parser whose errors repeat nothing that was typed.
+# version: 0.1.0
+"""``Parser`` is an ``argparse.ArgumentParser`` for scripts whose calls carry names, titles or headings of the user.
+
+    parser = Parser(description=...)                 # add_subparsers() gives the subcommands the same class
+
+A bad call prints the usage and one line, and exits with 2. The line names the class of the problem and the flag:
+``argument --kind: invalid choice``, ``unrecognized arguments``, ``the following arguments are required: --stem``.
+A message of a form it does not know becomes ``bad arguments``. An argument type or action may say what it takes with
+``argument <flag>: expected <fixed text>``; that text is printed as it is, so it must not hold the value.
+
+Stdlib only. Design notes: docs/tomo/scripts/lib/cli_parser.md
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+
+# What argparse says before it repeats what was typed, and the messages that repeat nothing.
+_PROBLEM_RE = re.compile(r"(?:the following arguments are required: |argument \S+: expected ).*"
+                         r"|(?:argument [^\s:]+: )?[a-z ]+(?=[:' ])")
+
+
+class Parser(argparse.ArgumentParser):
+    """Names the class of a bad call. A name or a heading without quotes would else go to stderr."""
+
+    def error(self, message: str):
+        problem = _PROBLEM_RE.match(message)
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: error: {problem[0].strip() if problem else 'bad arguments'}\n")

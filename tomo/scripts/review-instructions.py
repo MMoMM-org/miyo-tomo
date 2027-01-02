@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # review-instructions.py — Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
-# version: 0.11.0
+# version: 0.11.1
 """Pass 2 of /review: preview the section, deliver the set resumably, drop it, name the state.
 
 ``preview`` builds the plan from the approved document and the target note as they are now and prints it; nothing is
@@ -108,6 +108,7 @@ from lib import review_instructions_run as rir  # noqa: E402
 from lib import review_kado_conflict as rkc  # noqa: E402
 from lib import review_stage  # noqa: E402
 from lib import review_state as rs  # noqa: E402
+from lib.cli_parser import Parser  # noqa: E402
 from lib.kado_client import KadoClient, KadoError  # noqa: E402
 from lib.review_doc_read import doc_path_of, read_review  # noqa: E402
 from lib.review_instructions_run import NotFound, Refused, Run  # noqa: E402
@@ -221,7 +222,7 @@ def status(args: argparse.Namespace) -> dict:
 # ---------------------------------------------------------------- main
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Pass 2 of /review: preview, deliver, drop, status.")
+    p = Parser(description="Pass 2 of /review: preview, deliver, drop, status.")
     p.add_argument("--config", default="config/vault-config.yaml", help="vault-config.yaml path")
     p.add_argument("--profiles-dir", default=str(DEFAULT_PROFILES_DIR), help="framework profiles directory")
     p.add_argument("--tmp", default=DEFAULT_TMP, help="Where tomo-tmp/review/<stem>/ lives")

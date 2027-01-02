@@ -226,7 +226,8 @@ create. Stops (`unreadable`, `changed`, `refused`, `exists`) cost fewer.
 
 Script logs carry metadata only (CON-5). Note text, headings and the target path
 reach only stdout, in the fields the user needs to see. Every stderr line names
-a problem class or an exception type.
+a problem class or an exception type. That holds for a bad call too: a note name without quotes is not repeated
+([cli_parser.md](lib/cli_parser.md)).
 
 ## Output Contract
 

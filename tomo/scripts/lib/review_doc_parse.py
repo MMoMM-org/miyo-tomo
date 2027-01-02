@@ -1,5 +1,5 @@
 # review_doc_parse.py — the edited review document of /review read back: Approved line, sections, items by id.
-# version: 0.4.2
+# version: 0.4.3
 """Parse the review document after the user edited it (spec 045, T3.7, PRD F5, ADR-9, ADR-13).
 
 ``parse_document`` reads the text of ``<period> Review.md`` and returns a
@@ -196,8 +196,10 @@ def _split_frontmatter(lines: List[str]) -> tuple:
 def _load_yaml(text: str) -> Optional[dict]:
     import yaml
 
+    from lib.note_yaml import load_note_yaml
+
     try:
-        data = yaml.safe_load(text)
+        data = load_note_yaml(text)
     except yaml.YAMLError:
         return None
     return data if isinstance(data, dict) else None

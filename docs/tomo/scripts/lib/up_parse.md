@@ -114,3 +114,9 @@ parsed back to a list and recursed on (first non-empty element). A parse failure
 falls through to the old bare-stem path, so nothing regresses. This is the ROOT
 fix (fresh caches are clean after re-explore); the renderers additionally unwrap
 defensively so a still-dirty cache renders clean until re-explored.
+
+## An Impossible Date Does Not End the Reading
+
+Both places that read YAML use `load_note_yaml`, so `created: 2024-02-30` leaves the parent in place. `up: true` and an
+empty `up` are still no parent: [note_yaml](note_yaml.md). A number (`up: 2024`) is no parent either, but beside an
+impossible date it is read as the text `2024` and counts as one.

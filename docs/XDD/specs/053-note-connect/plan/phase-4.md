@@ -50,7 +50,7 @@ This phase makes the command usable in a session.
   4. **Validate:** Pins pass; each pinned sentence deleted once turns its test red; ruff clean.
   5. **Success:** `[ref: PRD/F1-AC1, F1-AC2, F2-AC8, F7-AC2, F7-AC6, F8-AC6]`
 
-- [ ] **T4.3 User documentation** `[activity: documentation]` `[parallel: true]`
+- [x] **T4.3 User documentation** `[activity: documentation]` `[parallel: true]`
 
   1. **Prime:** `docs/workflows/amend.md`, `PRIVACY.md`, `docs/release-notes.md`. `[ref: PRD/Feature 11]`
   2. **Test:** `tests/test_connect_docs.py`: the pages name each choice, each refusal, partly applied sets, the old MOC, the possible second entry after a change by hand, unsaved text, and the texts sent to the model; links resolve.

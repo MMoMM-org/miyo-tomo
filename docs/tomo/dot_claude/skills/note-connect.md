@@ -66,7 +66,15 @@ WHY: Only the user can decide about an unfinished run (F9-AC1). What can be offe
   question. Who wants to change something has to drop it.
 
 Start again drops a run on the way to a new one. So the text says when an entry is done, and not that a dropped run ends
-it: read that way, the new run would never start.
+it: read that way, the new run would never start. Step 3 can also end without a run, when it refuses the note or the user
+stops at a set that waits. The entry is done then too. Otherwise the next entries and the request would be lost with it.
+
+## Why an Error Ends Everything
+
+WHY: An end inside an entry ends that entry only: delivered, dropped, kept, refused. After exit 1 or 2 the next entry would
+mostly meet the same fault, and every one of them would ask a question first. So everything ends there. The unfinished runs
+are offered again by the next `/connect`, but nothing remembers the request, so the user hears that it is still open. An
+Abort at the first two steps ends everything as well: the user has said so, and no run has begun that could be meant.
 
 ## Why a Wish Counts Only for Its Note
 
@@ -214,9 +222,9 @@ the list would show another MOC with the same number, and the user could approve
 
 WHY: The view says every cause in words already. The codes are only needed when there is no view: for `nothing`, for a
 refused MOC and for findings. New content and the question about the one parent are needed only when the user asks for
-something, and a delivery seldom stops. Keeping all this out of `SKILL.md` keeps its last steps inside what survives a
-compaction. The sentences are those of the view (`WORDS` in `lib/connect_set.py`), and a test compares both, so the user
-reads the same words in both places.
+something, a note is seldom refused, and a delivery seldom stops. Keeping all this out of `SKILL.md` keeps its last steps
+inside what survives a compaction. The sentences are those of the view (`WORDS` in `lib/connect_set.py`), and a test
+compares both, so the user reads the same words in both places.
 
 ## Why `nothing` Ends With a Drop
 

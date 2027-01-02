@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Bash, AskUserQuestion
 argument-hint: "the note to connect"
 ---
 # Note Connect
-# version: 0.1.4
+# version: 0.1.5
 
 Connect one filed note with the user: parent MOC, entry in that MOC, related notes and tags. Then deliver them to the inbox as an instruction set for Hashi. Run the steps in order. Run every script from the instance root, the session's working directory, never from the skill's base directory. Write only `moc-names.txt` and `picks.json` in `tomo-tmp/connect/<stem>/` yourself; everything else goes through `python3 scripts/connect-instructions.py`. Never write to the note or to a MOC.
 
@@ -28,11 +28,12 @@ Connect one filed note with the user: parent MOC, entry in that MOC, related not
 
 - Write the name of a new section in the language of the MOC's other headings.
 - Drop: run `python3 scripts/connect-instructions.py drop --stem <stem>`, then report the drop.
-- Abort: before step 4, say that nothing more was written and end. In steps 4 to 6, and where step 7 offers it, say in one line that the proposals were discarded, then Drop.
+- Abort: at a question of step 1 or 2, say that nothing more was written and end everything; at that of step 3, take Stop. In steps 4 to 6, and where step 7 offers it, say in one line that the proposals were discarded, then Drop.
 - Report a drop: name each path in `landed` as a file that reached the inbox and that the user can delete there if it still exists. With `landed_unknown`, say that a file with a name starting `<stem>_` may still be in the inbox and that the user should look there. Otherwise, when `landed` is empty, say that nothing reached the inbox.
 - Keep for later: make no call and say that the next `/connect` offers that run again.
 - Exit 1 without a JSON answer: show the error verbatim. When it says "Kado failed", say so and that nothing was written by this call; otherwise say that the script itself failed. Once a stem exists, say that the next `/connect` offers the run again. Then stop.
 - Exit 2, or any failure of `read-shared-ctx.py`: when the error is about the arguments, correct the quoting and repeat the call once. Otherwise show the error verbatim and stop; do not drop the run.
+- Such a stop after exit 1 or 2 ends everything, also the entries of step 1. When the request was not handled yet, say so, and that it has to be typed again.
 
 ## 1. Unfinished runs
 
@@ -46,7 +47,7 @@ Take the entries of `drafts` one after another. Print the note (`target`), the n
 - `frozen` false, `items` null: say that its list is damaged and it cannot be continued, then ask `1 Drop · 2 Keep for later`.
 - `frozen` true: say that a file of it may be in the inbox already and that it can no longer be changed. Say that Finish writes what is missing, or, when no file is there and nothing else changed, the whole approved list at once, and that the user has to drop it to change something. Then ask `1 Finish · 2 Drop`. Finish: step 7 for that stem.
 
-An entry is done when its run is delivered, dropped or kept, after Start again the new run. Then take the next entry, also where a step says to end or stop. After the last entry go on to step 2 with the request. End instead when an answer was Resume, Finish or Start again and the request is empty or names that note.
+An entry is done when its run is delivered, dropped or kept; after Start again, the new run, or step 3 ending without one. Then take the next entry, also where a step says to end or stop. After the last entry go on to step 2 with the request. End instead when an answer was Resume, Finish or Start again and the request is empty or names that note.
 
 ## 2. Which note
 
@@ -75,11 +76,7 @@ python3 scripts/connect-instructions.py new --target='<path>'
   - `tags_left_out` `no-proposable-prefix`: no tags are proposed, since Tomo may propose none of the configured prefixes.
   - notice `links-unknown`: keep no hint; the list says it.
 - `waiting`: print `sets`, say that each changes this note, is not applied yet and is best applied first, since Hashi can refuse what a second set changes at the same place. Ask `1 Go on · 2 Stop`. Go on: `python3 scripts/connect-instructions.py new --target='<path>' --despite-waiting`. Stop: say that nothing more was written and end.
-- `refused`: say the sentence, and that nothing was written. Stop.
-  - `in-inbox`: the note is in the inbox; `/inbox` connects such notes when it files them.
-  - `review-note`: the note is maintained by `/review`; changes to it go through `/review`.
-  - `no-moc-list`: Tomo has no list of the vault's MOCs yet; run `/explore-vault` first.
-  - `unreadable`: the note may not exist, or the Kado key may lack access to it.
+- `refused`: Read "Refusals of step 3" in `reference/answers.md`, say the sentence of the `problem`, and that nothing was written. Stop.
 
 ## 4. Choose
 

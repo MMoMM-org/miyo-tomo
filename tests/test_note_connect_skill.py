@@ -1,4 +1,4 @@
-# version: 0.1.4
+# version: 0.1.5
 """test_note_connect_skill.py — spec 053 T4.2: the /connect command, its note-connect skill and the /tomo-help entry.
 
 F1-AC1, F1-AC2, F2-AC8, F7-AC2, F7-AC6, F8-AC6, and the model's part of F1-AC3 to AC9, F2, F4, F5, F7-AC4 and F9-AC3.
@@ -62,7 +62,7 @@ def _once(path: Path, sentence: str) -> None:
 # ── Files ────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("path, version", [(COMMAND, "0.1.0"), (SKILL, "0.1.4"), (ANSWERS, "0.1.4"), (HELP, "0.2.28"),
+@pytest.mark.parametrize("path, version", [(COMMAND, "0.1.0"), (SKILL, "0.1.5"), (ANSWERS, "0.1.5"), (HELP, "0.2.28"),
                                            (FIELDS, "0.1.4")], ids=["command", "skill", "answers", "help", "fields"])
 def test_carries_its_version(path, version):
     assert re.findall(r"^# version: (.*)$", _text(path), re.MULTILINE) == [version]
@@ -142,8 +142,8 @@ PINS = (
     'is.',
     "- Write the name of a new section in the language of the MOC's other headings.",
     '- Drop: run `python3 scripts/connect-instructions.py drop --stem <stem>`, then report the drop.',
-    '- Abort: before step 4, say that nothing more was written and end. In steps 4 to 6, and where step 7 offers it, say in'
-    ' one line that the proposals were discarded, then Drop.',
+    '- Abort: at a question of step 1 or 2, say that nothing more was written and end everything; at that of step 3, take '
+    'Stop. In steps 4 to 6, and where step 7 offers it, say in one line that the proposals were discarded, then Drop.',
     '- Report a drop: name each path in `landed` as a file that reached the inbox and that the user can delete there if it '
     'still exists. With `landed_unknown`, say that a file with a name starting `<stem>_` may still be in the inbox and that'
     ' the user should look there. Otherwise, when `landed` is empty, say that nothing reached the inbox.',
@@ -153,6 +153,8 @@ PINS = (
     'offers the run again. Then stop.',
     '- Exit 2, or any failure of `read-shared-ctx.py`: when the error is about the arguments, correct the quoting and '
     'repeat the call once. Otherwise show the error verbatim and stop; do not drop the run.',
+    '- Such a stop after exit 1 or 2 ends everything, also the entries of step 1. When the request was not handled yet, say'
+    ' so, and that it has to be typed again.',
     'Run `python3 scripts/connect-instructions.py drafts` before anything else.',
     'For each stem in `stale`: say in one line that a run whose state could not be read was discarded, then Drop.',
     'Take the entries of `drafts` one after another. Print the note (`target`), the number of `items` and the `created` '
@@ -165,9 +167,9 @@ PINS = (
     '- `frozen` true: say that a file of it may be in the inbox already and that it can no longer be changed. Say that '
     'Finish writes what is missing, or, when no file is there and nothing else changed, the whole approved list at once, '
     'and that the user has to drop it to change something. Then ask `1 Finish · 2 Drop`. Finish: step 7 for that stem.',
-    'An entry is done when its run is delivered, dropped or kept, after Start again the new run. Then take the next entry, '
-    'also where a step says to end or stop. After the last entry go on to step 2 with the request. End instead when an '
-    'answer was Resume, Finish or Start again and the request is empty or names that note.',
+    'An entry is done when its run is delivered, dropped or kept; after Start again, the new run, or step 3 ending without '
+    'one. Then take the next entry, also where a step says to end or stop. After the last entry go on to step 2 with the '
+    'request. End instead when an answer was Resume, Finish or Start again and the request is empty or names that note.',
     'When no note is named, ask in plain text which note to connect, and run nothing until it is named.',
     '- One path in `exact`: step 3 with it.',
     '- Several in `exact`: print them as a numbered list with their full paths and ask which one, or `0 Abort`.',
@@ -188,11 +190,8 @@ PINS = (
     'can refuse what a second set changes at the same place. Ask `1 Go on · 2 Stop`. Go on: `python3 '
     "scripts/connect-instructions.py new --target='<path>' --despite-waiting`. Stop: say that nothing more was written and "
     'end.',
-    '- `refused`: say the sentence, and that nothing was written. Stop.',
-    '- `in-inbox`: the note is in the inbox; `/inbox` connects such notes when it files them.',
-    '- `review-note`: the note is maintained by `/review`; changes to it go through `/review`.',
-    "- `no-moc-list`: Tomo has no list of the vault's MOCs yet; run `/explore-vault` first.",
-    '- `unreadable`: the note may not exist, or the Kado key may lack access to it.',
+    '- `refused`: Read "Refusals of step 3" in `reference/answers.md`, say the sentence of the `problem`, and that nothing '
+    'was written. Stop.',
     'When a wish is open, Read "New content" in `reference/answers.md` first and enter it as it says. Choose only the rest '
     'yourself.',
     '**MOCs.** Read `tomo-tmp/connect/<stem>/note.md`. Then load the MOC names:',
@@ -290,6 +289,10 @@ PINS = (
 # Of reference/answers.md all but the sentences of the view, which are compared with their source.
 ANSWER_PINS = (
     'The Rules of `SKILL.md` apply here too.',
+    '- `in-inbox`: the note is in the inbox; `/inbox` connects such notes when it files them.',
+    '- `review-note`: the note is maintained by `/review`; changes to it go through `/review`.',
+    "- `no-moc-list`: Tomo has no list of the vault's MOCs yet; run `/explore-vault` first.",
+    '- `unreadable`: the note may not exist, or the Kado key may lack access to it.',
     'Each finding names its `check`, the place in `picks.json` (`item`, counted from 0) or the MOC, and what to do '
     '(`detail`).',
     'Correct these yourself as `detail` says, without asking:',
@@ -536,7 +539,7 @@ def test_every_refusal_and_notice_of_new_has_its_sentence():
     assert len(notices) == 3 and len(left_out) == 2
     step = _section(SKILL, "3. Check the note")
     for code in problems:
-        assert len(re.findall(rf"^  - `{code}`: .{{20,}}", step, re.MULTILINE)) == 1, code
+        assert len(re.findall(rf"^- `{code}`: .{{20,}}", _section(ANSWERS, "Refusals of step 3"), re.MULTILINE)) == 1, code
     for code in notices:
         assert len(re.findall(rf"^  - notice `{code}`: .{{20,}}", step, re.MULTILINE)) == 1, code
     for code in left_out:
@@ -810,6 +813,16 @@ def test_a_heading_for_a_new_line_counts_only_where_there_is_no_place_yet(cli, t
     run = kit.Run(cli, tmp_path, place_heading={"parent": "Steps"}, related=[]).shown()
     assert ("a new line directly below `Steps`" in _view(tmp_path)) is below
     assert "Steps" not in str(run.propose())
+
+
+def test_start_again_can_end_without_a_run(cli):
+    """Then no run is left that could be delivered, dropped or kept, and the next entry has to be taken all the same."""
+    stem = cli.ok("new", "--target", PATH)["stem"]
+    assert [draft["items"] for draft in cli.ok("drafts")["drafts"]] == [0]
+    cli.ok("drop", "--stem", stem)
+    del cli.vault.files[PATH]
+    assert cli.ok("new", "--target", PATH) == {"status": "refused", "problem": "unreadable"}
+    assert cli.ok("drafts")["drafts"] == []
 
 
 def test_a_run_that_is_done_still_takes_new_content(run, cli):

@@ -1,7 +1,14 @@
 # Note Connect — Answers
-# version: 0.1.4
+# version: 0.1.5
 
 The Rules of `SKILL.md` apply here too.
+
+## Refusals of step 3
+
+- `in-inbox`: the note is in the inbox; `/inbox` connects such notes when it files them.
+- `review-note`: the note is maintained by `/review`; changes to it go through `/review`.
+- `no-moc-list`: Tomo has no list of the vault's MOCs yet; run `/explore-vault` first.
+- `unreadable`: the note may not exist, or the Kado key may lack access to it.
 
 ## Findings
 

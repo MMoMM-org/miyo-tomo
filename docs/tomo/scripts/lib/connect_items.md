@@ -73,3 +73,14 @@ the words of the list.
 
 "1 keep, 2 drop" moves the entry to the current parent, and a choice normally starts again with another MOC. But the user
 has just said what shall happen to number 2. So a choice from the same request holds for the new MOC too.
+
+## WHY a Moved Entry Says Which MOC Its Choice Is For (v0.6.0)
+
+Choices can wait while the picks are corrected, and the correction can name another MOC. At first the item only said "the
+user gave this choice just now". That counted for any MOC, so "1 replace, 2 drop" for a lost MOC came back as the preset of
+the next one: an old parent would have gone for a MOC the user never said that about.
+
+Most choices need nothing: they are for the MOC their item shows. Only the entry can move within one request. Then it
+carries `named`: the path of the chosen MOC, or an empty text for the MOC of a parent that stays. With that, a choice
+that waited counts for the MOC it was given for and for no other, whatever the picks name next. The MOC of the kept parent is not written down,
+because the request does not say which one it is when there are several.

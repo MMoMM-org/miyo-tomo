@@ -1,5 +1,5 @@
 # connect_items.py — the list the user approves: numbers, choices, and whether it still holds at delivery.
-# version: 0.5.0
+# version: 0.6.0
 """The items of one /connect run, decided without reading Kado (spec 053 T2.4, ADR-2, ADR-6).
 
     answer = propose(raw, offer, note, doc)          # raw: picks.json; doc: items.json as last shown, {"items": []} first
@@ -42,12 +42,13 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from lib.connect_build import (
-    BLOCKED, DONE, DROP, ENTRY, NAMED, OPEN, PARENT, RELATED, TAG, TAKE, Built, Note, build, changes_property,
-    effective,
+    BLOCKED, DONE, DROP, ENTRY, KEEP, KEPT_PARENT, NAMED, OPEN, PARENT, RELATED, TAG, TAKE, Built, Note, build,
+    changes_property, effective,
 )
 from lib.connect_meta import ITEMS_FILE, MetaError
 from lib.connect_picks import MAY_CHANGE, RELATED_NOT_FOUND, Offer, Picks, check, finding, related_key
 from lib.property_edit import has_comment
+from lib.vault_paths import nfc_lower
 
 REFUSED, NEEDS_PLACE, NOTHING, OK = "refused", "needs-place", "nothing", "ok"
 CHANGED, READY = "changed", "ready"
@@ -95,7 +96,8 @@ def _item_problem(item: Any) -> Optional[str]:
         return "an item is no object with all its keys"
     if item["kind"] not in (PARENT, ENTRY, RELATED, TAG) or item["state"] not in (OPEN, DONE, BLOCKED):
         return "an item has an unknown kind or state"
-    if not isinstance(item["key"], str) or not _is_number(item["number"]) or not _is_text_or_none(item["moc"]):
+    if not all(isinstance(text, str) for text in (item["key"], item.get(NAMED, ""))) or not (
+            _is_number(item["number"]) and _is_text_or_none(item["moc"])):
         return "an item has a value of the wrong type"
     if item["moc"] is None and item["kind"] in (PARENT, ENTRY):
         return "a parent or an entry has no MOC"
@@ -244,14 +246,35 @@ def wrong_words(words: Sequence[str], doc: Mapping[str, Any]) -> List[dict]:
     return _chosen(words, _checked(doc))[1]
 
 
+def _moved_to(entry: Mapping[str, Any], parent: Optional[Mapping[str, Any]]) -> Optional[str]:
+    """The value of ``NAMED`` for an entry the user just gave a choice; None when that is for the MOC the entry shows.
+    "1 keep, 2 drop" moves the entry and drops it there. ``parent``: the parent item with its choice from this request."""
+    if parent is None or parent["choice"] is None:
+        return None
+    keeps, in_chosen = parent["choice"] == KEEP, nfc_lower(entry["moc"]) == nfc_lower(parent["moc"])
+    if keeps != in_chosen:
+        return None
+    return KEPT_PARENT if keeps else parent["moc"]
+
+
+def _with_choices(items: Sequence[Mapping[str, Any]], chosen: Mapping[int, str]) -> List[dict]:
+    """The items with the choices of this request. An entry also says for which MOC, when the request moves it."""
+    after = [{**item, "choice": chosen.get(item["number"], item["choice"])} for item in items]
+    parent = next((item for item in after if item["kind"] == PARENT), None)
+    for item in after:
+        if item["kind"] == ENTRY and item["number"] in chosen:
+            item.pop(NAMED, None)
+            moc = _moved_to(item, parent)
+            item.update({} if moc is None else {NAMED: moc})
+    return after
+
+
 def choose(words: Sequence[str], raw: Any, offer: Offer, note: Note, doc: Mapping[str, Any]) -> Proposal:
     """The list with other choices. One wrong word, and nothing changes."""
     chosen, findings = _chosen(words, _checked(doc))
     if findings:
         return Proposal(REFUSED, findings=findings)
-    items = [{**item, "choice": chosen[item["number"]], NAMED: True} if item["number"] in chosen else item
-             for item in doc["items"]]
-    waiting = {**doc, "items": items, _UNSHOWN: True}
+    waiting = {**doc, "items": _with_choices(doc["items"], chosen), _UNSHOWN: True}
     answer = _proposed(raw, offer, note, waiting, gone_before(doc))
     return replace(answer, doc=waiting) if answer.status in (REFUSED, NEEDS_PLACE) else answer
 

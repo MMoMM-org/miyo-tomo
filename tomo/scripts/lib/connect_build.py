@@ -1,5 +1,5 @@
 # connect_build.py — makes the items of one /connect list, and their actions, from the picks and fresh readings.
-# version: 0.4.1
+# version: 0.5.0
 """What can be done for one note, item by item (spec 053 T2.4, ADR-3, ADR-5, ADR-6).
 
     built = build(picks, offer, note, former)        # picks, offer: lib/connect_picks; former: {key: item} as last shown
@@ -70,7 +70,9 @@ ADD, REPLACE, KEEP, TAKE, DROP = "add", "replace:", "keep", "take", "drop"
 
 CAUSE_THERE = "already-there"
 LINKS_UNKNOWN = "links-unknown"
-NAMED = "named"                                 # key of a former item: the user gave its choice in this request
+# Key of a former entry whose choice is for another MOC than the one it shows: the path of that MOC, or KEPT_PARENT.
+NAMED = "named"
+KEPT_PARENT = ""                                # the MOC of a parent that stays, whichever gets the entry
 
 Result = Tuple[Optional[dict], Optional[str]]
 
@@ -144,13 +146,15 @@ def _renumbered(choice: str, before: Sequence[Mapping], parents: Sequence[Mappin
     return f"{REPLACE}{next((p['n'] for p in same if p['n'] == old['n']), same[0]['n'])}"
 
 
-def _kept(old: Optional[Mapping], moc: Optional[str], choices: Sequence[str],
-          parents: Sequence[Mapping] = ()) -> Optional[str]:
+def _kept(old: Optional[Mapping], moc: Optional[str], choices: Sequence[str], parents: Sequence[Mapping] = (), *,
+          is_chosen: bool = True) -> Optional[str]:
     """The earlier choice among today's ``choices``; None when there is none for this item and this MOC.
-    One that was ``NAMED`` just now holds for another MOC too: "1 keep, 2 drop" moves the entry and drops it."""
+    ``is_chosen``: the MOC is the one of the picks, and not that of a parent that stays."""
     if old is None or old["choice"] is None:
         return None
-    if nfc_lower(old["moc"] or "") != nfc_lower(moc or "") and not old.get(NAMED):
+    given = old.get(NAMED, old["moc"]) or ""
+    fits = not is_chosen if NAMED in old and given == KEPT_PARENT else nfc_lower(given) == nfc_lower(moc or "")
+    if not fits:
         return None
     choice = old["choice"]
     if choice.startswith(REPLACE):
@@ -219,8 +223,7 @@ class _List:
 
     def _blocked_as(self, old: Mapping, cause: str) -> None:
         """The earlier item, its MOC cannot be used any more."""
-        kept = {name: value for name, value in old.items() if name != NAMED}
-        self.out.items.append({**kept, "state": BLOCKED, "cause": cause, "basis": _basis("moc", cause)})
+        self.out.items.append({**old, "state": BLOCKED, "cause": cause, "basis": _basis("moc", cause)})
 
     def blocked_places(self) -> None:
         """Says what is wrong with a place when no item does. ``no-place`` is nothing wrong: no line was wanted."""
@@ -325,8 +328,9 @@ class _List:
         listed = entry.cause == cm.CAUSE_LISTED
         item = self._item(
             ENTRY, ENTRY, _basis("moc", entry.basis), state=DONE if listed else BLOCKED if entry.cause else OPEN,
-            cause=entry.cause, choice=_kept(old, target.path, [TAKE, DROP]) or TAKE, new=entry.line, moc=target.path,
-            moc_name=target.name, section=entry.section, is_new=entry.is_new, above=entry.above, below=entry.below)
+            cause=entry.cause, choice=_kept(old, target.path, [TAKE, DROP], is_chosen=target is chosen) or TAKE,
+            new=entry.line, moc=target.path, moc_name=target.name, section=entry.section,
+            is_new=entry.is_new, above=entry.above, below=entry.below)
         if effective(item):
             self.entry_action = entry.action
 

@@ -378,6 +378,8 @@ ENTITY: Item (items.json)
   moc, moc_name: str | null      # parent and entry: the MOC the choice was made for
   parents: [{n, link, path | null, is_moc}]   # parent only; n is the number in replace:<n>
   section, is_new, above, below  # entry only
+  by_user: bool                  # the user asked for it; the list says so in place of a missing reason
+  heading: str | null            # the heading a new line goes under, when the note had no place
 
 ENTITY: Place (of a relationship in this note)
   form: line | property | callout | heading | ask | blocked

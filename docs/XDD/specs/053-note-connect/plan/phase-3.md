@@ -31,7 +31,7 @@ phase: 3
 
 This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_vault.py` and applied by `tests/hashi_stand_in.py`.
 
-- [ ] **T3.1 Set, readable file and view** `[activity: backend-api]`
+- [x] **T3.1 Set, readable file and view** `[activity: backend-api]`
 
   1. **Prime:** `lib/amend_set.py`, `lib/render_md.render_instructions_md`, `instructions-dryrun.py`. `[ref: SDD/User Interface & UX]`
   2. **Test:** `tests/test_connect_set.py`:
@@ -121,3 +121,4 @@ This phase delivers the whole lifecycle as a script, proven on `tests/note_fake_
 - **T3.4 (from T3.1):** the connect cases in `tests/test_052_set_gate.py` use `StagedDelivery` directly; switch them to the real script. Call `check_set` before `payloads.json` is stored.
 - **T3.3 (from T3.2):** read `lib/connect_read.py`. `propose` uses its own `Lookups(client, target).links_unknown` after the links are resolved; while it is true, a parent is "unknown", not "no MOC" or "no note", and the list must not say so. `Offer.problems` is `{row.get("name") or row["path"]: row["problem"]}` over `Looked.left_out`. The budget has no reserve: `propose` may use 12 calls; use the stored name count of the note, and measure the whole run.
 - **T3.4 (from T3.2):** `NO_SCRIPT_YET` keeps three entries until `deliver` writes a set; empty it then and add the cases.
+- **T3.3 (from T3.1):** `choose` on an item that is blocked and has no choices answers "this item is done"; say "not possible" there, as the list does (`connect_items._chosen`).

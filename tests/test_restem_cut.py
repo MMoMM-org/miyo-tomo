@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.0
+# version: 0.2.1
 """tests/test_restem_cut.py — a new name for a draft that is cut short never leaves two drafts that can be delivered.
 
 `/amend` moves the draft to a new stem (`restem_stage`). The call runs in a process of its own that ends, without any
@@ -247,8 +247,14 @@ def _is_a_link(root, stage):
     amend_meta.stage_dir(root, LATER).mkdir()
 
 
+def _names_a_link(root, stage):
+    _rename_in_meta(stage, LATER)
+    (root / "empty").mkdir()
+    amend_meta.stage_dir(root, LATER).symlink_to(root / "empty")
+
+
 @pytest.mark.parametrize("make", [_copied_by_hand, _copied_and_the_first_is_gone, _names_a_folder_in_use, _names_no_stem,
-                                  _is_frozen, _is_damaged, _is_a_link])
+                                  _is_frozen, _is_damaged, _is_a_link, _names_a_link])
 def test_a_folder_that_is_no_cut_move_keeps_its_name(drafted, capsys, make):
     script, root, stage = drafted
     make(root, stage)

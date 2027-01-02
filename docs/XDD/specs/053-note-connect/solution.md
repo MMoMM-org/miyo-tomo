@@ -542,7 +542,8 @@ ALGORITHM: propose
    Parent and entry have one key each, so a new MOC keeps both numbers. Their choices belong to the
    MOC: with another one they start at the preset again. When the user asked for that MOC, the
    parent starts at add, or at replace:<n> when only one parent is allowed.
-7. No open item → nothing. Otherwise write view.md; deliverable = some item changes something.
+7. No item, or every item is done → nothing. Otherwise write view.md; deliverable = some item changes something.
+   A list that holds only blocked items is shown with its causes and is not deliverable.
 ```
 
 Related picks that came from the section of the old MOC are removed when the MOC changes (F2-AC9); the model picks again from the new candidates.

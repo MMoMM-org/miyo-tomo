@@ -66,3 +66,4 @@ This phase makes the command usable in a session.
 
 - **T4.2 (from T2.5):** `drafts` can answer `items: null`: the list of that run is damaged. Without a landed file only `drop` works; with one, `deliver` finishes it.
 - **T4.1 (from T2.5):** docstrings and WHY pages of `amend-instructions.py`, `note-instructions.py`, `note_meta` and `tomo-note-view` still speak of two views; there are three.
+- **T4.2 (from T2.4):** when Tomo's own MOC is in the list with `keep` and the user then asks for that MOC, run `choose` for the parent; `moc_by: user` alone changes nothing, because the choice belongs to the MOC. `parents[].is_moc` says whether a parent is a MOC; the answer names one that is not, or that does not exist.

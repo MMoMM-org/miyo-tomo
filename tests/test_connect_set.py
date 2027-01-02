@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.3.0
+# version: 0.4.0
 """tests/test_connect_set.py — the set, the readable file and the approval list of one /connect run (spec 053 T3.1)."""
 from __future__ import annotations
 
@@ -445,6 +445,17 @@ def test_a_current_parent_that_is_no_moc_is_named():
     assert "current parents" not in view(run())
 
 
+def test_parents_are_unknown_when_kado_gave_no_links():
+    """Neither "no MOC" nor "no note": nobody knows."""
+    bench = run()
+    bench.resolve, bench.links_unknown = lambda target: None, True
+    text = view(bench)
+    assert "\n- current parents: `[[Food (MOC)]]` is unknown: Kado gave no answer\n" in part(text, 1)
+    assert f"\n- {connect_set.WORDS['links-unknown']}\n" in text
+    assert "no MOC Tomo knows" not in text and "no note Tomo can find" not in text
+    assert connect_set.WORDS["links-unknown"] not in view(run())
+
+
 def test_a_list_that_changes_nothing_says_so():
     line = "\n**Nothing in this list changes anything.**\n"
     assert line in view(run(), "1=keep", "2=drop", "3=drop", "4=drop", "5=drop")
@@ -522,7 +533,7 @@ def _identifiers() -> set[str]:
     """Every cause and every note an item or a list can carry, read from the libraries that make them."""
     tree = ast.parse(Path(connect_build.__file__).read_text(encoding="utf-8"))
     found = {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)
-             and re.fullmatch(r"(?:parent|no|related|tag|already)(?:-[a-z]+)+", node.value)}
+             and re.fullmatch(r"(?:parent|no|related|tag|already|links)(?:-[a-z]+)+", node.value)}
     found = found - connect_picks.DETAILS.keys() | {connect_picks.RELATED_NOT_FOUND}
     for module in (connect_build, connect_moc, connect_place, connect_tags, property_edit, relationship_lines):
         found |= {value for name, value in vars(module).items() if name.startswith(("CAUSE_", "MOC_"))}

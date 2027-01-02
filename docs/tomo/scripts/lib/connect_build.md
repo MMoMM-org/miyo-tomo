@@ -92,6 +92,12 @@ place, never its text.
 The list says "you asked for it" for a user's own pick, and where a new line goes. A reason alone does not tell who
 picked, because the model may give one for a user's pick too. And the basis names only the kind of place, never its text.
 
+## WHY `links-unknown` Is a Note of the List (v0.4.0)
+
+When Kado gives no links for the note, no parent has a path. Each would look like a link that leads nowhere, and no entry
+is proposed for it. That is wrong to say, because nobody knows. It is known only after a link was resolved, so the list
+asks at the end. The note goes the way all notes go: into the view, the answer and the reasons of `nothing`.
+
 ## WHY `numbered_parents` Is Public
 
 `new` shows the parents with numbers, and the model writes one of them as `replaces`. The list counts them again. Two ways

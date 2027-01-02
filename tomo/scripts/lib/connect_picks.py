@@ -1,5 +1,5 @@
 # connect_picks.py — reads picks.json, which the model writes, and says what has to be corrected in it.
-# version: 0.2.0
+# version: 0.3.0
 """The picks of one /connect run, checked (spec 053 T2.4, ADR-2).
 
     name = moc_name(raw)                             # the MOC to look at; None when the picks name none
@@ -23,6 +23,7 @@
 A finding is ``{check, item, detail}``: what is wrong, where (a place in the file such as ``related[1]``, counted from 0,
 or the name of a MOC), and what to correct, a fixed text. The checks, a closed list:
 
+    picks-missing, picks-not-json, picks-too-large                                      the file, connect_now.read_picks
     wrong-type, missing-key, unknown-key, duplicate, reason-missing                     the form
     moc-unknown, moc-is-note, moc-below-note, moc-excluded, moc-unreadable              as connect_moc.look
     parent-fits-with-moc, no-parent-to-fit, runners-up-too-many, replaces-unknown, replaces-missing
@@ -58,6 +59,9 @@ RELATED_NOT_FOUND = "related-not-found"
 MAY_CHANGE = frozenset({MOC_UNKNOWN, MOC_IS_NOTE, MOC_BELOW_NOTE, MOC_EXCLUDED, MOC_UNREADABLE, RELATED_NOT_FOUND})
 
 DETAILS = {
+    "picks-missing": "write picks.json into the folder of this run",
+    "picks-not-json": "the file is not valid JSON in UTF-8; write it again as one JSON object, without comments",
+    "picks-too-large": "the file is far too large; write only the keys of the picks, with short reasons",
     "missing-key": "add this key",
     "duplicate": "name it once",
     "reason-missing": "give a short reason",

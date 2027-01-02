@@ -82,6 +82,11 @@ showed the waiting sets alone.
 
 Owner decision 2027-01-01: the tag keeps a note out of `/moc-propose`. The user named this note.
 
+## WHY `read_target` Is Public (v0.4.0)
+
+`propose` and `choose` read the note again. What counts as unreadable, and what a frontmatter without properties is, must be
+the same there.
+
 ## WHY a Wrong Address of Kado Is Not `unreadable` (v0.3.0)
 
 `amend_target.visible` takes every "not found" for the note. Here `connect_moc.shown` decides, and a missing endpoint is

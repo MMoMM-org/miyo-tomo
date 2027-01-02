@@ -1,5 +1,5 @@
-# version: 0.1.0
-"""connect_vault_kit.py — an instance and a fake vault for the tests of connect-instructions.py (spec 053 T3.2).
+# version: 0.2.0
+"""connect_vault_kit.py — an instance and a fake vault for the tests of connect-instructions.py (spec 053 T3.2, T3.3).
 
 ``Vault`` answers what Kado answers: name and tag search, the tag list, and the graph, which follows the links in the
 text as Obsidian does. Every call is counted, so a test can hold the budget. All data is synthetic.
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -130,3 +131,41 @@ class Command:
         before = self.vault.call_count
         answer = self.ok(*argv)
         return answer, self.vault.call_count - before
+
+
+# Runs the script as its own process, with the fake vault of a file in place of Kado.
+SHIM = """
+import json, runpy, sys
+state_path, script, tests = sys.argv[1:4]
+sys.path.insert(0, tests)
+import connect_vault_kit as kit
+from lib import kado_client
+with open(state_path, encoding="utf-8") as file:
+    vault = kit.Vault(json.load(file))
+kado_client.KadoClient = vault
+sys.argv = [script, *sys.argv[4:]]
+try:
+    runpy.run_path(script, run_name="__main__")
+finally:
+    with open(state_path, "w", encoding="utf-8") as file:
+        json.dump(vault.files, file)
+"""
+
+
+class Process:
+    """Each call is a process of its own. Only the files of the vault live on between them."""
+
+    def __init__(self, root: Path, files: dict):
+        self.root, self.shim, self.state = root, root / "kado_shim.py", root / "vault.json"
+        self.shim.write_text(SHIM, encoding="utf-8")
+        self.state.write_text(json.dumps(files), encoding="utf-8")
+
+    def ok(self, *argv: str) -> dict:
+        done = subprocess.run(
+            [sys.executable, str(self.shim), str(self.state), str(SCRIPTS / "connect-instructions.py"), str(ROOT / "tests"),
+             *argv], cwd=self.root, capture_output=True, text=True, timeout=60)
+        assert (done.returncode, done.stderr) == (0, ""), done.stderr
+        return json.loads(done.stdout)
+
+    def files(self) -> dict:
+        return json.loads(self.state.read_text(encoding="utf-8"))

@@ -1,4 +1,4 @@
-# version: 0.1.1
+# version: 0.1.2
 """connect_items_kit.py — the Okonomiyaki note, its MOCs and its picks, for the tests of spec 053 T2.4.
 
 Everything is synthetic. MOCs are read with the real ``connect_moc.look`` from a fake vault, and sets are applied with
@@ -92,6 +92,7 @@ class Bench:
     unknown: set = field(default_factory=set)            # MOCs whose links Kado does not know
     missing: set = field(default_factory=set)            # notes that are gone
     excluded: set = field(default_factory=set)
+    links_unknown: bool = False                          # Kado gave no answer for the links of the note
     found_in: str = COOKING
     candidates: list = field(default_factory=lambda: [
         Candidate(RAMEN, "section", "Japan", ""), Candidate(DASHI, "section", "Japan", ""),
@@ -132,7 +133,8 @@ class Bench:
         block = {role: {"marker": marker, "position": self.position, "multi": self.multi[role], "separator": ", "}
                  for role, marker in (("parent", "up::"), ("peer", "related::"))}
         return Note(text=self.note, frontmatter=hashi.properties(self.note)[0], relationships=relationships_of(block),
-                    resolve=self.resolve, count=lambda path: self.counts.get(path, 1), editable=EDITABLE)
+                    resolve=self.resolve, count=lambda path: self.counts.get(path, 1), editable=EDITABLE,
+                    links_unknown=lambda: self.links_unknown)
 
     def _kept(self, answer):
         if answer.doc is not None:

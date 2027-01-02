@@ -1,0 +1,87 @@
+# connect_now.py — what picks.json and Kado say right now, as lib/connect_items takes it.
+# version: 0.1.0
+"""The readings behind one list of ``connect-instructions.py`` (spec 053 T3.3). ``deliver`` reads in the same way.
+
+    raw, findings = read_picks(stage)                # findings as in lib/connect_picks; then raw is None
+    now = read_now(client, run, setup, raw, from_moc)        # Now, None when Kado does not show the note
+    now.offer, now.note                              # for connect_items.propose, choose and deliver
+
+``run`` and ``setup`` come from lib/connect_read, ``from_moc`` is that of items.json. ``now.note.text`` is what the view
+needs. ``Offer.gone`` is left empty: what it means stands in lib/connect_picks.
+
+Kado calls: the note, its frontmatter and its links; two for the MOC of the picks and for each current parent that is a
+MOC; one per related note the user named. ``Note.count`` asks once per name that is written. The name count of the note is
+the stored one. A server that does not answer, refuses the sign-in or limits the rate raises.
+
+Design notes: docs/tomo/scripts/lib/connect_now.md
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, List, Mapping, Optional, Tuple
+
+from lib import connect_place
+from lib.connect_build import Note
+from lib.connect_check import read_target
+from lib.connect_meta import PICKS_FILE
+from lib.connect_moc import shown
+from lib.connect_picks import Offer, finding, moc_name, user_paths
+from lib.connect_read import NAME, Looked, Lookups, Run, Setup
+
+MAX_PICKS_BYTES = 200_000
+
+
+@dataclass(frozen=True)
+class Now:
+    """What the picks may name, and the note as just read."""
+    offer: Offer
+    note: Note
+
+
+def read_picks(stage: Path) -> Tuple[Any, List[dict]]:
+    """``(value, findings)`` of picks.json. What the value holds is checked by ``connect_picks.check``."""
+    def unusable(check: str) -> Tuple[None, List[dict]]:
+        return None, [finding(check, PICKS_FILE)]
+
+    try:
+        with open(stage / PICKS_FILE, "rb") as file:
+            data = file.read(MAX_PICKS_BYTES + 1)
+    except FileNotFoundError:
+        return unusable("picks-missing")
+    if len(data) > MAX_PICKS_BYTES:
+        return unusable("picks-too-large")
+    try:
+        return json.loads(data.decode("utf-8")), []
+    except (ValueError, RecursionError):
+        return unusable("picks-not-json")
+
+
+def _looked(client, run: Run, raw: Any, parents: Tuple[connect_place.Link, ...]) -> Looked:
+    """The MOC of the picks, then the current parents that are MOCs."""
+    looked, name = Looked(run.known), moc_name(raw)
+    if name is not None:
+        looked.look(client, NAME, name)
+    looked.look_parents(client, parents)
+    return looked
+
+
+def read_now(client, run: Run, setup: Setup, raw: Any, from_moc: Mapping[str, str]) -> Optional[Now]:
+    """Everything one list is built from; see the module docstring."""
+    read = read_target(client, run.known.note)
+    if read is None:
+        return None
+    text, frontmatter = read
+    lookups = Lookups(client, run.known.note)
+    parents = connect_place.read(text, frontmatter, setup.relationships, "parent", resolve=lookups.resolve).links
+    looked = _looked(client, run, raw, parents)
+    offer = Offer(
+        known=looked.known, mocs=tuple(looked.mocs),
+        problems={row.get("name") or row["path"]: row["problem"] for row in looked.left_out},
+        prefixes=run.prefixes, candidates=run.candidates, candidates_moc=run.candidates_moc,
+        notes=[path for path in user_paths(raw) if shown(lambda: client.read_frontmatter(path)) is not None],
+        from_moc=from_moc)
+    return Now(offer, Note(
+        text=text, frontmatter=frontmatter, relationships=setup.relationships, resolve=lookups.resolve,
+        count=lookups.count, editable=setup.editable, links_unknown=lambda: lookups.links_unknown))

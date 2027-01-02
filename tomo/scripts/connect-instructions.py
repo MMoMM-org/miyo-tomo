@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.2.1
+# version: 0.3.0
 """connect-instructions.py — lifecycle of one /connect run in tomo-tmp/connect/<stem>/.
 
 The note-connect skill calls this script for every step; the skill itself only writes moc-names.txt and picks.json.
@@ -34,9 +34,26 @@ Subcommands:
         Output: {status: ok, count, notices?: [{notice: links-unknown, path}]}      the notice: Kado gave no links of the
                  MOC at path, so its section yields no candidate
              or {status: refused, problem: as look, or heading-unknown}
+  propose --stem S
+        Builds the list from picks.json and from fresh readings, and writes the view. Items that are the same keep number
+        and choice.
+        Output: {status: ok, items: [{number, kind, choice, choices}], notes: [{note, item, links?}],
+                 runners_up: [{name, reason}], deliverable}      kind: parent | entry | related | tag; choice null: done;
+                 deliverable false: nothing in the list changes anything
+             or {status: nothing, reasons: [{note, item, links?}]}: everything is there, or there is nothing to propose
+             or {status: needs-place, relationship: parent | peer, headings: [text]}: ask under which heading the line
+                 goes; the answer, or "none", goes into place_heading of picks.json; then propose again
+             or {status: refused, findings: [{check, item, detail}]}: correct picks.json; then propose again
+             or {status: refused, problem: unreadable}
+        Without ok there is no view. notes, reasons and checks: lib/connect_build and lib/connect_picks.
+  choose --stem S <number>=<choice>...
+        The same list with other choices. One wrong word, and no choice changes.
+        Output: as propose. When it is needs-place, or refused for something in picks.json, the choices are kept for the
+                 next propose
+             or {status: refused, problem: picks-changed}: picks.json is not the one of the last list; propose first
 
 Exit: 0 answered; 1 Kado failed or is not configured; 2 bad invocation, configuration, stage or local I/O (no JSON).
-A run of which a file may be in the inbox is frozen: look and candidates answer exit 2.
+A run of which a file may be in the inbox is frozen: look, candidates, propose and choose answer exit 2.
 
 stdout carries one JSON object; stderr carries the class of a problem, never note text.
 
@@ -46,20 +63,24 @@ from __future__ import annotations
 
 import argparse
 import sys
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
+from typing import Callable
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from lib import connect_check, connect_moc, connect_place, connect_read, connect_related, connect_tags  # noqa: E402
+from lib import (  # noqa: E402
+    connect_check, connect_items, connect_moc, connect_now, connect_place, connect_read, connect_related, connect_set,
+    connect_tags,
+)
 from lib import run_id as run_id_lib  # noqa: E402
 from lib.amend_meta import remove_view  # noqa: E402
 from lib.connect_read import NAME, PATH  # noqa: E402
-from lib.connect_build import is_moc, numbered_parents  # noqa: E402
+from lib.connect_build import LINKS_UNKNOWN, is_moc, numbered_parents  # noqa: E402
 from lib.connect_meta import (  # noqa: E402
-    INVENTORY_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, create_stage, fill_stage, list_stages, read_meta, stage_dir,
-    utc_now,
+    INVENTORY_FILE, ITEMS_FILE, NOTE_FILE, SHARED_CTX_FILE, ConnectMeta, create_stage, fill_stage, list_stages,
+    mark_proposed, picks_proposed, read_items, read_meta, stage_dir, utc_now, write_file, write_view,
 )
 from lib.ctx_inventory import TagPrefixesError  # noqa: E402
 from lib.kado_client import KadoClient  # noqa: E402
@@ -68,9 +89,10 @@ from lib.stage_cli import UsageError, emit, existing, exit_code, note_arg, refus
 SCRIPT = "connect-instructions"
 KADO_INTERVAL_S = 0.3                                # Kado takes 20 calls in 5 seconds from one address
 MAX_LOOKED = 6
-LINKS_UNKNOWN = "links-unknown"
 NO_PROPOSABLE = "no-proposable-prefix"
 HEADING_UNKNOWN = "heading-unknown"
+PICKS_CHANGED = "picks-changed"
+SHOWN_OF_ITEM = ("number", "kind", "choice", "choices")
 
 
 def _client():
@@ -200,6 +222,63 @@ def cmd_candidates(args: argparse.Namespace) -> dict:
     return {"status": "ok", "count": len(found), **({"notices": notices} if notices else {})}
 
 
+# ── propose and choose ───────────────────────────────────────────────────────
+
+
+def _show(stage: Path, meta: ConnectMeta, doc: dict, note_text: str, *, mark: bool) -> None:
+    """Writes the view, then the list it shows; ``mark``: picks.json is the one of this list. When the list cannot be
+    stored, the view goes too."""
+    write_view(Path.cwd(), connect_set.render_view(meta.target, doc, note_text))
+    try:
+        if mark:
+            mark_proposed(stage, meta)
+        write_file(stage, ITEMS_FILE, doc)
+    except OSError:
+        remove_view(Path.cwd())
+        raise
+
+
+def _listed(answer: connect_items.Proposal) -> dict:
+    """The answer on stdout: numbers, choices and causes; the values stand in the view."""
+    if answer.status == connect_items.REFUSED:
+        return {"status": answer.status, "findings": answer.findings}
+    if answer.status == connect_items.NEEDS_PLACE:
+        return {"status": answer.status, "relationship": answer.relationship, "headings": list(answer.headings)}
+    if answer.status == connect_items.NOTHING:
+        return {"status": answer.status, "reasons": answer.reasons}
+    return {"status": answer.status, "items": [{key: item[key] for key in SHOWN_OF_ITEM} for item in answer.doc["items"]],
+            "notes": answer.doc["notes"], "runners_up": answer.doc["runners_up"], "deliverable": answer.deliverable}
+
+
+def _list(run_parts: tuple, decide: Callable[..., connect_items.Proposal], *, mark: bool) -> dict:
+    """Reads, lets ``decide`` build the list, stores and shows it."""
+    stage, meta, setup, run = run_parts
+    raw, findings = connect_now.read_picks(stage)
+    if findings:
+        return {"status": connect_items.REFUSED, "findings": findings}
+    doc = read_items(stage)
+    now = connect_now.read_now(_client(), run, setup, raw, doc.get("from_moc", {}))
+    if now is None:
+        return _refused(connect_check.UNREADABLE)
+    answer = decide(raw, now.offer, now.note, doc)
+    if answer.status == connect_items.OK:
+        _show(stage, meta, answer.doc, now.note.text, mark=mark)
+    elif answer.doc is not None:
+        write_file(stage, ITEMS_FILE, answer.doc)
+    return _listed(answer)
+
+
+def cmd_propose(args: argparse.Namespace) -> dict:
+    return _list(_run(args), connect_items.propose, mark=True)
+
+
+def cmd_choose(args: argparse.Namespace) -> dict:
+    stage, meta, *_ = run_parts = _run(args)
+    if not picks_proposed(stage, meta):
+        return _refused(PICKS_CHANGED)
+    return _list(run_parts, partial(connect_items.choose, args.choices), mark=False)
+
+
 # ── entry point ──────────────────────────────────────────────────────────────
 
 
@@ -221,10 +300,16 @@ def _parser() -> argparse.ArgumentParser:
     candidates.add_argument("--stem", required=True)
     candidates.add_argument("--moc", help="Name of the MOC; with --section.")
     candidates.add_argument("--section", help="Heading in the MOC; with --moc.")
+    propose = sub.add_parser("propose", help="Build the list from picks.json and show it.")
+    propose.add_argument("--stem", required=True)
+    choose = sub.add_parser("choose", help="Change choices in the list.")
+    choose.add_argument("--stem", required=True)
+    choose.add_argument("choices", nargs="+", metavar="<number>=<choice>", help="For example 1=replace:1 4=drop.")
     return p
 
 
-COMMANDS = {"drafts": cmd_drafts, "find": cmd_find, "new": cmd_new, "look": cmd_look, "candidates": cmd_candidates}
+COMMANDS = {"drafts": cmd_drafts, "find": cmd_find, "new": cmd_new, "look": cmd_look, "candidates": cmd_candidates,
+            "propose": cmd_propose, "choose": cmd_choose}
 
 
 def main(argv: list[str] | None = None) -> int:

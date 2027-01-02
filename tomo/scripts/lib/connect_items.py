@@ -1,5 +1,5 @@
 # connect_items.py — the list the user approves: numbers, choices, and whether it still holds at delivery.
-# version: 0.2.1
+# version: 0.2.2
 """The items of one /connect run, decided without reading Kado (spec 053 T2.4, ADR-2, ADR-6).
 
     answer = propose(raw, offer, note, doc)          # raw: picks.json; doc: items.json as last shown, {"items": []} first
@@ -211,8 +211,9 @@ def _chosen(words: Sequence[str], doc: Mapping[str, Any]) -> Tuple[Dict[int, str
             findings.append(finding("number-unknown", str(number)))
         elif choice not in items[number]["choices"]:
             offered = ", ".join(items[number]["choices"])
+            state = "done" if items[number]["state"] == DONE else "not possible"
             findings.append(finding("choice-unknown", str(number), f"this item offers: {offered}" if offered else
-                                    "this item is done; there is nothing to choose"))
+                                    f"this item is {state}; there is nothing to choose"))
         elif chosen.setdefault(number, choice) != choice:
             findings.append(finding("number-twice", str(number)))
     return chosen, findings

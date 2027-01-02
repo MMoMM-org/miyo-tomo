@@ -3,7 +3,7 @@
 """tests/test_connect_instructions.py — drafts, find, new, look and candidates on a fake vault (spec 053 T3.2).
 
 F1-AC3 to F1-AC9, F2-AC6, F3-AC2, F4-AC2, F9-AC1. Each answer and each refusal of the command table, what a call leaves
-behind, the exit codes, and the number of Kado calls until the list.
+behind and the exit codes. propose and choose are in test_connect_propose.py.
 """
 from __future__ import annotations
 
@@ -822,7 +822,7 @@ def test_note_text_stays_in_the_files_of_the_stage(cli, root, vault):
     assert holding == {"note.md", "candidates.md"}
 
 
-# ── together with read-shared-ctx.py, and the budget ─────────────────────────
+# ── together with read-shared-ctx.py, and the cost of a set ──────────────────
 
 
 def _shared_ctx(stage, *flags):
@@ -840,22 +840,8 @@ def test_the_context_is_read_by_the_script_of_the_inbox(cli, root):
     assert [moc["path"] for moc in answer["mocs"]] == [JAPAN] and answer["unresolved"] == ["No such"]
 
 
-# What `propose` still needs: the note, its frontmatter, links and name; two MOCs with their links; the names of the
-# new parent and of three related notes.
-CALLS_OF_PROPOSE = 4 + 2 * 2 + 4
-
-
-def test_at_most_40_calls_until_the_list(cli, vault):
-    """One parent, two MOCs looked at, one shared tag, twelve candidates of which the section gives four."""
-    _tagged(vault, *(f"N/Note {n:02}.md" for n in range(20)))
-    vault.files[COOKING] = "## Japan\n- [[Ramen]]\n- [[Dashi]]\n- [[Udon]]\n- [[Pizza]]\n"
-    calls = [cli.calls("find", "--name", "Okonomiyaki")[1]]
-    answer, count = cli.calls(*NEW)
-    stem = answer["stem"]
-    calls += [count, cli.calls("look", "--stem", stem, "--moc", "Cooking (MOC)", "--moc", "Japan (MOC)")[1]]
-    answer, count = cli.calls("candidates", "--stem", stem, "--moc", "Cooking (MOC)", "--section", "Japan")
-    calls.append(count)
-    assert answer["count"] == 12 and calls == [1, 5, 6, 16]
-    assert sum(calls) + CALLS_OF_PROPOSE <= 40
+def test_each_set_in_the_inbox_costs_one_call_more(cli, vault):
+    """The budget of the whole run is counted in test_connect_propose.py."""
+    assert cli.calls(*NEW)[1] == 5
     _waiting(vault, target=RAMEN)
-    assert cli.calls(*NEW)[1] == 6, "one more per set in the inbox"
+    assert cli.calls(*NEW)[1] == 6

@@ -53,5 +53,8 @@ nobody can tell whether the choice was given for the MOC of today, so `null` is 
 The user answers to what stands there. A number or choice that is not on it changes nothing at all, also when the other
 words were right: half of a request is hard to notice.
 
+An item can have no choices for two reasons: it is done, or its MOC was lost after it was done. The finding says which, in
+the words of the list.
+
 "1 keep, 2 drop" moves the entry to the current parent, and a choice normally starts again with another MOC. But the user
 has just said what shall happen to number 2. So a choice from the same request holds for the new MOC too.

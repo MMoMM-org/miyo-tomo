@@ -396,7 +396,7 @@ CALLS = [("amend-instructions.py", ["drafts"])] + [
     ("note-instructions.py", ["new", "--template", "t_note_tomo"]),
     *(("connect-instructions.py", argv) for argv in (
         ["drafts"], ["find", "--name", "x"], ["new", "--target", "x.md"], ["look", "--stem", STEM],
-        ["candidates", "--stem", STEM]))]
+        ["candidates", "--stem", STEM], ["propose", "--stem", STEM], ["choose", "--stem", STEM, "1=drop"]))]
 
 
 @pytest.mark.parametrize("script, argv", CALLS, ids=lambda v: v if isinstance(v, str) else v[0])

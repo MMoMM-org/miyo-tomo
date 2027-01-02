@@ -81,4 +81,5 @@ item that is not blocked, or one whose cause lies in the new value. Every other 
 
 A current parent can be no MOC, or a link to a note that is not found. The user should know before choosing between add
 and replace. The reason cannot carry it: it is the model's text, and a user's own pick has none. The line says that Tomo
-finds no note, not that none exists, because an empty answer of Kado does not prove that.
+finds no note, not that none exists, because an empty answer of Kado does not prove that. Without any answer
+(`links-unknown`) the parent is called unknown (v0.3.0).

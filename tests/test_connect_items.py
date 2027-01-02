@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# version: 0.1.3
+# version: 0.1.4
 """tests/test_connect_items.py — the list, its numbers and choices, and the comparison at delivery (spec 053 T2.4)."""
 from __future__ import annotations
 
@@ -87,6 +87,18 @@ def test_a_wrong_word_changes_nothing(words, expected):
     before = json.dumps(bench.doc)
     answer = bench.choose("3=drop", *words)
     assert checks(answer) == [expected] and answer.doc is None and json.dumps(bench.doc) == before
+
+
+def test_an_item_without_choices_says_why():
+    """Done is done. One that lost its MOC afterwards is not possible, as the list says."""
+    bench = shown(graph={COOKING: [PATH]})
+    (found,) = bench.choose("2=drop").findings
+    assert (found["check"], found["detail"]) == ("choice-unknown", "this item is done; there is nothing to choose")
+    del bench.mocs[COOKING]
+    bench.deliver()
+    assert (bench.item("entry")["state"], bench.item("entry")["choices"]) == ("blocked", [])
+    (found,) = bench.choose("2=drop").findings
+    assert (found["check"], found["detail"]) == ("choice-unknown", "this item is not possible; there is nothing to choose")
 
 
 def test_nothing_taken_cannot_be_delivered():

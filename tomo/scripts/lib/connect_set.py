@@ -1,5 +1,5 @@
 # connect_set.py — the instruction set, its readable file and the approval list of one /connect run.
-# version: 0.2.1
+# version: 0.3.0
 """Turn a ``Proposal`` of lib/connect_items into what is delivered and what is shown (spec 053 T3.1).
 
     texts = payloads(meta, proposal.actions)         # on ready: {step: text} of both inbox files, for write_payloads
@@ -22,7 +22,9 @@ import json
 from typing import Any, Dict, Mapping, Sequence
 
 from lib import amend_set
-from lib.connect_build import BLOCKED, DONE, DROP, ENTRY, KEEP, OPEN, PARENT, RELATED, REPLACE, TAG, effective
+from lib.connect_build import (
+    BLOCKED, DONE, DROP, ENTRY, KEEP, LINKS_UNKNOWN, OPEN, PARENT, RELATED, REPLACE, TAG, effective,
+)
 from lib.connect_meta import STEPS, ConnectMeta
 from lib.connect_place import CALLOUT, HEADING, LINE, PROPERTY
 from lib.note_paths import has_unsafe_char
@@ -49,6 +51,8 @@ WORDS = {
     "related-from-other-moc": "it came from the section of another MOC",
     "related-not-found": "no note has this path any more",
     "tag-there": "the note has this tag already",
+    LINKS_UNKNOWN: "Kado does not know the links of this note, so Tomo cannot tell which notes its parents are, nor "
+                   "propose an entry in the MOC of one",
     # The place in the note
     "two-places": "it stands in a line and in a property, and Tomo cannot tell which one counts",
     "two-lines": "it stands in two lines, and Hashi would change the first one only",
@@ -174,10 +178,11 @@ def _is_known_empty(item: Mapping[str, Any]) -> bool:
     return item["cause"] in _PLACE_WAS_READ and item["basis"]["place"] != BLOCKED
 
 
-def _odd_parents(item: Mapping[str, Any]) -> str:
-    """The current parents that are no MOC, or that no note was found for."""
+def _odd_parents(item: Mapping[str, Any], links_unknown: bool) -> str:
+    """The current parents that are no MOC, that no note was found for, or that nobody knows."""
+    lost = " is unknown: Kado gave no answer" if links_unknown else " leads to no note Tomo can find"
     return ", ".join(
-        _span(f"[[{parent['link']}]]") + (" is no MOC Tomo knows" if parent["path"] else " leads to no note Tomo can find")
+        _span(f"[[{parent['link']}]]") + (" is no MOC Tomo knows" if parent["path"] else lost)
         for parent in item.get("parents", ()) if not parent["is_moc"])
 
 
@@ -219,7 +224,7 @@ def _runners_up(rows: Sequence[Mapping[str, str]]) -> str:
     return ", ".join(_span(row["name"]) + (f" ({_span(row['reason'])})" if row["reason"] else "") for row in rows)
 
 
-def _item(item: Mapping[str, Any], runners_up: Sequence[Mapping[str, str]]) -> str:
+def _item(item: Mapping[str, Any], runners_up: Sequence[Mapping[str, str]], links_unknown: bool) -> str:
     title = _TITLES[item["kind"]] + (f" {_span(item['moc_name'])}" if item["moc_name"] else "")
     others = [_choice(choice, item) for choice in item["choices"] if choice != item["choice"]]
     lines = {
@@ -228,7 +233,7 @@ def _item(item: Mapping[str, Any], runners_up: Sequence[Mapping[str, str]]) -> s
         "where": _where(item),
         "because": _words(item["cause"]) if item["state"] == BLOCKED else "",
         "why": _why(item),
-        "current parents": _odd_parents(item),
+        "current parents": _odd_parents(item, links_unknown),
         "other choices": ", ".join(others),
         "also fitting": _runners_up(runners_up) if item["kind"] == PARENT else ""}
     return "\n".join([f"**{item['number']}.** {title} · {_status(item)}",
@@ -257,7 +262,8 @@ def _changes_property(item: Mapping[str, Any]) -> bool:
 def render_view(target: str, doc: Mapping[str, Any], note_text: str) -> str:
     """The list for the approval: every item, what has no item, and what the user has to know."""
     items, runners_up = doc["items"], doc["runners_up"]
-    parts = [_head(target, items), *(_item(item, runners_up) for item in items)]
+    links_unknown = any(row["note"] == LINKS_UNKNOWN for row in doc["notes"])
+    parts = [_head(target, items), *(_item(item, runners_up, links_unknown) for item in items)]
     rest = [_note(row) for row in doc["notes"]]
     if runners_up and not any(item["kind"] == PARENT for item in items):
         rest.append(f"- also fitting: {_runners_up(runners_up)}")

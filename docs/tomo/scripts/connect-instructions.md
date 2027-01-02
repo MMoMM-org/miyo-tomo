@@ -1,7 +1,8 @@
 # WHY: connect-instructions.py
 
 > Rationale for decisions in `tomo/scripts/connect-instructions.py` (spec 053, #300).
-> The script owns the lifecycle of one `/connect` run: `drafts`, `find`, `new`, `look`, `candidates`.
+> The script owns the lifecycle of one `/connect` run: `drafts`, `find`, `new`, `look`, `candidates`, `propose`,
+> `choose`.
 
 ## WHY a Script of Its Own (ADR-1)
 
@@ -10,7 +11,7 @@ depend on each other. One state machine for both would weaken both. What is the 
 rules in `lib/amend_meta.py`, the argument checks and exit codes in `lib/stage_cli.py`.
 
 The script holds arguments, the order of the steps and the answers. Reading stands in `lib/connect_read.py`, each rule in
-its own `lib/connect_*`.
+its own `lib/connect_*`. What a list is built from is read in `lib/connect_now.py`.
 
 ## WHY stdout Names Each Field
 
@@ -80,6 +81,44 @@ both, only the shared tags count.
 Once a file of the set may be in the inbox, the set is finished as built (ADR-11). New candidates could only lead to
 another list, and no list may be built any more.
 
+## WHY `propose` and `choose` Are One Path
+
+Both read the same things and build the list anew. They differ in one point: `choose` changes choices first. What was shown
+is then what the next call starts from.
+
+## WHY the Answer Holds Numbers and Not Values
+
+The list stands in `view.md`, and that file is what the user approves. If the model got the values too, it would tell them
+in its own words, and the user would approve those. Causes, links and headings are there, because the model has to ask
+about them.
+
+## WHY There Is No View Without `ok`
+
+Every call removes the view first. A refusal or a question for a heading shows no list, and an old one on the screen would
+look like the answer. After a wrong word for `choose` nothing has changed, so the next call shows the same list again.
+
+## WHY Waiting Choices Are Stored
+
+"3 take, 5 drop" can bring up a question first. The words of the user were right, so they must not be lost. They are kept in
+`items.json` and marked as not shown, and the next `propose` goes on with them.
+
+## WHY `choose` Is Refused With `picks-changed`
+
+The user chooses by the numbers of the list that was shown. When `picks.json` was edited since, the same call would also
+bring in new content that nobody has seen. Only `propose` records which file a list belongs to, and only when it showed
+one.
+
+## WHY the View Is Written Before the List Is Stored
+
+`items.json` says what the user has seen. If it were stored first and the view then failed, choices would count as
+approved that nobody was shown. The other way round, the view is removed again. For the same reason `items.json` comes last,
+after the record of `picks.json`: a new record with an old list only makes `deliver` ask again.
+
+## WHY a Note That Is Gone Is `unreadable` Here Too
+
+The run can be days old. The note may have been moved or deleted since, and the user has to hear that in the same words as
+in `new`.
+
 ## WHY 0.3 Seconds Between Two Calls
 
 Kado takes 20 calls in 5 seconds from one address. One reading run makes more than that. The client would wait and try
@@ -96,7 +135,8 @@ For a note with one parent and plain ASCII names (another name costs one more se
 | `new` | 5: note, frontmatter, inbox, links, name; 1 more per set in the inbox |
 | `look` | 2 per MOC: each one named and each parent that is a MOC |
 | `candidates` | 2 for the MOC, 1 for the tag list, 1 per tag that is searched, 1 per note read (12 are kept) |
+| `propose`, `choose` | 3 for the note, 2 per MOC (the chosen one and each parent that is one), 1 per name written, 1 per note the user named |
 
-With two MOCs in one `look`, one tag and twelve candidates that is 28. The readings for `propose` take 12 more, which
-is the limit of 40. A name with an umlaut costs one search more each time it is looked up: 43 when only the note has one,
+With two MOCs in one `look`, one tag and twelve candidates that is 28. `propose` takes 11 more with three related notes, so
+39 of 40 are used. A name with an umlaut costs one search more each time it is looked up: 43 when only the note has one,
 47 when every name has.

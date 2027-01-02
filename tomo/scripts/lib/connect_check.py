@@ -1,5 +1,5 @@
 # connect_check.py — finds the note the user names and decides whether /connect may work on it.
-# version: 0.3.0
+# version: 0.4.0
 """Which note is meant, and may it be connected (spec 053 T2.1).
 
     find_notes(client, name)                                      # Found: ``find`` of connect-instructions.py
@@ -10,7 +10,8 @@
 ``Found.contains`` has the notes whose name contains it, the shortest first. Each has at most LIMIT paths; ``more`` is
 how many are left out. ``name`` may carry ``.md`` and leading folders, or be a pasted ``[[link#heading|text]]``.
 
-``search_notes(client, text)`` gives the paths of the notes whose file name contains ``text``.
+``search_notes(client, text)`` gives the paths of the notes whose file name contains ``text``. ``read_target(client, path)``
+gives ``(text, frontmatter)`` of the note, None when Kado does not show it.
 
 ``check_new`` takes ``inbox`` as a ``vault_folder`` value and ``inventory`` of ``ctx_inventory.connect_context``, None
 when there is no cache. ``Check.problem`` is None or the first that holds:
@@ -181,6 +182,16 @@ def _problem_before_reading(target: str, inbox: str, inventory: Optional[dict]) 
     return None if (inventory or {}).get("mocs") else NO_MOC_LIST
 
 
+def read_target(client, target: str) -> Optional[Tuple[str, dict]]:
+    """Text and properties of the note; no properties when Kado gives no mapping."""
+    read = shown(lambda: client.read_note(target))
+    properties = None if read is None else shown(lambda: client.read_frontmatter(target))
+    if read is None or properties is None:
+        return None
+    frontmatter = properties.get("content")
+    return read.get("content") or "", frontmatter if isinstance(frontmatter, dict) else {}
+
+
 def check_new(client_factory: Callable[[], Any], target: str, inbox: str, inventory: Optional[dict], *,
               despite_waiting: bool = False) -> Check:
     """Run every check of ``new`` in order; Kado is asked only after the checks that need no read."""
@@ -188,15 +199,12 @@ def check_new(client_factory: Callable[[], Any], target: str, inbox: str, invent
     if problem:
         return Check(problem=problem)
     client = client_factory()
-    read = shown(lambda: client.read_note(target))
-    properties = None if read is None else shown(lambda: client.read_frontmatter(target))
-    if read is None or properties is None:
+    read = read_target(client, target)
+    if read is None:
         return Check(problem=UNREADABLE)
-    content = read.get("content") or ""
+    content, frontmatter = read
     if hashi_anchor.has_marker(hashi_anchor.hashi_lines(content)):
         return Check(problem=REVIEW_NOTE)
-    frontmatter = properties.get("content")
-    frontmatter = frontmatter if isinstance(frontmatter, dict) else {}
     waiting, notices = _waiting_sets(client, inbox, target)
     if is_excluded_note(_property_tags(frontmatter) + connect_tags.in_text(content)):
         notices.insert(0, {"notice": NOTICE_EXCLUDE_NOTE})

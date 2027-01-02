@@ -1,13 +1,14 @@
 # connect_build.py — makes the items of one /connect list, and their actions, from the picks and fresh readings.
-# version: 0.3.1
+# version: 0.4.0
 """What can be done for one note, item by item (spec 053 T2.4, ADR-3, ADR-5, ADR-6).
 
     built = build(picks, offer, note, former)        # picks, offer: lib/connect_picks; former: {key: item} as last shown
 
 ``Note`` is the note as just read: ``text``, ``frontmatter`` (``content`` of Kado's frontmatter read), ``relationships``
-of ``relationships_of``, ``editable`` (callout types of the configuration), and two lookups: ``resolve(target)`` gives the
-path a link means or None, ``count(path)`` how many notes carry the name of that note, None when unknown. Its path and
-the count of its own name are in ``offer.known``.
+of ``relationships_of``, ``editable`` (callout types of the configuration), and three lookups: ``resolve(target)`` gives the
+path a link means or None, ``count(path)`` how many notes carry the name of that note, None when unknown, and
+``links_unknown()`` whether ``resolve`` had no answer of Kado to go by. Its path and the count of its own name are in
+``offer.known``.
 
 An item is a dict:
 
@@ -37,6 +38,8 @@ of everything taken that is possible, each with an empty ``id``, in the order th
     related-one-only                one link is allowed there
     related-from-other-moc          it came from the section of another MOC
     tag-there                       item: the tag
+    links-unknown                   no link of the note has a path, because Kado gave no answer: a parent without one is
+                                    unknown, neither "no MOC" nor "no note"
     a cause of connect_place        this place is blocked and no item says so; item: parent or peer, and ``links`` has the
                                     links that stand there
     a problem of connect_moc.look   a current parent cannot get the entry; item: its path
@@ -66,6 +69,7 @@ OPEN, DONE, BLOCKED = "open", "done", "blocked"
 ADD, REPLACE, KEEP, TAKE, DROP = "add", "replace:", "keep", "take", "drop"
 
 CAUSE_THERE = "already-there"
+LINKS_UNKNOWN = "links-unknown"
 NAMED = "named"                                 # key of a former item: the user gave its choice in this request
 
 Result = Tuple[Optional[dict], Optional[str]]
@@ -80,6 +84,7 @@ class Note:
     resolve: Callable[[str], Optional[str]]
     count: Callable[[str], Optional[int]]
     editable: Collection[str] = ()
+    links_unknown: Callable[[], bool] = lambda: False
 
 
 @dataclass
@@ -456,5 +461,7 @@ def build(picks: Picks, offer: Offer, note: Note, former: Mapping[str, dict]) ->
     run.related()
     run.tags()
     run.blocked_places()
+    if note.links_unknown():
+        run._say(LINKS_UNKNOWN)
     run.out.actions = run.actions()
     return run.out

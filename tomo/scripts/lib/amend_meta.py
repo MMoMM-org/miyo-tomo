@@ -1,5 +1,5 @@
 # amend_meta.py — stage state of one /amend draft and the amend stage listing.
-# version: 0.2.5
+# version: 0.3.0
 """Own ``tomo-tmp/amend/<stem>/meta.json`` and the listing of amend stages.
 
 ``amend-instructions.py`` writes the stage state (new, stage, deliver, drop)
@@ -26,9 +26,14 @@ draft: ``<inbox><stem>_instructions.json`` and ``.md``. ``write_payloads`` and
 ``read_payloads`` raises MetaError when the file is missing or unusable.
 ``fill_stage`` writes section.md and meta.json into a new stage and removes
 the stage when either write fails; ``read_draft`` returns draft.md or ``""``;
-``remove_view`` removes both approval views, ``tomo-tmp/amend/view.md`` and
-``tomo-tmp/note/view.md``, so only one draft is ever shown; ``utc_now`` is the
+``remove_view`` removes the three approval views, ``view.md`` under
+``tomo-tmp/amend/``, ``tomo-tmp/note/`` and ``tomo-tmp/connect/``, and a temp
+file left beside one, so only one draft is ever shown; ``utc_now`` is the
 ``Z``-suffixed UTC second a draft records as created and generated.
+
+For lib/connect_meta: ``stage_under``, ``create_under``, ``stems_under`` and
+``remove_under`` do the same for stages under another root, and
+``state_problem`` checks the fields both kinds of meta.json share.
 
 meta.json holds no note text: only paths, the heading and SHA-256 hashes.
 Error messages name the problem class only, never a value read from meta.json.
@@ -46,11 +51,12 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from lib.note_io import atomic_write_text
+from lib.note_io import atomic_write_text, remove_temps, temp_sibling
 from lib import note_meta
 from lib.note_meta import KADO_CONFIG, VIEW_FILE, MetaError, draw_stem  # noqa: F401 (re-exported)
 
 STAGE_ROOT = Path("tomo-tmp") / "amend"
+CONNECT_ROOT = Path("tomo-tmp") / "connect"
 META_FILE = "meta.json"
 SECTION_FILE = "section.md"
 DRAFT_FILE = "draft.md"
@@ -107,25 +113,35 @@ def stage_root(base: Path) -> Path:
     return Path(base) / STAGE_ROOT
 
 
-def stage_dir(base: Path, stem: str) -> Path:
-    """Return the stage directory of ``stem``; ValueError on a malformed stem."""
+def stage_under(root: Path, stem: str) -> Path:
+    """Return the directory of ``stem`` under ``root``; ValueError on a malformed stem."""
     if not isinstance(stem, str) or not _STEM_RE.fullmatch(stem):
         raise ValueError("malformed stem (want YYYY-MM-DD_HHMMSS)")
-    return stage_root(base) / stem
+    return root / stem
 
 
-def create_stage(base: Path, now: datetime | None = None) -> tuple[str, Path]:
-    """Create the stage directory of the first free stem from ``now`` on; FileExistsError after a minute."""
+def stage_dir(base: Path, stem: str) -> Path:
+    """Return the stage directory of ``stem``; ValueError on a malformed stem."""
+    return stage_under(stage_root(base), stem)
+
+
+def create_under(root: Path, now: datetime | None = None) -> tuple[str, Path]:
+    """Create the directory of the first free stem from ``now`` on; FileExistsError after a minute."""
     start = now or datetime.now()
     for offset in range(_STEM_ATTEMPTS):
         stem = draw_stem(start + timedelta(seconds=offset))
-        stage = stage_dir(base, stem)
+        stage = stage_under(root, stem)
         try:
             stage.mkdir(parents=True, exist_ok=False)
         except FileExistsError:
             continue
         return stem, stage
     raise FileExistsError("no free stem within a minute of now")
+
+
+def create_stage(base: Path, now: datetime | None = None) -> tuple[str, Path]:
+    """Create the stage directory of the first free stem from ``now`` on."""
+    return create_under(stage_root(base), now)
 
 
 def utc_now() -> str:
@@ -150,9 +166,11 @@ def read_draft(stage: Path) -> str:
 
 
 def remove_view(base: Path) -> None:
-    """Remove ``tomo-tmp/amend/view.md`` and ``tomo-tmp/note/view.md``; no error when absent."""
-    for root in (stage_root(base), note_meta.stage_root(base)):
-        (root / VIEW_FILE).unlink(missing_ok=True)
+    """Remove the views of /amend, /note and /connect and their temp files; no error when absent."""
+    views = [root / VIEW_FILE for root in (stage_root(base), note_meta.stage_root(base), Path(base) / CONNECT_ROOT)]
+    remove_temps(temp_sibling(view) for view in views)
+    for view in views:
+        view.unlink(missing_ok=True)
 
 
 def restem_stage(base: Path, meta: AmendMeta) -> tuple[str, Path]:
@@ -198,7 +216,8 @@ def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _optional_problem(raw: dict) -> str | None:
+def state_problem(raw: dict) -> str | None:
+    """The problem class of the profile, the steps or the staged hash; None when they are usable."""
     if raw.get("profile") is not None and not isinstance(raw["profile"], str):
         return "profile is neither a string nor null"
     if raw.get("note_modified") is not None and not _is_int(raw["note_modified"]):
@@ -233,7 +252,7 @@ def _shape_problem(raw: dict, stem: str) -> str | None:
         return "a text field is not a string"
     if not all(raw[k] for k in _REQUIRED_TEXT):
         return "a required text field is empty"
-    problem = _optional_problem(raw) or _anchor_problem(raw)
+    problem = state_problem(raw) or _anchor_problem(raw)
     if problem:
         return problem
     if not all(_SHA_RE.fullmatch(raw[k]) for k in ("note_sha256", "section_sha256")):
@@ -271,13 +290,18 @@ def _draft_entry(meta: AmendMeta) -> dict:
     }
 
 
+def stems_under(root: Path) -> list[str]:
+    """The stems that have a directory under ``root``, oldest first."""
+    if not root.is_dir():
+        return []
+    return sorted(p.name for p in root.iterdir() if p.is_dir() and _STEM_RE.fullmatch(p.name))
+
+
 def list_stages(base: Path) -> AmendListing:
     """List amend stages by stem: readable ones as drafts, the rest as stale."""
     root = stage_root(base)
-    stems = sorted(p.name for p in root.iterdir()
-                   if p.is_dir() and _STEM_RE.fullmatch(p.name)) if root.is_dir() else []
     drafts, stale = [], []
-    for stem in stems:
+    for stem in stems_under(root):
         try:
             drafts.append(_draft_entry(read_meta(root / stem)))
         except MetaError:
@@ -285,10 +309,15 @@ def list_stages(base: Path) -> AmendListing:
     return AmendListing(drafts=drafts, stale_stages=stale)
 
 
-def remove_stage(base: Path, stem: str) -> bool:
-    """Remove the stage directory of ``stem``; False when it did not exist."""
-    stage = stage_dir(base, stem)
+def remove_under(root: Path, stem: str) -> bool:
+    """Remove the directory of ``stem`` under ``root``; False when it did not exist."""
+    stage = stage_under(root, stem)
     if not stage.is_dir():
         return False
     shutil.rmtree(stage)
     return True
+
+
+def remove_stage(base: Path, stem: str) -> bool:
+    """Remove the stage directory of ``stem``; False when it did not exist."""
+    return remove_under(stage_root(base), stem)

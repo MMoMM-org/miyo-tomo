@@ -125,11 +125,11 @@ argparse, dispatch and the output contract. `note-instructions.py` keeps its
 own copies of the others for now; merging the two is a backlog item, not part
 of this module. Its `remove_view` is the exception: it calls this one.
 
-## WHY remove_view Removes Both Views and VIEW_FILE Comes From note_meta
+## WHY remove_view Removes All Three Views and VIEW_FILE Comes From note_meta
 
-`remove_view` unlinks `tomo-tmp/amend/view.md` and `tomo-tmp/note/view.md`, and
-both scripts call it wherever they remove a view, so the two approval views
-never coexist (spec 051, #299). An `/amend` interrupted at its approval question
+`remove_view` unlinks `view.md` under `tomo-tmp/amend/`, `tomo-tmp/note/` and
+`tomo-tmp/connect/`, and every script calls it wherever it removes a view, so
+two approval views never coexist (spec 051, #299; spec 053). An `/amend` interrupted at its approval question
 (PRD Secondary User Journey 4, Interrupted delivery) leaves its view behind;
 the mod shows the amend view first, so without this the next `/note` approval
 would open no pane in another language, or show the old diff under "Amend draft"
@@ -141,3 +141,17 @@ The function lives here because this module already imports `note_meta` and
 has a hyphen in its name and cannot be imported. `VIEW_FILE` is defined once, in
 `note_meta`, and re-exported here, so both stage roots use one file name and
 `remove_view` cannot miss a view whose name drifted.
+
+It also removes the temp file a killed write of a view leaves beside it: that
+file holds note text, lies outside every stage, and nothing else would clean it.
+
+`CONNECT_ROOT` is defined here and `lib/connect_meta.py` takes it from here:
+that module imports this one, so the other direction would be a cycle.
+
+## WHY the `_under` Functions Exist
+
+`lib/connect_meta.py` needs the same stem check, free-stem search, listing of
+stems and removal for its own root (spec 053 T2.5). `stage_under`,
+`create_under`, `stems_under` and `remove_under` take the root; the functions of
+this module call them with `tomo-tmp/amend/`. `state_problem` checks the
+fields both kinds of meta.json share.
